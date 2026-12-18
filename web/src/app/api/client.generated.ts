@@ -314,6 +314,718 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
+
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
+
+export interface BackupPart {
+  id: string
+  label: string
+  description: string
+  /** Whether it is on unless someone says otherwise. */
+  default: boolean
+  /** The parts whose numbers this one's only match. */
+  needs: string[]
+}
+
+export interface BackupFile {
+  name: string
+  size: number
+  createdAt: string
+  /** Made by the schedule. */
+  auto: boolean
+  /** Sealed with a password. */
+  protected: boolean
+  /** The server version that made it, when known. */
+  version?: string
+  /** Kept in the chosen folder, not the data folder. */
+  elsewhere: boolean
+}
+
+export interface BackupJob {
+  kind?: BackupJobKind
+  running: boolean
+  phase?: string
+  done: number
+  /** 0 when not known. */
+  total: number
+  item?: string
+  error?: string
+  needsPassword: boolean
+  /** The backup won't be used. */
+  refused: boolean
+  file?: string
+  result?: string
+  problems: string[]
+  restarting: boolean
+}
+
+export interface BackupSchedule {
+  frequency: BackupFrequency
+  hour: number
+  /** 0 is Sunday. */
+  weekday: number
+  keep: number
+  parts: string[]
+  /** Whether they are sealed with a password. */
+  protected: boolean
+}
+
+export interface BackupPartContent {
+  id: string
+  label: string
+  description: string
+  files: number
+  bytes: number
+  rows: number
+  needs: string[]
+  hasFiles: boolean
+}
+
+export interface BackupAccount {
+  name: string
+  admin: boolean
+  kind: string
+}
+
+export interface BackupLibrary {
+  name: string
+  kind: string
+  folders: string[]
+}
+
+export interface BackupInspection {
+  name: string
+  size: number
+  serverVersion: string
+  createdAt: string
+  protected: boolean
+  /** Made by an earlier version of the database, which is brought up to date. */
+  older: boolean
+  parts: BackupPartContent[]
+  accounts: BackupAccount[]
+  libraries: BackupLibrary[]
+  /** Places on the network this backup would make the server contact. */
+  addresses: string[]
+  /** What won't be taken from it, and why. */
+  dropped: string[]
+  handEdited: string[]
+  problems: string[]
+  notes: string[]
+  /** Disk space needed to unpack it. */
+  needed: number
+}
+
+export interface RestoreRequest {
+  /** restore or undo. */
+  mode: string
+  parts: string[]
+  hasDatabase: boolean
+  copy?: string
+  name?: string
+  at: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  mode: string
+  name?: string
+  parts: string[]
+  safety?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface SafetyCopy {
+  name: string
+  at: string
+}
+
+export interface BackupView {
+  parts: BackupPart[]
+  files: BackupFile[]
+  /** Where new backups go. Left out on first run. */
+  folder?: string
+  chosenFolder?: string
+  defaultFolder?: string
+  /** Why a backup can't be made there now, such as a drive that isn't plugged in. */
+  folderProblem?: string
+  schedule: BackupSchedule
+  /** When the last scheduled backup was made. */
+  lastAuto?: string
+  /** Why the last scheduled backup failed. */
+  lastError?: string
+  job: BackupJob
+  inspection?: BackupInspection
+  pending?: RestoreRequest
+  last?: RestoreResult
+  safety: SafetyCopy[]
+  canRestart: boolean
+  twoFactor?: boolean
+  firstRun: boolean
+}
+
+export interface BackupPartSize {
+  id: string
+  label: string
+  description: string
+  files: number
+  /** About how large, before compression. */
+  bytes: number
+}
+
+export interface BackupSizes {
+  parts: BackupPartSize[]
+}
+
+export interface BackupCreate {
+  parts: string[]
+  /** Seals the backup, and keeps secrets in it. */
+  password?: string
+}
+
+export interface BackupLink {
+  /** The address to open, with the server's own path. */
+  url: string
+  token: string
+  expiresInSeconds: number
+}
+
+export interface BackupFolder {
+  folder: string
+}
+
+export interface BackupInspect {
+  /** A backup's name, from getBackup or uploadBackup. */
+  file: string
+  password?: string
+}
+
+export interface BackupRestoreStart {
+  /** Must be exactly RESTORE. */
+  confirm: string
+  parts: string[]
+}
+
+export interface BackupScheduleChange {
+  frequency: BackupFrequency
+  hour: number
+  weekday: number
+  keep: number
+  /** Left out for the usual ones. */
+  parts?: string[]
+  /** Seals the scheduled backups. */
+  password?: string
+  /** Makes them plain again. */
+  clearPassword?: boolean
+}
+
+export interface BackupUndo {
+  /** The copy to bring back. */
+  copy: string
+}
+
+export interface Restarting {
+  /** True when the server restarts itself to carry it out. */
+  restarting: boolean
+}
+
+export interface Cancelled {
+  cancelled: boolean
+}
+
+/** An area of the log with a level of its own. */
+export interface LogCategory {
+  id: string
+  label: string
+  description: string
+  /** The level it starts at. */
+  default: string
+}
+
+/** One area and its level. */
+export interface LogLevel {
+  area: string
+  /** debug, info, warn, error or off. */
+  level: string
+}
+
+/** Whether the log folder works. */
+export interface LogHealth {
+  dir: string
+  /** Why the folder can't be used, when it can't. */
+  problem?: string
+  /** Lines lost because the queue was full. */
+  dropped: number
+  waiting: number
+}
+
+/** One log file. */
+export interface LogFile {
+  name: string
+  size: number
+  modified: string
+}
+
+/** How one module is logged, and what it wrote lately. */
+export interface LogModule {
+  id: string
+  /** Its own level, when it has one. */
+  level?: string
+  topics: string[]
+  lines: number
+  warnings: number
+  errors: number
+}
+
+/** A kind of work whose lines can be followed from start to end. */
+export interface SessionKind {
+  id: string
+  label: string
+  prefix: string
+  cats: string[]
+}
+
+/** One crash report. */
+export interface Crash {
+  id: string
+  /** panic, unclean stop or saved. */
+  kind: string
+  time: string
+  summary: string
+  version: string
+  size: number
+  seen: boolean
+  /** flight or trace, when kept. */
+  parts: string[]
+}
+
+/** The crash reports. */
+export interface CrashList {
+  crashes: Crash[]
+}
+
+/** The log settings and what the log holds. */
+export interface LogSettings {
+  /** The folder log files go in. */
+  dir: string
+  /** The general level. */
+  level: string
+  categories: LogCategory[]
+  levels: LogLevel[]
+  /** The areas at the most detailed level. */
+  on?: string[]
+  /** Areas the --log flag fixed: they keep their level until the next start. */
+  fixed: string[]
+  files: LogFile[]
+  /** Whether this request came from the server's own computer, where the folder can be opened. */
+  canOpen: boolean
+  health: LogHealth
+  crashes: Crash[]
+  modules: LogModule[]
+  /** When recording everything ends, if it is on. */
+  recordingUntil?: string
+  /** Whether the last minutes are kept in memory for when something goes wrong. */
+  flight: boolean
+  /** Whether the execution trace of the last seconds is kept. */
+  trace: boolean
+  kinds: SessionKind[]
+}
+
+/** How to log one module. Both left out takes its own settings away. */
+export interface ModuleLogChange {
+  id: string
+  /** debug, info, warn, error or off; empty follows the area. */
+  level?: string
+  /** The advanced options to turn on. */
+  topics?: string[]
+}
+
+/** Changes to the log settings. What is left out stays. */
+export interface LogSettingsChange {
+  /** The areas to record in full detail; the rest go back to their starting level. */
+  on?: string[]
+  /** The general level: debug, info, warn or error. */
+  level?: string
+  /** The folder for log files, as a full path. Empty goes back to the default. */
+  dir?: string
+  levels?: LogLevel[]
+  modules?: ModuleLogChange[]
+  /** An administrator has seen the modules there are. */
+  modulesSeen?: boolean
+  /** Record everything for this long. 0 stops. */
+  recordMinutes?: number
+  flight?: boolean
+  trace?: boolean
+}
+
+/** One detail of a log entry. */
+export interface LogAttr {
+  key: string
+  value: string
+}
+
+/** One line of the log. */
+export interface LogEntry {
+  seq: number
+  time: string
+  level: string
+  cat: string
+  msg: string
+  attrs: LogAttr[]
+  session?: string
+  module?: string
+  audit: boolean
+}
+
+/** What a search of the log found. */
+export interface LogPage {
+  entries: LogEntry[]
+  health: LogHealth
+  /** The newest number in memory, to ask after with next time. */
+  newest: number
+}
+
+/** One file in a support bundle. */
+export interface BundlePart {
+  name: string
+  description: string
+  size: number
+}
+
+/** What sanitizing changed, by kind. */
+export interface BundleReplaced {
+  kind: string
+  count: number
+}
+
+/** What a support bundle would hold. */
+export interface BundlePreview {
+  parts: BundlePart[]
+  total: number
+  sanitized: boolean
+  replaced: BundleReplaced[]
+  leftOut: number
+}
+
+/** One thing that went wrong in an app. */
+export interface ClientEvent {
+  /** error, warn or info. error when left out. */
+  level?: string
+  /** js, request, player, game, crash... */
+  kind?: string
+  /** What went wrong. Cut at 1000 characters. */
+  message: string
+  /** Cut at 4000 characters. */
+  stack?: string
+  page?: string
+  session?: string
+  request?: string
+  module?: string
+  count?: number
+  /** When, by the app's clock. */
+  time?: string
+}
+
+/** Errors from an app. */
+export interface ClientReport {
+  app?: string
+  version?: string
+  device?: string
+  events: ClientEvent[]
+}
+
+/** What to say about why it was saved. */
+export interface SaveRequest {
+  /** Put with the report. */
+  note?: string
+}
+
+/** What a support report knows about the machine. */
+export interface SystemInfo {
+  os: string
+  arch: string
+  release: string
+  cpu?: string
+  cores: number
+  memoryMB?: number
+  freeMemoryMB?: number
+  gpus?: string[]
+  container?: boolean
+}
+
+/** One folder the server uses, and its space. */
+export interface FolderSpace {
+  role: string
+  path: string
+  free?: number
+  total?: number
+  error?: string
+}
+
+/** How many libraries of one kind. */
+export interface KindCount {
+  kind: string
+  count: number
+}
+
+/** What a support report starts with. */
+export interface LogSummary {
+  time: string
+  version: string
+  uptimeSec: number
+  system: SystemInfo
+  folders: FolderSpace[]
+  libraries: KindCount[]
+  log: LogHealth
+  logLevels: LogLevel[]
+}
+
+/** A hardware video encoder and whether it works. */
+export interface HardwareEncoder {
+  name: string
+  label: string
+  vendor: string
+  compiled: boolean
+  tested: boolean
+  working: boolean
+  error?: string
+  reason?: string
+  device?: string
+  noCap?: boolean
+  capReason?: string
+}
+
+/** A graphics device the server could use. */
+export interface GraphicsDevice {
+  path: string
+  vendor?: string
+  driver?: string
+  group: number
+  mode?: string
+  usable: boolean
+  problem?: string
+  fix?: string
+}
+
+/** The machine and the server. */
+export interface SystemFacts {
+  /** Addresses other devices on the home network can open. */
+  lanUrls: string[]
+  /** The address this computer has on the home network, even while the server listens on this computer only. */
+  lanGuess: string
+  /** Whether the server listens on this computer only. */
+  localOnly: boolean
+  version: string
+  os: string
+  arch: string
+  hostname: string
+  dataDir: string
+  ffmpeg: string
+  /** The hardware encoders this FFmpeg has. */
+  encoders: string[]
+  hardware: HardwareEncoder[]
+  hwTested: boolean
+  hwProblem?: string
+  gpus: GraphicsDevice[]
+  graphics: string
+  container: boolean
+  smartAppControl?: string
+}
+
+/** A part of the statistics screen. */
+export interface MetricsSection {
+  id: string
+  title: string
+  available: boolean
+  why?: string
+  /** Whether only the whole machine's view has it. */
+  full: boolean
+}
+
+/** What this account gets. */
+export interface MetricsAccess {
+  visible: boolean
+  /** The whole machine, not only the server's own. */
+  full: boolean
+}
+
+/** What can be shown here. */
+export interface MetricsCatalog {
+  access: MetricsAccess
+  sections: MetricsSection[]
+  series: string[]
+  ranges: string[]
+  everySec: number
+}
+
+/** What one disk says about itself. */
+export interface DriveHealth {
+  mount: string
+  checked: boolean
+  bad?: boolean
+  lines: string[]
+  note?: string
+}
+
+/** The disks. */
+export interface DriveList {
+  drives: DriveHealth[]
+}
+
+/** One series of a chart. */
+export interface MetricsSeries {
+  name: string
+  values: number[]
+  /** The highest within each point. */
+  peak?: number[]
+}
+
+/** A chart's worth of past readings. */
+export interface MetricsHistory {
+  from: number
+  to: number
+  stepSec: number
+  times: number[]
+  series: MetricsSeries[]
+}
+
+/** One temperature reading. */
+export interface Temperature {
+  name: string
+  celsius: number
+}
+
+/** The processor. */
+export interface CpuNow {
+  percent: number
+  cores: number[]
+  temps?: Temperature[]
+}
+
+/** Memory and swap, in bytes. */
+export interface MemoryNow {
+  total: number
+  used: number
+  available: number
+  swapTotal: number
+  swapUsed: number
+}
+
+/** One network interface. */
+export interface NetworkNow {
+  name: string
+  up: boolean
+  speedMbps?: number
+  rxRate: number
+  txRate: number
+  rxBytes: number
+  txBytes: number
+  rxErrs: number
+  txErrs: number
+}
+
+/** One disk's speed. */
+export interface DiskNow {
+  name: string
+  readRate: number
+  writeRate: number
+  busyPercent: number
+}
+
+/** One mounted volume. */
+export interface VolumeNow {
+  mount: string
+  device?: string
+  type?: string
+  kind: string
+  total: number
+  free: number
+}
+
+/** This server. */
+export interface ProcessNow {
+  cpuPercent: number
+  rss: number
+  threads?: number
+  handles?: number
+  uptimeSec: number
+}
+
+/** One graphics card. */
+export interface GpuNow {
+  name: string
+  percent?: number
+  encoderPercent?: number
+  decoderPercent?: number
+  memoryUsed?: number
+  memoryTotal?: number
+  celsius?: number
+  encoderSessions?: number
+  encoderFps?: number
+}
+
+/** The server itself. */
+export interface ServerNow {
+  name?: string
+  version: string
+  os: string
+  arch: string
+  uptimeSec: number
+}
+
+/** The state of things at one moment. A part that was not asked for, or that this account or system does not have, is left out. */
+export interface MetricsNow {
+  time: number
+  server?: ServerNow
+  cpu?: CpuNow
+  memory?: MemoryNow
+  gpu?: GpuNow[]
+  disks?: DiskNow[]
+  volumes?: VolumeNow[]
+  net?: NetworkNow[]
+  process?: ProcessNow
+}
+
+/** A library this account may open. */
+export interface ReportLibrary {
+  id: string
+  name: string
+  kind: string
+}
+
+/** The size of the server's database. */
+export interface ReportDatabase {
+  bytes: number
+  walBytes: number
+}
+
+/** One folder of things the server can make again. */
+export interface ReportCache {
+  name: string
+  bytes: number
+  files: number
+  /** Too many to finish counting. */
+  partial?: boolean
+}
+
+/** How much went wrong in one hour. */
+export interface ReportLogHour {
+  hour: number
+  warnings: number
+  errors: number
+}
+
+/** The libraries and the server's upkeep. */
+export interface MetricsReport {
+  generatedAt: number
+  libraries: ReportLibrary[]
+  database?: ReportDatabase
+  caches?: ReportCache[]
+  logs?: ReportLogHour[]
+}
+
 export interface FolderListing {
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
@@ -445,6 +1157,404 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
+export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | (string & {})
+
+export interface Notification {
+  id: string
+  kind: NotificationKind
+  /** The headline. */
+  title: string
+  /** More words, when there are any. */
+  body?: string
+  /** A path in the app, such as /show/12. */
+  link?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  notifications: Notification[]
+  /** How many you haven't read, on every page. */
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationCount {
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationsRead {
+  /** The notifications to mark. Empty or left out marks them all. */
+  ids?: string[]
+}
+
+export interface NotificationChoice {
+  kind: NotificationKind
+  on: boolean
+}
+
+export interface NotificationChoices {
+  choices: NotificationChoice[]
+}
+
+/** starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer. */
+export type MailSecurity = 'starttls' | 'tls' | 'none' | (string & {})
+
+export interface MailServer {
+  /** The mail server's name. Empty means there is none. */
+  host: string
+  port: number
+  security: MailSecurity
+  user: string
+  /** The address mail is sent from. The user is used when this is empty. */
+  from: string
+  /** Whether there is a password. It is never sent back. */
+  passwordSet: boolean
+}
+
+export interface MailServerSave {
+  /** The mail server's name. Empty means there is none, and nothing is checked. */
+  host: string
+  /** 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none. */
+  port?: number
+  security?: MailSecurity
+  user?: string
+  from?: string
+  /** Left empty keeps the one there. */
+  password?: string
+  /** Takes the password away. */
+  clearPassword?: boolean
+}
+
+export interface NotificationChannel {
+  emailOn: boolean
+  emailTo: string
+  webhookOn: boolean
+  webhookUrl: string
+  /** Whether the webhook signs what it sends with a secret. The secret is never sent back. */
+  secretSet: boolean
+}
+
+export interface NotificationChannelSave {
+  emailOn?: boolean
+  emailTo?: string
+  webhookOn?: boolean
+  webhookUrl?: string
+  /** Left empty keeps the one there. */
+  webhookSecret?: string
+  /** Takes the secret away. */
+  clearSecret?: boolean
+}
+
+export interface NotificationChannels {
+  smtp: MailServer
+  channel: NotificationChannel
+}
+
+export interface NotificationChannelsSave {
+  smtp?: MailServerSave
+  channel: NotificationChannelSave
+}
+
+/** How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code. */
+export type P2pHow = 'signed-in' | 'invite' | (string & {})
+
+/** ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner. */
+export type P2pCheckState = 'ok' | 'warn' | 'fail' | 'off' | (string & {})
+
+/** wait means it is too soon to say. */
+export type P2pVerdictState = 'ok' | 'warn' | 'fail' | 'wait' | (string & {})
+
+export type P2pTestState = 'ok' | 'warn' | 'fail' | (string & {})
+
+/** What the device was doing. connect is an ordinary connection from a device on the list. */
+export type P2pAttemptKind = 'invite' | 'code' | 'connect' | (string & {})
+
+/** Which routes a connection may take. With all off only addresses already known are tried. */
+export interface P2pLayers {
+  /** Look the server up on the public address book. The server announces its ID and IP address there. */
+  dht: boolean
+  /** Public relays may pass connections. */
+  relay: boolean
+  /** Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is. */
+  holePunch: boolean
+  /** Ask the router to forward the port. */
+  portMap: boolean
+  /** Ask the router to let IPv6 in. */
+  ipv6: boolean
+}
+
+export interface P2pInfo {
+  enabled: boolean
+  /** The server's connection ID, which apps dial. */
+  serverId?: string
+  /** Where the server was last reachable. */
+  addrs?: string[]
+  devicesOnly?: boolean
+  layers?: P2pLayers
+  staticRelays?: string[]
+  serverName?: string
+  /** Whether the device asked about is on the list for this profile. Only with the device query. */
+  enrolled?: boolean
+}
+
+export interface P2pDevice {
+  /** The ID of its key. */
+  id: string
+  accountId: string
+  /** The profile's name. Only when an administrator lists everyone's. */
+  account?: string
+  name: string
+  platform: string
+  how: P2pHow
+  createdAt: string
+  /** Left out until its first request. */
+  lastSeen?: string
+  /** How it last connected: local, direct or relayed. */
+  lastPath?: string
+  /** Requests get through now. */
+  connected: boolean
+  /** How it is connected now: local, direct or relayed. */
+  path?: string
+  /** It has never made a request: showing an invite is not connecting. */
+  pending: boolean
+  /** Why it isn't connected, when there is something to say. */
+  why?: string
+  /** It belongs to whoever asked. */
+  mine: boolean
+}
+
+export interface P2pDeviceList {
+  devices: P2pDevice[]
+}
+
+export interface P2pDeviceNew {
+  /** The ID of the device's key. */
+  id: string
+  name?: string
+  platform?: string
+}
+
+export interface P2pInviteRequest {
+  /** The profile the device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pInvite {
+  /** wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs. */
+  link: string
+  expiresInSec: number
+  user: Account
+  /** The end of the server's ID, to compare by eye with what the device shows. */
+  idEnding: string
+}
+
+export interface P2pJoinRequest {
+  /** What the device shows: eight letters and digits, in either case, with or without the dash. */
+  code: string
+  userId?: string
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pJoin {
+  expiresInSec: number
+  user: Account
+}
+
+export interface P2pOwnRelay {
+  addr: string
+  /** Whether an access key is kept. It is never sent back. */
+  hasKey: boolean
+}
+
+export interface P2pOwnRelayChange {
+  addr: string
+  /** Left out or empty keeps the one saved for the same address. */
+  key?: string
+}
+
+export interface P2pSettings {
+  enabled: boolean
+  /** UDP and TCP. 0 until it is chosen, once, when this is first turned on. */
+  port: number
+  layers: P2pLayers
+  /** Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page. */
+  devicesOnly: boolean
+  /** The most sent through a relay, in kilobits a second. 0 for no limit. */
+  relayKbps: number
+  /** This server is offered as a relay to others while it can be reached from outside. */
+  relayForOthers: boolean
+  staticRelays: string[]
+  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  shareKbps: number
+  /** The picture size through this server's relay, in lines. 0 for any. */
+  shareMaxHeight: number
+  ownRelays: P2pOwnRelay[]
+}
+
+export interface P2pSettingsChange {
+  enabled?: boolean
+  /** 1024 to 65535, or 0 to keep the one chosen. */
+  port?: number
+  layers?: P2pLayers
+  devicesOnly?: boolean
+  /** 0, or 250 to 1000000. */
+  relayKbps?: number
+  relayForOthers?: boolean
+  /** Each ends in /p2p/ and the relay's ID. */
+  staticRelays?: string[]
+  /** 0, or 500 to 1000000. */
+  shareKbps?: number
+  /** 0, or 144 to 4320. */
+  shareMaxHeight?: number
+  ownRelays?: P2pOwnRelayChange[]
+  /** The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page. */
+  accept?: boolean
+}
+
+/** One outside party the feature talks to, and which switch stops it. */
+export interface P2pThirdParty {
+  layer: string
+  who: string
+  sees: string
+}
+
+export interface P2pSettingsView {
+  settings: P2pSettings
+  running: boolean
+  serverId?: string
+  /** Why the helper couldn't be started or told, when it couldn't. */
+  error?: string
+  thirdParties: P2pThirdParty[]
+}
+
+export interface P2pCheck {
+  id: string
+  title: string
+  state: P2pCheckState
+  detail: string
+  /** What to do about it. */
+  next?: string
+}
+
+export interface P2pVerdict {
+  state: P2pVerdictState
+  title: string
+  detail: string
+  todo: string[]
+}
+
+/** What the node has done since it started. */
+export interface P2pCounters {
+  streamsDirect: number
+  streamsRelayed: number
+  refusedNotListed: number
+  refusedTooMany: number
+  enrols: number
+  enrolsRefused: number
+  pathChanges: number
+  relayedBytesSent: number
+  registrations: number
+  registrationsFailed: number
+}
+
+/** What the helper reported about the node. */
+export interface P2pNode {
+  /** unknown, public or private. */
+  reachability: string
+  /** open, strict or unknown. */
+  natUdp: string
+  natTcp: string
+  dhtPeers: number
+  /** How many relays hold a place for this server. */
+  relays: number
+  /** How many devices are connected now. */
+  connected: number
+  startedAt?: string
+}
+
+export interface P2pStatus {
+  running: boolean
+  serverId?: string
+  addrs: string[]
+  error?: string
+  node?: P2pNode
+  counters: P2pCounters
+  steps: P2pCheck[]
+  verdict?: P2pVerdict
+}
+
+export interface P2pCheckResult {
+  checks: P2pCheck[]
+  at: string
+  verdict?: P2pVerdict
+}
+
+export interface P2pTestStep {
+  name: string
+  state: P2pTestState
+  detail: string
+}
+
+export interface P2pTestResult {
+  steps: P2pTestStep[]
+  failed: number
+  verdict?: P2pVerdict
+}
+
+export interface P2pRelayCheck {
+  addr: string
+}
+
+export interface P2pRelayCheckResult {
+  ok: boolean
+  error?: string
+  /** What the relay allows, in words. */
+  allows?: string
+}
+
+export interface P2pStep {
+  id: string
+  title: string
+}
+
+export interface P2pAttempt {
+  /** The latest, when count is above 1. */
+  at: string
+  device: string
+  /** The end of its ID. */
+  short: string
+  /** What it is called on the list, or what it called itself. */
+  name?: string
+  /** It is on the list. */
+  listed: boolean
+  kind: P2pAttemptKind
+  ok: boolean
+  /** The step that failed. */
+  step?: string
+  /** The step that failed, in words. */
+  title?: string
+  /** A stable name for why. */
+  code?: string
+  reason?: string
+  path?: string
+  /** The same try repeated within a minute. */
+  count: number
+}
+
+export interface P2pAttemptList {
+  attempts: P2pAttempt[]
+  steps: P2pStep[]
 }
 
 export interface PlaybackRequest {
@@ -581,6 +1691,448 @@ export interface Track {
   forced: boolean
   /** For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url. */
   url?: string
+}
+
+export interface RemoteControlInfo {
+  /** Whether the server has remote control on. */
+  enabled: boolean
+  /** Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do. */
+  canControl: boolean
+  /** The protocol version the server speaks. */
+  v: number
+  /** The oldest it accepts. */
+  minV: number
+  /** Whether this account may control devices signed in as other accounts. */
+  controlOthers: boolean
+  /** The kinds of device. */
+  kinds: string[]
+  /** The features a device can say it has. */
+  features: string[]
+  /** The kinds of item a device can say it plays. */
+  mediaKinds: string[]
+  /** The keys a navigate command can press. */
+  navigateKeys: string[]
+  limits: RemoteLimits
+}
+
+export interface RemoteLimits {
+  devicesPerAccount: number
+  /** How many controllers an account may have watching. */
+  watchersPerAccount: number
+  /** How many commands may wait for one device. */
+  commandQueue: number
+  stateBytes: number
+  commandBytes: number
+  /** The shortest time between a device's reports, on average. */
+  stateEveryMs: number
+  /** The shortest time between an account's commands, on average. */
+  commandEveryMs: number
+  /** How often a device must report. */
+  heartbeatSec: number
+  /** How long a device may be quiet before it is forgotten. */
+  idleSec: number
+  /** How long a device has to open its channel, or to come back to it. */
+  reconnectSec: number
+  /** How long a command waits for the device's answer. */
+  ackTimeoutMs: number
+  /** The most items in a queue. */
+  queueItems: number
+}
+
+export interface RemoteAccount {
+  id: string
+  name: string
+  /** What other people are shown for it. */
+  displayName: string
+  role: Role
+  controlOthers: boolean
+}
+
+export interface RemoteAccountList {
+  enabled: boolean
+  accounts: RemoteAccount[]
+}
+
+export interface RemoteAccountChange {
+  controlOthers: boolean
+}
+
+/** What a device can do. A word the server doesn't know is left out of what is agreed. */
+export interface RemoteCapabilities {
+  mediaKinds?: string[]
+  features?: string[]
+}
+
+export interface RemoteAnnounce {
+  /** The protocol version it speaks. Left out means the server's. */
+  v?: number
+  /** The id it had before, to come back as the same device. */
+  deviceId?: string
+  /** What to call it. Left out means a name made from the request. */
+  name?: string
+  /** web, tv, phone, tablet, desktop or other. */
+  kind?: string
+  capabilities?: RemoteCapabilities
+}
+
+export interface RemoteAnnounced {
+  v: number
+  minV: number
+  deviceId: string
+  name: string
+  kind: string
+  capabilities: RemoteCapabilities
+  heartbeatSec: number
+  openWithinSec: number
+  serverTimeMs: number
+}
+
+export interface RemoteTrack {
+  id: string
+  label?: string
+  lang?: string
+}
+
+/** What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored. */
+export interface RemoteDeviceState {
+  v?: number
+  /** idle, playing, paused or buffering. */
+  status?: string
+  /** What it is playing. */
+  itemId?: string
+  positionSec?: number
+  durationSec?: number
+  rate?: number
+  /** 0 to 1, when it has a volume. */
+  volume?: number
+  muted?: boolean
+  /** The sound track in use. */
+  audio?: string
+  /** The subtitle track in use. */
+  subtitle?: string
+  audioTracks?: RemoteTrack[]
+  subtitleTracks?: RemoteTrack[]
+  queue?: string[]
+  queueIndex?: number
+  /** Where in its interface it is, when it isn't playing. */
+  screen?: string
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  kind: string
+  /** The account it is signed in as. */
+  userId: string
+  /** That account's name, as others are shown it. */
+  userName: string
+  v: number
+  capabilities: RemoteCapabilities
+  /** Its channel is open, so a command can reach it. */
+  online: boolean
+  state: RemoteDeviceState
+  /** When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. */
+  stateAt: number
+  /** It is signed in as the caller's own account. */
+  mine: boolean
+  /** And from this very sign-in, which is how an app finds itself in the list. */
+  thisSession: boolean
+  /** What it is playing, when the caller may see that. */
+  title?: string
+  itemKind?: string
+  /** It is playing something the caller may not see. The state then says only how it is. */
+  hidden?: boolean
+}
+
+export interface RemoteDeviceList {
+  devices: RemoteDevice[]
+  serverTimeMs: number
+}
+
+export interface RemoteStateTaken {
+  serverTimeMs: number
+}
+
+export interface RemoteAnswer {
+  /** The command's id, as the channel gave it. */
+  id: string
+  ok: boolean
+  /** Why it couldn't, when it couldn't. */
+  error?: string
+}
+
+/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
+export interface RemoteCommand {
+  v?: number
+  type: string
+  /** play: the item. */
+  itemId?: string
+  /** play: the queue. */
+  queue?: string[]
+  /** play: where in the queue to start. */
+  queueIndex?: number
+  /** play and seek: where, in seconds from the start. */
+  positionSec?: number
+  /** seek: this far from where it is now. */
+  bySec?: number
+  /** play and audio: a track's id. */
+  audio?: string
+  /** play and subtitle: a track's id, or off. */
+  subtitle?: string
+  /** volume: 0 to 1. */
+  level?: number
+  /** mute: on or off. */
+  muted?: boolean
+  /** rate: 1 is normal speed, 0.25 to 4. */
+  rate?: number
+  /** navigate: up, down, left, right, select, back, home, menu or playpause. */
+  key?: string
+  /** cast: the device to take over from. */
+  from?: string
+}
+
+export interface RemoteCommandDone {
+  /** cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened. */
+  sourceStopped?: boolean
+}
+
+/** off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give. */
+export type HttpsMode = 'off' | 'acme' | 'cert' | (string & {})
+
+export interface RemoteSettings {
+  /** Devices away from home may connect. */
+  enabled: boolean
+  /** How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen. */
+  method: string
+  /** The address people use from away, https only, such as https://media.example.com. */
+  publicUrl: string
+  /** Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas. */
+  trustedProxies: string
+  /** Extra networks that count as home, separated by commas. */
+  homeNets: string
+  /** Networks that count as away even when they look like home, separated by commas. */
+  awayNets: string
+  /** The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit. */
+  maxHeight: number
+  /** The most sent to devices away from home, such as 4M. Empty is no limit. */
+  maxBitrate: string
+  httpsMode: HttpsMode
+  /** The port of the encrypted listener. */
+  httpsPort: number
+  /** The domain a Let's Encrypt certificate is for. */
+  domain: string
+  /** Where Let's Encrypt writes about the certificate. Optional. */
+  email: string
+  /** Whether Let's Encrypt's subscriber agreement is accepted. */
+  acceptTerms: boolean
+  /** The full path of your own certificate. */
+  certFile: string
+  /** The full path of its key. */
+  keyFile: string
+  /** Ask the home router to forward the encrypted port. */
+  portMapping: boolean
+  /** The port people use from outside. */
+  externalPort: number
+  /** Let the internet in without encryption. Anyone on the way can read passwords and what is watched. */
+  allowPlainAway: boolean
+}
+
+export interface RemoteChange {
+  enabled?: boolean
+  /** One of tailscale, netbird, router, proxy and vps, or empty for none. */
+  method?: string
+  publicUrl?: string
+  trustedProxies?: string
+  homeNets?: string
+  awayNets?: string
+  maxHeight?: number
+  maxBitrate?: string
+  httpsMode?: HttpsMode
+  /** 0 is the usual 9443. */
+  httpsPort?: number
+  domain?: string
+  email?: string
+  acceptTerms?: boolean
+  certFile?: string
+  keyFile?: string
+  portMapping?: boolean
+  /** 0 is the usual 443. */
+  externalPort?: number
+  /** Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption. */
+  allowPlainAway?: boolean
+  /** You accept what an unencrypted way in risks. Needed to turn allowPlainAway on. */
+  acceptPlainAway?: boolean
+}
+
+/** good is working as chosen, waiting is asked for and not working yet, fault is something broken. */
+export type StandingLevel = 'good' | 'waiting' | 'fault' | (string & {})
+
+export interface RemoteStanding {
+  level: StandingLevel
+  /** What it is about, with the short answer. */
+  subject: string
+  /** The whole answer, in a sentence or two. */
+  summary: string
+  /** Devices at home. */
+  home: string
+  /** Devices away from home. */
+  away: string
+  /** How that is known. */
+  checked: string
+  /** Stays while the internet is let in unencrypted. */
+  warning?: string
+}
+
+export interface RemoteStatus {
+  standing: RemoteStanding
+  /** Empty until there is one. */
+  publicUrl: string
+}
+
+export type RemoteRouteKind = 'home' | 'vpn' | 'https' | 'plain' | 'proxy' | (string & {})
+
+/** ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong. */
+export type RouteState = 'ok' | 'waiting' | 'problem' | (string & {})
+
+export interface RemoteRoute {
+  kind: RemoteRouteKind
+  label: string
+  state: RouteState
+  urls: string[]
+  detail?: string
+}
+
+export type NoticeLevel = 'warn' | 'info' | (string & {})
+
+export interface RemoteNotice {
+  level: NoticeLevel
+  text: string
+  /** A path in the app. */
+  link?: string
+}
+
+/** Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else. */
+export type ClientPlace = 'machine' | 'home' | 'vpn' | 'internet' | (string & {})
+
+export interface RemoteYou {
+  place: ClientPlace
+  /** http or https. */
+  via: string
+  ip: string
+}
+
+export interface RemoteVpn {
+  /** Tailscale, NetBird or VPN. */
+  kind: string
+  ip: string
+}
+
+export interface RemoteCertificate {
+  names: string[]
+  issuer: string
+  expiresAt: string
+  /** Whole days left. Negative once it has ended. */
+  daysLeft: number
+  selfSigned: boolean
+}
+
+export interface RemoteHttps {
+  mode: HttpsMode
+  /** The encrypted port is open. */
+  running: boolean
+  port: number
+  /** What is wrong, when something is. */
+  error?: string
+  /** A certificate is being asked for now. */
+  obtaining: boolean
+  certificate?: RemoteCertificate
+}
+
+export interface RemoteMapping {
+  /** The router is being asked to forward the port. */
+  on: boolean
+  protocol?: string
+  externalIp?: string
+  /** The router's outside address is shared with others, so nothing from the internet can reach it. */
+  shared: boolean
+  /** Every port is forwarded and the outside address is a public one. */
+  working: boolean
+  error?: string
+}
+
+export interface RemoteRouter {
+  /** A router answered. */
+  found: boolean
+  protocol?: string
+  externalIp?: string
+  shared: boolean
+  error?: string
+  checkedAt: string
+}
+
+export interface RemoteHit {
+  at: string
+  place: ClientPlace
+  via: string
+  ip: string
+  /** It really came from outside the house. */
+  proof: boolean
+}
+
+export interface RemoteTest {
+  /** The address to visit from outside. */
+  url: string
+  expiresAt: string
+  hit?: RemoteHit
+}
+
+export interface RemoteTestStart {
+  /** One of the status's addresses. */
+  address: string
+}
+
+export interface RemoteView {
+  settings: RemoteSettings
+  /** A flag, a variable or the config file turns remote access on, and outranks the settings. */
+  forced: boolean
+  standing: RemoteStanding
+  /** Where the server is reached from outside, as far as known. */
+  publicUrl: string
+  routes: RemoteRoute[]
+  notices: RemoteNotice[]
+  you: RemoteYou
+  /** The VPNs found on this computer. */
+  vpns: RemoteVpn[]
+  https: RemoteHttps
+  mapping: RemoteMapping
+  router?: RemoteRouter
+  test?: RemoteTest
+  lastProof?: RemoteHit
+  /** What an outside test can try. */
+  addresses: string[]
+  homePort: string
+  /** Why the saved settings could not be put to use, when they could not. */
+  error?: string
+  /** How many sessions were made without encryption from away. */
+  plainSessions: number
+  /** After a change: how many sessions it signed out. */
+  ended?: number
+}
+
+export type RemoteStepState = 'ok' | 'warn' | 'fail' | (string & {})
+
+export interface RemoteStep {
+  name: string
+  state: RemoteStepState
+  detail: string
+}
+
+export interface RemoteCheck {
+  steps: RemoteStep[]
+}
+
+export interface RemoteEnded {
+  ended: number
 }
 
 export interface CommandRequest {
@@ -720,10 +2272,24 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
+  updateCheck: boolean
+  /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
+  hwEncoders: string
+  /** Whether this server may play on and steer other devices. */
+  remoteControl: boolean
+  remoteStreaming: RemoteStreaming
+  syncplayCreate: SyncplayCreate
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
+
+/** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
+export type RemoteStreaming = 'standard' | 'robust' | (string & {})
+
+/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
+export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
@@ -738,6 +2304,12 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  updateCheck?: boolean
+  /** auto, empty, or up to 16 encoder names with commas between them. */
+  hwEncoders?: string
+  remoteControl?: boolean
+  remoteStreaming?: RemoteStreaming
+  syncplayCreate?: SyncplayCreate
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -773,6 +2345,11 @@ export interface NameMark {
   text?: string
 }
 
+export interface SyncSeat {
+  /** The caller's seat in the room, as joining gave it. */
+  member: string
+}
+
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
 export type Job = 'housekeeping' | (string & {})
 
@@ -800,6 +2377,96 @@ export interface Task {
 
 export interface TaskList {
   tasks: Task[]
+}
+
+/** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
+export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
+
+/** How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container. */
+export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
+
+export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
+
+export interface UpdateRelease {
+  version: string
+  title: string
+  /** The release notes, in Markdown. */
+  notes: string
+  /** The release's page. */
+  url: string
+  publishedAt?: string
+  prerelease: boolean
+  /** It carries a signed checksum list. Only a signed release is installed. */
+  signed: boolean
+  /** The package's size in bytes. */
+  size: number
+}
+
+export interface UpdateInstaller {
+  /** The release file's name. */
+  name: string
+  size: number
+  phase: InstallerPhase
+  /** Bytes downloaded. */
+  done: number
+  /** Why it failed. */
+  error?: string
+  /** For packages a package manager installs: the command that installs it. The server never runs it. */
+  command?: string
+}
+
+export interface UpdateImpact {
+  id: string
+  name: string
+  /** The version in use now. */
+  from: string
+  /** The newest version made for the next server, when one is known. */
+  to?: string
+  /** A version made for the next server is ready. */
+  ready: boolean
+  /** One line for a list. */
+  line: string
+}
+
+/** The modules the new server would turn off until they are updated, in the words people see. */
+export interface BeforeUpdate {
+  next: string
+  title: string
+  message: string
+  modules: UpdateImpact[]
+  allReady: boolean
+  button: string
+  notNow: string
+}
+
+export interface UpdateStatus {
+  /** The running version. */
+  current: string
+  latest?: UpdateRelease
+  /** Why the running version was taken back by the project's signed list. */
+  withdrawn?: string
+  /** When the last check ended. */
+  checkedAt?: string
+  /** Why the last check failed. */
+  checkError?: string
+  phase: UpdatePhase
+  /** Bytes downloaded. */
+  done: number
+  /** Bytes to download. */
+  total: number
+  /** Why the last install failed. */
+  error?: string
+  /** This copy can replace its own files. */
+  canApply: boolean
+  /** Why it can't. */
+  reason?: string
+  /** The releases page. */
+  page: string
+  method?: UpdateMethod
+  installer?: UpdateInstaller
+  /** For docker: the image to pull. */
+  image?: string
+  beforeUpdate?: BeforeUpdate
 }
 
 export const LIMITS = {
@@ -882,6 +2549,51 @@ export const LIMITS = {
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
   },
+  BackupSchedule: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+  },
+  BackupCreate: {
+    parts: { minItems: 1, maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupFolder: {
+    folder: { maxLength: 1024 },
+  },
+  BackupInspect: {
+    file: { minLength: 1, maxLength: 120 },
+    password: { maxLength: 256 },
+  },
+  BackupRestoreStart: {
+    confirm: { maxLength: 20 },
+    parts: { minItems: 1, maxItems: 20 },
+  },
+  BackupScheduleChange: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+    parts: { maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupUndo: {
+    copy: { minLength: 1, maxLength: 120 },
+  },
+  ModuleLogChange: {
+    topics: { maxItems: 100 },
+  },
+  LogSettingsChange: {
+    on: { maxItems: 100 },
+    levels: { maxItems: 100 },
+    modules: { maxItems: 1000 },
+    recordMinutes: { minimum: 0, maximum: 240 },
+  },
+  ClientReport: {
+    events: { minItems: 1, maxItems: 25 },
+  },
+  SaveRequest: {
+    note: { maxLength: 500 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -894,6 +2606,53 @@ export const LIMITS = {
   },
   ModuleChange: {
     grants: { maxItems: 64 },
+  },
+  NotificationsRead: {
+    ids: { maxItems: 200 },
+  },
+  NotificationChoices: {
+    choices: { maxItems: 5 },
+  },
+  MailServerSave: {
+    host: { maxLength: 253 },
+    port: { minimum: 0, maximum: 65535 },
+    user: { maxLength: 200 },
+    from: { maxLength: 254 },
+    password: { maxLength: 500 },
+  },
+  NotificationChannelSave: {
+    emailTo: { maxLength: 254 },
+    webhookUrl: { maxLength: 2000 },
+    webhookSecret: { maxLength: 200 },
+  },
+  P2pDeviceNew: {
+    id: { maxLength: 100 },
+    name: { maxLength: 200 },
+    platform: { maxLength: 100 },
+  },
+  P2pInviteRequest: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pJoinRequest: {
+    code: { maxLength: 40 },
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pOwnRelayChange: {
+    addr: { maxLength: 300 },
+    key: { maxLength: 200 },
+  },
+  P2pSettingsChange: {
+    port: { minimum: 0, maximum: 65535 },
+    relayKbps: { minimum: 0, maximum: 1000000 },
+    staticRelays: { maxItems: 8 },
+    shareKbps: { minimum: 0, maximum: 1000000 },
+    shareMaxHeight: { minimum: 0, maximum: 4320 },
+    ownRelays: { maxItems: 4 },
+  },
+  P2pRelayCheck: {
+    addr: { maxLength: 300 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -941,6 +2700,24 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  RemoteChange: {
+    method: { maxLength: 20 },
+    publicUrl: { maxLength: 300 },
+    trustedProxies: { maxLength: 2000 },
+    homeNets: { maxLength: 2000 },
+    awayNets: { maxLength: 2000 },
+    maxHeight: { minimum: 0, maximum: 2160 },
+    maxBitrate: { maxLength: 20 },
+    httpsPort: { minimum: 0, maximum: 65535 },
+    domain: { maxLength: 253 },
+    email: { maxLength: 254 },
+    certFile: { maxLength: 1000 },
+    keyFile: { maxLength: 1000 },
+    externalPort: { minimum: 0, maximum: 65535 },
+  },
+  RemoteTestStart: {
+    address: { maxLength: 300 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -981,6 +2758,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    hwEncoders: { maxLength: 700 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -999,6 +2777,82 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `downloadBackup` can be asked. */
+export interface DownloadBackupQuery {
+  st: string
+}
+
+/** What `downloadLogBundle` can be asked. */
+export interface DownloadLogBundleQuery {
+  /** How many days back. 3 when left out. */
+  days?: number
+  /** Hide paths, addresses and known names. On when left out; only false turns it off. */
+  sanitize?: boolean
+}
+
+/** What `previewLogBundle` can be asked. */
+export interface PreviewLogBundleQuery {
+  /** How many days back. 3 when left out. */
+  days?: number
+  /** Hide paths, addresses and known names. On when left out; only false turns it off. */
+  sanitize?: boolean
+}
+
+/** What `getCrash` can be asked. */
+export interface GetCrashQuery {
+  /** Send it as a file to save. */
+  download?: boolean
+}
+
+/** What `searchLogEntries` can be asked. */
+export interface SearchLogEntriesQuery {
+  /** The least serious level: debug, info, warn or error. */
+  level?: string
+  /** Areas, separated by commas. */
+  cat?: string
+  /** Only this session. Looks in the files too. */
+  session?: string
+  module?: string
+  /** A kind of work from LogSettings.kinds, or audit. */
+  kind?: string
+  /** Text to look for. */
+  q?: string
+  /** Only what came after this number: to follow the log. */
+  after?: number
+  /** Only what is older than this. */
+  before?: string
+  /** How many, the newest. 200 when left out. */
+  limit?: number
+  /** Look in the log files too. */
+  history?: boolean
+}
+
+/** What `getMetricsHistory` can be asked. */
+export interface GetMetricsHistoryQuery {
+  /** 15m, 1h, 6h, 24h, 7d, 30d or 90d. */
+  range: string
+  /** Series, separated by commas. All when left out. */
+  series?: string
+}
+
+/** What `getMetricsNow` can be asked. */
+export interface GetMetricsNowQuery {
+  /** Sections to include, separated by commas. */
+  sections?: string
+}
+
+/** What `getMetricsReport` can be asked. */
+export interface GetMetricsReportQuery {
+  /** Skip the short cache. */
+  fresh?: boolean
+}
+
+/** What `streamMetrics` can be asked. */
+export interface StreamMetricsQuery {
+  /** Sections to include, separated by commas. */
+  sections?: string
+}
 
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
@@ -1019,6 +2873,32 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `listNotifications` can be asked. */
+export interface ListNotificationsQuery {
+  /** The id of the oldest one you have, to get the ones before it. */
+  before?: string
+  /** 50 when left out. */
+  limit?: number
+}
+
+/** What `getP2p` can be asked. */
+export interface GetP2pQuery {
+  /** A device's connection ID. */
+  device?: string
+}
+
+/** What `listP2pDevices` can be asked. */
+export interface ListP2pDevicesQuery {
+  /** Every profile's devices. Administrators only. */
+  all?: boolean
+}
+
+/** What `listP2pAttempts` can be asked. */
+export interface ListP2pAttemptsQuery {
+  /** Only this device's tries. */
+  device?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1055,6 +2935,12 @@ export interface ResetMenuPersonalQuery {
 export interface GetPictureQuery {
   width: number
   height: number
+}
+
+/** What `closeSyncRoom` can be asked. */
+export interface CloseSyncRoomQuery {
+  /** The caller's seat in the room. An administrator needs none. */
+  member?: string
 }
 
 const search = (query: object | undefined): string => {
@@ -1161,6 +3047,159 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
+/** The backups kept, the folder and schedule, and how the job going is. */
+export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
+
+/** Stop the backup or check going now. Fine when nothing runs. */
+export const cancelBackup = (http: Http, options?: Options): Promise<void> => http.none('POST', '/backup/cancel', undefined, options)
+
+/** Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready. */
+export const createBackup = (http: Http, body: BackupCreate, options?: Options): Promise<Task> => http.json('POST', '/backup/create', body, options)
+
+/**
+ * Download a backup with a link from linkBackup.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadBackupPath = (query: DownloadBackupQuery): string => `/backup/download${search(query)}`
+
+/** Download a backup with a link from linkBackup. */
+export const downloadBackup = (http: Http, query: DownloadBackupQuery, options?: Options): Promise<Response> => http.raw('GET', downloadBackupPath(query), undefined, options)
+
+/** About how large each part of a backup would be. */
+export const estimateBackup = (http: Http, options?: Options): Promise<BackupSizes> => http.json('GET', '/backup/estimate', undefined, options)
+
+/** Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe). */
+export const deleteBackup = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/backup/files/${segment(name)}`, undefined, options)
+
+/** Make a short-lived address to download a backup. Takes a confirmed session. */
+export const linkBackup = (http: Http, name: string, options?: Options): Promise<BackupLink> => http.json('POST', `/backup/files/${segment(name)}/link`, undefined, options)
+
+/** Choose the folder backups are kept in. Takes a confirmed session. */
+export const setBackupFolder = (http: Http, body: BackupFolder, options?: Options): Promise<BackupView> => http.json('PUT', '/backup/folder', body, options)
+
+/** Check a kept or uploaded backup from end to end, in the background. Nothing changes. */
+export const inspectBackup = (http: Http, body: BackupInspect, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/inspect', body, options)
+
+/** Take back a restore that waits for the next start. 409 while it is still being unpacked. */
+export const cancelRestore = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/backup/restore/request', undefined, options)
+
+/** Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in. */
+export const startRestore = (http: Http, body: BackupRestoreStart, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/start', body, options)
+
+/** Upload a backup ZIP, to be checked and restored. */
+export const uploadBackup = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/backup/restore/upload', undefined, options)
+
+/** Set the automatic backups. */
+export const setBackupSchedule = (http: Http, body: BackupScheduleChange, options?: Options): Promise<BackupSchedule> => http.json('PUT', '/backup/schedule', body, options)
+
+/** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
+export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
+
+/** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
+export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** The log settings, files and crash reports, and what is being recorded. */
+export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)
+
+/** Change the log settings. They take effect at once, and are kept for the next start. */
+export const changeLogSettings = (http: Http, body: LogSettingsChange, options?: Options): Promise<LogSettings> => http.json('PUT', '/logs', body, options)
+
+/**
+ * Download a support bundle, a ZIP of recent logs and crash reports, made now.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadLogBundlePath = (query?: DownloadLogBundleQuery): string => `/logs/bundle${search(query)}`
+
+/** Download a support bundle, a ZIP of recent logs and crash reports, made now. */
+export const downloadLogBundle = (http: Http, query?: DownloadLogBundleQuery, options?: Options): Promise<Response> => http.raw('GET', downloadLogBundlePath(query), undefined, options)
+
+/** What the support bundle would hold, and how much sanitizing changes. */
+export const previewLogBundle = (http: Http, query?: PreviewLogBundleQuery, options?: Options): Promise<BundlePreview> => http.json('GET', `/logs/bundle/preview${search(query)}`, undefined, options)
+
+/** Errors from the web app or an app, to go in the log. */
+export const reportClientErrors = (http: Http, body: ClientReport, options?: Options): Promise<void> => http.none('POST', '/logs/client', body, options)
+
+/** The crash reports, newest first. */
+export const listCrashes = (http: Http, options?: Options): Promise<CrashList> => http.json('GET', '/logs/crashes', undefined, options)
+
+/**
+ * One crash report as text, with secrets taken out.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCrashPath = (crashId: string, query?: GetCrashQuery): string => `/logs/crashes/${segment(crashId)}${search(query)}`
+
+/** One crash report as text, with secrets taken out. */
+export const getCrash = (http: Http, crashId: string, query?: GetCrashQuery, options?: Options): Promise<Response> => http.raw('GET', getCrashPath(crashId, query), undefined, options)
+
+/** Delete one crash report, and what was kept beside it. */
+export const deleteCrash = (http: Http, crashId: string, options?: Options): Promise<void> => http.none('DELETE', `/logs/crashes/${segment(crashId)}`, undefined, options)
+
+/** Mark a crash report as seen, so the banner stops pointing at it. */
+export const markCrashSeen = (http: Http, crashId: string, options?: Options): Promise<void> => http.none('POST', `/logs/crashes/${segment(crashId)}/seen`, undefined, options)
+
+/**
+ * Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadCrashPartPath = (crashId: string, part: string): string => `/logs/crashes/${segment(crashId)}/${segment(part)}`
+
+/** Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing). */
+export const downloadCrashPart = (http: Http, crashId: string, part: string, options?: Options): Promise<Response> => http.raw('GET', downloadCrashPartPath(crashId, part), undefined, options)
+
+/** Search and follow the log. */
+export const searchLogEntries = (http: Http, query?: SearchLogEntriesQuery, options?: Options): Promise<LogPage> => http.json('GET', `/logs/entries${search(query)}`, undefined, options)
+
+/**
+ * Download one log file, with secrets taken out.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadLogFilePath = (name: string): string => `/logs/files/${segment(name)}`
+
+/** Download one log file, with secrets taken out. */
+export const downloadLogFile = (http: Http, name: string, options?: Options): Promise<Response> => http.raw('GET', downloadLogFilePath(name), undefined, options)
+
+/** Show the log folder on the server's own screen. */
+export const openLogFolder = (http: Http, options?: Options): Promise<void> => http.none('POST', '/logs/open', undefined, options)
+
+/** Something just went wrong: save the last minutes as a crash report. */
+export const saveLogEvidence = (http: Http, body: SaveRequest, options?: Options): Promise<Crash> => http.json('POST', '/logs/save', body, options)
+
+/** What a support report starts with: the version, system, disk space and settings that matter, without secrets. */
+export const getLogSummary = (http: Http, options?: Options): Promise<LogSummary> => http.json('GET', '/logs/summary', undefined, options)
+
+/** The machine and the server, for the system screen. */
+export const getSystem = (http: Http, options?: Options): Promise<SystemFacts> => http.json('GET', '/system', undefined, options)
+
+/** Which statistics this account may see, and the ranges and series there are. */
+export const getMetricsCatalog = (http: Http, options?: Options): Promise<MetricsCatalog> => http.json('GET', '/system/metrics', undefined, options)
+
+/** What each disk says about its own health. */
+export const getMetricsDrives = (http: Http, options?: Options): Promise<DriveList> => http.json('GET', '/system/metrics/drives', undefined, options)
+
+/** Charts' worth of past readings. */
+export const getMetricsHistory = (http: Http, query: GetMetricsHistoryQuery, options?: Options): Promise<MetricsHistory> => http.json('GET', `/system/metrics/history${search(query)}`, undefined, options)
+
+/** One reading of how things are. */
+export const getMetricsNow = (http: Http, query?: GetMetricsNowQuery, options?: Options): Promise<MetricsNow> => http.json('GET', `/system/metrics/now${search(query)}`, undefined, options)
+
+/** The libraries and the server's upkeep, in one report. */
+export const getMetricsReport = (http: Http, query?: GetMetricsReportQuery, options?: Options): Promise<MetricsReport> => http.json('GET', `/system/metrics/report${search(query)}`, undefined, options)
+
+/**
+ * A reading every two seconds for as long as the connection stays open, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/system/metrics/stream${search(query)}`
+
+/** A reading every two seconds for as long as the connection stays open, as server-sent events. */
+export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
+
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
@@ -1213,6 +3252,86 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
+/** Your notifications, the newest first, with how many you haven't read. */
+export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
+
+/** Clear all your notifications. */
+export const clearNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('DELETE', '/me/notifications', undefined, options)
+
+/** How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits. */
+export const countNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('GET', '/me/notifications/count', undefined, options)
+
+/** Mark notifications as read. Without ids, all of yours. */
+export const readNotifications = (http: Http, body: NotificationsRead, options?: Options): Promise<NotificationCount> => http.json('POST', '/me/notifications/read', body, options)
+
+/** Which kinds of notification you get. Administrators' kinds are listed only to administrators. */
+export const getNotificationChoices = (http: Http, options?: Options): Promise<NotificationChoices> => http.json('GET', '/me/notifications/choices', undefined, options)
+
+/** Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only. */
+export const setNotificationChoices = (http: Http, body: NotificationChoices, options?: Options): Promise<NotificationChoices> => http.json('PUT', '/me/notifications/choices', body, options)
+
+/** Remove one of your notifications. */
+export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)
+
+/** The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back. */
+export const getNotificationChannels = (http: Http, options?: Options): Promise<NotificationChannels> => http.json('GET', '/notifications/channels', undefined, options)
+
+/** Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change. */
+export const saveNotificationChannels = (http: Http, body: NotificationChannelsSave, options?: Options): Promise<NotificationChannels> => http.json('PUT', '/notifications/channels', body, options)
+
+/** Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails. */
+export const testNotificationChannels = (http: Http, options?: Options): Promise<void> => http.none('POST', '/notifications/channels/test', undefined, options)
+
+/** What an app needs to reach this server from away with a private connection, when that is on. */
+export const getP2p = (http: Http, query?: GetP2pQuery, options?: Options): Promise<P2pInfo> => http.json('GET', `/p2p${search(query)}`, undefined, options)
+
+/** The devices on the list that may connect with a private connection, with how each is connected now. */
+export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?: Options): Promise<P2pDeviceList> => http.json('GET', `/p2p/devices${search(query)}`, undefined, options)
+
+/** Put the device you are signed in on onto the list, under your profile. */
+export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
+
+/** Take a device off the list. Its connections close at once. */
+export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+
+/** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
+export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Type in the code a device away from home is showing, to sign that device in. */
+export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
+
+/** The owner's choices for private connections. WittyRelay keys are never sent back. */
+export const getP2pSettings = (http: Http, options?: Options): Promise<P2pSettingsView> => http.json('GET', '/p2p/settings', undefined, options)
+
+/** Change the choices. What is left out stays. */
+export const updateP2pSettings = (http: Http, body: P2pSettingsChange, options?: Options): Promise<P2pSettingsView> => http.json('PUT', '/p2p/settings', body, options)
+
+/** How private connections are doing now, with a checklist in plain words and a verdict. */
+export const getP2pStatus = (http: Http, options?: Options): Promise<P2pStatus> => http.json('GET', '/p2p/status', undefined, options)
+
+/** Check whether a device away from home can reach this server, one thing at a time. */
+export const checkP2p = (http: Http, options?: Options): Promise<P2pCheckResult> => http.json('POST', '/p2p/check', undefined, options)
+
+/**
+ * Connect to this server the way an app away from home would, from a second node made for the test.
+ *
+ * Not built yet.
+ */
+export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> => http.json('POST', '/p2p/test', undefined, options)
+
+/** Give the server a new connection key, and so a new ID. */
+export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
+
+/**
+ * Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+ *
+ * Not built yet.
+ */
+export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
+
+/** The tries devices made at connecting from away, the newest first, with the step where each failed. */
+export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
+
 /**
  * Say what this device can play, and get the best way to play the title on it.
  *
@@ -1226,6 +3345,80 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  * Not built yet.
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
+
+/** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
+export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)
+
+/** Every account, and whether it may control devices that are signed in as other accounts. */
+export const listRemoteControlAccounts = (http: Http, options?: Options): Promise<RemoteAccountList> => http.json('GET', '/remote-control/accounts', undefined, options)
+
+/** Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once. */
+export const setRemoteControlAccount = (http: Http, accountId: string, body: RemoteAccountChange, options?: Options): Promise<RemoteAccount> => http.json('PUT', `/remote-control/accounts/${segment(accountId)}`, body, options)
+
+/** The devices this profile may see and control. */
+export const listRemoteDevices = (http: Http, options?: Options): Promise<RemoteDeviceList> => http.json('GET', '/remote-control/devices', undefined, options)
+
+/** A device says it can be controlled. Announcing again with the same deviceId comes back as the same device. */
+export const announceRemoteDevice = (http: Http, body: RemoteAnnounce, options?: Options): Promise<RemoteAnnounced> => http.json('POST', '/remote-control/devices', body, options)
+
+/** A device asks to be forgotten. A device of another sign-in answers like one that isn't there. */
+export const forgetRemoteDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/remote-control/devices/${segment(deviceId)}`, undefined, options)
+
+/**
+ * The channel a device keeps open to receive commands, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const openRemoteChannelPath = (deviceId: string): string => `/remote-control/devices/${segment(deviceId)}/channel`
+
+/** The channel a device keeps open to receive commands, as server-sent events. */
+export const openRemoteChannel = (http: Http, deviceId: string, options?: Options): Promise<Response> => http.raw('GET', openRemoteChannelPath(deviceId), undefined, options)
+
+/** A device says what it is playing and how it is. It is also the device's heartbeat. */
+export const reportRemoteState = (http: Http, deviceId: string, body: RemoteDeviceState, options?: Options): Promise<RemoteStateTaken> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/state`, body, options)
+
+/** A device answers a command it was sent, done or not. */
+export const answerRemoteCommand = (http: Http, deviceId: string, body: RemoteAnswer, options?: Options): Promise<void> => http.none('POST', `/remote-control/devices/${segment(deviceId)}/ack`, body, options)
+
+/** Ask a device to do something, and wait for its answer. 200 means the device said it did it. */
+export const sendRemoteCommand = (http: Http, deviceId: string, body: RemoteCommand, options?: Options): Promise<RemoteCommandDone> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/commands`, body, options)
+
+/**
+ * For controllers: the devices this profile may control, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamRemoteEventsPath = (): string => '/remote-control/events'
+
+/** For controllers: the devices this profile may control, as server-sent events. */
+export const streamRemoteEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamRemoteEventsPath(), undefined, options)
+
+/** The remote access settings (the way in from away from home) and how they stand. */
+export const getRemote = (http: Http, options?: Options): Promise<RemoteView> => http.json('GET', '/remote', undefined, options)
+
+/** Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change. */
+export const changeRemote = (http: Http, body: RemoteChange, options?: Options): Promise<RemoteView> => http.json('PATCH', '/remote', body, options)
+
+/** How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else. */
+export const getRemoteStatus = (http: Http, options?: Options): Promise<RemoteStatus> => http.json('GET', '/remote/status', undefined, options)
+
+/** Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step. */
+export const checkRemote = (http: Http, options?: Options): Promise<RemoteCheck> => http.json('POST', '/remote/check', undefined, options)
+
+/** Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status. */
+export const lookForRouter = (http: Http, options?: Options): Promise<RemoteRouter> => http.json('POST', '/remote/router', undefined, options)
+
+/** Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt. */
+export const obtainCertificate = (http: Http, options?: Options): Promise<RemoteView> => http.json('POST', '/remote/certificate', undefined, options)
+
+/** Let everyone try signing in again, after wrong passwords made them wait. */
+export const clearRemoteLockouts = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/remote/lockouts', undefined, options)
+
+/** Sign out every device whose sign-in crossed the internet without encryption. */
+export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteEnded> => http.json('DELETE', '/remote/plain-sessions', undefined, options)
+
+/** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
+export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
 
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
@@ -1360,6 +3553,12 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
+/** End a watch party for everyone. The host may, and so may an administrator. */
+export const closeSyncRoom = (http: Http, roomId: string, query?: CloseSyncRoomQuery, options?: Options): Promise<void> => http.none('DELETE', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/** Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty. */
+export const leaveSyncRoom = (http: Http, roomId: string, body: SyncSeat, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/leave`, body, options)
+
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
@@ -1371,3 +3570,25 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
+export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)
+
+/** Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub. */
+export const checkForUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/check', undefined, options)
+
+/** Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't. */
+export const applyUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/apply', undefined, options)
+
+/** Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't. */
+export const fetchUpdateInstaller = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/installer', undefined, options)
+
+/**
+ * The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getUpdateInstallerPath = (): string => '/update/installer'
+
+/** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
+export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)

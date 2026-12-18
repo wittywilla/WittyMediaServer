@@ -13,7 +13,8 @@ use std::{
 use axum::{Router, body::Body};
 use hyper::{Request, body::Incoming, server::conn::http1};
 use hyper_util::{
-    rt::{TokioIo, TokioTimer},
+    rt::{TokioExecutor, TokioIo, TokioTimer},
+    server::conn::auto,
     service::TowerToHyperService,
 };
 use socket2::{Domain, Protocol, Socket, Type};
@@ -56,6 +57,52 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
     socket.listen(256)?;
     socket.set_nonblocking(true)?;
     TcpListener::from_std(socket.into())
+}
+
+/// The way connections on the encrypted port are spoken to (HTTP/1.1 and HTTP/2).
+fn builder() -> auto::Builder<TokioExecutor> {
+    let mut http = auto::Builder::new(TokioExecutor::new());
+    // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
+    // memory, so they're small: headers fit, and bodies are streamed through them.
+    http.http1().timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
+    http.http2()
+        .timer(TokioTimer::new())
+        .keep_alive_interval(Duration::from_secs(60))
+        .max_concurrent_streams(64)
+        .initial_connection_window_size(256 << 10)
+        .initial_stream_window_size(64 << 10)
+        .max_send_buf_size(64 << 10)
+        .max_header_list_size(32 << 10);
+    http
+}
+
+/// What the encrypted port does with each connection that has finished its handshake: the same answers as the home
+/// port, from the same router.
+pub(crate) fn https_handler(router: Router) -> wms_remote::https::Handler {
+    let http = Arc::new(builder());
+    Arc::new(move |accepted: wms_remote::https::Accepted| {
+        let (http, router) = (Arc::clone(&http), router.clone());
+        tokio::spawn(async move {
+            let wms_remote::https::Accepted { stream, peer, guard, mut closing } = accepted;
+            let _guard = guard;
+            let router = router.map_request(move |mut request: Request<Incoming>| {
+                request.extensions_mut().insert(Peer(peer));
+                request.extensions_mut().insert(crate::Secure);
+                request.map(Body::new)
+            });
+            let connection =
+                http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router));
+            tokio::select! {
+                done = connection => {
+                    if let Err(error) = done {
+                        tracing::debug!(%error, "an encrypted connection ended badly");
+                    }
+                }
+                // The port was closed or changed: what is open is let go.
+                _ = closing.changed() => {}
+            }
+        });
+    })
 }
 
 /// Answers on `listener` until `stop` is done, then lets open requests finish.

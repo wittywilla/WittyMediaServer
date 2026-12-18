@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    P2p(#[from] wms_p2p::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -140,7 +142,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder, &_log));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -157,6 +159,7 @@ async fn start(
     updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    kept: &commands::Kept,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
@@ -168,7 +171,23 @@ async fn start(
             None
         }
     };
-    let core = Core::new(db).await?;
+    // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
+    let backups = wms_backup::Service::open(
+        db.clone(),
+        commands::backup_folders(&config),
+        env!("CARGO_PKG_VERSION"),
+        wms_backup::Rules::new(commands::backup_protected(&config)),
+    )
+    .await
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let schedule = tokio::spawn({
+        let backups = backups.clone();
+        async move { backups.serve().await }
+    });
+    let diag = commands::diag::start(&config, &db, kept).await;
+    let core = Core::new(db.clone()).await?;
+    // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
+    let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(wms_p2p::NoHelper)).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -199,6 +218,19 @@ async fn start(
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
     }
+    let notify = commands::areas::notifications(&db).await?;
+    let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
+    // Sends on what is queued for administrators' channels; asleep while nothing is.
+    let sending = tokio::spawn({
+        let notify = notify.clone();
+        async move { notify.run(std::future::pending()).await }
+    });
+    p2p.set_http_port(address.port());
+    p2p.set_port_override(config.p2p_port);
+    match core.settings().await {
+        Ok(settings) => p2p.resume(&settings.server_name).await,
+        Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
+    }
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
@@ -206,12 +238,16 @@ async fn start(
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // The checks sleep until due; the updater asks for a restart once new files are in place.
-    let (checks, updated) = match updating {
+    let (checks, updater, updated) = match updating {
         Some(commands::Updating { updater, restarter }) => {
-            let checks = tokio::spawn(async move { updater.run(|| true).await });
-            (Some(checks), restarter)
+            // The setting is a flag the settings keep up to date: turning checks off needs no polling.
+            let checks = tokio::spawn({
+                let (updater, core) = (updater.clone(), core.clone());
+                async move { updater.run(move || core.update_check_enabled()).await }
+            });
+            (Some(checks), Some(updater), restarter)
         }
-        None => (None, wms_instance::restart::Restarter::new()),
+        None => (None, None, wms_instance::restart::Restarter::new()),
     };
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -237,18 +273,37 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
+    let app = match updater {
+        Some(updater) => app.updater(updater),
+        None => app,
+    };
+    let app = match diag {
+        Some(diag) => app.diag(diag),
+        None => app,
+    };
+    let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
+    let together_tasks = together.start();
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
     wms_http::serve(listener, app.router(), stop).await;
+    // Closes the encrypted port, and takes back what the router was asked for.
+    remote.stop().await;
+    sending.abort();
+    p2p.shutdown();
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;
     }
+    for task in together_tasks {
+        task.abort();
+    }
     if let Some(checks) = checks {
         checks.abort();
     }
+    schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {

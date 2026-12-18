@@ -35,6 +35,18 @@ impl Core {
         &self.inner.setup_code
     }
 
+    /// Checks a setup code, counting wrong ones against the address like wrong passwords. Whoever may use the setup
+    /// code on a server with no accounts may also bring a backup back, so this is shared.
+    pub fn check_setup_code(&self, code: &str, address: IpAddr) -> Result<(), Error> {
+        self.inner.guessing.begin(address, None)?;
+        let tidy = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
+        if !bool::from(tidy(code).as_bytes().ct_eq(tidy(self.setup_code()).as_bytes())) {
+            return Err(Error::SetupCode);
+        }
+        self.inner.guessing.right(address, None);
+        Ok(())
+    }
+
     /// Makes the first account, an administrator, and signs it in. `code` is `None` only for someone at the server's
     /// own computer.
     pub async fn create_first_account(
@@ -51,12 +63,7 @@ impl Core {
             return Err(DONE);
         }
         if let Some(code) = code {
-            self.inner.guessing.begin(address, None)?;
-            let tidy = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
-            if !bool::from(tidy(code).as_bytes().ct_eq(tidy(self.setup_code()).as_bytes())) {
-                return Err(Error::SetupCode);
-            }
-            self.inner.guessing.right(address, None);
+            self.check_setup_code(code, address)?;
         }
         let new = accounts::New::check(name, Role::Admin, Some(self.inner.passwords.hash(password).await?), None)?;
         let write = self.inner.db.write(move |tx| {

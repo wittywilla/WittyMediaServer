@@ -1,0 +1,497 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Logs, crash reports, the system screen and the statistics. The rules are in `wms_diag::service`.
+
+use std::{collections::BTreeMap, convert::Infallible};
+
+use axum::{
+    body::Body,
+    response::{IntoResponse, Response},
+};
+use bytes::Bytes;
+use futures_util::stream;
+use http::{HeaderName, HeaderValue, StatusCode, header};
+use serde::{Serialize, de::DeserializeOwned};
+use witty_client_api::types::*;
+use wms_api::{
+    Outcome, Problem,
+    server::{LogsApi, SystemApi},
+};
+use wms_diag::service::{self as diag, Diag};
+
+use super::{problem, unavailable};
+use crate::{App, Caller};
+
+/// What the service says went wrong, as the contract says it.
+fn failed(error: diag::Error) -> Problem {
+    let words = error.to_string();
+    match error {
+        diag::Error::Invalid { field, .. } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+        }
+        diag::Error::NotFound => Problem::not_found(),
+        diag::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Another search is running")
+            .detail(words)
+            .retry_after(std::time::Duration::from_secs(5)),
+        diag::Error::TooSoon(_) => {
+            Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_soon", "That was done a moment ago")
+                .detail(words)
+                .retry_after(std::time::Duration::from_secs(10))
+        }
+        diag::Error::Limited(_) => Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many")
+            .detail(words)
+            .retry_after(std::time::Duration::from_secs(60)),
+        diag::Error::Db(_) | diag::Error::System(_) => Problem::internal(&words),
+    }
+}
+
+/// The same words on both sides: a view of the service as the contract's type.
+fn same<T: Serialize, U: DeserializeOwned>(view: &T) -> Result<U, Problem> {
+    let value = serde_json::to_value(view).map_err(|e| Problem::internal(&e))?;
+    serde_json::from_value(value).map_err(|e| Problem::internal(&e))
+}
+
+fn text(body: String, extra: &[(HeaderName, String)]) -> Response {
+    let mut response = (StatusCode::OK, body).into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    for (name, value) in extra {
+        if let Ok(value) = HeaderValue::from_str(value) {
+            headers.insert(name.clone(), value);
+        }
+    }
+    response
+}
+
+fn attachment(name: &str) -> (HeaderName, String) {
+    (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))
+}
+
+/// Whether a request asks for a yes: anything but a plain no.
+fn flag(v: Option<bool>) -> bool {
+    v.unwrap_or(false)
+}
+
+impl App {
+    fn service(&self, what: &str) -> Result<&Diag, Problem> {
+        self.diag.as_ref().ok_or_else(|| unavailable(what))
+    }
+
+    fn logs(&self) -> Result<&Diag, Problem> {
+        self.service("Logs aren't available on this server.")
+    }
+
+    fn system(&self) -> Result<&Diag, Problem> {
+        self.service("The system screen and statistics aren't available on this server.")
+    }
+
+    /// What this account may see of the statistics: whether any, and whether the whole machine.
+    async fn metrics_access(&self, caller: &Caller) -> Result<(bool, bool), Problem> {
+        let viewer = caller.viewer()?;
+        if viewer.is_admin() {
+            return Ok((true, true));
+        }
+        let visible = match self.system()?.stats_viewers().await.as_str() {
+            "everyone" => true,
+            "adults" => viewer.account.role.is_adult(),
+            _ => false,
+        };
+        Ok((visible, false))
+    }
+
+    async fn metrics_visible(&self, caller: &Caller) -> Result<bool, Problem> {
+        let (visible, full) = self.metrics_access(caller).await?;
+        if visible {
+            Ok(full)
+        } else {
+            Err(Problem::new(StatusCode::FORBIDDEN, "stats_hidden", "Statistics aren't available to this account")
+                .detail("The owner has chosen who may see statistics, and this account isn't one of them."))
+        }
+    }
+
+    async fn metrics_now(&self, caller: &Caller, full: bool, sections: &Option<String>) -> Result<MetricsNow, Problem> {
+        let diag = self.system()?;
+        let asked: Vec<&str> = sections.as_deref().unwrap_or_default().split(',').filter(|s| !s.is_empty()).collect();
+        let want = |id: &str| (full || id == "server") && (asked.is_empty() || asked.contains(&id));
+        let sample = if full
+            && ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s))
+        {
+            Some(diag.reading().await)
+        } else {
+            None
+        };
+        let now = jiff::Timestamp::now().as_second();
+        let mut out = serde_json::json!({ "time": sample.as_ref().map_or(now, |s| s.time.max(now)) });
+        if let Some(map) = out.as_object_mut() {
+            let mut put = |k: &str, v: serde_json::Value| {
+                map.insert(k.into(), v);
+            };
+            if want("server") {
+                let name = if full { self.core.settings().await.map_err(problem)?.server_name } else { String::new() };
+                put(
+                    "server",
+                    serde_json::json!({
+                        "name": (!name.is_empty()).then_some(name),
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "os": std::env::consts::OS,
+                        "arch": std::env::consts::ARCH,
+                        "uptimeSec": diag.uptime_secs(),
+                    }),
+                );
+            }
+            if let Some(s) = sample {
+                let mut keep = |on: bool, k: &str, v: serde_json::Value| {
+                    if on && !v.is_null() {
+                        put(k, v);
+                    }
+                };
+                let json = |v: &dyn erased::Json| v.value();
+                keep(want("cpu") || want("temperature"), "cpu", json(&s.cpu));
+                keep(want("memory"), "memory", json(&s.memory));
+                keep(want("disks") || want("diskio"), "disks", json(&s.disks));
+                keep(want("disks") || want("diskio"), "volumes", json(&s.volumes));
+                keep(want("network"), "net", json(&s.net));
+                keep(want("process"), "process", json(&s.process));
+            }
+            if want("gpu") {
+                let gpus = diag.gpus().await;
+                if !gpus.is_empty() {
+                    map.insert("gpu".into(), serde_json::to_value(gpus).map_err(|e| Problem::internal(&e))?);
+                }
+            }
+        }
+        let _ = caller;
+        serde_json::from_value(out).map_err(|e| Problem::internal(&e))
+    }
+}
+
+mod erased {
+    /// Something that can be written as JSON.
+    pub trait Json {
+        fn value(&self) -> serde_json::Value;
+    }
+    impl<T: serde::Serialize> Json for T {
+        fn value(&self) -> serde_json::Value {
+            serde_json::to_value(self).unwrap_or_default()
+        }
+    }
+}
+
+fn event_stream(body: impl futures_util::Stream<Item = Result<Bytes, Infallible>> + Send + 'static) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream")),
+        (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        // Asks nginx not to hold events back until it has a bufferful.
+        (HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no")),
+    ];
+    (headers, Body::from_stream(body)).into_response()
+}
+
+/// Opens a folder in the computer's file manager, on its own screen.
+fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut child = std::process::Command::new(program)
+        .arg(dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    // Waited for apart, so it doesn't stay in the process list.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+impl App {
+    async fn known(&self, caller: &Caller) -> diag::Known {
+        let mut known = diag::Known::default();
+        let Ok(viewer) = caller.viewer() else { return known };
+        if let Ok(accounts) = self.core.accounts(viewer).await {
+            known.users = accounts.into_iter().map(|a| a.name).collect();
+        }
+        if let Ok(libraries) = self.core.libraries(viewer).await {
+            known.libraries = libraries.into_iter().map(|l| l.name).collect();
+        }
+        known
+    }
+}
+
+impl LogsApi for App {
+    async fn get_log_settings(&self, caller: Caller) -> Outcome<LogSettings> {
+        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        Ok(same::<_, LogSettings>(&view)?.into())
+    }
+
+    async fn change_log_settings(&self, caller: Caller, body: LogSettingsChange) -> Outcome<LogSettings> {
+        let diag = self.logs()?;
+        let change = diag::LogChange {
+            on: body.on,
+            level: body.level,
+            dir: body.dir,
+            levels: body.levels.map(|v| v.into_iter().map(|l| (l.area, l.level)).collect()),
+            modules: body.modules.map(|v| {
+                v.into_iter()
+                    .map(|m| (m.id, diag::ModuleChange { level: m.level, topics: m.topics }))
+                    .collect::<BTreeMap<_, _>>()
+            }),
+            modules_seen: body.modules_seen.unwrap_or(false),
+            // The contract keeps it from 0 to 240.
+            record_minutes: body.record_minutes.map(|m| u32::try_from(m).unwrap_or(0)),
+            flight: body.flight,
+            trace: body.trace,
+        };
+        diag.change(change).await.map_err(failed)?;
+        let view = diag.logs(caller.origin.here).await.map_err(failed)?;
+        Ok(same::<_, LogSettings>(&view)?.into())
+    }
+
+    async fn download_log_bundle(&self, caller: Caller, query: DownloadLogBundleQuery) -> Outcome<Response> {
+        let asked = diag::BundleAsked {
+            days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
+            sanitize: query.sanitize.unwrap_or(true),
+            known: self.known(&caller).await,
+        };
+        let (name, zip) = self.logs()?.bundle(asked).await.map_err(failed)?;
+        let mut response = (StatusCode::OK, zip).into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        if let Ok(v) = HeaderValue::from_str(&attachment(&name).1) {
+            headers.insert(header::CONTENT_DISPOSITION, v);
+        }
+        Ok(response.into())
+    }
+
+    async fn preview_log_bundle(&self, caller: Caller, query: PreviewLogBundleQuery) -> Outcome<BundlePreview> {
+        let asked = diag::BundleAsked {
+            days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
+            sanitize: query.sanitize.unwrap_or(true),
+            known: self.known(&caller).await,
+        };
+        let preview = self.logs()?.bundle_preview(asked).await.map_err(failed)?;
+        Ok(same::<_, BundlePreview>(&preview)?.into())
+    }
+
+    async fn report_client_errors(&self, caller: Caller, body: ClientReport) -> Outcome<()> {
+        let diag = self.logs()?;
+        let account = &caller.viewer()?.account;
+        let report = diag::ClientReport {
+            app: body.app.unwrap_or_default(),
+            version: body.version.unwrap_or_default(),
+            device: body.device.unwrap_or_default(),
+            events: body
+                .events
+                .into_iter()
+                .map(|e| diag::ClientEvent {
+                    level: e.level.unwrap_or_else(|| "error".into()),
+                    kind: e.kind.unwrap_or_default(),
+                    message: e.message,
+                    stack: e.stack.unwrap_or_default(),
+                    page: e.page.unwrap_or_default(),
+                    session: e.session.unwrap_or_default(),
+                    request: e.request.unwrap_or_default(),
+                    module: e.module.unwrap_or_default(),
+                    count: e.count.and_then(|c| u32::try_from(c).ok()).unwrap_or(1),
+                })
+                .collect(),
+        };
+        diag.client_report(account.id, &account.name, caller.agent.as_deref().unwrap_or_default(), &report)
+            .map_err(failed)?;
+        Ok(().into())
+    }
+
+    async fn list_crashes(&self, _: Caller) -> Outcome<CrashList> {
+        Ok(CrashList { crashes: same(&self.logs()?.crashes())? }.into())
+    }
+
+    async fn get_crash(&self, _: Caller, crash_id: String, query: GetCrashQuery) -> Outcome<Response> {
+        let body = self.logs()?.crash(&crash_id).map_err(failed)?;
+        let extra = if flag(query.download) { vec![attachment(&format!("{crash_id}.txt"))] } else { Vec::new() };
+        Ok(text(body, &extra).into())
+    }
+
+    async fn delete_crash(&self, _: Caller, crash_id: String) -> Outcome<()> {
+        self.logs()?.crash_delete(&crash_id).map_err(failed)?;
+        Ok(().into())
+    }
+
+    async fn mark_crash_seen(&self, _: Caller, crash_id: String) -> Outcome<()> {
+        self.logs()?.crash_seen(&crash_id).map_err(failed)?;
+        Ok(().into())
+    }
+
+    async fn download_crash_part(&self, _: Caller, crash_id: String, part: String) -> Outcome<Response> {
+        let found = self.logs()?.crash_part(&crash_id, &part).map_err(failed)?;
+        let bytes = tokio::fs::read(&found.path).await.map_err(|_| Problem::not_found())?;
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        Ok(text(body, &[attachment(&format!("{crash_id}.{part}"))]).into())
+    }
+
+    async fn search_log_entries(&self, _: Caller, query: SearchLogEntriesQuery) -> Outcome<LogPage> {
+        let asked = diag::EntriesAsked {
+            level: query.level,
+            cat: query
+                .cat
+                .map(|c| c.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect())
+                .unwrap_or_default(),
+            session: query.session,
+            module: query.module,
+            kind: query.kind,
+            q: query.q,
+            after: query.after.and_then(|a| u64::try_from(a).ok()),
+            before: query.before,
+            limit: query.limit.and_then(|l| u32::try_from(l).ok()),
+            history: flag(query.history),
+        };
+        let page = self.logs()?.entries(asked).await.map_err(failed)?;
+        Ok(same::<_, LogPage>(&page)?.into())
+    }
+
+    async fn download_log_file(&self, _: Caller, name: String) -> Outcome<Response> {
+        let rx = self.logs()?.log_file(&name).await.map_err(failed)?;
+        let body = Body::from_stream(stream::unfold(rx, |mut rx| async move {
+            rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx))
+        }));
+        let headers = [
+            (header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ];
+        let mut response = (headers, body).into_response();
+        if let Ok(v) = HeaderValue::from_str(&attachment(&name).1) {
+            response.headers_mut().insert(header::CONTENT_DISPOSITION, v);
+        }
+        Ok(response.into())
+    }
+
+    async fn open_log_folder(&self, caller: Caller) -> Outcome<()> {
+        let diag = self.logs()?;
+        if !caller.origin.here {
+            return Err(Problem::new(
+                StatusCode::NOT_IMPLEMENTED,
+                "not_here",
+                "The folder can only be opened on the server's own screen",
+            )
+            .detail("Open it from the server's own computer, or download the logs instead."));
+        }
+        open_folder(&diag.log_dir()).map_err(|e| {
+            Problem::new(StatusCode::NOT_IMPLEMENTED, "cannot_open", "The folder couldn't be opened")
+                .detail(e.to_string())
+        })?;
+        Ok(().into())
+    }
+
+    async fn save_log_evidence(&self, caller: Caller, body: SaveRequest) -> Outcome<Crash> {
+        let who = caller.viewer()?.account.name.clone();
+        let made = self.logs()?.save(&who, body.note.as_deref().unwrap_or_default()).await.map_err(failed)?;
+        Ok(same::<_, Crash>(&made)?.into())
+    }
+
+    async fn get_log_summary(&self, caller: Caller) -> Outcome<LogSummary> {
+        let mut libraries = BTreeMap::new();
+        for l in self.core.libraries(caller.viewer()?).await.map_err(problem)? {
+            *libraries.entry(l.kind.word().to_owned()).or_insert(0usize) += 1;
+        }
+        let summary = self.logs()?.summary(libraries).await;
+        Ok(same::<_, LogSummary>(&summary)?.into())
+    }
+}
+
+impl SystemApi for App {
+    async fn get_system(&self, _: Caller) -> Outcome<SystemFacts> {
+        let address = self.network.address();
+        let facts = self.system()?.system(address.ip(), address.port()).await;
+        Ok(same::<_, SystemFacts>(&facts)?.into())
+    }
+
+    async fn get_metrics_catalog(&self, caller: Caller) -> Outcome<MetricsCatalog> {
+        let diag = self.system()?;
+        let (visible, full) = self.metrics_access(&caller).await?;
+        let mut view = serde_json::json!({
+            "access": { "visible": visible, "full": full },
+            "sections": [], "series": [], "ranges": [], "everySec": 2,
+        });
+        if visible {
+            let catalog = serde_json::to_value(diag.catalog(full).await).map_err(|e| Problem::internal(&e))?;
+            view["sections"] = catalog["sections"].clone();
+            view["series"] = catalog["series"].clone();
+            view["ranges"] = catalog["ranges"].clone();
+        }
+        Ok(serde_json::from_value::<MetricsCatalog>(view).map_err(|e| Problem::internal(&e))?.into())
+    }
+
+    async fn get_metrics_drives(&self, _: Caller) -> Outcome<DriveList> {
+        Ok(DriveList { drives: same(&self.system()?.drives().await)? }.into())
+    }
+
+    async fn get_metrics_history(&self, _: Caller, query: GetMetricsHistoryQuery) -> Outcome<MetricsHistory> {
+        let series: Vec<String> =
+            query.series.unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect();
+        let history = self.system()?.history(&query.range, &series).await.map_err(failed)?;
+        Ok(same::<_, MetricsHistory>(&history)?.into())
+    }
+
+    async fn get_metrics_now(&self, caller: Caller, query: GetMetricsNowQuery) -> Outcome<MetricsNow> {
+        let full = self.metrics_visible(&caller).await?;
+        Ok(self.metrics_now(&caller, full, &query.sections).await?.into())
+    }
+
+    async fn get_metrics_report(&self, caller: Caller, query: GetMetricsReportQuery) -> Outcome<MetricsReport> {
+        let full = self.metrics_visible(&caller).await?;
+        let diag = self.system()?;
+        let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
+        let mut report = serde_json::json!({
+            "generatedAt": jiff::Timestamp::now().as_second(),
+            "libraries": libraries.iter().map(|l| serde_json::json!({
+                "id": l.id.to_string(), "name": l.name, "kind": l.kind.word(),
+            })).collect::<Vec<_>>(),
+        });
+        if full {
+            let upkeep =
+                serde_json::to_value(diag.upkeep(flag(query.fresh)).await).map_err(|e| Problem::internal(&e))?;
+            for key in ["database", "caches", "logs"] {
+                report[key] = upkeep[key].clone();
+            }
+        }
+        Ok(serde_json::from_value::<MetricsReport>(report).map_err(|e| Problem::internal(&e))?.into())
+    }
+
+    async fn stream_metrics(&self, caller: Caller, query: StreamMetricsQuery) -> Outcome<Response> {
+        let full = self.metrics_visible(&caller).await?;
+        let diag = self.system()?.clone();
+        let slot = diag.take_stream(caller.viewer()?.account.id).map_err(failed)?;
+        let watch = diag.watch_metrics();
+        let changed = diag.metrics_changed();
+        let state = (self.clone(), caller, full, query.sections, changed, true, (slot, watch));
+        let body = stream::unfold(state, |(app, caller, full, sections, mut changed, first, keep)| async move {
+            if !first {
+                let quiet = tokio::time::sleep(std::time::Duration::from_secs(30));
+                tokio::select! {
+                    moved = changed.changed() => {
+                        if moved.is_err() {
+                            return None;
+                        }
+                    }
+                    () = quiet => {
+                        let beat = Bytes::from_static(b":\n\n");
+                        return Some((Ok::<_, Infallible>(beat), (app, caller, full, sections, changed, false, keep)));
+                    }
+                }
+            }
+            if app.core.is_stopping() {
+                return None;
+            }
+            let now = app.metrics_now(&caller, full, &sections).await.ok()?;
+            let json = serde_json::to_string(&now).ok()?;
+            let sent = Bytes::from(format!("event: sample\ndata: {json}\n\n"));
+            Some((Ok(sent), (app, caller, full, sections, changed, false, keep)))
+        });
+        Ok(event_stream(body).into())
+    }
+}

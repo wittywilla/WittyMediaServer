@@ -247,6 +247,281 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getBackup", method: "GET", path: "/backup", auth: Auth::Public, planned: false, max_body: None },
+    Operation {
+        id: "cancelBackup",
+        method: "POST",
+        path: "/backup/cancel",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "createBackup",
+        method: "POST",
+        path: "/backup/create",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "downloadBackup",
+        method: "GET",
+        path: "/backup/download",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "estimateBackup",
+        method: "GET",
+        path: "/backup/estimate",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "deleteBackup",
+        method: "DELETE",
+        path: "/backup/files/{name}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "linkBackup",
+        method: "POST",
+        path: "/backup/files/{name}/link",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setBackupFolder",
+        method: "PUT",
+        path: "/backup/folder",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "inspectBackup",
+        method: "POST",
+        path: "/backup/restore/inspect",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "cancelRestore",
+        method: "DELETE",
+        path: "/backup/restore/request",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "startRestore",
+        method: "POST",
+        path: "/backup/restore/start",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "uploadBackup",
+        method: "POST",
+        path: "/backup/restore/upload",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setBackupSchedule",
+        method: "PUT",
+        path: "/backup/schedule",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "undoRestore",
+        method: "POST",
+        path: "/backup/undo",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "restoreResetCopy",
+        method: "POST",
+        path: "/reset/restore",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getLogSettings", method: "GET", path: "/logs", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "changeLogSettings",
+        method: "PUT",
+        path: "/logs",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "downloadLogBundle",
+        method: "GET",
+        path: "/logs/bundle",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "previewLogBundle",
+        method: "GET",
+        path: "/logs/bundle/preview",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "reportClientErrors",
+        method: "POST",
+        path: "/logs/client",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(65536),
+    },
+    Operation {
+        id: "listCrashes",
+        method: "GET",
+        path: "/logs/crashes",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getCrash",
+        method: "GET",
+        path: "/logs/crashes/{crashId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "deleteCrash",
+        method: "DELETE",
+        path: "/logs/crashes/{crashId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "markCrashSeen",
+        method: "POST",
+        path: "/logs/crashes/{crashId}/seen",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "downloadCrashPart",
+        method: "GET",
+        path: "/logs/crashes/{crashId}/{part}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "searchLogEntries",
+        method: "GET",
+        path: "/logs/entries",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "downloadLogFile",
+        method: "GET",
+        path: "/logs/files/{name}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "openLogFolder",
+        method: "POST",
+        path: "/logs/open",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "saveLogEvidence",
+        method: "POST",
+        path: "/logs/save",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLogSummary",
+        method: "GET",
+        path: "/logs/summary",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getSystem", method: "GET", path: "/system", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "getMetricsCatalog",
+        method: "GET",
+        path: "/system/metrics",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMetricsDrives",
+        method: "GET",
+        path: "/system/metrics/drives",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMetricsHistory",
+        method: "GET",
+        path: "/system/metrics/history",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMetricsNow",
+        method: "GET",
+        path: "/system/metrics/now",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMetricsReport",
+        method: "GET",
+        path: "/system/metrics/report",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "streamMetrics",
+        method: "GET",
+        path: "/system/metrics/stream",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "listFolder", method: "GET", path: "/fs", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "listItems", method: "GET", path: "/items", auth: Auth::User, planned: true, max_body: None },
     Operation {
@@ -323,6 +598,170 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation {
+        id: "listNotifications",
+        method: "GET",
+        path: "/me/notifications",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearNotifications",
+        method: "DELETE",
+        path: "/me/notifications",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "countNotifications",
+        method: "GET",
+        path: "/me/notifications/count",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "readNotifications",
+        method: "POST",
+        path: "/me/notifications/read",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getNotificationChoices",
+        method: "GET",
+        path: "/me/notifications/choices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setNotificationChoices",
+        method: "PUT",
+        path: "/me/notifications/choices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeNotification",
+        method: "DELETE",
+        path: "/me/notifications/{notificationId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getNotificationChannels",
+        method: "GET",
+        path: "/notifications/channels",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "saveNotificationChannels",
+        method: "PUT",
+        path: "/notifications/channels",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "testNotificationChannels",
+        method: "POST",
+        path: "/notifications/channels/test",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getP2p", method: "GET", path: "/p2p", auth: Auth::User, planned: false, max_body: None },
+    Operation {
+        id: "listP2pDevices",
+        method: "GET",
+        path: "/p2p/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "addP2pDevice",
+        method: "POST",
+        path: "/p2p/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeP2pDevice",
+        method: "DELETE",
+        path: "/p2p/devices/{deviceId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "createP2pInvite",
+        method: "POST",
+        path: "/p2p/invite",
+        auth: Auth::Adult,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "joinP2p", method: "POST", path: "/p2p/join", auth: Auth::Adult, planned: false, max_body: None },
+    Operation {
+        id: "getP2pSettings",
+        method: "GET",
+        path: "/p2p/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "updateP2pSettings",
+        method: "PUT",
+        path: "/p2p/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getP2pStatus",
+        method: "GET",
+        path: "/p2p/status",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "checkP2p", method: "POST", path: "/p2p/check", auth: Auth::Admin, planned: false, max_body: None },
+    Operation { id: "testP2p", method: "POST", path: "/p2p/test", auth: Auth::Admin, planned: true, max_body: None },
+    Operation {
+        id: "rotateP2p",
+        method: "POST",
+        path: "/p2p/rotate",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "checkP2pRelay",
+        method: "POST",
+        path: "/p2p/relay-check",
+        auth: Auth::Admin,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "listP2pAttempts",
+        method: "GET",
+        path: "/p2p/attempts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
         id: "startPlayback",
         method: "POST",
         path: "/items/{itemId}/playback",
@@ -336,6 +775,159 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/playbacks/{playbackId}",
         auth: Auth::User,
         planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "getRemoteControl",
+        method: "GET",
+        path: "/remote-control",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listRemoteControlAccounts",
+        method: "GET",
+        path: "/remote-control/accounts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setRemoteControlAccount",
+        method: "PUT",
+        path: "/remote-control/accounts/{accountId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listRemoteDevices",
+        method: "GET",
+        path: "/remote-control/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "announceRemoteDevice",
+        method: "POST",
+        path: "/remote-control/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "forgetRemoteDevice",
+        method: "DELETE",
+        path: "/remote-control/devices/{deviceId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "openRemoteChannel",
+        method: "GET",
+        path: "/remote-control/devices/{deviceId}/channel",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "reportRemoteState",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/state",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(32768),
+    },
+    Operation {
+        id: "answerRemoteCommand",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/ack",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "sendRemoteCommand",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/commands",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "streamRemoteEvents",
+        method: "GET",
+        path: "/remote-control/events",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getRemote", method: "GET", path: "/remote", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "changeRemote",
+        method: "PATCH",
+        path: "/remote",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getRemoteStatus",
+        method: "GET",
+        path: "/remote/status",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "checkRemote",
+        method: "POST",
+        path: "/remote/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "lookForRouter",
+        method: "POST",
+        path: "/remote/router",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "obtainCertificate",
+        method: "POST",
+        path: "/remote/certificate",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearRemoteLockouts",
+        method: "DELETE",
+        path: "/remote/lockouts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "endPlainSessions",
+        method: "DELETE",
+        path: "/remote/plain-sessions",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "startRemoteTest",
+        method: "POST",
+        path: "/remote/test",
+        auth: Auth::Admin,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -456,6 +1048,22 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation {
+        id: "closeSyncRoom",
+        method: "DELETE",
+        path: "/syncplay/rooms/{roomId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "leaveSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/leave",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
@@ -470,6 +1078,39 @@ pub static OPERATIONS: &[Operation] = &[
         id: "cancelTask",
         method: "POST",
         path: "/tasks/{taskId}/cancel",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getUpdate", method: "GET", path: "/update", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "checkForUpdate",
+        method: "POST",
+        path: "/update/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "applyUpdate",
+        method: "POST",
+        path: "/update/apply",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "fetchUpdateInstaller",
+        method: "POST",
+        path: "/update/installer",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getUpdateInstaller",
+        method: "GET",
+        path: "/update/installer",
         auth: Auth::Admin,
         planned: false,
         max_body: None,
@@ -578,6 +1219,143 @@ pub trait AccountsApi: Host {
     ) -> impl Future<Output = Outcome<()>> + Send;
 }
 
+/// The `backup` operations.
+pub trait BackupApi: Host {
+    /// The backups kept, the folder and schedule, and how the job going is.
+    fn get_backup(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<BackupView>> + Send;
+    /// Stop the backup or check going now. Fine when nothing runs.
+    fn cancel_backup(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.
+    fn create_backup(&self, ctx: Self::Ctx, body: BackupCreate) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Download a backup with a link from linkBackup.
+    fn download_backup(
+        &self,
+        ctx: Self::Ctx,
+        query: DownloadBackupQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// About how large each part of a backup would be.
+    fn estimate_backup(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<BackupSizes>> + Send;
+    /// Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).
+    fn delete_backup(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Make a short-lived address to download a backup. Takes a confirmed session.
+    fn link_backup(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Outcome<BackupLink>> + Send;
+    /// Choose the folder backups are kept in. Takes a confirmed session.
+    fn set_backup_folder(&self, ctx: Self::Ctx, body: BackupFolder)
+    -> impl Future<Output = Outcome<BackupView>> + Send;
+    /// Check a kept or uploaded backup from end to end, in the background. Nothing changes.
+    fn inspect_backup(&self, ctx: Self::Ctx, body: BackupInspect) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Take back a restore that waits for the next start. 409 while it is still being unpacked.
+    fn cancel_restore(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Cancelled>> + Send;
+    /// Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.
+    fn start_restore(&self, ctx: Self::Ctx, body: BackupRestoreStart) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Upload a backup ZIP, to be checked and restored.
+    fn upload_backup(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Set the automatic backups.
+    fn set_backup_schedule(
+        &self,
+        ctx: Self::Ctx,
+        body: BackupScheduleChange,
+    ) -> impl Future<Output = Outcome<BackupSchedule>> + Send;
+    /// Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.
+    fn undo_restore(&self, ctx: Self::Ctx, body: BackupUndo) -> impl Future<Output = Outcome<Restarting>> + Send;
+    /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
+    fn restore_reset_copy(&self, ctx: Self::Ctx, body: BackupUndo) -> impl Future<Output = Outcome<Restarting>> + Send;
+}
+
+/// The `logs` operations.
+pub trait LogsApi: Host {
+    /// The log settings, files and crash reports, and what is being recorded.
+    fn get_log_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<LogSettings>> + Send;
+    /// Change the log settings. They take effect at once, and are kept for the next start.
+    fn change_log_settings(
+        &self,
+        ctx: Self::Ctx,
+        body: LogSettingsChange,
+    ) -> impl Future<Output = Outcome<LogSettings>> + Send;
+    /// Download a support bundle, a ZIP of recent logs and crash reports, made now.
+    fn download_log_bundle(
+        &self,
+        ctx: Self::Ctx,
+        query: DownloadLogBundleQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// What the support bundle would hold, and how much sanitizing changes.
+    fn preview_log_bundle(
+        &self,
+        ctx: Self::Ctx,
+        query: PreviewLogBundleQuery,
+    ) -> impl Future<Output = Outcome<BundlePreview>> + Send;
+    /// Errors from the web app or an app, to go in the log.
+    fn report_client_errors(&self, ctx: Self::Ctx, body: ClientReport) -> impl Future<Output = Outcome<()>> + Send;
+    /// The crash reports, newest first.
+    fn list_crashes(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<CrashList>> + Send;
+    /// One crash report as text, with secrets taken out.
+    fn get_crash(
+        &self,
+        ctx: Self::Ctx,
+        crash_id: String,
+        query: GetCrashQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Delete one crash report, and what was kept beside it.
+    fn delete_crash(&self, ctx: Self::Ctx, crash_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Mark a crash report as seen, so the banner stops pointing at it.
+    fn mark_crash_seen(&self, ctx: Self::Ctx, crash_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+    fn download_crash_part(
+        &self,
+        ctx: Self::Ctx,
+        crash_id: String,
+        part: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Search and follow the log.
+    fn search_log_entries(
+        &self,
+        ctx: Self::Ctx,
+        query: SearchLogEntriesQuery,
+    ) -> impl Future<Output = Outcome<LogPage>> + Send;
+    /// Download one log file, with secrets taken out.
+    fn download_log_file(&self, ctx: Self::Ctx, name: String) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Show the log folder on the server's own screen.
+    fn open_log_folder(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Something just went wrong: save the last minutes as a crash report.
+    fn save_log_evidence(&self, ctx: Self::Ctx, body: SaveRequest) -> impl Future<Output = Outcome<Crash>> + Send;
+    /// What a support report starts with: the version, system, disk space and settings that matter, without secrets.
+    fn get_log_summary(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<LogSummary>> + Send;
+}
+
+/// The `system` operations.
+pub trait SystemApi: Host {
+    /// The machine and the server, for the system screen.
+    fn get_system(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<SystemFacts>> + Send;
+    /// Which statistics this account may see, and the ranges and series there are.
+    fn get_metrics_catalog(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<MetricsCatalog>> + Send;
+    /// What each disk says about its own health.
+    fn get_metrics_drives(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<DriveList>> + Send;
+    /// Charts' worth of past readings.
+    fn get_metrics_history(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMetricsHistoryQuery,
+    ) -> impl Future<Output = Outcome<MetricsHistory>> + Send;
+    /// One reading of how things are.
+    fn get_metrics_now(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMetricsNowQuery,
+    ) -> impl Future<Output = Outcome<MetricsNow>> + Send;
+    /// The libraries and the server's upkeep, in one report.
+    fn get_metrics_report(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMetricsReportQuery,
+    ) -> impl Future<Output = Outcome<MetricsReport>> + Send;
+    /// A reading every two seconds for as long as the connection stays open, as server-sent events.
+    fn stream_metrics(
+        &self,
+        ctx: Self::Ctx,
+        query: StreamMetricsQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
 /// The `fs` operations.
 pub trait FsApi: Host {
     /// The folders and files in a folder of the server's computer, to pick a library's folders from.
@@ -649,6 +1427,108 @@ pub trait ModulesApi: Host {
     ) -> impl Future<Output = Outcome<Module>> + Send;
 }
 
+/// The `notifications` operations.
+pub trait NotificationsApi: Host {
+    /// Your notifications, the newest first, with how many you haven't read.
+    fn list_notifications(
+        &self,
+        ctx: Self::Ctx,
+        query: ListNotificationsQuery,
+    ) -> impl Future<Output = Outcome<NotificationList>> + Send;
+    /// Clear all your notifications.
+    fn clear_notifications(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+    fn count_notifications(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// Mark notifications as read. Without ids, all of yours.
+    fn read_notifications(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationsRead,
+    ) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    fn get_notification_choices(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationChoices>> + Send;
+    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    fn set_notification_choices(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationChoices,
+    ) -> impl Future<Output = Outcome<NotificationChoices>> + Send;
+    /// Remove one of your notifications.
+    fn remove_notification(
+        &self,
+        ctx: Self::Ctx,
+        notification_id: String,
+    ) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+    fn get_notification_channels(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationChannels>> + Send;
+    /// Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+    fn save_notification_channels(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationChannelsSave,
+    ) -> impl Future<Output = Outcome<NotificationChannels>> + Send;
+    /// Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+    fn test_notification_channels(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+}
+
+/// The `p2p` operations.
+pub trait P2pApi: Host {
+    /// What an app needs to reach this server from away with a private connection, when that is on.
+    fn get_p2p(&self, ctx: Self::Ctx, query: GetP2pQuery) -> impl Future<Output = Outcome<P2pInfo>> + Send;
+    /// The devices on the list that may connect with a private connection, with how each is connected now.
+    fn list_p2p_devices(
+        &self,
+        ctx: Self::Ctx,
+        query: ListP2pDevicesQuery,
+    ) -> impl Future<Output = Outcome<P2pDeviceList>> + Send;
+    /// Put the device you are signed in on onto the list, under your profile.
+    fn add_p2p_device(&self, ctx: Self::Ctx, body: P2pDeviceNew) -> impl Future<Output = Outcome<P2pDevice>> + Send;
+    /// Take a device off the list. Its connections close at once.
+    fn remove_p2p_device(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
+    fn create_p2p_invite(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pInviteRequest,
+    ) -> impl Future<Output = Outcome<P2pInvite>> + Send;
+    /// Type in the code a device away from home is showing, to sign that device in.
+    fn join_p2p(&self, ctx: Self::Ctx, body: P2pJoinRequest) -> impl Future<Output = Outcome<P2pJoin>> + Send;
+    /// The owner's choices for private connections. WittyRelay keys are never sent back.
+    fn get_p2p_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// Change the choices. What is left out stays.
+    fn update_p2p_settings(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pSettingsChange,
+    ) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// How private connections are doing now, with a checklist in plain words and a verdict.
+    fn get_p2p_status(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pStatus>> + Send;
+    /// Check whether a device away from home can reach this server, one thing at a time.
+    fn check_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pCheckResult>> + Send;
+    /// Connect to this server the way an app away from home would, from a second node made for the test.
+    fn test_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pTestResult>> + Send {
+        let _ = (ctx,);
+        async { Err(rt::Problem::planned("testP2p")) }
+    }
+    /// Give the server a new connection key, and so a new ID.
+    fn rotate_p2p(&self, ctx: Self::Ctx, body: Confirmation) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+    fn check_p2p_relay(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pRelayCheck,
+    ) -> impl Future<Output = Outcome<P2pRelayCheckResult>> + Send {
+        let _ = (ctx, body);
+        async { Err(rt::Problem::planned("checkP2pRelay")) }
+    }
+    /// The tries devices made at connecting from away, the newest first, with the step where each failed.
+    fn list_p2p_attempts(
+        &self,
+        ctx: Self::Ctx,
+        query: ListP2pAttemptsQuery,
+    ) -> impl Future<Output = Outcome<P2pAttemptList>> + Send;
+}
+
 /// The `playback` operations.
 pub trait PlaybackApi: Host {
     /// Say what this device can play, and get the best way to play the title on it.
@@ -666,6 +1546,82 @@ pub trait PlaybackApi: Host {
         let _ = (ctx, playback_id);
         async { Err(rt::Problem::planned("stopPlayback")) }
     }
+}
+
+/// The `remoteControl` operations.
+pub trait RemoteControlApi: Host {
+    /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+    fn get_remote_control(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteControlInfo>> + Send;
+    /// Every account, and whether it may control devices that are signed in as other accounts.
+    fn list_remote_control_accounts(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteAccountList>> + Send;
+    /// Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+    fn set_remote_control_account(
+        &self,
+        ctx: Self::Ctx,
+        account_id: String,
+        body: RemoteAccountChange,
+    ) -> impl Future<Output = Outcome<RemoteAccount>> + Send;
+    /// The devices this profile may see and control.
+    fn list_remote_devices(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteDeviceList>> + Send;
+    /// A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+    fn announce_remote_device(
+        &self,
+        ctx: Self::Ctx,
+        body: RemoteAnnounce,
+    ) -> impl Future<Output = Outcome<RemoteAnnounced>> + Send;
+    /// A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+    fn forget_remote_device(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// The channel a device keeps open to receive commands, as server-sent events.
+    fn open_remote_channel(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<Response>> + Send;
+    /// A device says what it is playing and how it is. It is also the device's heartbeat.
+    fn report_remote_state(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteDeviceState,
+    ) -> impl Future<Output = Outcome<RemoteStateTaken>> + Send;
+    /// A device answers a command it was sent, done or not.
+    fn answer_remote_command(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteAnswer,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+    fn send_remote_command(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteCommand,
+    ) -> impl Future<Output = Outcome<RemoteCommandDone>> + Send;
+    /// For controllers: the devices this profile may control, as server-sent events.
+    fn stream_remote_events(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
+/// The `remote` operations.
+pub trait RemoteApi: Host {
+    /// The remote access settings (the way in from away from home) and how they stand.
+    fn get_remote(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.
+    fn change_remote(&self, ctx: Self::Ctx, body: RemoteChange) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.
+    fn get_remote_status(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteStatus>> + Send;
+    /// Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.
+    fn check_remote(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteCheck>> + Send;
+    /// Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+    fn look_for_router(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteRouter>> + Send;
+    /// Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+    fn obtain_certificate(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// Let everyone try signing in again, after wrong passwords made them wait.
+    fn clear_remote_lockouts(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Sign out every device whose sign-in crossed the internet without encryption.
+    fn end_plain_sessions(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteEnded>> + Send;
+    /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+    fn start_remote_test(
+        &self,
+        ctx: Self::Ctx,
+        body: RemoteTestStart,
+    ) -> impl Future<Output = Outcome<RemoteTest>> + Send;
 }
 
 /// The `screens` operations.
@@ -788,6 +1744,24 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
+/// The `syncplay` operations.
+pub trait SyncplayApi: Host {
+    /// End a watch party for everyone. The host may, and so may an administrator.
+    fn close_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        query: CloseSyncRoomQuery,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    fn leave_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncSeat,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+}
+
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first.
@@ -800,18 +1774,41 @@ pub trait TasksApi: Host {
     fn cancel_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
 }
 
+/// The `update` operations.
+pub trait UpdateApi: Host {
+    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
+    fn get_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+    fn check_for_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+    fn apply_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+    fn fetch_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+    fn get_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
 /// Every operation, checked and routed.
 pub fn router<
     S: AccountsApi
+        + BackupApi
+        + LogsApi
+        + SystemApi
         + FsApi
         + ItemsApi
         + LibrariesApi
         + ModulesApi
+        + NotificationsApi
+        + P2pApi
         + PlaybackApi
+        + RemoteControlApi
+        + RemoteApi
         + ScreensApi
         + ServerApi
         + SettingsApi
-        + TasksApi,
+        + SyncplayApi
+        + TasksApi
+        + UpdateApi,
 >(
     host: S,
 ) -> Router {
@@ -1132,9 +2129,412 @@ pub fn router<
             }),
         )
         .route(
-            "/fs",
+            "/backup",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
                 rt::run(host, &OPERATIONS[30], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_backup(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/cancel",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[31], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.cancel_backup(ctx).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/create",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[32], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.create_backup(ctx, body).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/download",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[33], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.download_backup(ctx, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/estimate",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.estimate_backup(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/files/{name}",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
+                    let name = call.path("name")?;
+                    let reply = host.delete_backup(ctx, name).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/files/{name}/link",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
+                    let name = call.path("name")?;
+                    let reply = host.link_backup(ctx, name).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/folder",
+            routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.set_backup_folder(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/restore/inspect",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.inspect_backup(ctx, body).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/restore/request",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.cancel_restore(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/restore/start",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.start_restore(ctx, body).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/restore/upload",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.upload_backup(ctx).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/schedule",
+            routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.set_backup_schedule(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/backup/undo",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.undo_restore(ctx, body).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/reset/restore",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.restore_reset_copy(ctx, body).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[45], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_log_settings(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[46], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.change_log_settings(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/bundle",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[47], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.download_log_bundle(ctx, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/bundle/preview",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[48], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.preview_log_bundle(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/client",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[49], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.report_client_errors(ctx, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/crashes",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[50], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.list_crashes(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/crashes/{crashId}",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[51], params, request, |host, ctx, call| async move {
+                    let crash_id = call.path("crashId")?;
+                    let query = call.query()?;
+                    let reply = host.get_crash(ctx, crash_id, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            })
+            .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[52], params, request, |host, ctx, call| async move {
+                    let crash_id = call.path("crashId")?;
+                    let reply = host.delete_crash(ctx, crash_id).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/crashes/{crashId}/seen",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[53], params, request, |host, ctx, call| async move {
+                    let crash_id = call.path("crashId")?;
+                    let reply = host.mark_crash_seen(ctx, crash_id).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/crashes/{crashId}/{part}",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
+                    let crash_id = call.path("crashId")?;
+                    let part = call.path("part")?;
+                    let reply = host.download_crash_part(ctx, crash_id, part).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/entries",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.search_log_entries(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/files/{name}",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
+                    let name = call.path("name")?;
+                    let reply = host.download_log_file(ctx, name).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/open",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.open_log_folder(ctx).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/save",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.save_log_evidence(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/logs/summary",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[59], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_log_summary(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[60], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_system(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[61], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_metrics_catalog(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics/drives",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[62], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_metrics_drives(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics/history",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[63], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.get_metrics_history(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics/now",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[64], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.get_metrics_now(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics/report",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[65], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.get_metrics_report(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/system/metrics/stream",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[66], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.stream_metrics(ctx, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/fs",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[67], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.list_folder(ctx, query).await?;
                     Ok(rt::json(200, reply))
@@ -1145,7 +2545,7 @@ pub fn router<
         .route(
             "/items",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[31], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[68], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.list_items(ctx, query).await?;
                     Ok(rt::json(200, reply))
@@ -1156,7 +2556,7 @@ pub fn router<
         .route(
             "/items/{itemId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[32], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[69], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let reply = host.get_item(ctx, item_id).await?;
                     Ok(rt::json(200, reply))
@@ -1167,7 +2567,7 @@ pub fn router<
         .route(
             "/items/{itemId}/progress",
             routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[33], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[70], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let body = call.body().await?;
                     let reply = host.save_progress(ctx, item_id, body).await?;
@@ -1179,7 +2579,7 @@ pub fn router<
         .route(
             "/libraries",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[71], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_libraries(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1187,7 +2587,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[72], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.create_library(ctx, body).await?;
                     Ok(rt::json(201, reply))
@@ -1198,7 +2598,7 @@ pub fn router<
         .route(
             "/libraries/{libraryId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[73], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.get_library(ctx, library_id).await?;
                     Ok(rt::json(200, reply))
@@ -1206,7 +2606,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[74], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let body = call.body().await?;
                     let reply = host.update_library(ctx, library_id, body).await?;
@@ -1215,7 +2615,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[75], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.delete_library(ctx, library_id).await?;
                     Ok(rt::empty(reply))
@@ -1226,7 +2626,7 @@ pub fn router<
         .route(
             "/libraries/{libraryId}/scan",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[76], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.start_scan(ctx, library_id).await?;
                     Ok(rt::json(202, reply))
@@ -1237,7 +2637,7 @@ pub fn router<
         .route(
             "/modules",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[77], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_modules(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1248,7 +2648,7 @@ pub fn router<
         .route(
             "/modules/{moduleId}",
             routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[78], params, request, |host, ctx, call| async move {
                     let module_id = call.path("moduleId")?;
                     let body = call.body().await?;
                     let reply = host.set_module(ctx, module_id, body).await?;
@@ -1258,9 +2658,258 @@ pub fn router<
             }),
         )
         .route(
+            "/me/notifications",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[79], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.list_notifications(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[80], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.clear_notifications(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/me/notifications/count",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[81], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.count_notifications(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/me/notifications/read",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[82], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.read_notifications(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/me/notifications/choices",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[83], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_notification_choices(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[84], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.set_notification_choices(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/me/notifications/{notificationId}",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[85], params, request, |host, ctx, call| async move {
+                    let notification_id = call.path("notificationId")?;
+                    let reply = host.remove_notification(ctx, notification_id).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/notifications/channels",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[86], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_notification_channels(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[87], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.save_notification_channels(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/notifications/channels/test",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[88], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.test_notification_channels(ctx).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[89], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.get_p2p(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/devices",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[90], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.list_p2p_devices(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[91], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.add_p2p_device(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/devices/{deviceId}",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[92], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let reply = host.remove_p2p_device(ctx, device_id).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/invite",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[93], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.create_p2p_invite(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/join",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[94], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.join_p2p(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/settings",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[95], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_p2p_settings(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[96], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.update_p2p_settings(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/status",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[97], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_p2p_status(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/check",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[98], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.check_p2p(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/test",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[99], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.test_p2p(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/rotate",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[100], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.rotate_p2p(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/relay-check",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[101], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.check_p2p_relay(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/p2p/attempts",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[102], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.list_p2p_attempts(ctx, query).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
             "/items/{itemId}/playback",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[103], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let body = call.body().await?;
                     let reply = host.start_playback(ctx, item_id, body).await?;
@@ -1272,7 +2921,7 @@ pub fn router<
         .route(
             "/playbacks/{playbackId}",
             routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[104], params, request, |host, ctx, call| async move {
                     let playback_id = call.path("playbackId")?;
                     let reply = host.stop_playback(ctx, playback_id).await?;
                     Ok(rt::empty(reply))
@@ -1281,9 +2930,227 @@ pub fn router<
             }),
         )
         .route(
+            "/remote-control",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[105], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_remote_control(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/accounts",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[106], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.list_remote_control_accounts(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/accounts/{accountId}",
+            routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[107], params, request, |host, ctx, call| async move {
+                    let account_id = call.path("accountId")?;
+                    let body = call.body().await?;
+                    let reply = host.set_remote_control_account(ctx, account_id, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[108], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.list_remote_devices(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[109], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.announce_remote_device(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices/{deviceId}",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[110], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let reply = host.forget_remote_device(ctx, device_id).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices/{deviceId}/channel",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[111], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let reply = host.open_remote_channel(ctx, device_id).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices/{deviceId}/state",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[112], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let body = call.body().await?;
+                    let reply = host.report_remote_state(ctx, device_id, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices/{deviceId}/ack",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[113], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let body = call.body().await?;
+                    let reply = host.answer_remote_command(ctx, device_id, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/devices/{deviceId}/commands",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[114], params, request, |host, ctx, call| async move {
+                    let device_id = call.path("deviceId")?;
+                    let body = call.body().await?;
+                    let reply = host.send_remote_command(ctx, device_id, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote-control/events",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[115], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.stream_remote_events(ctx).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[116], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_remote(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .patch(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[117], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.change_remote(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/status",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[118], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_remote_status(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/check",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[119], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.check_remote(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/router",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[120], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.look_for_router(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/certificate",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[121], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.obtain_certificate(ctx).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/lockouts",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[122], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.clear_remote_lockouts(ctx).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/plain-sessions",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[123], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.end_plain_sessions(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/remote/test",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[124], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.start_remote_test(ctx, body).await?;
+                    Ok(rt::json(201, reply))
+                })
+                .await
+            }),
+        )
+        .route(
             "/screens/{screenId}",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[125], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let body = call.body().await?;
                     let reply = host.render_screen(ctx, screen_id, body).await?;
@@ -1295,7 +3162,7 @@ pub fn router<
         .route(
             "/menu",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[45], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[126], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.render_menu(ctx, body).await?;
                     Ok(rt::raw(reply))
@@ -1306,7 +3173,7 @@ pub fn router<
         .route(
             "/screens/{screenId}/personal",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[46], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[127], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let reply = host.get_page_personal(ctx, screen_id, query).await?;
@@ -1315,7 +3182,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[47], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[128], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let body = call.body().await?;
@@ -1325,7 +3192,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[48], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[129], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let reply = host.reset_page_personal(ctx, screen_id, query).await?;
@@ -1337,7 +3204,7 @@ pub fn router<
         .route(
             "/menu/personal",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[49], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[130], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.get_menu_personal(ctx, query).await?;
                     Ok(rt::raw(reply))
@@ -1345,7 +3212,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[50], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[131], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let body = call.body().await?;
                     let reply = host.save_menu_personal(ctx, query, body).await?;
@@ -1354,7 +3221,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[51], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[132], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.reset_menu_personal(ctx, query).await?;
                     Ok(rt::empty(reply))
@@ -1365,7 +3232,7 @@ pub fn router<
         .route(
             "/looks/current",
             routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[52], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[133], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.choose_look(ctx, body).await?;
                     Ok(rt::empty(reply))
@@ -1376,7 +3243,7 @@ pub fn router<
         .route(
             "/pictures/{pictureId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[53], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[134], params, request, |host, ctx, call| async move {
                     let picture_id = call.path("pictureId")?;
                     let query = call.query()?;
                     let reply = host.get_picture(ctx, picture_id, query).await?;
@@ -1388,7 +3255,7 @@ pub fn router<
         .route(
             "/commands/{op}",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[135], params, request, |host, ctx, call| async move {
                     let op = call.path("op")?;
                     let body = call.body().await?;
                     let reply = host.run_command(ctx, op, body).await?;
@@ -1400,7 +3267,7 @@ pub fn router<
         .route(
             "/health",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[136], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_health(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1411,7 +3278,7 @@ pub fn router<
         .route(
             "/server",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[137], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_server(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1422,7 +3289,7 @@ pub fn router<
         .route(
             "/openapi.json",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[138], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_contract(ctx).await?;
                     Ok(rt::raw(reply))
@@ -1433,7 +3300,7 @@ pub fn router<
         .route(
             "/events",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[139], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.stream_events(ctx).await?;
                     Ok(rt::raw(reply))
@@ -1444,7 +3311,7 @@ pub fn router<
         .route(
             "/network",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[59], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[140], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_network(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1452,7 +3319,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[60], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[141], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_port(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1463,7 +3330,7 @@ pub fn router<
         .route(
             "/network/restart",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[61], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[142], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.restart_server(ctx).await?;
                     Ok(rt::empty(reply))
@@ -1474,7 +3341,7 @@ pub fn router<
         .route(
             "/settings",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[62], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[143], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_settings(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1482,7 +3349,7 @@ pub fn router<
                 .await
             })
             .patch(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[63], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[144], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_settings(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1491,9 +3358,33 @@ pub fn router<
             }),
         )
         .route(
+            "/syncplay/rooms/{roomId}",
+            routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[145], params, request, |host, ctx, call| async move {
+                    let room_id = call.path("roomId")?;
+                    let query = call.query()?;
+                    let reply = host.close_sync_room(ctx, room_id, query).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/syncplay/rooms/{roomId}/leave",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[146], params, request, |host, ctx, call| async move {
+                    let room_id = call.path("roomId")?;
+                    let body = call.body().await?;
+                    let reply = host.leave_sync_room(ctx, room_id, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
             "/tasks",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[64], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[147], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_tasks(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1501,7 +3392,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[65], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[148], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.start_task(ctx, body).await?;
                     Ok(rt::json(202, reply))
@@ -1512,7 +3403,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[66], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[149], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.get_task(ctx, task_id).await?;
                     Ok(rt::json(200, reply))
@@ -1523,10 +3414,62 @@ pub fn router<
         .route(
             "/tasks/{taskId}/cancel",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[67], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[150], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.cancel_task(ctx, task_id).await?;
                     Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[151], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_update(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/check",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[152], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.check_for_update(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/apply",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[153], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.apply_update(ctx).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/installer",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[154], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.fetch_update_installer(ctx).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            })
+            .get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[155], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_update_installer(ctx).await?;
+                    Ok(rt::raw(reply))
                 })
                 .await
             }),

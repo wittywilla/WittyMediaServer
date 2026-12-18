@@ -1629,7 +1629,6 @@ version = "0.1.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
 dependencies = [
- "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -1637,9 +1636,7 @@ dependencies = [
  "http-body",
  "httparse",
  "hyper",
- "ipnet",
  "libc",
- "percent-encoding",
  "pin-project-lite",
  "socket2",
  "sync_wrapper",
@@ -1851,12 +1848,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
 ]
-
-[[package]]
-name = "ipnet"
-version = "2.12.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is_terminal_polyfill"
@@ -3273,40 +3264,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
-name = "reqwest"
-version = "0.13.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
-dependencies = [
- "base64 0.23.1",
- "bytes",
- "futures-core",
- "http",
- "http-body",
- "http-body-util",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "js-sys",
- "log",
- "percent-encoding",
- "pin-project-lite",
- "rustls",
- "rustls-pki-types",
- "rustls-platform-verifier",
- "sync_wrapper",
- "tokio",
- "tokio-rustls",
- "tower",
- "tower-http 0.6.11",
- "tower-service",
- "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3907,9 +3864,6 @@ name = "sync_wrapper"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
-dependencies = [
- "futures-core",
-]
 
 [[package]]
 name = "synstructure"
@@ -4250,11 +4204,9 @@ dependencies = [
  "http-body",
  "http-body-util",
  "pin-project-lite",
- "tower",
  "tower-layer",
  "tower-service",
  "tracing",
- "url",
 ]
 
 [[package]]
@@ -5365,6 +5317,7 @@ dependencies = [
  "getrandom 0.4.4",
  "jiff",
  "rpassword",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -5471,6 +5424,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "bytes",
+ "ed25519-dalek",
  "flate2",
  "futures-util",
  "http",
@@ -5479,6 +5433,8 @@ dependencies = [
  "hyper-util",
  "jiff",
  "jsonschema",
+ "rcgen",
+ "serde",
  "serde_json",
  "socket2",
  "tempfile",
@@ -5486,14 +5442,24 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-subscriber",
  "witty-client-api",
  "witty-screens",
  "wms-api",
+ "wms-backup",
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-diag",
+ "wms-log",
  "wms-modules",
+ "wms-net",
+ "wms-notify",
+ "wms-p2p",
+ "wms-remote",
  "wms-screens",
+ "wms-together",
+ "wms-update",
  "wms-web",
 ]
 
@@ -5572,15 +5538,15 @@ name = "wms-metadata"
 version = "0.10.0-alpha"
 dependencies = [
  "futures-util",
+ "http",
  "regex-lite",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
+ "wms-net",
 ]
 
 [[package]]
@@ -5651,6 +5617,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-p2p"
+version = "0.10.0-alpha"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wms-core",
+ "wms-db",
+ "zeroize",
+]
+
+[[package]]
 name = "wms-pictures"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5713,6 +5700,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "wms-db",
  "wms-net",
 ]
 
@@ -5770,6 +5758,10 @@ dependencies = [
  "wms-log",
  "wms-media",
  "wms-modules",
+ "wms-notify",
+ "wms-p2p",
+ "wms-remote",
+ "wms-together",
  "wms-update",
 ]
 

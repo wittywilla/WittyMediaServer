@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The real [`Fetch`]: `reqwest` with rustls, made to reach the internet only.
+//! The real [`Fetch`]: the program's one HTTP client (`wms-net`), made to reach the internet only.
 //!
 //! * Every connect resolves the name itself and refuses private, loopback, link-local and other
 //!   non-internet addresses, so a service (or a picture address) cannot aim the server at the
 //!   home network. Addresses written as numbers are checked before connecting.
-//! * Redirects are followed by hand, at most four, and each hop is checked again.
-//! * Answers are read up to a cap (20 MiB by default) and no further.
-//! * No proxy is used and nothing is logged with an address.
+//! * Redirects are off unless the request's [`crate::limits::Limits`] ask for them; then at most
+//!   [`crate::limits::MAX_REDIRECTS`] are followed, `https` only, and each hop is checked again.
+//! * Answers are read up to the request's cap and no further.
+//! * The system's proxy settings and certificates are used, as everywhere else in the program.
+//!   A name sent through a proxy is looked up by the proxy, so only addresses written as numbers
+//!   are checked then. Nothing is logged with an address.
 //!
 //! A custom agent is the owner's own service, often on the home network: a request marked
-//! `trusted_host` may reach a private address on its first hop only.
+//! `trusted_host` may reach a private address, and never follows a redirect.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Once};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use wms_net::{AddressFilter, Client, Options, Redirects};
 
 use crate::fetch::{BoxFuture, Fetch, FetchError, Method, Request, Response};
-
-const MAX_REDIRECTS: usize = 4;
+use crate::limits::MAX_REDIRECTS;
 
 /// Whether an address is one on the public internet.
 pub fn is_public_ip(ip: IpAddr) -> bool {
@@ -60,145 +61,75 @@ fn public_v6(a: Ipv6Addr) -> bool {
         || (s[0] == 0x64 && s[1] == 0xff9b)) // NAT64 can reach IPv4 private space
 }
 
-#[derive(Debug)]
-struct RefusedAddress;
-impl std::fmt::Display for RefusedAddress {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("refusing to connect: not an address on the internet")
-    }
-}
-impl std::error::Error for RefusedAddress {}
-
-/// Looks names up and drops every address that isn't on the internet. Checking where the
-/// connection is made, not before, means a name cannot change its answer between check and use.
-struct GuardResolver {
-    allow_private: bool,
-}
-
-impl Resolve for GuardResolver {
-    fn resolve(&self, name: Name) -> Resolving {
-        let allow_private = self.allow_private;
-        let host = name.as_str().to_string();
-        Box::pin(async move {
-            let found = tokio::net::lookup_host((host.as_str(), 0)).await?;
-            let list: Vec<SocketAddr> = found.filter(|a| allow_private || is_public_ip(a.ip())).collect();
-            if list.is_empty() {
-                return Err(Box::new(RefusedAddress) as Box<dyn std::error::Error + Send + Sync>);
-            }
-            Ok(Box::new(list.into_iter()) as Addrs)
-        })
-    }
-}
-
 /// The server's [`Fetch`].
 pub struct HttpFetch {
-    strict: reqwest::Client,
-    trusted: reqwest::Client,
+    strict: Client,
+    trusted: Client,
 }
 
-static PROVIDER: Once = Once::new();
+/// Builds one client. `guarded` limits it to internet addresses.
+fn client(guarded: bool, user_agent: &str) -> Result<Client, FetchError> {
+    let mut options = Options::new(user_agent);
+    options.connect_timeout = Duration::from_secs(15);
+    if guarded {
+        options.address_filter = Some(AddressFilter::new(is_public_ip));
+    }
+    Client::new(options).map_err(|e| FetchError::Network(e.to_string()))
+}
 
-fn client(allow_private: bool, user_agent: &str) -> Result<reqwest::Client, FetchError> {
-    PROVIDER.call_once(|| {
-        // The plain ring provider is all that is wanted: the post-quantum key exchange the newer one
-        // adds costs memory and start-up time on a low-end machine.
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(user_agent)
-        .connect_timeout(Duration::from_secs(15))
-        .pool_max_idle_per_host(2)
-        .pool_idle_timeout(Duration::from_secs(30))
-        .dns_resolver(Arc::new(GuardResolver { allow_private }))
-        .build()
-        .map_err(|e| FetchError::Network(e.without_url().to_string()))
+/// Says why a request failed, in the words of [`FetchError`]. The text never holds the address.
+fn map_err(e: wms_net::Error) -> FetchError {
+    use wms_net::Error as E;
+    match e {
+        E::Timeout => FetchError::Timeout,
+        E::TooLarge => FetchError::TooBig,
+        E::RedirectRefused | E::AddressRefused | E::BadAddress(_) => FetchError::Refused,
+        other => FetchError::Network(other.to_string()),
+    }
 }
 
 impl HttpFetch {
     /// Builds the clients. `user_agent` is sent unless a request sets its own.
     pub fn new(user_agent: &str) -> Result<Self, FetchError> {
-        Ok(HttpFetch { strict: client(false, user_agent)?, trusted: client(true, user_agent)? })
+        Ok(HttpFetch { strict: client(true, user_agent)?, trusted: client(false, user_agent)? })
+    }
+
+    /// Both clients may reach this machine, so tests can use a server on the loopback.
+    #[cfg(test)]
+    fn unguarded(user_agent: &str) -> Result<Self, FetchError> {
+        Ok(HttpFetch { strict: client(false, user_agent)?, trusted: client(false, user_agent)? })
     }
 
     async fn run(&self, req: Request) -> Result<Response, FetchError> {
-        let mut url = url::Url::parse(&req.url).map_err(|_| FetchError::Refused)?;
-        let mut method = req.method;
-        let mut body = req.body.clone();
-        let mut headers = req.headers.clone();
-        let first_host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-        for hop in 0..=MAX_REDIRECTS {
-            let trusted = req.trusted_host && hop == 0;
-            if !matches!(url.scheme(), "http" | "https") {
-                return Err(FetchError::Refused);
-            }
-            match url.host() {
-                Some(url::Host::Ipv4(a)) if !trusted && !public_v4(a) => return Err(FetchError::Refused),
-                Some(url::Host::Ipv6(a)) if !trusted && !public_v6(a) => return Err(FetchError::Refused),
-                Some(_) => {}
-                None => return Err(FetchError::Refused),
-            }
-            let c = if trusted { &self.trusted } else { &self.strict };
-            let mut b = match method {
-                Method::Get => c.get(url.clone()),
-                Method::Post => c.post(url.clone()),
-            };
-            for (k, v) in &headers {
-                b = b.header(k.as_str(), v.as_str());
-            }
-            if let (Method::Post, Some(bytes)) = (method, &body) {
-                b = b.body(bytes.clone());
-            }
-            let mut res = b.send().await.map_err(map_err)?;
-            let status = res.status().as_u16();
-            if matches!(status, 301 | 302 | 303 | 307 | 308) {
-                let Some(loc) = res.headers().get("location").and_then(|v| v.to_str().ok()) else {
-                    return Err(FetchError::Network("a redirect with nowhere to go".into()));
-                };
-                url = url.join(loc).map_err(|_| FetchError::Refused)?;
-                if status == 303 || ((status == 301 || status == 302) && method == Method::Post) {
-                    method = Method::Get;
-                    body = None;
-                    headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-type"));
-                }
-                // A key sent to one host is for that host: another one never sees it.
-                if url.host_str().unwrap_or_default().to_ascii_lowercase() != first_host {
-                    headers.retain(|(k, _)| k.eq_ignore_ascii_case("accept") || k.eq_ignore_ascii_case("user-agent"));
-                }
-                continue;
-            }
-            let hs: Vec<(String, String)> = res
-                .headers()
-                .iter()
-                .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_ascii_lowercase(), v.to_string())))
-                .collect();
-            let mut out = Vec::new();
-            while let Some(chunk) = res.chunk().await.map_err(map_err)? {
-                if out.len() + chunk.len() > req.max_bytes {
-                    return Err(FetchError::TooBig);
-                }
-                out.extend_from_slice(&chunk);
-            }
-            return Ok(Response { status, headers: hs, body: out });
+        let uri: http::Uri = req.url.parse().map_err(|_| FetchError::Refused)?;
+        if !matches!(uri.scheme_str(), Some("http" | "https")) {
+            return Err(FetchError::Refused);
         }
-        Err(FetchError::TooManyRedirects)
-    }
-}
-
-fn map_err(e: reqwest::Error) -> FetchError {
-    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(&e);
-    while let Some(err) = cur {
-        if err.downcast_ref::<RefusedAddress>().is_some() {
-            return FetchError::Refused;
+        let method = match req.method {
+            Method::Get => http::Method::GET,
+            Method::Post => http::Method::POST,
+        };
+        let mut out = wms_net::Request::new(method, uri);
+        for (k, v) in &req.headers {
+            out = out.header(k, v);
         }
-        cur = err.source();
+        if let (Method::Post, Some(bytes)) = (req.method, &req.body) {
+            out = out.body(bytes.clone());
+        }
+        if req.follow_redirects && !req.trusted_host {
+            out = out.follow(Redirects::new(MAX_REDIRECTS, |next| next.scheme_str() == Some("https")));
+        }
+        let client = if req.trusted_host { &self.trusted } else { &self.strict };
+        let res = client.send(out).await.map_err(map_err)?;
+        let status = res.status().as_u16();
+        let headers: Vec<(String, String)> = res
+            .headers()
+            .iter()
+            .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_ascii_lowercase(), v.to_string())))
+            .collect();
+        let body = res.read_all(req.max_bytes as u64).await.map_err(map_err)?;
+        Ok(Response { status, headers, body })
     }
-    if e.is_timeout() {
-        return FetchError::Timeout;
-    }
-    // Without the address: it can hold a key.
-    FetchError::Network(e.without_url().to_string())
 }
 
 impl Fetch for HttpFetch {
@@ -216,6 +147,21 @@ impl Fetch for HttpFetch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A loopback server that answers its first connection with `answer`, then closes.
+    async fn serve_once(answer: Vec<u8>) -> u16 {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            if let Ok((mut s, _)) = l.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(&answer).await;
+            }
+        });
+        port
+    }
 
     #[test]
     fn only_internet_addresses_pass() {
@@ -259,18 +205,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_owner_agent_may_be_on_this_machine_for_the_first_hop() {
-        // A tiny local server: the trusted client reaches it, the strict one does not.
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            use tokio::io::{AsyncReadExt, AsyncWriteExt};
-            if let Ok((mut s, _)) = l.accept().await {
-                let mut buf = [0u8; 1024];
-                let _ = s.read(&mut buf).await;
-                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
-            }
-        });
+    async fn an_owner_agent_may_be_on_this_machine() {
+        let port = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_vec()).await;
         let f = HttpFetch::new("test").unwrap();
         let mut r = Request::get(format!("http://localhost:{port}/agent"));
         assert!(matches!(f.fetch(r.clone()).await, Err(FetchError::Refused)));
@@ -281,21 +217,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn answers_are_capped() {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            use tokio::io::{AsyncReadExt, AsyncWriteExt};
-            if let Ok((mut s, _)) = l.accept().await {
-                let mut buf = [0u8; 1024];
-                let _ = s.read(&mut buf).await;
-                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n").await;
-                let _ = s.write_all(&[b'x'; 5000]).await;
-            }
-        });
-        let f = HttpFetch::new("test").unwrap();
-        let mut r = Request::get(format!("http://localhost:{port}/big")).max_bytes(100);
-        r.trusted_host = true;
+    async fn an_announced_length_over_the_cap_is_refused() {
+        let mut answer = b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n".to_vec();
+        answer.extend_from_slice(&[b'x'; 5000]);
+        let port = serve_once(answer).await;
+        let f = HttpFetch::unguarded("test").unwrap();
+        let r = Request::get(format!("http://localhost:{port}/big")).max_bytes(100);
         assert!(matches!(f.fetch(r).await, Err(FetchError::TooBig)));
+    }
+
+    #[tokio::test]
+    async fn a_body_that_outgrows_the_cap_while_streaming_is_refused() {
+        // No announced length: the cap is counted as the pieces arrive.
+        let mut answer = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        answer.extend_from_slice(&[b'x'; 5000]);
+        let port = serve_once(answer).await;
+        let f = HttpFetch::unguarded("test").unwrap();
+        let r = Request::get(format!("http://localhost:{port}/big")).max_bytes(100);
+        assert!(matches!(f.fetch(r).await, Err(FetchError::TooBig)));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_just_an_answer_unless_followed() {
+        let port = serve_once(
+            b"HTTP/1.1 302 Found\r\nLocation: https://example.test/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_vec(),
+        )
+        .await;
+        let f = HttpFetch::unguarded("test").unwrap();
+        let r = f.fetch(Request::get(format!("http://localhost:{port}/a"))).await.unwrap();
+        assert_eq!(r.status, 302);
+        assert_eq!(r.header("location"), Some("https://example.test/"));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_a_plain_http_address_is_refused() {
+        let port = serve_once(
+            b"HTTP/1.1 302 Found\r\nLocation: http://example.test/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                .to_vec(),
+        )
+        .await;
+        let f = HttpFetch::unguarded("test").unwrap();
+        let r = Request::get(format!("http://localhost:{port}/a")).limits(crate::limits::PICTURE);
+        assert!(matches!(f.fetch(r).await, Err(FetchError::Refused)));
     }
 }

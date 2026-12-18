@@ -186,12 +186,16 @@ async fn start(
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // The checks sleep until due; the updater asks for a restart once new files are in place.
-    let (checks, updated) = match updating {
+    let (checks, updater, updated) = match updating {
         Some(commands::Updating { updater, restarter }) => {
-            let checks = tokio::spawn(async move { updater.run(|| true).await });
-            (Some(checks), restarter)
+            // The setting is a flag the settings keep up to date: turning checks off needs no polling.
+            let checks = tokio::spawn({
+                let (updater, core) = (updater.clone(), core.clone());
+                async move { updater.run(move || core.update_check_enabled()).await }
+            });
+            (Some(checks), Some(updater), restarter)
         }
-        None => (None, wms_instance::restart::Restarter::new()),
+        None => (None, None, wms_instance::restart::Restarter::new()),
     };
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -214,8 +218,12 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    let app = match updater {
+        Some(updater) => app.updater(updater),
+        None => app,
+    };
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
     if let Some(checks) = checks {
         checks.abort();

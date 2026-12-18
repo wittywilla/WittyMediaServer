@@ -98,12 +98,26 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_app(setup_from_home, None).await
+    }
+
+    /// With an updater, so the update operations work.
+    pub async fn start_updating(updater: wms_update::Updater) -> Server {
+        Server::start_app(false, Some(updater)).await
+    }
+
+    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        let app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
+        let router = match updater {
+            Some(updater) => app.updater(updater),
+            None => app,
+        }
+        .router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, network, _folder: folder }
     }

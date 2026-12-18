@@ -187,6 +187,12 @@ pub(crate) struct Inner {
 #[derive(Clone)]
 pub struct Updater(pub(crate) Arc<Inner>);
 
+impl std::fmt::Debug for Updater {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Updater").field("current", &self.0.current).finish_non_exhaustive()
+    }
+}
+
 /// Whether this program runs in a container: Docker, or the image's own marker.
 pub fn in_container() -> bool {
     Path::new("/.dockerenv").exists() || std::env::var("WITTY_DOCKER").is_ok_and(|v| v == "1")

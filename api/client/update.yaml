@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /update:
+    get:
+      operationId: getUpdate
+      tags: [update]
+      summary: Where the server's own update stands. What is installed, what is newer, and how an install is going.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /update/check:
+    post:
+      operationId: checkForUpdate
+      tags: [update]
+      summary: Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The status, after the check. A check that failed says why in checkError.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /update/apply:
+    post:
+      operationId: applyUpdate
+      tags: [update]
+      summary: Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /update/installer:
+    post:
+      operationId: fetchUpdateInstaller
+      tags: [update]
+      summary: Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started, or already there.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getUpdateInstaller
+      tags: [update]
+      summary: The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+      x-witty-auth: admin
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    UpdatePhase:
+      type: string
+      description: 'Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).'
+      enum: [idle, downloading, verifying, installing, restarting, failed]
+    UpdateMethod:
+      type: string
+      description: 'How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container.'
+      enum: [apply, installer, docker]
+    InstallerPhase:
+      type: string
+      enum: [idle, downloading, verifying, ready, failed]
+    UpdateRelease:
+      type: object
+      required: [version, title, notes, url, prerelease, signed, size]
+      properties:
+        version: { type: string }
+        title: { type: string }
+        notes: { type: string, description: 'The release notes, in Markdown.' }
+        url: { type: string, description: The release's page. }
+        publishedAt: { type: string, format: date-time }
+        prerelease: { type: boolean }
+        signed: { type: boolean, description: 'It carries a signed checksum list. Only a signed release is installed.' }
+        size: { type: integer, format: int64, description: The package's size in bytes. }
+    UpdateInstaller:
+      type: object
+      required: [name, size, phase, done]
+      properties:
+        name: { type: string, description: The release file's name. }
+        size: { type: integer, format: int64 }
+        phase: { $ref: '#/components/schemas/InstallerPhase' }
+        done: { type: integer, format: int64, description: Bytes downloaded. }
+        error: { type: string, description: Why it failed. }
+        command: { type: string, description: 'For packages a package manager installs: the command that installs it. The server never runs it.' }
+    UpdateImpact:
+      type: object
+      required: [id, name, from, ready, line]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        from: { type: string, description: The version in use now. }
+        to: { type: string, description: 'The newest version made for the next server, when one is known.' }
+        ready: { type: boolean, description: A version made for the next server is ready. }
+        line: { type: string, description: One line for a list. }
+    BeforeUpdate:
+      type: object
+      description: The modules the new server would turn off until they are updated, in the words people see.
+      required: [next, title, message, modules, allReady, button, notNow]
+      properties:
+        next: { type: string }
+        title: { type: string }
+        message: { type: string }
+        modules: { type: array, items: { $ref: '#/components/schemas/UpdateImpact' } }
+        allReady: { type: boolean }
+        button: { type: string }
+        notNow: { type: string }
+    UpdateStatus:
+      type: object
+      required: [current, phase, done, total, canApply, page]
+      properties:
+        current: { type: string, description: The running version. }
+        latest: { $ref: '#/components/schemas/UpdateRelease' }
+        withdrawn: { type: string, description: Why the running version was taken back by the project's signed list. }
+        checkedAt: { type: string, format: date-time, description: When the last check ended. }
+        checkError: { type: string, description: Why the last check failed. }
+        phase: { $ref: '#/components/schemas/UpdatePhase' }
+        done: { type: integer, format: int64, description: Bytes downloaded. }
+        total: { type: integer, format: int64, description: Bytes to download. }
+        error: { type: string, description: Why the last install failed. }
+        canApply: { type: boolean, description: This copy can replace its own files. }
+        reason: { type: string, description: Why it can't. }
+        page: { type: string, description: The releases page. }
+        method: { $ref: '#/components/schemas/UpdateMethod' }
+        installer: { $ref: '#/components/schemas/UpdateInstaller' }
+        image: { type: string, description: 'For docker: the image to pull.' }
+        beforeUpdate: { $ref: '#/components/schemas/BeforeUpdate' }

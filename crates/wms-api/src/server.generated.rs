@@ -456,6 +456,39 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getUpdate", method: "GET", path: "/update", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "checkForUpdate",
+        method: "POST",
+        path: "/update/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "applyUpdate",
+        method: "POST",
+        path: "/update/apply",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "fetchUpdateInstaller",
+        method: "POST",
+        path: "/update/installer",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getUpdateInstaller",
+        method: "GET",
+        path: "/update/installer",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
 ];
 
 /// The `accounts` operations.
@@ -758,9 +791,23 @@ pub trait TasksApi: Host {
     fn cancel_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
 }
 
+/// The `update` operations.
+pub trait UpdateApi: Host {
+    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
+    fn get_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+    fn check_for_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+    fn apply_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+    fn fetch_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+    fn get_update_installer(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
 /// Every operation, checked and routed.
 pub fn router<
-    S: AccountsApi + ItemsApi + LibrariesApi + PlaybackApi + ScreensApi + ServerApi + SettingsApi + TasksApi,
+    S: AccountsApi + ItemsApi + LibrariesApi + PlaybackApi + ScreensApi + ServerApi + SettingsApi + TasksApi + UpdateApi,
 >(
     host: S,
 ) -> Router {
@@ -1430,6 +1477,58 @@ pub fn router<
                     let task_id = call.path("taskId")?;
                     let reply = host.cancel_task(ctx, task_id).await?;
                     Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[64], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_update(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/check",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[65], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.check_for_update(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/apply",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[66], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.apply_update(ctx).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/update/installer",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[67], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.fetch_update_installer(ctx).await?;
+                    Ok(rt::json(202, reply))
+                })
+                .await
+            })
+            .get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[68], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_update_installer(ctx).await?;
+                    Ok(rt::raw(reply))
                 })
                 .await
             }),

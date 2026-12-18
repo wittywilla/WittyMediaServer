@@ -496,12 +496,15 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
             listening = Some(address);
         }
     }
+    let address = listening.expect("an address");
+    // A relay hands out places only when it knows an address it can be reached at.
+    swarm.add_external_address(address.clone());
     tokio::spawn(async move {
         loop {
             swarm.select_next_some().await;
         }
     });
-    let address = listening.expect("an address").with(Protocol::P2p(id));
+    let address = address.with(Protocol::P2p(id));
     (address, id, rx)
 }
 

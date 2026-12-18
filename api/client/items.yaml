@@ -68,6 +68,33 @@ paths:
       responses:
         '204': { description: Kept. }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/version:
+    put:
+      operationId: makeVersion
+      tags: [items]
+      summary: Make a film or video another copy of a main one, so lists show only the main one.
+      description: 'A title can''t be a copy of itself, of a copy, or while it has copies of its own. Episodes can''t be copies.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionInput' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: splitVersion
+      tags: [items]
+      summary: Make a copy a title of its own again.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/watched:
     put:
       operationId: markWatched
@@ -147,6 +174,34 @@ components:
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/ItemVersion' }
+          description: 'Other copies of this title, such as a 4K one, played from their own ids. Only getItem tells them, and only when there are some.'
+        versionOf: { $ref: '#/components/schemas/VersionOf' }
+    ItemVersion:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, description: 'Its own title id: play it, and ask for its progress, by this.' }
+        label: { type: string, description: 'What tells it from the main one, such as 4K.' }
+        runtimeMs: { type: integer, format: int64 }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        sizeBytes: { type: integer, format: int64 }
+    VersionOf:
+      type: object
+      description: 'Set when this title is another copy of a main one, which is what lists show.'
+      required: [id]
+      properties:
+        id: { type: string }
+        label: { type: string }
+    VersionInput:
+      type: object
+      required: [mainId]
+      properties:
+        mainId: { type: string, description: The title this becomes another copy of. }
+        label: { type: string, maxLength: 80, description: What tells it from the main one, such as 4K. }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

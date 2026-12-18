@@ -10,8 +10,8 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
-mod health;
 mod fs;
+mod health;
 mod items;
 mod libraries;
 mod logos;

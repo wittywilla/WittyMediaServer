@@ -54,7 +54,8 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
         "SELECT i.id, i.library_id, i.kind, i.title, i.year, p.kind, p.number, g.id, i.number, i.released,
            i.missing, coalesce(m.provider, ''), coalesce(m.provider_id, ''), i.hidden,
            (SELECT location FROM item_pictures x WHERE x.item_id = i.id AND x.role IN ('poster', 'thumbnail') LIMIT 1),
-           f.path, f.size, f.probe, f.probed_by, f.missing, json_extract(i.extra, '$.endsEarly')
+           f.path, f.size, f.probe, f.probed_by, f.missing, json_extract(i.extra, '$.endsEarly'),
+           EXISTS (SELECT 1 FROM item_versions v WHERE v.item_id = i.id)
          FROM items i
            LEFT JOIN item_meta m ON m.item_id = i.id
            LEFT JOIN items p ON p.id = i.parent_id
@@ -102,7 +103,8 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
             size: r.get::<_, Option<i64>>(16)?.unwrap_or(0),
             poster: r.get::<_, Option<String>>(14)?.unwrap_or_default(),
             container,
-            linked: false,
+            // Extras and other copies of a film are attached to a title, not titles of their own.
+            linked: kind == "extra" || r.get::<_, i64>(21)? != 0,
             removed: r.get::<_, i64>(13)? != 0,
             ends_early,
         })

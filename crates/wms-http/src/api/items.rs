@@ -33,6 +33,17 @@ fn pictures(id: i64, roles: &[String]) -> Option<Pictures> {
         .then_some(found)
 }
 
+fn version(v: lib::Version) -> ItemVersion {
+    ItemVersion {
+        id: v.id.to_string(),
+        label: (!v.label.is_empty()).then_some(v.label),
+        runtime_ms: v.runtime_ms,
+        width: v.width.and_then(|w| i32::try_from(w).ok()),
+        height: v.height.and_then(|h| i32::try_from(h).ok()),
+        size_bytes: (v.size > 0).then_some(v.size),
+    }
+}
+
 fn item(i: lib::Item, progress: Option<Progress>) -> Item {
     let pictures = pictures(i.id, &i.pictures);
     Item {
@@ -49,6 +60,8 @@ fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         added_at: when(i.added_at),
         progress,
         pictures,
+        versions: None,
+        version_of: None,
     }
 }
 
@@ -107,7 +120,29 @@ impl ItemsApi for App {
         let id = number(&item_id)?;
         let found = self.library.item(viewer, id).await.map_err(library_problem)?;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
-        Ok(item(found, kept.get(&id).copied().map(progress)).into())
+        let mut shown = item(found, kept.get(&id).copied().map(progress));
+        // Other copies are told here, where a person has chosen a title; lists show only the main one.
+        let copies = self.library.versions_of(viewer, id).await.map_err(library_problem)?;
+        shown.versions = (!copies.is_empty()).then(|| copies.into_iter().map(version).collect());
+        shown.version_of = self
+            .library
+            .version_of(viewer, id)
+            .await
+            .map_err(library_problem)?
+            .map(|(main, label)| VersionOf { id: main.to_string(), label: (!label.is_empty()).then_some(label) });
+        Ok(shown.into())
+    }
+
+    async fn make_version(&self, _: Caller, item_id: String, body: VersionInput) -> Outcome<()> {
+        let (item, main) = (number(&item_id)?, number(&body.main_id)?);
+        let label = body.label.unwrap_or_default();
+        self.library.attach_version(item, main, &label).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
+    async fn split_version(&self, _: Caller, item_id: String) -> Outcome<()> {
+        self.library.detach_version(number(&item_id)?).await.map_err(library_problem)?;
+        Ok(().into())
     }
 
     async fn get_progress(&self, caller: Caller, item_id: String) -> Outcome<Progress> {

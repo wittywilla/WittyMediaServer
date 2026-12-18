@@ -52,6 +52,10 @@ pub struct ModuleItem {
     pub container: String,
     /// The module's own facts (a console).
     pub facets: BTreeMap<String, String>,
+    /// The first file of the item this one is another version of, when it is.
+    pub version_of: Option<PathBuf>,
+    /// What tells this version from the main one ("4K"). At most 80 characters.
+    pub version_label: String,
 }
 
 /// A boxed future, so the trait can be held as a trait object.

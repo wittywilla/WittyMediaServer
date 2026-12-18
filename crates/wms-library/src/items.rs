@@ -259,7 +259,7 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
-fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
+pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     let clause = viewer.limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
@@ -319,6 +319,8 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         (None, Some(_)) => {}
         (None, None) => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
     }
+    // Another copy of a title is listed under the main one, not beside it.
+    filters.push("i.id NOT IN (SELECT item_id FROM item_versions)".into());
     if let Some(words) = &query.search {
         let Some(fts) = crate::search::fts_query(words) else {
             return Ok(Page { items: vec![], total: 0, next_cursor: None });

@@ -39,8 +39,7 @@ fn row(r: report::Row) -> HealthRow {
             .into_iter()
             .map(|m| HealthMember { id: id(m.id), title: m.title, path: m.path, height: m.height, size: m.size })
             .collect(),
-        // Only the fixes there is a way to make: making copies into versions of one title isn't one yet.
-        fixes: r.fixes.iter().filter(|f| !matches!(f, report::Fix::Versions)).filter_map(same).collect(),
+        fixes: r.fixes.iter().filter_map(same).collect(),
     }
 }
 
@@ -124,6 +123,11 @@ impl HealthApi for App {
                     return Err(Problem::new(StatusCode::CONFLICT, "file_present", "Its file is still there")
                         .detail("A title is forgotten only when its file has gone."));
                 }
+            }
+            HealthFixAction::Versions => {
+                let ids = body.ids.as_deref().unwrap_or_default();
+                let ids = ids.iter().map(|i| number(i)).collect::<Result<Vec<_>, _>>()?;
+                self.library.make_versions(&ids).await.map_err(library_problem)?;
             }
             HealthFixAction::Probe => {
                 let item = number(body.id.as_deref().ok_or_else(|| invalid("/id", "Which title?"))?)?;

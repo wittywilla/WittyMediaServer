@@ -14,6 +14,7 @@ mod options;
 mod progress;
 mod scan;
 mod search;
+mod versions;
 
 use std::time::SystemTime;
 
@@ -40,6 +41,7 @@ pub use scan::{
     rescan_due,
 };
 pub use search::fts_query;
+pub use versions::Version;
 use wms_core::Core;
 use wms_db::Db;
 
@@ -104,6 +106,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0004_scan.sql"),
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
+    include_str!("../migrations/0007_versions.sql"),
 ];
 
 /// Seconds since 1970.

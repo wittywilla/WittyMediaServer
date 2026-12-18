@@ -46,7 +46,6 @@ impl Shared {
             save_metadata: settings.save_metadata,
             save_wittyinfo: settings.save_wittyinfo,
             no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
-            ..DescribeSettings::default()
         };
         Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
     }

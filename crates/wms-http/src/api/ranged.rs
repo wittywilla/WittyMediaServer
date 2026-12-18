@@ -65,10 +65,12 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 /// What keeps an answer going: the sign-in that asked for it, and the playback it is part of. When either is gone the
 /// answer ends where it is, instead of going on to the end of the file.
 pub(crate) struct Hold {
-    pub core: wms_core::Core,
-    pub login: i64,
+    /// The sign-in that asked, which has to still be good.
+    pub login: Option<(wms_core::Core, i64)>,
     /// Closed when the playback ends.
     pub cut: Option<tokio::sync::watch::Receiver<bool>>,
+    /// The playback's last use: sending counts as using it, so a long answer isn't cut for being idle.
+    pub touch: Option<std::sync::Arc<std::sync::Mutex<Instant>>>,
 }
 
 impl Hold {
@@ -76,8 +78,14 @@ impl Hold {
         self.cut.as_ref().is_some_and(|c| c.has_changed().is_err() || *c.borrow())
     }
 
-    async fn signed_in(&self) -> bool {
-        self.core.session_alive(self.login).await.unwrap_or(true)
+    async fn still_good(&self) -> bool {
+        if let Some(touch) = &self.touch {
+            *touch.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now();
+        }
+        match &self.login {
+            Some((core, session)) => core.session_alive(*session).await.unwrap_or(true),
+            None => true,
+        }
     }
 }
 
@@ -121,7 +129,7 @@ pub(crate) async fn serve(
             }
             if s.looked.elapsed() >= LOOK_EVERY {
                 s.looked = Instant::now();
-                if !hold.signed_in().await {
+                if !hold.still_good().await {
                     return None;
                 }
             }
@@ -194,5 +202,21 @@ mod tests {
         assert_eq!(w("bytes=9-3"), Wanted::All, "an end before the start isn't a range");
         assert_eq!(w("lines=0-1"), Wanted::All);
         assert_eq!(wanted(Some("bytes=0-"), 0), Wanted::Nothing, "an empty file has no pieces");
+    }
+
+    /// An answer already going out ends where it is when its playback does, however it ended.
+    #[tokio::test]
+    async fn an_answer_ends_when_its_playback_does() {
+        use futures_util::StreamExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.mp3");
+        std::fs::write(&path, vec![7u8; 3 << 20]).unwrap();
+        let (end, cut) = tokio::sync::watch::channel(false);
+        let hold = Hold { login: None, cut: Some(cut), touch: None };
+        let response = serve(&path, "audio/mpeg", None, None, Some(hold)).await.unwrap();
+        let mut body = response.into_body().into_data_stream();
+        assert_eq!(body.next().await.unwrap().unwrap().len(), CHUNK);
+        drop(end);
+        assert!(body.next().await.is_none(), "the rest of the file isn't sent");
     }
 }

@@ -36,7 +36,7 @@ async fn add(db: &Db) -> [i64; 5] {
     db.write(|tx| {
         tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
         tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'More', 'movies', 0)", [])?;
-        let mut add = |library: i64, kind: &str, title: &str, extra: &str| {
+        let add = |library: i64, kind: &str, title: &str, extra: &str| {
             tx.execute(
                 "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, extra, added_at, updated_at)
                  VALUES (?1, ?2, ?3, ?3, lower(?3), 6000000, ?4, 0, 0)",

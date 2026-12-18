@@ -43,7 +43,7 @@ impl App {
             sound_type(&file.path),
             caller.range(),
             Some(playing),
-            Some(ranged::Hold { core: self.core.clone(), login: viewer.session, cut: None }),
+            Some(ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None }),
         )
         .await
     }

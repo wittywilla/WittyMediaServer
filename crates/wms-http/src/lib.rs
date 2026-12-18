@@ -7,7 +7,6 @@ mod api;
 mod events;
 mod folders;
 mod internet;
-mod iso;
 mod network;
 mod pages;
 mod play;

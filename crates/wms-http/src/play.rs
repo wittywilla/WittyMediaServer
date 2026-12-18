@@ -196,7 +196,7 @@ pub(crate) struct Entry {
     /// Closed with the playback, which ends the answers still being sent.
     pub cut: tokio::sync::watch::Sender<bool>,
     watch: Option<tokio::task::JoinHandle<()>>,
-    used: Mutex<Instant>,
+    pub used: Arc<Mutex<Instant>>,
 }
 
 impl std::fmt::Debug for Entry {
@@ -221,7 +221,7 @@ impl Entry {
             stopper: None,
             cut: tokio::sync::watch::channel(false).0,
             watch: None,
-            used: Mutex::new(Instant::now()),
+            used: Arc::new(Mutex::new(Instant::now())),
         }
     }
 
@@ -457,11 +457,17 @@ mod tests {
         let token = made.unwrap().token;
         let viewer = core.viewer(&token).await.unwrap().unwrap();
         let playbacks = Playbacks::default();
+        let mut sending = Vec::new();
         for (id, login) in [("v-a", viewer.session), ("v-b", viewer.session), ("v-c", viewer.session + 1)] {
             let playing = core.start_playing(&viewer).await.unwrap();
-            playbacks.insert(id.into(), Entry::new(1, login, How::Hls, PathBuf::new(), playing));
+            let entry = Entry::new(1, login, How::Hls, PathBuf::new(), playing);
+            sending.push(entry.cut.subscribe());
+            playbacks.insert(id.into(), entry);
         }
         assert_eq!(playbacks.end_session(viewer.session), 2);
+        // What was being sent for them is told to stop; the other goes on.
+        assert!(sending[0].has_changed().is_err() && sending[1].has_changed().is_err());
+        assert!(sending[2].has_changed().is_ok());
         assert!(playbacks.get("v-a").is_err() && playbacks.get("v-b").is_err());
         assert!(playbacks.get("v-c").is_ok(), "another sign-in's playback goes on");
     }

@@ -345,8 +345,11 @@ components:
         hdr: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/HdrFormat' }, description: Left out means SDR. }
     PlaybackMethod:
       type: string
-      description: direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.
-      enum: [direct, remux, transcode]
+      description: >-
+        direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or
+        both. module means a module plays this title (a disc, with its menus): the server doesn't, and moduleRoute is
+        where the app plays it.
+      enum: [direct, remux, transcode, module]
     Playback:
       type: object
       required: [id, kind, hasVideo, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks, chapters]
@@ -355,6 +358,7 @@ components:
         kind: { $ref: '#/components/schemas/PlaybackKind' }
         hasVideo: { type: boolean, description: 'False for sound alone, such as a song: show a visualiser, or the cover.' }
         method: { $ref: '#/components/schemas/PlaybackMethod' }
+        moduleRoute: { type: string, description: 'For method module: the route of the module that plays the title, relative to the server''s address. Nothing is started here, so there is nothing to stop.' }
         reasons: { type: array, items: { $ref: '#/components/schemas/PlaybackReason' }, description: Why it isn't direct. Empty when it is. }
         url:
           type: string

@@ -152,28 +152,6 @@ fn protected(why: impl std::fmt::Display) -> Problem {
     Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played").detail(why.to_string())
 }
 
-/// The files that make up a disc's main title.
-struct Title {
-    listed: Vec<wms_play::disc::ListedFile>,
-    /// `[file, offset, length]`, as the disc contract names a stream.
-    extents: Vec<[i64; 3]>,
-    container: &'static str,
-    /// What the guard looks at: the folder or the image.
-    guard: std::path::PathBuf,
-    /// A file to read the title's tracks from.
-    probe: Option<std::path::PathBuf>,
-    dvd: bool,
-}
-
-/// `VTS_01_2.VOB` is part 2 of title set 01; the menu parts (0) are not the film.
-fn vob_name(name: &str) -> Option<(String, u32)> {
-    let stem = name.strip_suffix(".VOB")?;
-    let mut parts = stem.split('_');
-    let (vts, set, part) = (parts.next()?, parts.next()?, parts.next()?);
-    let part = part.parse::<u32>().ok().filter(|p| *p >= 1)?;
-    (vts == "VTS" && parts.next().is_none()).then(|| (set.to_owned(), part))
-}
-
 /// What is left of the sound's share of a ladder's rate, when a step's video is sized.
 const LADDER_AUDIO_KBPS: u32 = 128;
 
@@ -284,118 +262,7 @@ impl App {
         }
     }
 
-    /// Which files of a disc make its main title, and where in them it lies. The host doesn't read a disc's own tables (a
-    /// disc module does, and says which title is the film), so it plays what is biggest: the largest title set of a
-    /// DVD, the largest clip of a Blu-ray.
-    async fn main_title(&self, path: &Path) -> Result<Title, Problem> {
-        let unsupported = |why: &'static str| {
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unsupported_disc", "That disc can't be played here")
-                .detail(why)
-        };
-        let mut found: Option<Title> = None;
-        if path.is_file() {
-            // A DVD image: its title files are found in its ISO 9660 side. A Blu-ray image has only UDF.
-            let image = path.to_path_buf();
-            let files = tokio::task::spawn_blocking({
-                let image = image.clone();
-                move || crate::iso::video_ts(&image)
-            })
-            .await
-            .ok()
-            .flatten()
-            .ok_or_else(|| unsupported("Only DVD images play so far; a Blu-ray image needs a disc module."))?;
-            let mut sets: std::collections::BTreeMap<String, Vec<(u32, crate::iso::Found)>> = Default::default();
-            for f in files {
-                if let Some((set, part)) = vob_name(&f.name) {
-                    sets.entry(set).or_default().push((part, f));
-                }
-            }
-            let mut best = sets
-                .into_values()
-                .max_by_key(|f| f.iter().map(|x| x.1.size).sum::<u64>())
-                .ok_or_else(|| unsupported("There is no title in that image."))?;
-            best.sort_by_key(|f| f.0);
-            let name = image.file_name().map_or_else(|| "disc".into(), |n| n.to_string_lossy().into_owned());
-            found = Some(Title {
-                listed: vec![wms_play::disc::ListedFile { name, path: image.clone() }],
-                extents: best.iter().map(|(_, f)| [0, f.offset as i64, f.size as i64]).collect(),
-                container: "mpeg",
-                guard: image,
-                probe: None,
-                dvd: true,
-            });
-        } else {
-            let upper = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_ascii_uppercase());
-            let child = |name: &str| {
-                let direct = upper(path).as_deref() == Some(name).then(|| path.to_path_buf());
-                direct.or_else(|| {
-                    std::fs::read_dir(path)
-                        .ok()?
-                        .flatten()
-                        .map(|e| e.path())
-                        .find(|p| upper(p).as_deref() == Some(name))
-                })
-            };
-            if let Some(titles) = child("VIDEO_TS") {
-                let mut dir =
-                    tokio::fs::read_dir(&titles).await.map_err(|_| unsupported("That folder can't be read."))?;
-                let mut sets: std::collections::BTreeMap<String, Vec<(u32, String, std::path::PathBuf, u64)>> =
-                    Default::default();
-                while let Ok(Some(e)) = dir.next_entry().await {
-                    let name = e.file_name().to_string_lossy().to_ascii_uppercase();
-                    if let (Some((set, part)), Ok(meta)) = (vob_name(&name), e.metadata().await) {
-                        sets.entry(set).or_default().push((part, name, e.path(), meta.len()));
-                    }
-                }
-                let mut best = sets
-                    .into_values()
-                    .max_by_key(|f| f.iter().map(|x| x.3).sum::<u64>())
-                    .ok_or_else(|| unsupported("There is no title in that folder."))?;
-                best.sort_by_key(|f| f.0);
-                found = Some(Title {
-                    extents: best.iter().enumerate().map(|(i, f)| [i as i64, 0, f.3 as i64]).collect(),
-                    probe: best.first().map(|f| f.2.clone()),
-                    listed: best
-                        .iter()
-                        .map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() })
-                        .collect(),
-                    container: "mpeg",
-                    guard: titles,
-                    dvd: true,
-                });
-            } else if let Some(root) = child("BDMV").or_else(|| child("BDAV")) {
-                let streams =
-                    std::fs::read_dir(root.join("STREAM")).or_else(|_| std::fs::read_dir(root.join("stream")));
-                let mut clips: Vec<(String, std::path::PathBuf, u64)> = streams
-                    .map_err(|_| unsupported("That folder has no clips."))?
-                    .flatten()
-                    .filter(|e| {
-                        let n = e.file_name().to_string_lossy().to_ascii_lowercase();
-                        n.ends_with(".m2ts") || n.ends_with(".mts")
-                    })
-                    .filter_map(|e| {
-                        Some((e.file_name().to_string_lossy().into_owned(), e.path(), e.metadata().ok()?.len()))
-                    })
-                    .collect();
-                clips.sort_by_key(|c| std::cmp::Reverse(c.2));
-                let (name, clip, size) =
-                    clips.into_iter().next().ok_or_else(|| unsupported("That folder has no clips."))?;
-                found = Some(Title {
-                    extents: vec![[0, 0, size as i64]],
-                    probe: Some(clip.clone()),
-                    listed: vec![wms_play::disc::ListedFile { name, path: clip }],
-                    container: "mpegts",
-                    guard: path.to_path_buf(),
-                    dvd: false,
-                });
-            }
-        }
-        let title = found.ok_or_else(|| unsupported("That isn't a DVD or Blu-ray folder or image."))?;
-        wms_guard::check_disc(&title.guard).map_err(protected)?;
-        Ok(title)
-    }
-
-    /// Starts a disc: the main title of a DVD or Blu-ray folder, or of a DVD image, converted as it plays.
+    /// Starts a disc folder: the biggest title of a DVD, converted as it plays.
     #[allow(clippy::too_many_arguments)]
     async fn start_disc(
         &self,
@@ -404,33 +271,45 @@ impl App {
         path: &Path,
         runtime: Option<i64>,
         start_ms: i64,
-        body: &PlaybackRequest,
         kind: PlaybackKind,
         playing: wms_core::Playing,
         id: String,
     ) -> Outcome<Playback> {
         let engine = self.engine()?;
-        let title = self.main_title(path).await?;
-        // What the title holds, as far as the first file says: its sound and subtitle tracks, and chapters when it has any.
-        let info = match &title.probe {
-            Some(p) => engine.tools.probe(p).await.ok(),
-            None => None,
+        let folder = if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS")) {
+            path.to_path_buf()
+        } else {
+            path.join("VIDEO_TS")
         };
-        let mut seconds = 0.0;
-        if let Some(p) = &title.probe
-            && title.dvd
-        {
-            // Every file of a title set is part of it.
-            for f in &title.listed {
-                let ms = if &f.path == p || title.listed.len() > 1 {
-                    engine.tools.probe(&f.path).await.ok().and_then(|i| i.duration_ms)
-                } else {
-                    None
-                };
-                seconds += ms.unwrap_or(0) as f64 / 1000.0;
+        // The title sets of a DVD are VTS_nn_k.VOB; the main film is the biggest.
+        let mut sets: std::collections::BTreeMap<String, Vec<(u32, String, std::path::PathBuf, u64)>> =
+            std::collections::BTreeMap::new();
+        let unsupported = || {
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unsupported_disc", "That disc can't be played here")
+                .detail("Only DVD folders play so far.")
+        };
+        let mut dir = tokio::fs::read_dir(&folder).await.map_err(|_| unsupported())?;
+        while let Ok(Some(e)) = dir.next_entry().await {
+            let name = e.file_name().to_string_lossy().to_ascii_uppercase();
+            let parts: Vec<&str> = name.trim_end_matches(".VOB").split('_').collect();
+            if let (["VTS", set, part], true) = (parts.as_slice(), name.ends_with(".VOB"))
+                && let Ok(part) = part.parse::<u32>()
+                && part >= 1
+                && let Ok(meta) = e.metadata().await
+            {
+                sets.entry((*set).to_owned()).or_default().push((part, name.clone(), e.path(), meta.len()));
             }
-        } else if let Some(ms) = info.as_ref().and_then(|i| i.duration_ms) {
-            seconds = ms as f64 / 1000.0;
+        }
+        let mut files = sets
+            .into_values()
+            .max_by_key(|f| f.iter().map(|x| x.3).sum::<u64>())
+            .filter(|f| !f.is_empty())
+            .ok_or_else(unsupported)?;
+        files.sort_by_key(|f| f.0);
+        wms_guard::check_disc(&folder).map_err(protected)?;
+        let mut seconds = 0.0;
+        for f in &files {
+            seconds += engine.tools.probe(&f.2).await.ok().and_then(|i| i.duration_ms).unwrap_or(0) as f64 / 1000.0;
         }
         if let Some(r) = runtime.filter(|r| *r > 0) {
             seconds = r as f64 / 1000.0;
@@ -438,46 +317,21 @@ impl App {
         if seconds <= 0.0 {
             return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That disc has no length"));
         }
-        let audio_tracks: Vec<Track> =
-            info.iter().flat_map(|i| i.audio().enumerate().map(|(n, s)| track(n, s, None))).collect();
-        let sub_streams: Vec<&StreamInfo> = info.iter().flat_map(|i| i.subtitles()).collect();
-        // Disc tracks are told apart by the ids the disc's own format gives them.
-        let audio_id = |ordinal: usize| -> i64 {
-            let streams: Vec<&StreamInfo> = info.iter().flat_map(|i| i.audio()).collect();
-            let Some(s) = streams.get(ordinal) else { return 0 };
-            let same = streams[..ordinal].iter().filter(|o| o.codec == s.codec).count() as i64;
-            if !title.dvd {
-                return 0x1100 + ordinal as i64;
-            }
-            match s.codec.as_str() {
-                "ac3" | "eac3" => 0x80 + same,
-                "dts" => 0x88 + same,
-                "pcm_dvd" | "pcm_s16be" | "pcm_s24be" => 0xA0 + same,
-                _ => 0xC0 + same,
-            }
-        };
-        let wanted_audio = body.audio_track.and_then(|n| usize::try_from(n).ok());
-        let wanted_sub = body.subtitle_track.and_then(|n| usize::try_from(n).ok()).filter(|n| *n < sub_streams.len());
-        let burn = body.burn_subtitles == Some(true) && wanted_sub.is_some();
         let media = wms_play::disc::Media {
             kind: "clip".into(),
-            container: title.container.into(),
-            files: title.listed.iter().map(|f| f.name.clone()).collect(),
-            extents: title.extents.clone(),
-            video: if title.dvd { 0xE0 } else { 0 },
-            audio: wanted_audio.map_or(0, audio_id),
-            audio_first: wanted_audio.is_none(),
-            subtitle: match (burn, wanted_sub) {
-                (true, Some(n)) if title.dvd => 0x20 + n as i64,
-                (true, Some(n)) => 0x1200 + n as i64,
-                _ => 0,
-            },
+            container: "mpeg".into(),
+            files: files.iter().map(|f| f.1.clone()).collect(),
+            extents: files.iter().enumerate().map(|(i, f)| [i as i64, 0, f.3 as i64]).collect(),
+            video: 0xE0,
+            audio_first: true,
             duration_sec: seconds,
             ..wms_play::disc::Media::default()
         };
+        let listed: Vec<wms_play::disc::ListedFile> =
+            files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
         let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
-        let running = engine.disc.start(&media, &title.listed, &work, from_seg).await.map_err(disc_problem)?;
+        let running = engine.disc.start(&media, &listed, &work, from_seg).await.map_err(disc_problem)?;
         let run = Arc::new(DiscRun::new(work, running));
         let stopper: Stopper = {
             let run = run.clone();
@@ -493,6 +347,7 @@ impl App {
             kind,
             has_video: true,
             method: PlaybackMethod::Transcode,
+            module_route: None,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
                 detail: "A disc is converted as it plays.".to_owned(),
@@ -501,12 +356,11 @@ impl App {
             mime_type: HLS_TYPE.to_owned(),
             position_ms: (f64::from(from_seg) * DISC_SEGMENT_SEC * 1000.0) as i64,
             runtime_ms: Some((seconds * 1000.0) as i64),
-            audio_track: audio_tracks.first().map(|_| wanted_audio.unwrap_or(0).min(audio_tracks.len() - 1) as i32),
-            // Pictures of a disc's subtitles can't be sent as text: they are listed, and drawn in when asked for.
-            subtitle_track: burn.then(|| wanted_sub.map_or(0, |n| n as i32)),
-            audio_tracks,
-            subtitle_tracks: sub_streams.iter().enumerate().map(|(n, s)| track(n, s, None)).collect(),
-            chapters: chapters(info.as_ref()),
+            audio_track: None,
+            subtitle_track: None,
+            audio_tracks: Vec::new(),
+            subtitle_tracks: Vec::new(),
+            chapters: Vec::new(),
         }
         .into())
     }
@@ -576,6 +430,33 @@ impl PlaybackApi for App {
                     .detail("Only songs, films, episodes and videos play."));
             }
         };
+        // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
+        if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
+            let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
+            // Counted, and refused when the account's time is up, as for anything else played.
+            let _playing = self.core.start_playing(viewer).await.map_err(problem)?;
+            return Ok(Playback {
+                id: new_id()?,
+                kind,
+                has_video: !audio_only,
+                method: PlaybackMethod::Module,
+                module_route: Some(route.clone()),
+                reasons: vec![PlaybackReason {
+                    code: "module".to_owned(),
+                    detail: "A module plays this title.".to_owned(),
+                }],
+                url: witty_client_api::Secret::new(route),
+                mime_type: String::new(),
+                position_ms: body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms)),
+                runtime_ms: item.runtime_ms,
+                audio_track: None,
+                subtitle_track: None,
+                audio_tracks: Vec::new(),
+                subtitle_tracks: Vec::new(),
+                chapters: Vec::new(),
+            }
+            .into());
+        }
         let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
         let file = files.first().ok_or_else(Problem::not_found)?;
         let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
@@ -598,6 +479,7 @@ impl PlaybackApi for App {
                 kind,
                 has_video: false,
                 method: PlaybackMethod::Direct,
+                module_route: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(address(&id, "file")),
                 mime_type: mime.to_owned(),
@@ -612,7 +494,7 @@ impl PlaybackApi for App {
             .into());
         }
 
-        if file.path.is_dir() || crate::iso::is_image(&file.path) {
+        if file.path.is_dir() {
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
                 .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id)
@@ -877,6 +759,7 @@ impl PlaybackApi for App {
                 kind,
                 has_video,
                 method,
+                module_route: None,
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -898,6 +781,7 @@ impl PlaybackApi for App {
             kind,
             has_video,
             method,
+            module_route: None,
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),
@@ -941,7 +825,11 @@ impl PlaybackApi for App {
     async fn get_playback_file(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
         let entry = self.playback(&playback_id).await?;
         let How::Direct { path, mime } = &entry.how else { return Err(Problem::not_found()) };
-        let hold = ranged::Hold { core: self.core.clone(), login: entry.login, cut: Some(entry.cut.subscribe()) };
+        let hold = ranged::Hold {
+            login: Some((self.core.clone(), entry.login)),
+            cut: Some(entry.cut.subscribe()),
+            touch: Some(entry.used.clone()),
+        };
         Ok(ranged::serve(path, mime, caller.range(), Some(entry.playing.clone()), Some(hold)).await?.into())
     }
 

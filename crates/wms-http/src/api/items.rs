@@ -170,6 +170,7 @@ impl ItemsApi for App {
         let how = match body.link {
             LinkKind::Extra => lib::Link::Extra,
             LinkKind::Version => lib::Link::Version,
+            _ => return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That kind of link isn't known")),
         };
         let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());
         self.library.attach(item, main, how, &extra, &label).await.map_err(library_problem)?;

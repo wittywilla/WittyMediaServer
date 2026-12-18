@@ -102,12 +102,18 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_full(setup_from_home, false).await
+        Server::start_full(setup_from_home, true).await
     }
 
-    /// With private connections, whose helper is a fake that records what it is told.
+    /// With private connections, whose helper is a fake that records what it is told. Every server has them but one
+    /// that is started `bare`.
     pub async fn start_p2p() -> Server {
         Server::start_full(false, true).await
+    }
+
+    /// Without private connections, as a server built without the service would be.
+    pub async fn start_bare() -> Server {
+        Server::start_full(false, false).await
     }
 
     pub async fn start_full(setup_from_home: bool, p2p: bool) -> Server {

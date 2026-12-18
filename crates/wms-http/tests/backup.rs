@@ -393,3 +393,27 @@ async fn undoing_and_bringing_back_a_copy_need_a_copy_and_the_password() {
     assert!(answer.unwrap().restarting);
     tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
 }
+
+/// Every table of a server with its library, other than a derived one such as the search index, is in a part of a
+/// backup or is never in one. The backup's own test sees only the core's tables.
+#[tokio::test]
+async fn every_table_of_the_library_is_in_a_part_of_a_backup_or_never() {
+    let server = Server::start().await;
+    let c = wms_db::rusqlite::Connection::open(server.data.join(wms_db::FILE)).unwrap();
+    let names = |sql: &str| -> Vec<String> {
+        let mut q = c.prepare(sql).unwrap();
+        q.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+    };
+    let derived = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'");
+    assert!(!derived.is_empty(), "the library has a search index");
+    for table in names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'") {
+        if derived.iter().any(|d| table.starts_with(&format!("{d}_"))) {
+            continue;
+        }
+        assert!(
+            wms_backup::TABLE_PARTS.iter().any(|(t, _)| *t == table)
+                || wms_backup::NEVER_TABLES.contains(&table.as_str()),
+            "{table} isn't in any part of a backup and isn't marked as never: choose one in wms-backup's parts.rs"
+        );
+    }
+}

@@ -115,6 +115,12 @@ tray-icon = { version = "0.28", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
+# The peer to peer node of the connection helper (crates/wittymediaserver-connect), and nothing else: the server itself must never link it.
+# Only the pieces the helper uses; `dns` is there because relays are given by name.
+libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "quic", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
+libp2p-stream = "0.5.0-alpha"
+tokio-util = { version = "0.7", default-features = false, features = ["compat"] }
+futures = { version = "0.3", default-features = false, features = ["std"] }
 # Reading and building web addresses (already pulled in by reqwest)
 url = "2"
 tracing-appender = "0.2"

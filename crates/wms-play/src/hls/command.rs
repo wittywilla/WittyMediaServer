@@ -435,7 +435,8 @@ mod tests {
 
     #[test]
     fn the_basic_line() {
-        let l = line(&spec());
+        // Folders are joined with the system's separator; FFmpeg takes either on Windows.
+        let l = line(&spec()).replace('\\', "/");
         assert!(
             l.starts_with("-hide_banner -loglevel warning -nostdin -y -max_error_rate 1 -format_whitelist "),
             "{l}"

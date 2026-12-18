@@ -114,14 +114,19 @@ fn record_path(kept: &Path) -> PathBuf {
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Error> {
     let tmp = path.with_extension("part");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(value).map_err(|e| Error::failed(e.to_string()))?)?;
-    std::fs::File::open(&tmp)?.sync_all()?;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| Error::failed(e.to_string()))?;
+    let mut file = std::fs::File::create(&tmp)?;
+    std::io::Write::write_all(&mut file, &bytes)?;
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
 
 fn sync_file(path: &Path) -> std::io::Result<()> {
-    std::fs::OpenOptions::new().read(true).open(path)?.sync_all()
+    // Windows flushes a file only through a handle that may write to it (FlushFileBuffers); opening for writing
+    // without truncate or create changes nothing in it.
+    std::fs::OpenOptions::new().read(true).write(cfg!(windows)).open(path)?.sync_all()
 }
 
 /// Makes a folder's renames durable, so after a power cut the journal and the renames reach the disk in order.

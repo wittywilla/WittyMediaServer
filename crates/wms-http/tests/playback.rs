@@ -74,16 +74,16 @@ async fn a_song_is_sent_whole_or_in_pieces() {
     assert_eq!(body, pattern(0, 1000), "the whole file");
 
     let (status, headers, body) = at("bytes=10-19").await;
-    assert_eq!((status, headers["content-range"].to_str().unwrap()), (206, "bytes 10-19/1000"));
+    assert_eq!((status.as_u16(), headers["content-range"].to_str().unwrap()), (206, "bytes 10-19/1000"));
     assert_eq!(headers["content-length"], "10");
     assert_eq!(body, pattern(10, 20));
 
     let (status, headers, body) = at("bytes=-4").await;
-    assert_eq!((status, headers["content-range"].to_str().unwrap()), (206, "bytes 996-999/1000"));
+    assert_eq!((status.as_u16(), headers["content-range"].to_str().unwrap()), (206, "bytes 996-999/1000"));
     assert_eq!(body, pattern(996, 1000));
 
     let (status, headers, _) = at("bytes=2000-").await;
-    assert_eq!((status, headers["content-range"].to_str().unwrap()), (416, "bytes */1000"));
+    assert_eq!((status.as_u16(), headers["content-range"].to_str().unwrap()), (416, "bytes */1000"));
 
     // What isn't sound has no sound to stream, and nobody signed out may listen.
     let (status, ..) = server.raw("GET", &format!("/api/v2/items/{film}/stream"), Some(token.expose()), None).await;

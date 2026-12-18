@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 """Adding libraries over the generated media and scanning them."""
+import time
+
 from harness.api import Pending
 from harness.scenario import scenario, wait
 
 
 def scan(t, lid, what, timeout=180):
-    """Starts a scan and waits for its task to end; answers the task."""
-    task = t.admin.post(f"/libraries/{lid}/scan", expect=202, what="scanning").json
+    """Starts a full scan (startScan) and follows it with getScan until the library is idle again; answers the last
+    ScanStatus. A scan that found problems still ends, and they are in its answer."""
+    started = t.admin.post(f"/libraries/{lid}/scan", {"mode": "full"}, expect=202, what="scanning").json
+    assert started["outcome"] in ("started", "alreadyRunning"), f"the scan didn't start: {started}"
+    time.sleep(0.2)
 
     def check():
-        got = t.admin.get(f"/tasks/{task['id']}").json
-        return got if got["state"] != "running" else None
+        got = t.admin.get(f"/libraries/{lid}/scan").json
+        # Idle with a result: this scan ran and ended (idle without one is before it was picked up).
+        return got if not got["scanning"] and got["state"] == "idle" and got.get("result") else None
 
     return wait(what, check, timeout=timeout)
+
+
+def scan_ok(status):
+    """A scan that ended without a problem the scan itself names."""
+    return not status.get("problems"), status
 
 
 @scenario("libraries", owner="library", needs=["accounts"], summary="Add libraries and scan generated media")
@@ -48,8 +59,8 @@ def libraries(t):
     @t.step(["RT2-014", "LIB-001", "RT4-078"], "a scan of each library runs to the end as a task")
     def _():
         for kind, lid in t.wants("libraries").items():
-            done = scan(t, lid, f"the {kind} scan")
-            assert done["state"] == "done", done
+            ok, done = scan_ok(scan(t, lid, f"the {kind} scan"))
+            assert ok, f"the {kind} scan found problems: {done}"
         t.provides("scanned", True)
 
     @t.step(["RT2-006"], "a library that's removed is gone, and so is what it held", owner="core")

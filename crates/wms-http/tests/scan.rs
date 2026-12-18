@@ -425,7 +425,7 @@ async fn music_links_answer_for_any_title_and_only_the_owner_edits_them() {
     // A film is neither a song nor a video of a music library: it has no links, and nobody is told otherwise.
     let links = owner.get_music_links(&film).await.unwrap();
     assert_eq!((links.role.as_str(), links.can_edit, links.tied.len(), links.suggested.len()), ("", true, 0, 0));
-    assert!(!kid.get_music_links(&film).await.unwrap().can_edit);
+    assert_eq!(code(kid.get_music_links(&film).await), "not_found", "what a child may not see is not there");
     assert_eq!(code(kid.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await), "forbidden");
     assert!(owner.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await.unwrap().links.is_empty());
     let round = owner.match_music().await.unwrap();

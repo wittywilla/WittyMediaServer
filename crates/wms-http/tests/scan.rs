@@ -173,11 +173,10 @@ async fn the_health_page_lists_problems_and_fixes_them() {
     assert_eq!(owner.get_library_health(&GetLibraryHealthQuery::default()).await.unwrap().set_aside, 0);
     assert_eq!(code(owner.fix_library_health(&fix(HealthFixAction::Setaside)).await), "invalid");
     // A title whose file is still there is not forgotten; one whose file has gone is.
-    let title = unmatched.rows[0].id.clone();
+    let title = unmatched.rows.iter().find(|r| r.title.starts_with("Paper")).unwrap().id.clone();
     let forget = HealthFix { target: Some("item".into()), id: Some(title), ..fix(HealthFixAction::Forget) };
     assert_eq!(code(owner.fix_library_health(&forget).await), "file_present");
     std::fs::remove_file(films_folder.join("Paper Lantern (2011).mkv")).unwrap();
-    std::fs::remove_file(films_folder.join("Kite Flyers (2014).mkv")).unwrap();
     owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
     finished(&owner, &library).await;
     owner.fix_library_health(&forget).await.unwrap();

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Who asks for a page, on what, and the render context made from it.
+
+use std::collections::BTreeMap;
+
+use witty_screens as ws;
+use wms_core::{Feature, Library, LibraryKind, Role, Settings, Viewer};
+
+/// Who asks for a page or the menu, and on what. The person comes from the session, never from the request.
+#[derive(Debug, Clone)]
+pub struct Ask {
+    /// Who's signed in.
+    pub viewer: Viewer,
+    /// The app: web, tvos, ios, android, androidtv or desktop.
+    pub platform: String,
+    /// tv, phone, tablet, desktop, web or headset.
+    pub form_factor: String,
+    /// The window, in points.
+    pub width: i64,
+    /// The window, in points.
+    pub height: i64,
+    /// Pixels for each point, in hundredths.
+    pub scale_percent: i64,
+    /// A BCP 47 tag.
+    pub locale: String,
+    /// What the app can do, in WittyScreens' words.
+    pub capabilities: Vec<String>,
+    /// The built-in views the app can draw.
+    pub native_views: Vec<String>,
+    /// What the page is about (item, show, library…), from the routes table.
+    pub params: BTreeMap<String, String>,
+}
+
+/// Every feature a profile can be kept from.
+const FEATURES: [Feature; 10] = [
+    Feature::Games,
+    Feature::Recordings,
+    Feature::Downloads,
+    Feature::Sharing,
+    Feature::Comments,
+    Feature::WatchParties,
+    Feature::RemoteControl,
+    Feature::Away,
+    Feature::EditProfile,
+    Feature::EditLayout,
+];
+
+/// adult, kids or guest. An administrator is an adult.
+pub(crate) fn profile_kind(viewer: &Viewer) -> &'static str {
+    match viewer.account.role {
+        Role::Admin | Role::Adult => "adult",
+        Role::Kids => "kids",
+        Role::Guest => "guest",
+    }
+}
+
+/// A kind of library in the catalogue's words.
+pub(crate) fn library_kind(kind: LibraryKind) -> &'static str {
+    kind.word()
+}
+
+/// The look in force: the first of the catalogue's. Choosing one comes with `PUT /looks/current`.
+pub(crate) fn look() -> Option<&'static ws::Experience> {
+    ws::catalogue::catalogue().experiences.iter().min_by_key(|e| e.order)
+}
+
+/// The device's profile: a television's 4K one when its window is that many pixels across.
+fn layout(ask: &Ask) -> ws::Layout {
+    let pixels = ask.width * ask.scale_percent / 100;
+    let class = if ask.form_factor == "tv" && pixels >= 3000 { "4k" } else { "" };
+    ws::profile_for(&ask.form_factor, class).with_viewport(&viewport(ask))
+}
+
+fn viewport(ask: &Ask) -> ws::Viewport {
+    ws::Viewport { width: ask.width, height: ask.height, ..ws::Viewport::default() }
+}
+
+/// What a page or the menu is rendered with, before its data sources.
+pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library]) -> ws::RenderContext<'a> {
+    let account = &ask.viewer.account;
+    let mut kinds: Vec<String> = libraries.iter().map(|l| library_kind(l.kind).to_owned()).collect();
+    kinds.sort();
+    kinds.dedup();
+    ws::RenderContext {
+        platform: ask.platform.clone(),
+        profile: layout(ask),
+        viewport: viewport(ask),
+        locale: ask.locale.clone(),
+        capabilities: ask.capabilities.clone(),
+        native_views: ask.native_views.clone(),
+        profile_kind: profile_kind(&ask.viewer).into(),
+        admin: ask.viewer.is_admin(),
+        user_name: account.display_name.clone().unwrap_or_else(|| account.name.clone()),
+        server_name: settings.server_name.clone(),
+        cannot: FEATURES.into_iter().filter(|f| !ask.viewer.limits.can(*f)).map(|f| f.word().to_owned()).collect(),
+        library_kinds: kinds,
+        now: jiff::Zoned::now(),
+        base_path: "/api/v2".into(),
+        source: "builtin".into(),
+        ..ws::RenderContext::default()
+    }
+}

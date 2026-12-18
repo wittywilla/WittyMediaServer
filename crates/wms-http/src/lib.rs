@@ -39,6 +39,8 @@ pub struct App {
     setup_from_home: bool,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
 }
 
 /// What a handler is told about the caller.
@@ -52,6 +54,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
 }
 
 impl Caller {
@@ -69,7 +73,13 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None }
+        let screens = wms_screens::Screens::builder(core.clone()).build();
+        App { core, instance, network, setup_from_home: false, modules: None, screens }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -135,7 +145,8 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        let if_none_match = request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match })
     }
 }
 

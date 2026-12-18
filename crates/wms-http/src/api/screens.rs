@@ -1,10 +1,170 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Pages and menus for the apps: owned by the core (RS5). Planned until it's built.
+//! Pages, the menu and the commands pages send, for the apps.
 
+use std::collections::BTreeMap;
+
+use axum::response::{IntoResponse, Response};
+use http::{HeaderValue, StatusCode, header};
+use serde_json::{Value, json};
+use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest};
 use wms_api::server::ScreensApi;
+use wms_api::{Outcome, Problem};
+use wms_screens::{Ask, Error, Rendered};
 
-use crate::App;
+use crate::api::problem;
+use crate::{App, Caller};
 
-impl ScreensApi for App {}
+impl ScreensApi for App {
+    async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
+        let page = self.screens.page(ask(&caller, body)?, &screen_id).await.map_err(screen_problem)?;
+        Ok(answer(&caller, page).into())
+    }
+
+    async fn render_menu(&self, caller: Caller, body: ScreenRequest) -> Outcome<Response> {
+        let menu = self.screens.menu(ask(&caller, body)?).await.map_err(screen_problem)?;
+        Ok(answer(&caller, menu).into())
+    }
+
+    async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        if !valid_op(&op) {
+            return Err(no_such_command());
+        }
+        // The page this person was sent has to have offered it; the command's own handler checks permission again.
+        if !self.screens.offered(viewer.session, &body.screen, &op) {
+            return Err(Problem::forbidden().detail("That page didn't offer this command."));
+        }
+        let answer = match op.split_once(':') {
+            Some((module, _)) => self.module_command(module, &op).await?,
+            None => self.server_command(&caller, &op, &body).await?,
+        };
+        let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+    }
+}
+
+impl App {
+    /// Runs one of the server's own commands, answering WittyScreens' Answer.
+    async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        match op {
+            "refresh" => Ok(json!({"refresh": true})),
+            "session.end" => {
+                self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
+                Ok(json!({"go": "/"}))
+            }
+            // Commands the catalogue lists that this server doesn't run yet.
+            _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
+            _ => Err(no_such_command()),
+        }
+    }
+
+    /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
+    async fn module_command(&self, module: &str, op: &str) -> Result<Value, Problem> {
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
+    }
+}
+
+fn no_such_command() -> Problem {
+    Problem::not_found().detail("There's no such command.")
+}
+
+/// A command's name: a server's (library.rescan) or a module's (<module>:<op>), letters, digits, dots and dashes.
+fn valid_op(op: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    match op.split_once(':') {
+        Some((module, name)) => word(module) && word(name),
+        None => word(op),
+    }
+}
+
+/// Who asks, from the session, and on what, from the request.
+fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
+    let viewer = caller.viewer()?.clone();
+    let form_factor = match body.form_factor {
+        FormFactor::Tv => "tv",
+        FormFactor::Phone => "phone",
+        FormFactor::Tablet => "tablet",
+        FormFactor::Desktop => "desktop",
+        FormFactor::Web => "web",
+        FormFactor::Headset => "headset",
+    };
+    Ok(Ask {
+        viewer,
+        platform: body.platform,
+        form_factor: form_factor.into(),
+        width: body.width.into(),
+        height: body.height.into(),
+        scale_percent: body.scale_percent.into(),
+        locale: body.locale,
+        capabilities: body.capabilities.unwrap_or_default(),
+        native_views: body.native_views.unwrap_or_default(),
+        params: body.params.map(params).unwrap_or_default(),
+    })
+}
+
+/// What a page is about, by the routes table's names.
+fn params(p: ScreenParams) -> BTreeMap<String, String> {
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
+    [
+        ("item", item),
+        ("show", show),
+        ("library", library),
+        ("collection", collection),
+        ("person", person),
+        ("album", album),
+        ("artist", artist),
+        ("name", name),
+        ("q", q),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
+    .collect()
+}
+
+/// The document with its entity tag, or 304 when the device already has it. Never kept by a shared cache: it's one
+/// person's.
+fn answer(caller: &Caller, rendered: Rendered) -> Response {
+    let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    let has = caller
+        .if_none_match
+        .as_deref()
+        .is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == rendered.etag || t == "*"));
+    let mut response = if has {
+        (StatusCode::NOT_MODIFIED, [private]).into_response()
+    } else {
+        ([private, (header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], rendered.json).into_response()
+    };
+    if let Ok(etag) = HeaderValue::from_str(&rendered.etag) {
+        response.headers_mut().insert(header::ETAG, etag);
+    }
+    response
+}
+
+fn screen_problem(error: Error) -> Problem {
+    match error {
+        Error::NotFound => Problem::not_found(),
+        Error::Core(e) => problem(e),
+        Error::Failed(why) => Problem::internal(&why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_op;
+
+    #[test]
+    fn a_command_is_a_server_name_or_a_module_and_a_name() {
+        assert!(valid_op("library.rescan"));
+        assert!(valid_op("wittyplay:room.create"));
+        for bad in ["", ":x", "x:", "a b", "../x", "a:b:c"] {
+            assert!(!valid_op(bad), "{bad}");
+        }
+    }
+}

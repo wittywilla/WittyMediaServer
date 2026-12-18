@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
-use wms_library::{DescribeSettings, Ffmpeg, Library, ScanConfig, ScanHooks, Scanner, Sources};
+use wms_library::{DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources};
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
 use wms_pictures::ImageCache;
@@ -26,6 +26,8 @@ struct Shared {
     tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
+    /// The pictures served; a scan ending trims what they made to its limits.
+    pictures: Arc<PictureStore>,
 }
 
 impl Shared {
@@ -43,7 +45,7 @@ impl Shared {
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,
             save_wittyinfo: settings.save_wittyinfo,
-            ..DescribeSettings::default()
+            no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
         };
         Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
     }
@@ -82,6 +84,11 @@ impl ScanHooks for Describing {
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
         }
+        // What can be made again (small copies, stills, lists) is kept to its limits; artwork never is.
+        let pictures = Arc::clone(&self.0.pictures);
+        if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
+            tracing::debug!(library, ?report, "the picture caches were trimmed");
+        }
         if let Some(logos) = self.0.logos.get() {
             logos.after_scan();
         }
@@ -106,11 +113,18 @@ fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
     })
 }
 
+/// Tells whether anyone is being served right now.
+pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// What looks after the libraries' files.
 pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
     shared: Arc<Shared>,
+    /// The pictures served, and the small copies and video stills made for them.
+    pictures: Arc<PictureStore>,
+    /// Whether people are being served; set by the server once it knows (LIB-009).
+    busy: Arc<OnceLock<Busy>>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Ends the search for suggestions that is running, if one is.
     pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
@@ -128,19 +142,34 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let images = ImageCache::new(metadata_dir.join("images"));
+        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
+        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
             fetch,
-            images: ImageCache::new(metadata_dir.join("images")),
+            images,
             base,
             ffmpeg,
             tools: tools.clone(),
             logos: OnceLock::new(),
+            pictures: Arc::clone(&pictures),
         });
-        let config = ScanConfig { tools, ..ScanConfig::default() };
+        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
+        let asked = Arc::clone(&busy);
+        let config = ScanConfig {
+            tools,
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+            ..ScanConfig::default()
+        };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, check: Mutex::new(None), suggesting: Mutex::new(None) }
+        Scan { scanner, shared, pictures, busy, check: Mutex::new(None), suggesting: Mutex::new(None) }
+    }
+
+    /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
+    pub fn give_busy(&self, busy: Busy) {
+        let _ = self.busy.set(busy);
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -164,7 +193,17 @@ impl Scan {
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
     }
 
-    /// FFmpeg run with some arguments, when this machine has it.
+    /// The pictures served: the image cache, small copies and video stills.
+    pub(crate) fn pictures(&self) -> &PictureStore {
+        &self.pictures
+    }
+
+    /// The same, to take onto a blocking thread.
+    pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
+        Arc::clone(&self.pictures)
+    }
+
+    /// Runs FFmpeg, when there is one here.
     pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
         self.shared.ffmpeg.clone()
     }
@@ -182,21 +221,7 @@ impl Scan {
     /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
-        let scanner = self.scanner.clone();
-        tokio::spawn(async move {
-            if let Err(error) = scanner.resume_unfinished().await {
-                tracing::warn!(%error, "scans a restart cut short couldn't be carried on");
-            }
-            let mut every = tokio::time::interval(wms_library::RESCAN_EVERY);
-            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            every.tick().await;
-            loop {
-                every.tick().await;
-                if let Err(error) = scanner.tick().await {
-                    tracing::warn!(%error, "the scan of the libraries couldn't be started");
-                }
-            }
-        })
+        self.scanner.keep_going(wms_library::RESCAN_EVERY)
     }
 
     /// The server is stopping: scans end so that they carry on at the next start.

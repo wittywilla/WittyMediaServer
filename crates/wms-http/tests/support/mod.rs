@@ -211,6 +211,11 @@ impl Server {
         Server { address, app, core, db, network, _folder: folder }
     }
 
+    /// The image cache the server keeps pictures in.
+    pub fn images(&self) -> wms_pictures::ImageCache {
+        wms_pictures::ImageCache::new(self._folder.path().join("metadata").join("images"))
+    }
+
     pub fn wire(&self) -> Wire {
         Wire { address: self.address, http: Http::builder(TokioExecutor::new()).build_http(), extra: Vec::new() }
     }
@@ -300,6 +305,19 @@ impl Server {
             self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// The same, with the answer's body as it came.
+    pub async fn send_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
     /// One request with these headers and no body, as a browser might send it.

@@ -8054,6 +8054,44 @@ impl Validate for PortChange {
     }
 }
 
+/// What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NoPosterChoice {
+    /// `frame`
+    #[serde(rename = "frame")]
+    Frame,
+    /// `title`
+    #[serde(rename = "title")]
+    Title,
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NoPosterChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Frame => "frame",
+            Self::Title => "title",
+            Self::None => "none",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NoPosterChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of frame, title, none")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `Settings`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
@@ -8090,6 +8128,9 @@ pub struct Settings {
     /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
     #[serde(rename = "saveWittyinfo")]
     pub save_wittyinfo: bool,
+    /// `noPoster`
+    #[serde(rename = "noPoster")]
+    pub no_poster: NoPosterChoice,
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
@@ -8122,6 +8163,9 @@ impl Validate for Settings {
 
         let v = &self.rating_country;
         check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
+
+        let v = &self.no_poster;
+        v.validate(&format!("{at}/noPoster"))?;
 
         Ok(())
     }
@@ -8209,6 +8253,10 @@ pub struct SettingsChange {
     #[serde(rename = "saveWittyinfo")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_wittyinfo: Option<bool>,
+    /// `noPoster`
+    #[serde(rename = "noPoster")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_poster: Option<NoPosterChoice>,
     /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
     #[serde(rename = "tmdbKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8255,6 +8303,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.rating_country {
             check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
+        }
+        if let Some(v) = &self.no_poster {
+            v.validate(&format!("{at}/noPoster"))?;
         }
         if let Some(v) = &self.tmdb_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;

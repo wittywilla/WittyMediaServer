@@ -42,7 +42,7 @@ pub use host_media::{
 pub use internet::Fake;
 pub use network::Network;
 pub use play::Playback;
-pub use scan::Scan;
+pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.

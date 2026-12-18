@@ -33,7 +33,10 @@ async fn films(server: &Server, owner: &Client<Wire>, folder: &std::path::Path) 
         folders: vec![folder.to_string_lossy().into_owned()],
     };
     let _ = server;
-    owner.create_library(&input).await.unwrap().id
+    let id = owner.create_library(&input).await.unwrap().id;
+    // A library that is added is scanned straight away.
+    finished(owner, &id).await;
+    id
 }
 
 /// Waits until a library's scan has ended.
@@ -74,9 +77,10 @@ async fn a_scan_finds_the_files_and_anyone_may_ask_how_it_went() {
     let folder = tempfile::tempdir().unwrap();
     let library = films(&server, &owner, &folder.path().join("films")).await;
     let kid = child(&server, &owner).await;
-    // Nothing yet: no scan has been asked for.
-    let idle = owner.get_scan(&library).await.unwrap();
-    assert_eq!((idle.scanning, idle.state), (false, ScanState::Idle));
+    // Adding the library has scanned it already.
+    let first = owner.get_scan(&library).await.unwrap();
+    assert!(!first.scanning && first.result.is_some());
+    assert_eq!(first.state, ScanState::Idle);
     // Only an administrator asks for one.
     assert_eq!(code(kid.start_scan(&library, &ScanRequest { mode: None }).await), "forbidden");
     let started = owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
@@ -296,4 +300,31 @@ async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
     assert_eq!(owner.list_items(&list()).await.unwrap().total, 1);
     let one = HealthFix { ids: Some(vec![lantern]), ..fix(HealthFixAction::Versions) };
     assert_eq!(code(owner.fix_library_health(&one).await), "invalid");
+}
+
+/// What the films of a scan got for a poster, with the "noPoster" setting at this.
+async fn posters_after_a_scan(choice: NoPosterChoice) -> Vec<bool> {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let set = SettingsChange { no_poster: Some(choice), ..Default::default() };
+    assert_eq!(owner.change_settings(&set).await.unwrap().no_poster, choice);
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let list = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let page = owner.list_items(&list).await.unwrap();
+    assert_eq!(page.items.len(), 2);
+    page.items.iter().map(|i| i.pictures.as_ref().is_some_and(|p| p.poster.is_some())).collect()
+}
+
+#[tokio::test]
+async fn a_title_with_no_poster_gets_what_the_setting_says() {
+    // Its name made into a poster; or nothing, so apps draw their own. A frame needs FFmpeg, which isn't here.
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Title).await, [true, true]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::None).await, [false, false]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Frame).await, [false, false]);
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    assert_eq!(owner.get_settings().await.unwrap().no_poster, NoPosterChoice::Frame);
 }

@@ -268,7 +268,7 @@ pub fn check_names(manifest: &Map<String, Value>, has: &dyn Fn(&str) -> bool) ->
         .to_owned();
     c.one_of("scope", &scope, scopes_of(&format));
     let single = scope == "item" || scope == "song";
-    if scope == "season" && !m.get("season").and_then(Value::as_u64).is_some_and(|n| n <= 9999) {
+    if scope == "season" && m.get("season").and_then(Value::as_u64).is_none_or(|n| n > 9999) {
         c.bad("season", "a season file says which season it is for");
     }
     if !single {
@@ -384,7 +384,8 @@ pub fn check_names(manifest: &Map<String, Value>, has: &dyn Fn(&str) -> bool) ->
     if let Some(Value::Object(art)) = m.get("artwork") {
         for (role, v) in art {
             let at = format!("artwork.{role}");
-            if !ARTWORK_ROLES.contains(&role.as_str()) && !(audio && AUDIO_ROLES.contains(&role.as_str())) {
+            let known = ARTWORK_ROLES.contains(&role.as_str()) || (audio && AUDIO_ROLES.contains(&role.as_str()));
+            if !known {
                 c.one_of(&at, role, &ARTWORK_ROLES);
             }
             let names: Vec<&str> = match v {

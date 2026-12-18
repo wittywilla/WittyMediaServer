@@ -52,7 +52,7 @@ witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/Wit
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
-axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
@@ -68,8 +68,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 hmac = "0.13"
 http = "1"
 http-body-util = "0.1"
-hyper = { version = "1", features = ["http1", "http2", "server"] }
-hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts

@@ -417,7 +417,7 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
             )?;
         }
     }
-    if !protected {
+    if !protected && names(c, "table", "main")?.iter().any(|t| t == "notify_channels") {
         // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }

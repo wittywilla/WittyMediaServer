@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /offline/items/{itemId}:
+    get:
+      operationId: getOfflineSizes
+      tags: [offline]
+      summary: The sizes a title can be kept offline in, and how big each would be.
+      description: >-
+        original is always offered and always ready: it is the file as it is. The others come from the same ladder
+        playback uses. A size that has not been made yet has bytes estimated from its bitrate and the title's length,
+        and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may
+        not see.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The sizes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineSizes' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: keepOffline
+      tags: [offline]
+      summary: Ask for a copy to keep on the device, in one of the sizes.
+      description: >-
+        Copies are made one at a time, in the order asked, and the server keeps what it made for a while so asking
+        again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days;
+        renewOffline extends it. When a copy becomes ready the live event offline is sent, with the title's id.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-max-body: 4096
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KeepOffline' }
+      responses:
+        '200':
+          description: Where the copy is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineCopy' }
+        default: { $ref: '#/components/responses/Problem' }
+  /offline/items/{itemId}/copies/{quality}:
+    get:
+      operationId: getOfflineFile
+      tags: [offline]
+      summary: The file of a copy that is ready. Range requests are answered, so a download can carry on.
+      description: >-
+        This is the url keepOffline gives. 404 when the copy is not ready or was trimmed away, and 403 once the
+        profile may no longer download it.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: quality, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206) when the request has a Range.
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /offline/renew:
+    post:
+      operationId: renewOffline
+      tags: [offline]
+      summary: Extend the licence of the copies a device holds.
+      description: >-
+        Each item answers with its new end, or revoked true when the copy must be deleted: the profile may no
+        longer download, the limits now hide the title, or the title is gone. A licence lasts 30 days from the
+        renewal.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-max-body: 65536
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenewOffline' }
+      responses:
+        '200':
+          description: One answer for each title asked, in the same order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineRenewals' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    OfflineSize:
+      type: object
+      required: [quality, label, bytes, ready]
+      properties:
+        quality: { type: string, description: 'original, or a step of the playback ladder, as playback names it.' }
+        label: { type: string, description: 'What to show, such as 1080p.' }
+        bytes: { type: integer, format: int64, minimum: 0, description: 'The size of the file, or an estimate until it is made.' }
+        maxBitrateKbps: { type: integer, format: int32, minimum: 0, description: 'The most the copy uses a second. Not given for original.' }
+        ready: { type: boolean }
+    OfflineSizes:
+      type: object
+      required: [sizes]
+      properties:
+        sizes: { type: array, items: { $ref: '#/components/schemas/OfflineSize' } }
+    KeepOffline:
+      type: object
+      additionalProperties: false
+      required: [quality]
+      properties:
+        quality: { type: string, minLength: 1, maxLength: 40, description: 'One of the qualities getOfflineSizes gave.' }
+    OfflineState:
+      type: string
+      description: 'ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.'
+      enum: [ready, making, queued]
+    OfflineCopy:
+      type: object
+      required: [state]
+      properties:
+        state: { $ref: '#/components/schemas/OfflineState' }
+        progress: { type: number, description: 'How much is made, from 0 to 1, while making.' }
+        position: { type: integer, format: int32, minimum: 1, description: 'Its place in the queue, 1 for next, while queued.' }
+        url: { type: string, description: 'Where to fetch the file, in this API; answers Range requests. Given when ready.' }
+        bytes: { type: integer, format: int64, minimum: 0, description: 'The size of the file. Given when ready.' }
+        licenceEndsAt: { type: string, format: date-time, description: 'When the copy stops being valid unless renewed. Given when ready.' }
+    RenewOffline:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, maxItems: 500, items: { type: string }, description: 'The ids of titles held offline.' }
+    OfflineRenewal:
+      type: object
+      required: [itemId, revoked]
+      properties:
+        itemId: { type: string }
+        licenceEndsAt: { type: string, format: date-time, description: 'The new end. Not given when revoked.' }
+        revoked: { type: boolean, description: 'True when the copy must be deleted from the device.' }
+    OfflineRenewals:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OfflineRenewal' } }

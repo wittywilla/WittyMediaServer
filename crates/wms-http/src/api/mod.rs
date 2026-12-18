@@ -24,6 +24,7 @@ mod logos;
 mod metafolder;
 mod music;
 mod name;
+mod offline;
 mod playback;
 mod queue;
 pub use playback::StartedDisc;

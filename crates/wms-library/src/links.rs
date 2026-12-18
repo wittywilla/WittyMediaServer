@@ -173,8 +173,13 @@ impl Library {
         let (library, was) = self
             .db
             .write(move |tx| {
-                let library = facts(tx, item)?.1;
+                let (kind, library, ..) = facts(tx, item)?;
                 let n = tx.execute("DELETE FROM item_links WHERE item_id = ?1", [item])?;
+                if n == 0 && kind == "extra" {
+                    return Err(Error::Conflict(
+                        "This extra was found in the title's own folder, so it stays with it. Move the file to make it a title of its own.".into(),
+                    ));
+                }
                 Ok::<_, Error>((library, n > 0))
             })
             .await?;
@@ -214,6 +219,7 @@ impl Library {
     /// What is attached to a title, of one kind of link or both, that the viewer may see: oldest link first.
     pub async fn attached_to(&self, viewer: &Viewer, main: i64, link: Option<Link>) -> Result<Vec<Attached>, Error> {
         let (limits_sql, mut args) = limits(viewer);
+        let limits_len = args.len();
         args.push(Value::Integer(main));
         let only = match link {
             Some(l) => {
@@ -224,6 +230,19 @@ impl Library {
         };
         self.db
             .read(move |c| {
+                let read = |r: &wms_db::rusqlite::Row<'_>, link: Link| -> wms_db::rusqlite::Result<Attached> {
+                    Ok(Attached {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        link,
+                        extra_type: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                        label: r.get(4)?,
+                        runtime_ms: r.get(5)?,
+                        width: r.get(6)?,
+                        height: r.get(7)?,
+                        size: r.get(8)?,
+                    })
+                };
                 let sql = format!(
                     "SELECT i.id, i.title, l.link, l.extra_type, l.label, i.runtime_ms,
                         json_extract(i.extra, '$.width'), json_extract(i.extra, '$.height'),
@@ -236,19 +255,26 @@ impl Library {
                 let mut stmt = c.prepare(&sql)?;
                 let rows = stmt.query_map(params_from_iter(&args), |r| {
                     let word: String = r.get(2)?;
-                    Ok(Attached {
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        link: Link::from_word(&word).unwrap_or(Link::Extra),
-                        extra_type: r.get(3)?,
-                        label: r.get(4)?,
-                        runtime_ms: r.get(5)?,
-                        width: r.get(6)?,
-                        height: r.get(7)?,
-                        size: r.get(8)?,
-                    })
+                    read(r, Link::from_word(&word).unwrap_or(Link::Extra))
                 })?;
-                Ok(rows.collect::<Result<Vec<_>, _>>()?)
+                let mut found = rows.collect::<Result<Vec<_>, _>>()?;
+                // Extras the scan found in the title's own folder are held by it, not linked; they are extras too.
+                if link != Some(Link::Version) {
+                    let sql = format!(
+                        "SELECT i.id, i.title, 'extra', json_extract(i.extra, '$.extraType'), '', i.runtime_ms,
+                            json_extract(i.extra, '$.width'), json_extract(i.extra, '$.height'),
+                            coalesce((SELECT sum(m.size) FROM media_files m WHERE m.item_id = i.id AND m.missing = 0), 0)
+                         FROM items i
+                           LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
+                         WHERE ({limits_sql}) AND i.parent_id = ? AND i.kind = 'extra' AND i.missing = 0 AND i.hidden = 0
+                         ORDER BY i.number, i.id"
+                    );
+                    let mut stmt = c.prepare(&sql)?;
+                    let own = &args[..=limits_len];
+                    let rows = stmt.query_map(params_from_iter(own), |r| read(r, Link::Extra))?;
+                    found.extend(rows.collect::<Result<Vec<_>, _>>()?);
+                }
+                Ok(found)
             })
             .await
     }

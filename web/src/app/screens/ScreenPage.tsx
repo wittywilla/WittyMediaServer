@@ -12,8 +12,8 @@ import { toast } from '../../ui/Toast'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
-import { applyItems } from '../../sdui/model'
-import { PageView, replaceNode, type Handlers } from '../../sdui/PageView'
+import { applyItems, moreOf } from '../../sdui/model'
+import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import type { Action, Document } from '../../sdui/screens'
@@ -55,9 +55,13 @@ function ScreenPage({ page, params, fallback }: { page: string; params: Record<s
     return () => stop.abort()
   }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const more = useCallback((sectionId: string, url: string, replace?: boolean) => {
+  const more = useCallback((sectionId: string, url?: string, replace?: boolean) => {
+    // Without an address, the section's own further items.
+    const node = doc ? findNode(doc.root, sectionId) : null
+    const from = url || (node && moreOf(node)?.url)
+    if (!from) return
     setBusy((b) => new Set(b).add(sectionId))
-    fetchItems(url, device).then((answer) => {
+    fetchItems(from, device).then((answer) => {
       setFailed((f) => { const x = new Set(f); x.delete(sectionId); return x })
       setDoc((was) => {
         if (!was) return was
@@ -69,7 +73,7 @@ function ScreenPage({ page, params, fallback }: { page: string; params: Record<s
       if (e instanceof VersionError) setProblem(problemOf(e))
       else setFailed((f) => new Set(f).add(sectionId))
     }).finally(() => setBusy((b) => { const x = new Set(b); x.delete(sectionId); return x }))
-  }, [device, page, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [device, page, key, doc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = useCallback((a: Action | undefined) => {
     const step = plan(a)

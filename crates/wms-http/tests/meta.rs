@@ -64,17 +64,23 @@ async fn films(server: &Server, owner: &Client<Wire>, root: &std::path::Path, na
     }
     let page =
         owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
-    let id_of = |title: &str| page.items.iter().find(|i| i.title.contains(title)).unwrap().id.clone();
-    (library, id_of("Lantern"), id_of("Kite Flyers"))
+    let titles: Vec<_> = page.items.iter().map(|i| (i.title.clone(), i.year, i.id.clone())).collect();
+    let lantern = page.items.iter().find(|i| i.year == Some(2011)).unwrap_or_else(|| panic!("{titles:?}")).id.clone();
+    let kite = page.items.iter().find(|i| i.year == Some(2014)).unwrap_or_else(|| panic!("{titles:?}")).id.clone();
+    (library, lantern, kite)
 }
 
-/// A server that knows a TMDB key (the fixtures answer for it), with an administrator signed in.
+/// A server whose metadata services answer from fixtures, with an administrator signed in.
 async fn started() -> (Server, Client<Wire>) {
     let server = Server::start_describing(services()).await;
     let owner = server.sign_in("owner").await;
+    (server, owner)
+}
+
+/// From now on the services are asked: titles scanned before this are not matched.
+async fn keyed(owner: &Client<Wire>) {
     let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
     owner.change_settings(&set).await.unwrap();
-    (server, owner)
 }
 
 fn field<'a>(editor: &'a TitleEditor, name: &str) -> &'a TitleField {
@@ -90,6 +96,7 @@ async fn a_match_is_chosen_undone_and_taken_away() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     // Only an administrator, and only the right kind of target.
     let kid = {
         let made = owner
@@ -156,6 +163,7 @@ async fn fields_are_edited_locked_reverted_and_left_alone() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, kite) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     owner
         .match_title("item", &lantern, &MatchChoice { source: "tmdb".into(), id: "11".into(), fields: None })
         .await
@@ -204,6 +212,7 @@ async fn many_titles_change_together_and_come_back_together() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, kite) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     let titles = vec![
         BulkTitle { target: "item".into(), id: lantern.clone() },
         BulkTitle { target: "item".into(), id: kite.clone() },
@@ -260,6 +269,7 @@ async fn a_removed_title_is_hidden_until_it_is_restored() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     let gone = owner.remove_title("item", &lantern).await.unwrap();
     assert_eq!(gone.library_id, library);
     assert!(gone.path.ends_with("Paper Lantern (2011).mkv"));
@@ -295,6 +305,7 @@ async fn a_title_moves_to_another_library_of_its_kind() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (first, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     let editor = owner.get_title_editor("item", &lantern).await.unwrap();
     assert!(!editor.move_info.can && editor.move_info.why.is_some(), "nowhere to go yet");
     assert_eq!(code(owner.move_title("item", &lantern, &MoveInput { library: first.clone() }).await), "invalid");
@@ -326,6 +337,7 @@ async fn pictures_are_uploaded_staged_chosen_and_made() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     // Uploading keeps the picture, written again, as the title's own.
     let bytes = bytes::Bytes::from(png());
     let up = owner.upload_title_art("item", &lantern, "banner", "image/png", bytes.clone()).await.unwrap();
@@ -392,6 +404,7 @@ async fn the_sources_are_searched_previewed_and_suggested() {
     let (server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
     let found = owner
         .search_title_matches("item", &lantern, &MatchSearch { query: "lantern".into(), year: None })
         .await

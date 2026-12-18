@@ -68,7 +68,6 @@ bytes = "1"
 data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
-encoding_rs = "0.8"
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
@@ -149,13 +148,6 @@ opt-level = 3
 [profile.release.package.libsqlite3-sys]
 opt-level = 3
 
-# Pictures are decoded at full speed: posters and thumbnails come through these on every scan (the rest of the
-# release build is sized for small machines; see #1170).
-[profile.release.package.zune-jpeg]
-opt-level = 3
-
-[profile.release.package.image-webp]
-opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

@@ -2334,6 +2334,194 @@ impl Validate for MetaApplied {
     }
 }
 
+/// `MusicLinkSide`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicLinkSide {
+    /// `id`
+    pub id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `title`
+    pub title: String,
+    /// `artist`
+    pub artist: String,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// `runtimeSec`
+    #[serde(rename = "runtimeSec")]
+    pub runtime_sec: f64,
+    /// `updatedAt`
+    #[serde(rename = "updatedAt")]
+    pub updated_at: i64,
+}
+
+impl Validate for MusicLinkSide {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MusicLinkView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicLinkView {
+    /// `songId`
+    #[serde(rename = "songId")]
+    pub song_id: String,
+    /// `videoId`
+    #[serde(rename = "videoId")]
+    pub video_id: String,
+    /// tied or suggested.
+    pub state: String,
+    /// isrc, recording, name, close or hand.
+    pub how: String,
+    /// Where the song starts in the video; left out when they do not line up.
+    #[serde(rename = "syncMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_ms: Option<i64>,
+    /// Who tied it, when someone did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// `song`
+    pub song: MusicLinkSide,
+    /// `video`
+    pub video: MusicLinkSide,
+}
+
+impl Validate for MusicLinkView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.song;
+        v.validate(&format!("{at}/song"))?;
+
+        let v = &self.video;
+        v.validate(&format!("{at}/video"))?;
+
+        Ok(())
+    }
+}
+
+/// `MusicLinkList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicLinkList {
+    /// `links`
+    pub links: Vec<MusicLinkView>,
+}
+
+impl Validate for MusicLinkList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.links;
+        {
+            let at = &format!("{at}/links");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MusicSideList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicSideList {
+    /// `candidates`
+    pub candidates: Vec<MusicLinkSide>,
+}
+
+impl Validate for MusicSideList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.candidates;
+        {
+            let at = &format!("{at}/candidates");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MusicLinks`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicLinks {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// song or video; empty when the item can be neither.
+    pub role: String,
+    /// `tied`
+    pub tied: Vec<MusicLinkView>,
+    /// `suggested`
+    pub suggested: Vec<MusicLinkView>,
+    /// `canEdit`
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+}
+
+impl Validate for MusicLinks {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tied;
+        {
+            let at = &format!("{at}/tied");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.suggested;
+        {
+            let at = &format!("{at}/suggested");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MusicTie`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicTie {
+    /// `songId`
+    #[serde(rename = "songId")]
+    pub song_id: String,
+    /// `videoId`
+    #[serde(rename = "videoId")]
+    pub video_id: String,
+    /// `syncMs`
+    #[serde(rename = "syncMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_ms: Option<i64>,
+    /// `noSync`
+    #[serde(rename = "noSync")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_sync: Option<bool>,
+}
+
+impl Validate for MusicTie {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MusicMatched`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicMatched {
+    /// `tied`
+    pub tied: i32,
+    /// `suggested`
+    pub suggested: i32,
+}
+
+impl Validate for MusicMatched {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ListedService`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListedService {
@@ -5847,6 +6035,64 @@ impl Validate for SearchItemsQuery {
         }
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getMusicSuggestions` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetMusicSuggestionsQuery {
+    /// At most this many. 100 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetMusicSuggestionsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(500), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `untieMusic` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UntieMusicQuery {
+    /// `song`
+    pub song: String,
+    /// `video`
+    pub video: String,
+}
+
+impl Validate for UntieMusicQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getMusicCandidates` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetMusicCandidatesQuery {
+    /// What to look for. The item's own title when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    /// At most this many. 30 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetMusicCandidatesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(200), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(50), &format!("{at}/limit"))?;
         }
         Ok(())
     }

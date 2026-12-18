@@ -286,6 +286,40 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["metadata-folder", "apply"])?, None::<&()>).await
     }
 
+    /// Songs and music videos that might belong together, waiting for someone to look.
+    pub async fn get_music_suggestions(&self, query: &GetMusicSuggestionsQuery) -> Result<MusicLinkList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Tie a song to a music video for good.
+    pub async fn tie_music(&self, body: &MusicTie) -> Result<MusicLinkView, Error> {
+        self.send(Method::PUT, path(&["music", "links"])?, Some(body)).await
+    }
+
+    /// Part a song and a music video; no match ties them again.
+    pub async fn untie_music(&self, query: &UntieMusicQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Match every song with every music video again now.
+    pub async fn match_music(&self) -> Result<MusicMatched, Error> {
+        self.send(Method::POST, path(&["music", "links", "match"])?, None::<&()>).await
+    }
+
+    /// What a song or a music video is tied to.
+    pub async fn get_music_links(&self, item_id: &str) -> Result<MusicLinks, Error> {
+        self.send(Method::GET, path(&["music", "links", item_id])?, None::<&()>).await
+    }
+
+    /// The other side to choose from by hand.
+    pub async fn get_music_candidates(
+        &self,
+        item_id: &str,
+        query: &GetMusicCandidatesQuery,
+    ) -> Result<MusicSideList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links", item_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
     /// Look for new, changed and missing files.
     pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await

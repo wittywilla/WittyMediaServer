@@ -542,6 +542,60 @@ export interface MetaApplied {
   batch: string
 }
 
+export interface MusicLinkSide {
+  id: string
+  libraryId: string
+  title: string
+  artist: string
+  album?: string
+  runtimeSec: number
+  updatedAt: number
+}
+
+export interface MusicLinkView {
+  songId: string
+  videoId: string
+  /** tied or suggested. */
+  state: string
+  /** isrc, recording, name, close or hand. */
+  how: string
+  /** Where the song starts in the video; left out when they do not line up. */
+  syncMs?: number
+  /** Who tied it, when someone did. */
+  by?: string
+  song: MusicLinkSide
+  video: MusicLinkSide
+}
+
+export interface MusicLinkList {
+  links: MusicLinkView[]
+}
+
+export interface MusicSideList {
+  candidates: MusicLinkSide[]
+}
+
+export interface MusicLinks {
+  itemId: string
+  /** song or video; empty when the item can be neither. */
+  role: string
+  tied: MusicLinkView[]
+  suggested: MusicLinkView[]
+  canEdit: boolean
+}
+
+export interface MusicTie {
+  songId: string
+  videoId: string
+  syncMs?: number
+  noSync?: boolean
+}
+
+export interface MusicMatched {
+  tied: number
+  suggested: number
+}
+
 export interface ListedService {
   key: string
   name: string
@@ -1576,6 +1630,26 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
+/** What `getMusicSuggestions` can be asked. */
+export interface GetMusicSuggestionsQuery {
+  /** At most this many. 100 when left out. */
+  limit?: number
+}
+
+/** What `untieMusic` can be asked. */
+export interface UntieMusicQuery {
+  song: string
+  video: string
+}
+
+/** What `getMusicCandidates` can be asked. */
+export interface GetMusicCandidatesQuery {
+  /** What to look for. The item's own title when left out. */
+  q?: string
+  /** At most this many. 30 when left out. */
+  limit?: number
+}
+
 /** What `getLibraryHealth` can be asked. */
 export interface GetLibraryHealthQuery {
   /** Only this library. */
@@ -1839,6 +1913,24 @@ export const previewMetadataFolder = (http: Http, options?: Options): Promise<Me
 
 /** Make the changes the files say, in one batch that can be undone. */
 export const applyMetadataFolder = (http: Http, options?: Options): Promise<MetaApplied> => http.json('POST', '/metadata-folder/apply', undefined, options)
+
+/** Songs and music videos that might belong together, waiting for someone to look. */
+export const getMusicSuggestions = (http: Http, query?: GetMusicSuggestionsQuery, options?: Options): Promise<MusicLinkList> => http.json('GET', `/music/links${search(query)}`, undefined, options)
+
+/** Tie a song to a music video for good. */
+export const tieMusic = (http: Http, body: MusicTie, options?: Options): Promise<MusicLinkView> => http.json('PUT', '/music/links', body, options)
+
+/** Part a song and a music video; no match ties them again. */
+export const untieMusic = (http: Http, query: UntieMusicQuery, options?: Options): Promise<void> => http.none('DELETE', `/music/links${search(query)}`, undefined, options)
+
+/** Match every song with every music video again now. */
+export const matchMusic = (http: Http, options?: Options): Promise<MusicMatched> => http.json('POST', '/music/links/match', undefined, options)
+
+/** What a song or a music video is tied to. */
+export const getMusicLinks = (http: Http, itemId: string, options?: Options): Promise<MusicLinks> => http.json('GET', `/music/links/${segment(itemId)}`, undefined, options)
+
+/** The other side to choose from by hand. */
+export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
 
 /** Look for new, changed and missing files. */
 export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)

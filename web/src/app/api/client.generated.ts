@@ -342,7 +342,7 @@ export interface FolderPlace {
   path: string
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
 
@@ -372,6 +372,58 @@ export interface Item {
   addedAt: string
   progress?: Progress
   pictures?: Pictures
+  /** The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some. */
+  attached?: Attached[]
+  attachedTo?: AttachedTo
+  source?: ItemSourceKind
+  disc?: ItemDisc
+}
+
+/** Where its file comes from: a plain file, a disc image, or a disc's folder. */
+export type ItemSourceKind = 'file' | 'disc-image' | 'disc-folder' | (string & {})
+
+/** Set when the title comes off a disc, also when it is a file ripped from one. */
+export interface ItemDisc {
+  kind: DiscKind
+  /** The folder that holds the disc, for a disc folder. */
+  root?: string
+}
+
+export type DiscKind = 'dvd' | 'bluray' | (string & {})
+
+export type LinkKind = 'extra' | 'version' | (string & {})
+
+export interface Attached {
+  /** Its own title id: play it, and ask for its progress, by this. */
+  id: string
+  title: string
+  link: LinkKind
+  /** For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other. */
+  extraType?: string
+  /** What tells a version from the main title, such as 4K. */
+  label?: string
+  runtimeMs?: number
+  width?: number
+  height?: number
+  sizeBytes?: number
+}
+
+/** Set when this title is attached to a main one, which is what lists show. */
+export interface AttachedTo {
+  id: string
+  link: LinkKind
+  extraType?: string
+  label?: string
+}
+
+export interface LinkInput {
+  link: LinkKind
+  /** The title this is attached to. */
+  mainId: string
+  /** For an extra: its kind of bonus feature. Anything unknown is other. */
+  extraType?: string
+  /** What tells a version from the main title, such as 4K. */
+  label?: string
 }
 
 /** Ids for getPicture. One that is left out doesn't exist. */
@@ -410,6 +462,288 @@ export interface LibraryInput {
   kind: LibraryKind
   /** Full paths of folders on the server's computer. */
   folders: string[]
+}
+
+/** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
+export type ScanMode = 'changes' | 'full' | (string & {})
+
+export interface ScanRequest {
+  mode?: ScanMode
+}
+
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. */
+export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | (string & {})
+
+export interface ScanStarted {
+  outcome: ScanOutcome
+  mode: ScanMode
+}
+
+export type ScanState = 'idle' | 'queued' | 'running' | 'paused' | (string & {})
+
+export type ScanPhase = 'waiting' | 'looking' | 'tidying' | 'sound' | 'describing' | (string & {})
+
+export interface ScanProgress {
+  phase: ScanPhase
+  /** The phase in a person's words. */
+  phaseWords: string
+  /** The file or folder it is on. Only for administrators. */
+  current?: string
+  done: number
+  /** What the phase has to get through. 0 when not known. */
+  total: number
+  startedAt: string
+  mode: ScanMode
+  /** A restart cut it short and it carried on. */
+  resumed: boolean
+}
+
+export interface ScanProblem {
+  /** The file or folder. Only for administrators. */
+  path?: string
+  message: string
+  count: number
+}
+
+export interface ScanStatus {
+  scanning: boolean
+  state: ScanState
+  progress?: ScanProgress
+  problems: ScanProblem[]
+  /** How the last scan went, in a sentence. */
+  result?: string
+}
+
+export interface NfoChoice {
+  use: boolean
+}
+
+export interface ReadOnlyChoice {
+  readOnly: boolean
+}
+
+export interface PurgeResult {
+  deleted: number
+}
+
+export interface ForgetRequest {
+  /** Remove what the server saved beside the media. On when left out. */
+  files?: boolean
+  /** Put the details back to what the file names say. On when left out; both off is refused. */
+  details?: boolean
+  /** Scan again afterwards. Off when left out. */
+  rescan?: boolean
+}
+
+export interface ForgetResult {
+  libraries: number
+  /** Files of the server's that were removed. */
+  removed: number
+  /** NFO files of a person's put back. */
+  restored: number
+  /** Recorded files that changed since or could not be removed. */
+  skipped: number
+  titles: number
+  shows: number
+  /** Pictures removed from the cache. */
+  cached: number
+  /** Downloaded logos dropped. */
+  logos: number
+  /** Fields kept because a person locked or typed them. */
+  lockedKept: number
+  /** Libraries whose kind of details are not looked up this way. */
+  notReset: string[]
+}
+
+export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | (string & {})
+
+/** The fixes a row offers. */
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+
+export interface HealthMember {
+  id: string
+  title: string
+  path: string
+  height: number
+  size: number
+}
+
+export interface HealthRow {
+  /** Stable, to set it aside. */
+  key: string
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  path: string
+  /** What is wrong, in words. */
+  detail: string
+  members: HealthMember[]
+  fixes: HealthFixKind[]
+}
+
+export interface HealthSection {
+  id: HealthSectionId
+  count: number
+  rows: HealthRow[]
+  /** When the files were last read, for a section that reads them. */
+  checked?: string
+}
+
+export interface HealthCheckState {
+  running: boolean
+  /** A check was started by this ask. */
+  started?: boolean
+}
+
+export interface LibraryHealth {
+  sections: HealthSection[]
+  /** Rows hidden because someone said they are fine. */
+  setAside: number
+  /** Libraries being scanned, whose numbers are moving. */
+  scanning: string[]
+  check: HealthCheckState
+}
+
+/** versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again. */
+export type HealthFixAction = 'versions' | 'forget' | 'probe' | 'setaside' | 'bringback' | (string & {})
+
+export interface HealthFix {
+  action: HealthFixAction
+  /** For forget: item or show. */
+  target?: string
+  /** For forget and probe. */
+  id?: string
+  /** For versions: the copies, the first being the main one. */
+  ids?: string[]
+  /** For setaside and bringback. Without one, bringback shows every problem again. */
+  key?: string
+}
+
+export type LogoKind = 'studio' | 'network' | 'platform' | (string & {})
+
+/** pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone. */
+export type LogoStatus = 'pending' | 'found' | 'none' | 'text' | (string & {})
+
+export type LogoVariant = 'white' | 'dark' | 'original' | (string & {})
+
+export type LogoOwnVariant = 'white' | 'dark' | (string & {})
+
+/** auto lets the server choose. The others are for a picture it gets wrong. */
+export type LogoDraw = 'auto' | 'shape' | 'invert' | 'colour' | (string & {})
+
+/** unasked is not answered yet, or what was agreed to has changed and the question is to be asked again. */
+export type LogoConsent = 'yes' | 'no' | 'unasked' | (string & {})
+
+export interface LogoCounts {
+  pending: number
+  found: number
+  none: number
+  text: number
+}
+
+export interface LogoService {
+  consent: LogoConsent
+  /** Where logos are downloaded from, in words. */
+  source: string
+  /** The page that says what may be done with them. */
+  sourceUrl: string
+  counts?: LogoCounts
+}
+
+export interface LogoConsentInput {
+  accepted: boolean
+  /** With a no, also remove the logos that were downloaded. */
+  removeDownloaded?: boolean
+}
+
+export interface LogoRef {
+  kind: LogoKind
+  name: string
+}
+
+export interface LogoLookup {
+  logos: LogoRef[]
+}
+
+export interface Logo {
+  /** 0 for a name nobody has asked about. */
+  id: string
+  kind: LogoKind
+  name: string
+  status: LogoStatus
+  /** There is a picture to show. Without one, show the name. */
+  has: boolean
+  /** Goes up whenever its pictures change, so apps fetch them again. */
+  version: number
+  /** Its picture has a background of its own, so it is to be shown on a plate. */
+  opaque: boolean
+  draw?: LogoDraw
+  cut?: number
+  /** The versions an administrator uploaded. */
+  own?: LogoOwnVariant[]
+  /** Where it came from. */
+  source?: string
+  sourceUrl?: string
+  license?: string
+  licenseUrl?: string
+  credit?: string
+}
+
+export interface LogoList {
+  logos: Logo[]
+}
+
+export interface LogoPage {
+  logos: Logo[]
+  total: number
+}
+
+export interface ChannelCredit {
+  name: string
+  /** owner for a picture the owner chose, list for one from a channel list. */
+  source: string
+}
+
+export interface LogoCredits {
+  logos: Logo[]
+  channels: ChannelCredit[]
+}
+
+export interface LogoCandidate {
+  source: string
+  /** What a choice is made by. */
+  sourceId: string
+  name: string
+  note?: string
+  /** Only for getLogoPreview. */
+  imageUrl: string
+  pageUrl: string
+  license: string
+  licenseUrl?: string
+  credit?: string
+  /** Its name is the name asked about. */
+  exact: boolean
+}
+
+export interface LogoCandidates {
+  candidates: LogoCandidate[]
+  /** Logos of this kind already downloaded, to use again with copyFrom. */
+  downloaded: Logo[]
+}
+
+export interface LogoChange {
+  sourceId?: string
+  q?: string
+  copyFrom?: string
+  status?: LogoStatus
+}
+
+export interface LogoDrawing {
+  draw: LogoDraw
+  cut?: number
 }
 
 export interface PlaybackRequest {
@@ -674,6 +1008,18 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo: boolean
+  /** Whether there is a TMDB key. The key itself is never shown. */
+  tmdbKeySet: boolean
+  /** Whether there is a TheTVDB key. The key itself is never shown. */
+  tvdbKeySet: boolean
+  /** Whether there is a TheTVDB PIN. The PIN itself is never shown. */
+  tvdbPinSet: boolean
+  /** Whether there is a programme guide key. The key itself is never shown. */
+  guideKeySet: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -692,6 +1038,18 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata?: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo?: boolean
+  /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
+  tmdbKey?: string
+  /** A TheTVDB key. Empty takes it away. */
+  tvdbKey?: string
+  /** A TheTVDB PIN, for a key a person was given. Empty takes it away. */
+  tvdbPin?: string
+  /** A programme guide key. Empty takes it away. */
+  guideKey?: string
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -842,9 +1200,58 @@ export const LIMITS = {
   ProgressInput: {
     positionMs: { minimum: 0 },
   },
+  LinkInput: {
+    label: { maxLength: 80 },
+  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
+  },
+  ScanProgress: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+  },
+  ScanProblem: {
+    count: { minimum: 1 },
+  },
+  PurgeResult: {
+    deleted: { minimum: 0 },
+  },
+  ForgetResult: {
+    libraries: { minimum: 0 },
+    removed: { minimum: 0 },
+    restored: { minimum: 0 },
+    skipped: { minimum: 0 },
+    titles: { minimum: 0 },
+    shows: { minimum: 0 },
+    cached: { minimum: 0 },
+    logos: { minimum: 0 },
+    lockedKept: { minimum: 0 },
+  },
+  HealthSection: {
+    count: { minimum: 0 },
+  },
+  LibraryHealth: {
+    setAside: { minimum: 0 },
+  },
+  HealthFix: {
+    ids: { minItems: 2, maxItems: 20 },
+  },
+  LogoRef: {
+    name: { minLength: 1, maxLength: 200 },
+  },
+  LogoLookup: {
+    logos: { maxItems: 200 },
+  },
+  Logo: {
+    cut: { minimum: 0, maximum: 255 },
+  },
+  LogoChange: {
+    sourceId: { maxLength: 500 },
+    q: { maxLength: 200 },
+  },
+  LogoDrawing: {
+    cut: { minimum: 0, maximum: 255 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -927,6 +1334,10 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    tmdbKey: { maxLength: 512 },
+    tvdbKey: { maxLength: 512 },
+    tvdbPin: { maxLength: 512 },
+    guideKey: { maxLength: 512 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -956,8 +1367,11 @@ export interface ListFolderQuery {
 export interface ListItemsQuery {
   /** Only this library. */
   library?: string
+  /** Only this kind. */
+  kind?: ItemKind
   /** What is inside this item, such as a season's episodes. */
   parent?: string
+  /** Words from the title, the original title or the people in it. */
   search?: string
   sort?: ItemSort
   descending?: boolean
@@ -965,6 +1379,63 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `searchItems` can be asked. */
+export interface SearchItemsQuery {
+  q: string
+  /** Only this library. */
+  library?: string
+  /** Only this kind. */
+  kind?: ItemKind
+  /** 50 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `getLibraryHealth` can be asked. */
+export interface GetLibraryHealthQuery {
+  /** Only this library. */
+  library?: string
+  /** Only this section. */
+  section?: HealthSectionId
+  /** Rows a section shows, at most. 25 when left out. */
+  limit?: number
+}
+
+/** What `startHealthCheck` can be asked. */
+export interface StartHealthCheckQuery {
+  /** Only this library. */
+  library?: string
+}
+
+/** What `listLogos` can be asked. */
+export interface ListLogosQuery {
+  kind?: LogoKind
+  /** Words from the name. */
+  q?: string
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getLogoPreview` can be asked. */
+export interface GetLogoPreviewQuery {
+  /** A candidate's imageUrl. */
+  src: string
+}
+
+/** What `getLogoImage` can be asked. */
+export interface GetLogoImageQuery {
+  /** white when left out. */
+  variant?: LogoVariant
+}
+
+/** What `listLogoCandidates` can be asked. */
+export interface ListLogoCandidatesQuery {
+  /** Other words to search by than the name. */
+  q?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1110,26 +1581,32 @@ export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
-/**
- * Titles, filtered and sorted by the server.
- *
- * Not built yet.
- */
+/** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
 
-/**
- * One title.
- *
- * Not built yet.
- */
+/** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
-/**
- * Keep where this account got to. Send it every 10 seconds and when stopping.
- *
- * Not built yet.
- */
+/** Where this account got to in a title. Nothing kept yet reads as the start. */
+export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
+
+/** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one. */
+export const attachItem = (http: Http, itemId: string, body: LinkInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/link`, body, options)
+
+/** Make an attached title a title of its own again. */
+export const detachItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/link`, undefined, options)
+
+/** Mark a title watched by hand. For a show, a season, an artist or an album, every title in it. */
+export const setWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/watched`, undefined, options)
+
+/** Mark a title not watched. For a show, a season, an artist or an album, every title in it. */
+export const clearWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/watched`, undefined, options)
+
+/** Find titles by words from their name or their people, while typing. The last word may be a start. */
+export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -1146,12 +1623,94 @@ export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput,
 /** Remove a library from the server. Its files stay where they are. */
 export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
 
+/** Look for new, changed and missing files. */
+export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)
+
+/** How a library's scan is, or what the last one said. */
+export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Choose whether NFO files this server did not write are used. */
+export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
+
+/** Mark a library read-only or writable. */
+export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
+
+/** Delete the metadata files this server wrote beside the media. */
+export const purgeLibraryMetadata = (http: Http, libraryId: string, options?: Options): Promise<PurgeResult> => http.json('POST', `/libraries/${segment(libraryId)}/purge-metadata`, undefined, options)
+
+/** Forget what was downloaded about one library, to match it again from its file names. */
+export const forgetLibraryMetadata = (http: Http, libraryId: string, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', `/libraries/${segment(libraryId)}/forget-metadata`, body, options)
+
+/** Forget what was downloaded about every library. */
+export const forgetAllMetadata = (http: Http, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', '/libraries/forget-metadata', body, options)
+
+/** What in the libraries needs a look. */
+export const getLibraryHealth = (http: Http, query?: GetLibraryHealthQuery, options?: Options): Promise<LibraryHealth> => http.json('GET', `/health/library${search(query)}`, undefined, options)
+
+/** Read the NFO and JSON files beside the titles, and list those that cannot be used. */
+export const startHealthCheck = (http: Http, query?: StartHealthCheckQuery, options?: Options): Promise<HealthCheckState> => http.json('POST', `/health/library/check${search(query)}`, undefined, options)
+
+/** Stop the check that is running. */
+export const stopHealthCheck = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/health/library/check', undefined, options)
+
+/** Apply one fix to one problem. */
+export const fixLibraryHealth = (http: Http, body: HealthFix, options?: Options): Promise<void> => http.none('POST', '/health/library/fix', body, options)
+
+/** Whether logos are downloaded, from where, and how far the server has got. */
+export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
+
+/** Agree to downloading logos, or decline. Declining can also remove what was downloaded. */
+export const setLogoConsent = (http: Http, body: LogoConsentInput, options?: Options): Promise<LogoService> => http.json('PUT', '/logos/consent', body, options)
+
+/** What to show for many names at once. */
+export const lookupLogos = (http: Http, body: LogoLookup, options?: Options): Promise<LogoList> => http.json('POST', '/logos/lookup', body, options)
+
+/** Where every logo came from, as its licence asks. */
+export const getLogoCredits = (http: Http, options?: Options): Promise<LogoCredits> => http.json('GET', '/logos/credits', undefined, options)
+
+/** Every name the service knows, for an administrator to find one and change it. */
+export const listLogos = (http: Http, query?: ListLogosQuery, options?: Options): Promise<LogoPage> => http.json('GET', `/logos${search(query)}`, undefined, options)
+
 /**
- * Look for new, changed and missing files.
+ * A picture a source offers, fetched by the server, so a browser never talks to the source.
  *
- * Not built yet.
+ * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+export const getLogoPreviewPath = (query: GetLogoPreviewQuery): string => `/logos/preview${search(query)}`
+
+/** A picture a source offers, fetched by the server, so a browser never talks to the source. */
+export const getLogoPreview = (http: Http, query: GetLogoPreviewQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoPreviewPath(query), undefined, options)
+
+/** One logo, with which of its versions are an administrator's own. */
+export const getLogo = (http: Http, logoId: string, options?: Options): Promise<Logo> => http.json('GET', `/logos/${segment(logoId)}`, undefined, options)
+
+/** Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it. */
+export const changeLogo = (http: Http, logoId: string, body: LogoChange, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}`, body, options)
+
+/**
+ * A logo's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLogoImagePath = (logoId: string, query?: GetLogoImageQuery): string => `/logos/${segment(logoId)}/image${search(query)}`
+
+/** A logo's picture. */
+export const getLogoImage = (http: Http, logoId: string, query?: GetLogoImageQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoImagePath(logoId, query), undefined, options)
+
+/** What a source has for this name, to choose from, and the logos already downloaded that could be used again. */
+export const listLogoCandidates = (http: Http, logoId: string, query?: ListLogoCandidatesQuery, options?: Options): Promise<LogoCandidates> => http.json('GET', `/logos/${segment(logoId)}/candidates${search(query)}`, undefined, options)
+
+/** Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB. */
+export const uploadLogo = (http: Http, logoId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/upload`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** How the white and dark versions are drawn. They are drawn again at once. */
+export const setLogoDrawing = (http: Http, logoId: string, body: LogoDrawing, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}/drawing`, body, options)
+
+/** An administrator's own white or dark version, in place of the drawn one. */
+export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/own/${segment(variant)}`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** Back to the drawn version. */
+export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

@@ -6,6 +6,8 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+#[cfg(windows)]
+mod service;
 
 use clap::Parser;
 use commands::{Command, Outcome};
@@ -59,7 +61,17 @@ fn main() -> ExitCode {
     if let Some(code) = wms_update::uninstall::intercept(&args) {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
-    match run(Cli::parse()) {
+    // As a service, the service manager is told of a command line it can't use, so the service connects first.
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).is_some_and(|first| first == "--windows-service") {
+        return service::run();
+    }
+    let cli = Cli::parse();
+    if cli.options.windows_service {
+        eprintln!("--windows-service comes first, and only Windows' service manager gives it.");
+        return ExitCode::from(2);
+    }
+    match run(cli) {
         Ok(Ended::Stopped) => ExitCode::SUCCESS,
         Ok(Ended::Updated) => {
             let var = |name: &str| std::env::var(name).ok();
@@ -147,7 +159,7 @@ async fn start(
     recorder: &wms_instance::RunRecorder,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
-    let mut signals = wms_instance::signals::StopSignals::new(false)?;
+    let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -203,6 +215,9 @@ async fn start(
                 _ = signals.wait(&recorder) => wms_instance::signals::exit_on_second_interrupt(),
                 reason = tray => tracing::info!(reason = reason.as_str(), "the tray app asked the server to stop"),
                 () = updated.wait() => after_update.store(true, std::sync::atomic::Ordering::Relaxed),
+                () = service_stop() => {
+                    recorder.note_stop(wms_instance::StopReason::Service, "the Windows service manager", "");
+                }
                 () = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
                     restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
@@ -232,6 +247,14 @@ async fn start(
     }
     tracing::info!("the server has stopped");
     Ok(Ended::Stopped)
+}
+
+/// Done when Windows' service manager asks the server to stop; never anywhere else.
+async fn service_stop() {
+    #[cfg(windows)]
+    service::stop_asked().await;
+    #[cfg(not(windows))]
+    std::future::pending::<()>().await;
 }
 
 /// Done when the tray app that started the server asks it to stop, or goes away; never otherwise. A thread waits on

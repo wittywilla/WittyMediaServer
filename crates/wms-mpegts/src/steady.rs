@@ -92,8 +92,13 @@ struct State {
     /// The last picture's time sent, and a frame's length (90 kHz).
     last_v: Option<i64>,
     vdur: i64,
+    /// Each sound PID going out: its last PES time sent and a PES's length (90 kHz).
+    sound: Vec<(u16, i64, i64)>,
     sp: Option<SpliceState>,
 }
+
+/// A sound PES's length until two have been seen: 1024 samples at 48 kHz.
+const SOUND_DUR: i64 = 1920;
 
 /// Keeps a programme's streams on their PIDs: feed it the stream with
 /// [`push`](PacketProcessor::push).
@@ -132,6 +137,7 @@ impl Steady {
                 off: 0,
                 last_v: None,
                 vdur: 3003,
+                sound: Vec::new(),
                 sp: None,
             },
         }
@@ -367,6 +373,15 @@ impl State {
                     if d < -JOIN_SLACK && d > -PTS_FAR {
                         return false;
                     }
+                    // The new feed's sound joins where the old feed's ended, never over it: sound laid over sound
+                    // already sent is played early by players that close the overlap (#1102). Its picture's offset
+                    // stays its own, so sound and picture keep the new feed's own sync.
+                    if let Some(&(_, last, dur)) = self.sound.iter().find(|s| s.0 == to) {
+                        let d = pts_diff((pts + self.off) & TS_MASK, last + dur);
+                        if d < -dur / 2 && d > -PTS_FAR {
+                            return false;
+                        }
+                    }
                 }
                 sp.passing.push(to);
             }
@@ -394,6 +409,19 @@ impl State {
                     }
                 }
                 None => self.last_v = Some(pts),
+            }
+        } else if start && let Some(pts) = pes_pts(&q[off..]) {
+            match self.sound.iter_mut().find(|s| s.0 == to) {
+                Some(s) => {
+                    let d = pts_diff(pts, s.1);
+                    if d > 0 && d < 9000 && (s.2 == SOUND_DUR || d < s.2) {
+                        s.2 = d;
+                    }
+                    if d > 0 || d <= -PTS_FAR {
+                        s.1 = pts;
+                    }
+                }
+                None => self.sound.push((to, pts, SOUND_DUR)),
             }
         }
         true
@@ -576,6 +604,29 @@ mod tests {
             op(0x101, 99009),
         ];
         assert_eq!(steady_out(input), want);
+    }
+
+    /// #1102: a break whose sound starts a little before its keyframe (within the join slack) would lay that sound
+    /// over the programme's last sound already sent, and a player that closes the overlap plays the sound early.
+    /// The sound that would go back over what was sent is left out; the next joins after the programme's end.
+    #[test]
+    fn steady_never_lays_a_breaks_sound_over_the_programmes() {
+        let input = joined(&[
+            &pat_for(1, 0x1000),
+            &pmt_for(1, 0x1000, &[(0x1b, 0x100), (0x0f, 0x101)]),
+            &vkey(0x100, 90000),
+            &sound(0x101, 90000),
+            &sound(0x101, 91920), // the programme's sound ends at 93840
+            &pat_for(7, 0x400),
+            &pmt_for(7, 0x400, &[(0x1b, 0x300), (0x0f, 0x301)]),
+            &vkey(0x300, 5_000_000),
+            &sound(0x301, 5_000_000 - JOIN_SLACK), // 91203 once moved: over the programme's sound
+            &sound(0x301, 5_000_000 - JOIN_SLACK + 1920),
+            &sound(0x301, 5_000_000 - JOIN_SLACK + 3840),
+        ]);
+        let got: Vec<i64> = steady_out(input).iter().filter(|p| p.pid == 0x101 && p.pts >= 0).map(|p| p.pts).collect();
+        assert_eq!(got, vec![90000, 91920, 93123, 95043], "the break's sound went out at {got:?}");
+        assert!(got.windows(2).all(|w| w[1] > w[0]), "sound went back in time: {got:?}");
     }
 
     /// A break whose picture is another kind (MPEG-2 for an H.264 programme) can't take the picture's place: it is

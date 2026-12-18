@@ -90,7 +90,8 @@ impl App {
             }
             file.flush().map_err(|e| Problem::internal(&e))?;
             let m = modules.install(file.path()).await.map_err(trouble)?;
-            Ok::<_, Problem>(axum::Json(module(m)))
+            let json = serde_json::to_vec(&module(m)).map_err(|e| Problem::internal(&e))?;
+            Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
         };
         answer.await.into_response()
     }

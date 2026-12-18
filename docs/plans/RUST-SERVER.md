@@ -70,6 +70,13 @@ renderer); the Go shell (web/dist, /api/v1/sdui) is deleted. So RS5 starts with 
 (renderScreen) and `POST /api/v2/menu` (renderMenu), both stubs today, which draw module screens and menus through
 the host. Then the pages the web session's smoke steps need, in the order it sends: film, music, live TV, games,
 health, backup, connect, touch. Then RS5b–f below.
+- **renderScreen and renderMenu details (agreed with the web session):** the whole screen is sent with an ETag;
+  If-None-Match gets 304, and events say when to refetch (no diff route). `POST /screens/{id}/sections/{s}/items?cursor=`
+  pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
+  expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
+  the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
+  `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 
 **Owed to the client (2026-12-18, the coordinator's decisions):**
 - **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names

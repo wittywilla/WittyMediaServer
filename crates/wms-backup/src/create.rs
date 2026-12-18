@@ -511,6 +511,15 @@ fn copy_database(o: &Options, f: &Folders, out: &Path, parts: &[&str], protected
     snapshot_to(&live, &raw)?;
     let c = Connection::open(&raw)?;
     let step = schema_step(&c)?;
+    // A derived table, such as the search index, is left out: it is built again from the rest, and the tables it keeps
+    // inside can't be emptied one by one without damaging it.
+    let derived: Vec<String> = {
+        let mut q = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'")?;
+        q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    for t in derived {
+        c.execute_batch(&format!("DROP TABLE \"{}\"", t.replace('"', "\"\"")))?;
+    }
     let tables: Vec<String> = {
         let mut q = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
         q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?

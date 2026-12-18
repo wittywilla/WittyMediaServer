@@ -457,6 +457,8 @@ impl Service {
             Event::State(state) => lock(&self.inner.run).state = *state,
             Event::Addrs(a) => lock(&self.inner.run).addrs = a.addrs,
             Event::Counters(c) => lock(&self.inner.run).counters = c,
+            // The answers to the owner's connection test and relay check; the callers that wait for them come with the real helper.
+            Event::Tested(_) | Event::RelayChecked(_) => {}
             Event::Attempt(a) => lock(&self.inner.history).note(a, now()),
             Event::Error(failure) => {
                 tracing::warn!(target: "p2p", fatal = failure.fatal, message = %failure.message, "the connection helper reported a problem");

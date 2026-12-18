@@ -43,3 +43,9 @@ re-exported there so callers need no `tokio-rustls` dependency. The client build
 ## Windows handoff
 
 Checked on Windows 11 on 2026-12-17 with `cargo run -p wms-net --example fetch -- <address>`. A site that chains to the Windows store loads. Certificates for the wrong name, and expired ones, are refused. `HTTPS_PROXY` pointing at a closed port makes the request fail, which shows the proxy is used. `NO_PROXY` naming the host skips it. The loopback tests, including CONNECT through a local proxy, pass on Windows too. Run the same example on any computer where updates or notifications fail to connect.
+
+## Size
+
+Moving wms-metadata off reqwest changed nothing in the server binary yet, because wms-server doesn't link wms-metadata
+(it went from 10,735,536 to 10,752,096 bytes: the address filter in wms-net). Once the library is linked in, the move
+saves the second HTTPS stack, about 0.96 MB on macOS.

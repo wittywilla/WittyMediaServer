@@ -211,7 +211,9 @@ async fn the_folder_is_chosen_with_the_password() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let elsewhere = tempfile::tempdir().unwrap();
-    let body = BackupFolder { folder: elsewhere.path().to_string_lossy().into_owned() };
+    // The server keeps a folder's real path (on macOS the temporary folder is behind a link).
+    let real = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let body = BackupFolder { folder: real.to_string_lossy().into_owned() };
     assert_eq!(code(owner.set_backup_folder(&body).await), "confirm_needed");
     confirm(&owner).await;
     let view = owner.set_backup_folder(&body).await.unwrap();

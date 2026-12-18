@@ -1198,7 +1198,7 @@ async fn the_describe_futures_stay_small() {
     let sizes = [
         ("describe_items", std::mem::size_of_val(&w.library.describe_items(1, &[1], false, &s))),
         ("match_apply", std::mem::size_of_val(&w.library.match_apply(1, Source::Tmdb, "1", None, None, &s))),
-        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, &s))),
+        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, None, &s))),
     ];
     for (name, size) in sizes {
         assert!(size <= LIMIT, "{name} is {size} bytes as a future");

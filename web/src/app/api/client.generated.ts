@@ -2308,41 +2308,23 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
-/**
- * The sizes a title can be kept offline in, and how big each would be.
- *
- * Not built yet.
- */
+/** The sizes a title can be kept offline in, and how big each would be. */
 export const getOfflineSizes = (http: Http, itemId: string, options?: Options): Promise<OfflineSizes> => http.json('GET', `/offline/items/${segment(itemId)}`, undefined, options)
 
-/**
- * Ask for a copy to keep on the device, in one of the sizes.
- *
- * Not built yet.
- */
+/** Ask for a copy to keep on the device, in one of the sizes. */
 export const keepOffline = (http: Http, itemId: string, body: KeepOffline, options?: Options): Promise<OfflineCopy> => http.json('POST', `/offline/items/${segment(itemId)}`, body, options)
 
 /**
  * The file of a copy that is ready. Range requests are answered, so a download can carry on.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getOfflineFilePath = (itemId: string, quality: string): string => `/offline/items/${segment(itemId)}/copies/${segment(quality)}`
 
-/**
- * The file of a copy that is ready. Range requests are answered, so a download can carry on.
- *
- * Not built yet.
- */
+/** The file of a copy that is ready. Range requests are answered, so a download can carry on. */
 export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
 
-/**
- * Extend the licence of the copies a device holds.
- *
- * Not built yet.
- */
+/** Extend the licence of the copies a device holds. */
 export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
 
 /**

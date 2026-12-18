@@ -800,7 +800,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/offline/items/{itemId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -808,7 +808,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/offline/items/{itemId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(4096),
     },
     Operation {
@@ -816,7 +816,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/offline/items/{itemId}/copies/{quality}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -824,7 +824,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/offline/renew",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(65536),
     },
     Operation {
@@ -1461,39 +1461,27 @@ pub trait LogosApi: Host {
 /// The `offline` operations.
 pub trait OfflineApi: Host {
     /// The sizes a title can be kept offline in, and how big each would be.
-    fn get_offline_sizes(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<OfflineSizes>> + Send {
-        let _ = (ctx, item_id);
-        async { Err(rt::Problem::planned("getOfflineSizes")) }
-    }
+    fn get_offline_sizes(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<OfflineSizes>> + Send;
     /// Ask for a copy to keep on the device, in one of the sizes.
     fn keep_offline(
         &self,
         ctx: Self::Ctx,
         item_id: String,
         body: KeepOffline,
-    ) -> impl Future<Output = Outcome<OfflineCopy>> + Send {
-        let _ = (ctx, item_id, body);
-        async { Err(rt::Problem::planned("keepOffline")) }
-    }
+    ) -> impl Future<Output = Outcome<OfflineCopy>> + Send;
     /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
     fn get_offline_file(
         &self,
         ctx: Self::Ctx,
         item_id: String,
         quality: String,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, item_id, quality);
-        async { Err(rt::Problem::planned("getOfflineFile")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Extend the licence of the copies a device holds.
     fn renew_offline(
         &self,
         ctx: Self::Ctx,
         body: RenewOffline,
-    ) -> impl Future<Output = Outcome<OfflineRenewals>> + Send {
-        let _ = (ctx, body);
-        async { Err(rt::Problem::planned("renewOffline")) }
-    }
+    ) -> impl Future<Output = Outcome<OfflineRenewals>> + Send;
 }
 
 /// The `playback` operations.

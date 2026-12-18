@@ -20,9 +20,9 @@ const PROFILES_AWAY: &str = "profiles-away";
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
 /// Whether NFO files and pictures are written beside the media.
-const SAVE_METADATA: &str = "saveMetadata";
+const SAVE_METADATA: &str = "save-metadata";
 /// Whether a `.wittyinfo` file is written beside the media.
-const SAVE_WITTYINFO: &str = "saveWittyinfo";
+const SAVE_WITTYINFO: &str = "save-wittyinfo";
 
 /// What the sign-in screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

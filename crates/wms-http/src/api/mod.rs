@@ -13,7 +13,9 @@ mod accounts;
 mod items;
 mod libraries;
 mod name;
+mod notifications;
 mod playback;
+mod remote;
 mod screens;
 mod server;
 mod settings;
@@ -67,6 +69,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// A service that this server wasn't started with, as the contract says it: 503, so that an app can tell it from an
+/// error.
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

@@ -64,8 +64,8 @@ async fn films(server: &Server, owner: &Client<Wire>, root: &std::path::Path, na
     }
     let page =
         owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
-    let id_of = |title: &str| page.items.iter().find(|i| i.title.starts_with(title)).unwrap().id.clone();
-    (library, id_of("Paper Lantern"), id_of("Kite Flyers"))
+    let id_of = |title: &str| page.items.iter().find(|i| i.title.contains(title)).unwrap().id.clone();
+    (library, id_of("Lantern"), id_of("Kite Flyers"))
 }
 
 /// A server that knows a TMDB key (the fixtures answer for it), with an administrator signed in.

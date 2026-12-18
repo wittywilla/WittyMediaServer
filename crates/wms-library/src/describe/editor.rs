@@ -843,7 +843,7 @@ fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
         return Ok(none("This is an episode, so it stays with its show. Move the show instead."));
     }
     let version: bool =
-        c.query_row("SELECT EXISTS (SELECT 1 FROM item_versions WHERE item_id = ?1)", [item], |r| r.get(0))?;
+        c.query_row("SELECT EXISTS (SELECT 1 FROM item_links WHERE item_id = ?1)", [item], |r| r.get(0))?;
     let attached = version || kind == "extra";
     if attached {
         return Ok(none("This is attached to another title, so it goes where that goes."));

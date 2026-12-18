@@ -6,10 +6,10 @@
 // route: a changed page comes again whole.
 
 import type { Device } from '../../sdui/device'
-import { SduiError } from '../../sdui/errors'
+import { SduiError } from '../../sdui/errors.ts'
 import type { Answer, AskOptions, Wire } from '../../sdui/client'
 import type { ScreenParams, ScreenRequest } from '../api/client.generated'
-import { BASE, Failed, type Http } from '../api/http'
+import { BASE, Failed, type Http } from '../api/http.ts'
 
 // The page's own words for what it is about: the ones the contract knows (ScreenParams).
 const PARAMS: (keyof ScreenParams)[] = ['item', 'show', 'library', 'collection', 'person', 'album', 'artist', 'name', 'q']

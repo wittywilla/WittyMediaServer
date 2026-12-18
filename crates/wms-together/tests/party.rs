@@ -19,79 +19,9 @@ use wms_together::{
     Report, RoomSettings, RoomView, User, party::cmd,
 };
 
-const START: i64 = 1_800_000_000_000;
+mod support;
 
-struct World {
-    e: Engine,
-    clock: Arc<ManualClock>,
-    hidden: Arc<Mutex<HashMap<i64, HashSet<i64>>>>,
-}
-
-fn world(change: impl FnOnce(&mut Config)) -> World {
-    let clock = Arc::new(ManualClock::new(START));
-    let hidden: Arc<Mutex<HashMap<i64, HashSet<i64>>>> = Arc::default();
-    let h = hidden.clone();
-    let see = move |u: i64, item: i64| !h.lock().unwrap().get(&u).is_some_and(|s| s.contains(&item));
-    let mut cfg = Config::default();
-    change(&mut cfg);
-    let mut e = Engine::new(cfg, clock.clone(), Arc::new(see));
-    let n = Arc::new(AtomicU64::new(0));
-    let n2 = n.clone();
-    e.set_makers(
-        move || format!("id{}", n.fetch_add(1, Ordering::SeqCst) + 1),
-        move || format!("CDE{:03}", n2.fetch_add(1, Ordering::SeqCst) + 1),
-    );
-    World { e, clock, hidden }
-}
-
-impl World {
-    fn pass(&self, d: Duration) {
-        self.clock.pass(d);
-    }
-    fn ms(&self) -> i64 {
-        use wms_together::Clock;
-        self.clock.now_ms()
-    }
-    fn hide(&self, user: i64, item: i64) {
-        self.hidden.lock().unwrap().entry(user).or_default().insert(item);
-    }
-    fn create(&mut self, u: &User, items: &[i64]) -> RoomView {
-        self.e.create(u, Options { items: items.to_vec(), ..Options::default() }).unwrap()
-    }
-    fn join(&mut self, u: &User, key: &str) -> RoomView {
-        self.e.join(u, key).unwrap()
-    }
-    fn run(&mut self, v: &RoomView, user: i64, c: Command) -> RoomView {
-        self.e.command(&v.id, &v.you, user, c).unwrap()
-    }
-    fn ready(&mut self, v: &RoomView, user: i64) {
-        let cur = self.e.view(&v.id, &v.you, user).unwrap();
-        self.e.report(&v.id, &v.you, user, Report::Ready, cur.state.rev).unwrap();
-    }
-    fn view(&self, v: &RoomView, user: i64) -> RoomView {
-        self.e.view(&v.id, &v.you, user).unwrap()
-    }
-}
-
-fn person(id: i64) -> User {
-    User { id, name: format!("p{id}"), seat: "s".into() }
-}
-
-fn state_of(v: &RoomView, member: &str) -> Option<MemberState> {
-    v.members.iter().find(|m| m.id == member).map(|m| m.state)
-}
-
-fn near(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-6
-}
-
-fn c(kind: &str) -> Command {
-    Command::of(kind)
-}
-
-fn secs(n: u64) -> Duration {
-    Duration::from_secs(n)
-}
+use support::*;
 
 #[test]
 fn a_room_starts_paused_and_plays_a_little_in_the_future() {
@@ -708,56 +638,6 @@ fn commands_reports_and_pings_are_rate_limited_per_member() {
     // It recovers.
     clock.pass(Duration::from_secs(2));
     assert!(hub.command(&host.id, &host.you, 1, c(cmd::PAUSE)).is_ok());
-}
-
-/// Room events are logged under the room's session, and a room code or member id never reaches a log.
-#[test]
-fn room_logs_carry_the_session_and_never_codes_or_member_ids() {
-    use std::io::Write;
-    #[derive(Clone, Default)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl Write for Sink {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Sink {
-        type Writer = Sink;
-        fn make_writer(&'a self) -> Sink {
-            self.clone()
-        }
-    }
-    let sink = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(sink.clone())
-        .with_ansi(false)
-        .with_max_level(tracing::Level::DEBUG)
-        .finish();
-    tracing::subscriber::with_default(subscriber, || {
-        // Tests in this file run side by side, most with no subscriber. One of them can reach a log line first and
-        // leave it marked "nobody listens" in tracing's shared cache, which would hide it here: ask again now.
-        tracing::callsite::rebuild_interest_cache();
-        let mut w = world(|_| {});
-        let host = w.create(&person(1), &[10]);
-        let a = w.join(&person(2), &host.code);
-        let b = w.join(&person(3), &host.code);
-        w.ready(&host, 1);
-        w.ready(&a, 2);
-        w.run(&host, 1, c(cmd::PLAY));
-        w.pass(secs(16));
-        w.e.tick();
-        let out = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
-        assert!(out.contains("watch party stopped waiting for members still loading"), "{out}");
-        assert!(out.contains(&format!("session=party-{}", host.id)), "{out}");
-        assert!(out.contains("p3"), "it names who it stopped waiting for: {out}");
-        for secret in [host.code.as_str(), b.you.as_str(), a.you.as_str(), host.you.as_str()] {
-            assert!(!out.contains(secret), "{secret} was logged: {out}");
-        }
-    });
 }
 
 /// Idle costs nothing: with no rooms the driver waits to be woken, and with one it sleeps until something is due.

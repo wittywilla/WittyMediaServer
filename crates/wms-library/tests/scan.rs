@@ -932,3 +932,20 @@ async fn a_rescan_drops_stems_that_were_once_listed_as_songs() {
     scan(&s, id, ScanMode::Full).await;
     assert_eq!(w.rows("SELECT title FROM items WHERE kind = 'track' AND missing = 0").await, vec![vec!["Song"]]);
 }
+
+#[tokio::test]
+async fn two_shows_in_one_library_each_have_their_own_season_one() {
+    let w = world().await;
+    let root = w.folder("shows");
+    big(&root.join("Harbour Lights (2002)/Season 1/Harbour Lights - S01E01.mkv"), MB6);
+    big(&root.join("Quiet Pier (1999)/Season 1/Quiet Pier - S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT sh.title, se.key, count(e.id) FROM items se JOIN items sh ON sh.id = se.parent_id LEFT JOIN items e ON e.parent_id = se.id WHERE se.kind = 'season' GROUP BY se.id ORDER BY sh.title")
+        .await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_ne!(rows[0][1], rows[1][1], "the keys differ");
+    assert!(rows.iter().all(|r| r[1].ends_with("\nseason:1") && r[2] == "1"), "{rows:?}");
+}

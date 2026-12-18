@@ -37,7 +37,7 @@ const made = spawnSync(process.execPath, [join(web, 'scripts/frame-wasm.mjs'), '
 if (made.status !== 0) { console.error('The frame\'s test build failed.'); process.exit(1) }
 await build({
   root: join(web, 'tests/screens'), configFile: false, logLevel: 'error', publicDir: join(web, 'public'), base: './',
-  plugins: [react()], resolve: { alias: { 'frame-golden': goldenPkg } }, build: { outDir: join(work, 'site'), emptyOutDir: true, minify: !args.includes('--debug') },
+  plugins: [react()], define: { __SERVER_SCREENS__: 'true' }, resolve: { alias: { 'frame-golden': goldenPkg } }, build: { outDir: join(work, 'site'), emptyOutDir: true, minify: !args.includes('--debug') },
 })
 
 // A picture for every picture a page asks for.

@@ -64,7 +64,7 @@ window.fetch = async (input, init) => {
   if (url.startsWith('/api/v2/')) {
     const path = url.split('?')[0]
     const json = (v: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', ...headers } })
-    if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: [{ text: 'Test', color: 'auto' }], mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false, features: ['screens'] })
+    if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: [{ text: 'Test', color: 'auto' }], mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
     if (path === '/api/v2/libraries') return json({ libraries: [] })
     if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
     // Anything else, such as a section's further items, is still on its way when the page is read; the straight pass

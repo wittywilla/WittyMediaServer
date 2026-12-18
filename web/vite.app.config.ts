@@ -68,6 +68,8 @@ export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   plugins: [words(), react(), finish()],
+  // The server draws no pages until RS5: the app uses its own (app/screens/ScreenRoute.tsx). RS5 sets this true.
+  define: { __SERVER_SCREENS__: 'false' },
   build: { outDir: out, emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   server: {
     port: 5174,

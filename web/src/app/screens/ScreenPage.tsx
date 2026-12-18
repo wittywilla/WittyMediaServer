@@ -4,7 +4,7 @@
 // Going somewhere, back, a link and a section's further items are the app's to do here. Commands and playing wait for
 // the server's routes and the app's players; until then they say so instead of doing nothing.
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AppSduiHost } from './host'
 import { t } from '../../i18n'
@@ -31,11 +31,11 @@ const problemOf = (e: unknown): Problem => ({
   error: e,
 })
 
-export default function ScreenPageWithHost(props: { page: string; params: Record<string, string>; fallback: ReactNode }) {
+export default function ScreenPageWithHost(props: { page: string; params: Record<string, string> }) {
   return <AppSduiHost><ScreenPage {...props} /></AppSduiHost>
 }
 
-function ScreenPage({ page, params, fallback }: { page: string; params: Record<string, string>; fallback: ReactNode }) {
+function ScreenPage({ page, params }: { page: string; params: Record<string, string> }) {
   const device = useDevice()
   const { user } = useHost()
   const nav = useNavigate()
@@ -94,7 +94,6 @@ function ScreenPage({ page, params, fallback }: { page: string; params: Record<s
   }), [act, more, nav, loc.pathname, loc.search, busy, failed])
 
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
-  if (problem?.status === 501) return <>{fallback}</>
   if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
   if (!doc) return <Spinner />
   return <PageView doc={doc} device={device} handlers={handlers} />

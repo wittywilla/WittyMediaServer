@@ -1409,7 +1409,6 @@ async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
         append: false,
         until: Some(std::time::SystemTime::now() + Duration::from_secs(5)),
         retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
-        ..wms_http::LiveOptions::default()
     };
     server.app.start_file(&viewer, source, &options).await.unwrap();
     assert!(server.app.writing(&output));
@@ -1449,6 +1448,7 @@ async fn a_live_stream_that_drops_goes_on_at_the_same_address_with_a_break_marke
         segment_sec: 1,
         window_sec: 10,
         retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
+        ..wms_http::LiveOptions::default()
     };
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();
     let base = started.url.clone().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();

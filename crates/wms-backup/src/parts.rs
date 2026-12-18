@@ -547,8 +547,21 @@ pub fn list(f: &Folders) -> Vec<Info> {
             out.push(info);
         }
     }
-    out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| b.name.cmp(&a.name)));
+    out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| copy_number(&b.name).cmp(&copy_number(&a.name))));
     out
+}
+
+/// Which of the archives made in one second a name is: 1 for the first, `n` for the one named `…-n.zip`. Newer
+/// archives of one second have higher numbers, which their names alone don't sort right (`-2.zip` is before `.zip`).
+fn copy_number(name: &str) -> (String, u32) {
+    let stem = name.strip_suffix(NAME_SUFFIX).unwrap_or(name);
+    if let Some((head, tail)) = stem.rsplit_once('-')
+        && tail.len() < 6
+        && let Ok(n) = tail.parse::<u32>()
+    {
+        return (head.to_owned(), n);
+    }
+    (stem.to_owned(), 1)
 }
 
 /// Removes a backup from the folder.
@@ -633,6 +646,18 @@ mod tests {
         assert_eq!(clean_parts(&["users", "library", "users"]).expect("clean"), ["library", "users"]);
         assert!(clean_parts(&["nonsense"]).is_err());
         assert!(clean_parts::<&str>(&[]).is_err());
+    }
+
+    #[test]
+    fn archives_of_one_second_list_newest_first() {
+        let mut names =
+            ["wms-backup-20260101-000000.zip", "wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip"];
+        names.sort_by(|a, b| copy_number(b).cmp(&copy_number(a)));
+        assert_eq!(
+            names,
+            ["wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip", "wms-backup-20260101-000000.zip"]
+        );
+        assert_eq!(copy_number("wms-backup-20260101-000000.zip").1, 1);
     }
 
     #[test]

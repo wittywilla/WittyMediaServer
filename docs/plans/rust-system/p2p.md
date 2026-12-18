@@ -73,7 +73,7 @@ only on its standard input (never on a command line, in the environment or in a 
 | `getP2p` | RT3-054 | Any signed-in profile. `enabled: false` while off. `device` adds `enrolled` |
 | `getP2pSettings`, `updateP2pSettings` | RT3-055, 056, SET-182 | Admin. `accept` is needed to turn it on and to let any device reach the sign-in page. A helper that cannot start is reported in `error` and the choices are kept. `thirdParties` lists who is contacted for each switch that is on |
 | `getP2pStatus`, `checkP2p` | RT3-057, 058 | Admin. From saved choices and the helper's last report |
-| `testP2p`, `checkP2pRelay` | RT3-059, 061 | Planned (501). They need commands the helper does not have yet |
+| `testP2p`, `checkP2pRelay` | RT3-059, 061 | Admin. The server sends the helper a `test` or `relayCheck` command with a number and waits for the answer with the same number (90 seconds for the test, 40 for the relay check). The helper makes a second node of its own for the test, and the test key is let in for the test only. The relay check asks from a node of its own and registers nothing with the relay. 409 `p2p_off` while off, 429 when a test is already running, 502 `helper_failed` when the helper doesn't answer in time or stops first |
 | `rotateP2p` | RT3-062 | Admin, with the password and two-factor code through `Core::confirm` |
 | `listP2pAttempts` | RT3-060 | Admin. In memory only |
 | `listP2pDevices`, `addP2pDevice`, `removeP2pDevice` | RT3-063..065 | Own devices; `all` is admin only (403). Removing someone else's answers 404 |
@@ -86,7 +86,6 @@ Differences from the Go server: errors are the contract's problem documents (`p2
 
 - SYS-142 and SYS-156: the helper program itself.
 - SYS-147, 148, 151: the values and state types are here; the behaviour is the helper's.
-- RT3-059, 061: planned, as above.
 - RT3-064: a stream-token sign-in is not refused, because Rust sessions have no such kind yet.
 - RT3-066, 067: the Go answer carried a sign-in code for the device. wms-core has no invite sign-in yet, so the device is put
   on the list and the profile is chosen, but the device cannot yet sign in with it. Ending a device's sign-ins when it is

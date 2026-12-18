@@ -24,7 +24,8 @@ use wms_db::rusqlite::params;
 use crate::{
     Error, STEPS, codes,
     control::{
-        Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, RelayKey, State,
+        Ask, Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, RelayAsk,
+        RelayChecked, RelayKey, State, TestStep, Tested,
     },
     describe::{self, Check, Verdict},
     helper::{Helper, Run},
@@ -184,7 +185,21 @@ struct Runtime {
     ready: bool,
     /// When this run started, in Unix seconds.
     started_at: i64,
+    /// The tests and relay checks that wait for the helper's answer, by their `ref`. Dropped with the run, which
+    /// ends their waits.
+    waiting: HashMap<u64, Waiting>,
 }
+
+/// Who is waiting for an answer from the helper.
+enum Waiting {
+    Test(tokio::sync::oneshot::Sender<Tested>),
+    Relay(tokio::sync::oneshot::Sender<RelayChecked>),
+}
+
+/// How long the connection test may take.
+const TEST_WAIT: Duration = Duration::from_secs(90);
+/// How long a relay check may take.
+const RELAY_WAIT: Duration = Duration::from_secs(40);
 
 struct Cached {
     device: Device,
@@ -209,6 +224,8 @@ struct Inner {
     enrol_all: TryLimit,
     enrol_peer: TryLimit,
     enrol_addr: TryLimit,
+    /// The `ref` of the next test or relay check.
+    refs: AtomicU64,
     enrols: AtomicU64,
     enrols_refused: AtomicU64,
     refused_not_listed: AtomicU64,
@@ -224,6 +241,10 @@ impl std::fmt::Debug for Service {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Service").field("running", &self.running()).finish_non_exhaustive()
     }
+}
+
+fn stopped() -> Error {
+    Error::Helper("The connection helper stopped before it answered.".into())
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -254,6 +275,7 @@ impl Service {
             enrol_all: TryLimit::new(Limits::STANDARD.enrol_tries_all as usize, minute, 1),
             enrol_peer: TryLimit::new(Limits::STANDARD.enrol_tries_per_key as usize, minute, 512),
             enrol_addr: TryLimit::new(Limits::STANDARD.enrol_tries_per_address as usize, minute, 512),
+            refs: AtomicU64::new(0),
             enrols: AtomicU64::new(0),
             enrols_refused: AtomicU64::new(0),
             refused_not_listed: AtomicU64::new(0),
@@ -426,6 +448,88 @@ impl Service {
         }
     }
 
+    /// Takes the waiter for `reference`, if it is of the kind asked for (a test, or else a relay check).
+    fn take_waiting(&self, reference: u64, test: bool) -> Option<Waiting> {
+        let mut rt = lock(&self.inner.run);
+        let right_kind = matches!(
+            (rt.waiting.get(&reference), test),
+            (Some(Waiting::Test(_)), true) | (Some(Waiting::Relay(_)), false)
+        );
+        if right_kind { rt.waiting.remove(&reference) } else { None }
+    }
+
+    /// Puts a waiter in and sends the helper the command that has the same `ref`. Errors when peer to peer is off, or
+    /// when `only_one` is set and a waiter of that kind is already in.
+    fn ask(&self, waiter: Waiting, command: impl FnOnce(u64) -> Command, only_one: bool) -> Result<u64, Error> {
+        let reference = self.inner.refs.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut rt = lock(&self.inner.run);
+        if rt.run.is_none() {
+            return Err(Error::Off);
+        }
+        if only_one && rt.waiting.values().any(|w| matches!(w, Waiting::Test(_))) {
+            return Err(Error::Busy {
+                words: "A connection test is already running. Wait for it to finish.".into(),
+                wait: Duration::from_secs(10),
+            });
+        }
+        rt.waiting.insert(reference, waiter);
+        let sent = match rt.run.as_mut() {
+            Some(run) => run.send(&command(reference)),
+            None => Err(Error::Off),
+        };
+        if let Err(error) = sent {
+            rt.waiting.remove(&reference);
+            return Err(error);
+        }
+        Ok(reference)
+    }
+
+    fn forget(&self, reference: u64) {
+        lock(&self.inner.run).waiting.remove(&reference);
+    }
+
+    /// Runs the connection test: the helper makes a second node and connects to this server the way a device away
+    /// from home would. Only one at a time. Gives the steps, in order.
+    pub async fn connection_test(&self) -> Result<Vec<TestStep>, Error> {
+        self.connection_test_within(TEST_WAIT).await
+    }
+
+    async fn connection_test_within(&self, within: Duration) -> Result<Vec<TestStep>, Error> {
+        let (sender, answer) = tokio::sync::oneshot::channel();
+        let reference = self.ask(Waiting::Test(sender), |reference| Command::Test(Ask { reference }), true)?;
+        match tokio::time::timeout(within, answer).await {
+            Ok(Ok(tested)) => Ok(tested.steps),
+            Ok(Err(_)) => Err(stopped()),
+            Err(_) => {
+                self.forget(reference);
+                Err(Error::Helper("The connection test didn't finish in time. Try it again in a moment.".into()))
+            }
+        }
+    }
+
+    /// Asks one relay what it allows, from a node the helper makes for the purpose. Nothing is registered with it.
+    pub async fn relay_check(&self, addr: &str) -> Result<RelayChecked, Error> {
+        self.relay_check_within(addr, RELAY_WAIT).await
+    }
+
+    async fn relay_check_within(&self, addr: &str, within: Duration) -> Result<RelayChecked, Error> {
+        let addr = addr.trim();
+        if addr.is_empty() || addr.len() > 300 {
+            return Err(Error::invalid("/addr", "Give the relay's address."));
+        }
+        let (sender, answer) = tokio::sync::oneshot::channel();
+        let ask = |reference| Command::RelayCheck(RelayAsk { reference, addr: addr.to_owned() });
+        let reference = self.ask(Waiting::Relay(sender), ask, false)?;
+        match tokio::time::timeout(within, answer).await {
+            Ok(Ok(checked)) => Ok(checked),
+            Ok(Err(_)) => Err(stopped()),
+            Err(_) => {
+                self.forget(reference);
+                Err(Error::Helper("The relay didn't answer in time.".into()))
+            }
+        }
+    }
+
     /// The computer changed network: the helper looks again for routes.
     pub fn network_changed(&self) {
         self.tell(&Command::NetworkChanged);
@@ -457,8 +561,18 @@ impl Service {
             Event::State(state) => lock(&self.inner.run).state = *state,
             Event::Addrs(a) => lock(&self.inner.run).addrs = a.addrs,
             Event::Counters(c) => lock(&self.inner.run).counters = c,
-            // The answers to the owner's connection test and relay check; the callers that wait for them come with the real helper.
-            Event::Tested(_) | Event::RelayChecked(_) => {}
+            // The answers to the owner's connection test and relay check go to whoever waits for them. One nobody waits
+            // for any more (it timed out) is dropped.
+            Event::Tested(t) => {
+                if let Some(Waiting::Test(waiter)) = self.take_waiting(t.reference, true) {
+                    let _ = waiter.send(t);
+                }
+            }
+            Event::RelayChecked(r) => {
+                if let Some(Waiting::Relay(waiter)) = self.take_waiting(r.reference, false) {
+                    let _ = waiter.send(r);
+                }
+            }
             Event::Attempt(a) => lock(&self.inner.history).note(a, now()),
             Event::Error(failure) => {
                 tracing::warn!(target: "p2p", fatal = failure.fatal, message = %failure.message, "the connection helper reported a problem");

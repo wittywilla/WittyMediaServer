@@ -516,7 +516,10 @@ mod tests {
         assert_eq!(round(Command::Addrs), r#"{"type":"addrs"}"#);
         assert_eq!(round(Command::Quit), r#"{"type":"quit"}"#);
         assert_eq!(round(Command::Test(Ask { reference: 4 })), r#"{"type":"test","ref":4}"#);
-        let line = round(Command::RelayCheck(RelayAsk { reference: 5, addr: "/dns4/r.example/udp/4001/quic-v1/p2p/x".into() }));
+        let line = round(Command::RelayCheck(RelayAsk {
+            reference: 5,
+            addr: "/dns4/r.example/udp/4001/quic-v1/p2p/x".into(),
+        }));
         assert!(line.starts_with(r#"{"type":"relayCheck","ref":5,"addr":"#), "{line}");
     }
 

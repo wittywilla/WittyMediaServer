@@ -24,6 +24,7 @@ pub mod helper;
 pub mod history;
 pub mod identity;
 mod invites;
+pub mod process;
 mod service;
 pub mod settings;
 mod store;
@@ -34,6 +35,7 @@ use std::time::Duration;
 pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen};
 pub use identity::Seed;
 pub use invites::{Invite, invite_addrs};
+pub use process::ProcessHelper;
 pub use service::{
     Admit, Changed, Counts, DEVICES_ALL, DEVICES_EACH, DeviceView, Info, Offer, OwnRelayChange, STREAMS_PER_DEVICE,
     Service, SettingsChange, Status,

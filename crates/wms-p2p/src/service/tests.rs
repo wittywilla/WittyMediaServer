@@ -7,7 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 use super::*;
 use crate::{
-    control::{Addrs, Connected, Failure, Ready},
+    control::{Addrs, Connected, Failure, Ready, RelayChecked, TestStep, Tested},
     helper::FakeHelper,
 };
 
@@ -729,4 +729,102 @@ async fn the_check_reads_what_the_helper_reported_and_asks_no_one() {
     rig.service.network_changed();
     let commands = rig.helper.commands();
     assert!(commands.contains(&Command::Addrs) && commands.contains(&Command::NetworkChanged));
+}
+
+/// Waits until the helper was sent a command `pick` likes, and gives what it picked.
+async fn sent<T>(rig: &Rig, pick: impl Fn(&Command) -> Option<T>) -> T {
+    for _ in 0..400 {
+        if let Some(found) = rig.helper.commands().iter().find_map(&pick) {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("the helper was never sent it");
+}
+
+fn step(name: &str, state: &str) -> TestStep {
+    TestStep { name: name.into(), state: state.into(), detail: String::new() }
+}
+
+#[tokio::test]
+async fn the_connection_test_waits_for_the_helpers_answer() {
+    let rig = rig().await;
+    turn_on(&rig).await;
+    let feed = async {
+        let reference = sent(&rig, |c| if let Command::Test(a) = c { Some(a.reference) } else { None }).await;
+        // An answer for another question is not this one's.
+        let other = Tested { reference: reference + 100, steps: vec![step("Other", "fail")] };
+        rig.service.event(Event::Tested(other)).await;
+        let steps = vec![step("Finding this server", "ok"), step("Connecting", "fail")];
+        rig.service.event(Event::Tested(Tested { reference, steps })).await;
+    };
+    let (steps, ()) = tokio::join!(rig.service.connection_test(), feed);
+    let steps = steps.unwrap();
+    assert_eq!(steps.iter().map(|s| s.state.as_str()).collect::<Vec<_>>(), ["ok", "fail"]);
+    assert!(lock(&rig.service.inner.run).waiting.is_empty());
+}
+
+#[tokio::test]
+async fn only_one_connection_test_runs_at_a_time() {
+    let rig = rig().await;
+    turn_on(&rig).await;
+    let first = rig.service.connection_test_within(Duration::from_millis(300));
+    let second = async {
+        sent(&rig, |c| matches!(c, Command::Test(_)).then_some(())).await;
+        rig.service.connection_test().await
+    };
+    let (first, second) = tokio::join!(first, second);
+    assert!(matches!(second, Err(Error::Busy { .. })), "{second:?}");
+    // The first one gave up in the end, and says so, and then the next may run.
+    assert!(matches!(first, Err(Error::Helper(_))), "{first:?}");
+    assert!(lock(&rig.service.inner.run).waiting.is_empty());
+    let again = rig.service.connection_test_within(Duration::from_millis(20)).await;
+    assert!(matches!(again, Err(Error::Helper(_))));
+}
+
+#[tokio::test]
+async fn the_relay_check_gives_what_the_relay_said() {
+    let rig = rig().await;
+    turn_on(&rig).await;
+    let addr = "/dns4/relay.example/udp/4001/quic-v1/p2p/x";
+    let feed = async {
+        let (reference, asked) =
+            sent(&rig, |c| if let Command::RelayCheck(a) = c { Some((a.reference, a.addr.clone())) } else { None })
+                .await;
+        assert_eq!(asked, addr);
+        let said = RelayChecked { reference, ok: true, error: String::new(), allows: "A film at 720 lines.".into() };
+        rig.service.event(Event::RelayChecked(said)).await;
+    };
+    let (checked, ()) = tokio::join!(rig.service.relay_check(&format!(" {addr} ")), feed);
+    let checked = checked.unwrap();
+    assert!(checked.ok && checked.allows == "A film at 720 lines.");
+    assert!(matches!(rig.service.relay_check("  ").await, Err(Error::Invalid { .. })));
+}
+
+#[tokio::test]
+async fn a_relay_check_that_gets_no_answer_gives_up() {
+    let rig = rig().await;
+    turn_on(&rig).await;
+    let result = rig.service.relay_check_within("/ip4/203.0.113.7/tcp/4001/p2p/x", Duration::from_millis(30)).await;
+    assert!(matches!(result, Err(Error::Helper(_))), "{result:?}");
+    assert!(lock(&rig.service.inner.run).waiting.is_empty());
+}
+
+#[tokio::test]
+async fn the_tests_are_off_while_peer_to_peer_is_off_and_end_when_it_stops() {
+    let rig = rig().await;
+    assert!(matches!(rig.service.connection_test().await, Err(Error::Off)));
+    assert!(matches!(rig.service.relay_check("/ip4/203.0.113.7/tcp/4001/p2p/x").await, Err(Error::Off)));
+    turn_on(&rig).await;
+    let stop = async {
+        sent(&rig, |c| matches!(c, Command::Test(_)).then_some(())).await;
+        rig.service
+            .change_settings(SettingsChange { enabled: Some(false), ..Default::default() }, "Home")
+            .await
+            .unwrap();
+    };
+    let (result, ()) = tokio::join!(rig.service.connection_test(), stop);
+    assert!(matches!(result, Err(Error::Helper(_))), "{result:?}");
+    // An answer that comes after the run ended is dropped.
+    rig.service.event(Event::Tested(Tested::default())).await;
 }

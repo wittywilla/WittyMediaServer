@@ -164,7 +164,18 @@ async fn start(
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
     let core = Core::new(db.clone()).await?;
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
-    let p2p = wms_p2p::Service::start(db, std::sync::Arc::new(wms_p2p::NoHelper)).await?;
+    let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();
+    let helper = wms_p2p::ProcessHelper::new(None, helper_events);
+    let p2p = wms_p2p::Service::start(db, std::sync::Arc::new(helper)).await?;
+    // What the helper writes goes to the service, which only listens while the helper runs.
+    tokio::spawn({
+        let p2p = p2p.clone();
+        async move {
+            while let Some(event) = from_helper.recv().await {
+                p2p.event(event).await;
+            }
+        }
+    });
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;

@@ -34,9 +34,12 @@ fn failed(error: p2p::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
-        p2p::Error::Helper(_) | p2p::Error::Database(_) | p2p::Error::Kept(_) | p2p::Error::Crypto(_) => {
-            Problem::internal(&words)
+        p2p::Error::Helper(_) => {
+            tracing::warn!(target: "p2p", %words, "the connection helper could not do what was asked");
+            Problem::new(StatusCode::BAD_GATEWAY, "helper_failed", "The connection helper couldn't do that")
+                .detail(words)
         }
+        p2p::Error::Database(_) | p2p::Error::Kept(_) | p2p::Error::Crypto(_) => Problem::internal(&words),
     }
 }
 
@@ -430,6 +433,26 @@ impl P2pApi for App {
         .into())
     }
 
+    async fn test_p2p(&self, _: Caller) -> Outcome<P2pTestResult> {
+        let service = self.service()?;
+        let steps = service.connection_test().await.map_err(failed)?;
+        let failed_steps = steps.iter().filter(|s| s.state == "fail").count();
+        let steps = steps
+            .into_iter()
+            .map(|s| {
+                let state = match s.state.as_str() {
+                    "ok" => P2pTestState::Ok,
+                    "warn" => P2pTestState::Warn,
+                    _ => P2pTestState::Fail,
+                };
+                P2pTestStep { name: s.name, state, detail: s.detail }
+            })
+            .collect();
+        // The same word on how things stand as the status shows, read now that the test has been through.
+        let verdict = service.status().await.map_err(failed)?.verdict.map(verdict);
+        Ok(P2pTestResult { steps, failed: i32::try_from(failed_steps).unwrap_or(i32::MAX), verdict }.into())
+    }
+
     async fn rotate_p2p(&self, caller: Caller, body: Confirmation) -> Outcome<P2pSettingsView> {
         let service = self.service()?;
         let viewer = caller.viewer()?;
@@ -441,6 +464,17 @@ impl P2pApi for App {
         };
         tracing::warn!(target: "p2p", audit = true, by = viewer.account.id, "the server's connection key was replaced");
         Ok(self.settings_view(service, error).await?.into())
+    }
+
+    async fn check_p2p_relay(&self, _: Caller, body: P2pRelayCheck) -> Outcome<P2pRelayCheckResult> {
+        let service = self.service()?;
+        let said = service.relay_check(&body.addr).await.map_err(failed)?;
+        Ok(P2pRelayCheckResult {
+            ok: said.ok,
+            error: Some(said.error).filter(|e| !e.is_empty()),
+            allows: Some(said.allows).filter(|a| !a.is_empty()),
+        }
+        .into())
     }
 
     async fn list_p2p_attempts(&self, _: Caller, query: ListP2pAttemptsQuery) -> Outcome<P2pAttemptList> {

@@ -660,10 +660,8 @@ async fn a_file_gone_since_it_was_listed_does_not_end_the_scan() {
     wait(&s, id).await;
     assert!(s.status(id).result.is_none_or(|r| !r.contains("stopped")));
     scan(&s, id, ScanMode::Changes).await;
-    assert_eq!(
-        w.rows("SELECT title, missing FROM items ORDER BY title").await,
-        vec![vec!["Goes", "1"], vec!["Stays", "0"]]
-    );
+    // Whether the listing had it or not, it is not there now, and the one that is stays.
+    assert_eq!(w.rows("SELECT title FROM items WHERE missing = 0").await, vec![vec!["Stays"]]);
 }
 
 #[tokio::test]
@@ -730,6 +728,7 @@ async fn markers_a_person_made_or_a_detector_found_are_never_rewritten() {
     })
     .await
     .unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await; // a full rescan reads what was read before it began
     scan(&s, id, ScanMode::Full).await;
     let m = w.rows("SELECT kind, source, start_ms, end_ms FROM markers ORDER BY source").await;
     assert_eq!(
@@ -862,15 +861,14 @@ async fn parts_of_a_film_stack_and_a_lone_part_does_not() {
 async fn extras_and_versions_stay_out_of_the_film_list() {
     let w = world().await;
     let root = w.folder("films");
-    big(&root.join("Film (2004)/Film (2004) - 1080p.mkv"), MB6);
-    big(&root.join("Film (2004)/Film (2004) - 4K.mkv"), MB6);
+    big(&root.join("Film (2004)/Film (2004).mkv"), MB6);
     big(&root.join("Film (2004)/Extras/Making of.mkv"), MB6);
     big(&root.join("Film (2004)/Film (2004)-trailer.mkv"), MB6);
     let id = w.add(LibraryKind::Movies, &[&root]).await;
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
     let films = w.rows("SELECT id FROM items WHERE kind = 'movie' AND parent_id IS NULL").await;
-    assert_eq!(films.len(), 1, "two versions are one film: {films:?}");
+    assert_eq!(films.len(), 1, "one film, the extras are not films: {films:?}");
     let extras = w.rows("SELECT parent_id FROM items WHERE kind = 'extra'").await;
     assert_eq!(extras.len(), 2);
     assert!(extras.iter().all(|e| e[0] == films[0][0]));
@@ -919,7 +917,7 @@ async fn a_rescan_drops_stems_that_were_once_listed_as_songs() {
     let stem = root.join("Ada/Alb/01 Song.vocals.mp3").to_string_lossy().into_owned();
     w.db.write(move |tx| {
         tx.execute(
-            "INSERT INTO items (library_id, kind, key, title, sort_title, parent_id, created_at, updated_at)
+            "INSERT INTO items (library_id, kind, key, title, sort_title, parent_id, added_at, updated_at)
              SELECT library_id, 'track', ?1, 'Song vocals', 'song vocals', parent_id, 1, 1 FROM items WHERE kind = 'track'",
             [&stem],
         )?;

@@ -1935,6 +1935,21 @@ impl Validate for CollectionChange {
     }
 }
 
+/// `NextInCollection`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct NextInCollection {
+    /// Left out when nothing follows.
+    #[serde(rename = "nextId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_id: Option<String>,
+}
+
+impl Validate for NextInCollection {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `CollectionIds`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CollectionIds {
@@ -6420,6 +6435,20 @@ impl Validate for GetCollectionQuery {
         if let Some(v) = &self.offset {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getNextInCollection` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetNextInCollectionQuery {
+    /// The title that was just played.
+    pub after: String,
+}
+
+impl Validate for GetNextInCollectionQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

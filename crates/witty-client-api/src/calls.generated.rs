@@ -270,6 +270,15 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["collections", collection_id])?, None::<&()>).await
     }
 
+    /// The title that follows another when a collection is played through.
+    pub async fn get_next_in_collection(
+        &self,
+        collection_id: &str,
+        query: &GetNextInCollectionQuery,
+    ) -> Result<NextInCollection, Error> {
+        self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
+    }
+
     /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
     pub async fn add_to_collection(
         &self,

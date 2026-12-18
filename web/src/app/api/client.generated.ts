@@ -477,6 +477,11 @@ export interface CollectionChange {
   rule?: CollectionRule
 }
 
+export interface NextInCollection {
+  /** Left out when nothing follows. */
+  nextId?: string
+}
+
 export interface CollectionIds {
   ids: string[]
 }
@@ -1748,6 +1753,12 @@ export interface GetCollectionQuery {
   offset?: number
 }
 
+/** What `getNextInCollection` can be asked. */
+export interface GetNextInCollectionQuery {
+  /** The title that was just played. */
+  after: string
+}
+
 /** What `listComments` can be asked. */
 export interface ListCommentsQuery {
   /** 50 when left out or 0. */
@@ -2048,6 +2059,9 @@ export const updateCollection = (http: Http, collectionId: string, body: Collect
 
 /** Delete a collection. What it held stays. Watch later can't be deleted. */
 export const deleteCollection = (http: Http, collectionId: string, options?: Options): Promise<void> => http.none('DELETE', `/collections/${segment(collectionId)}`, undefined, options)
+
+/** The title that follows another when a collection is played through. */
+export const getNextInCollection = (http: Http, collectionId: string, query: GetNextInCollectionQuery, options?: Options): Promise<NextInCollection> => http.json('GET', `/collections/${segment(collectionId)}/next${search(query)}`, undefined, options)
 
 /** Put titles in one of your own collections. A smart playlist fills itself, so it refuses. */
 export const addToCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', `/collections/${segment(collectionId)}/items`, body, options)

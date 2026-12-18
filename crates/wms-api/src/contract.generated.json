@@ -1778,6 +1778,51 @@
         }
       }
     },
+    "/collections/{collectionId}/next": {
+      "get": {
+        "operationId": "getNextInCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "The title that follows another when a collection is played through.",
+        "description": "Taken in the collection's own order, as this account sees it. Nothing follows the last one, or a title the collection doesn't hold.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The title that was just played."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What plays next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextInCollection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections/{collectionId}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -6201,6 +6246,15 @@
           },
           "rule": {
             "$ref": "#/components/schemas/CollectionRule"
+          }
+        }
+      },
+      "NextInCollection": {
+        "type": "object",
+        "properties": {
+          "nextId": {
+            "type": "string",
+            "description": "Left out when nothing follows."
           }
         }
       },

@@ -16,7 +16,6 @@ mod search;
 
 use std::time::SystemTime;
 
-pub use describe::facts::network_facts_progress;
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};
@@ -28,7 +27,7 @@ pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
-    RefreshReport, SuggestReport, SuggestStatus, UndoneStep, suggest_status,
+    RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
@@ -75,13 +74,23 @@ impl Error {
 pub struct Library {
     pub(crate) db: Db,
     pub(crate) core: Core,
+    /// What describing keeps between calls: this instance's progress and kept answers.
+    pub(crate) state: std::sync::Arc<describe::State>,
 }
 
 impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
         db.steps("library", STEPS).await?;
-        Ok(Library { db, core })
+        let state = std::sync::Arc::new(describe::State::new(db.clone()));
+        state.watch.load().await?;
+        Ok(Library { db, core, state })
+    }
+
+    /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with
+    /// `with_watch_store` so a restart doesn't ask the service again.
+    pub fn watch_store(&self) -> std::sync::Arc<dyn wms_metadata::listings::WatchStore> {
+        self.state.watch.clone()
     }
 }
 
@@ -92,6 +101,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0003_item_modules.sql"),
     include_str!("../migrations/0004_scan.sql"),
     include_str!("../migrations/0005_describe.sql"),
+    include_str!("../migrations/0006_watch.sql"),
 ];
 
 /// Seconds since 1970.

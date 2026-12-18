@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use wms_db::rusqlite::{Connection, params};
@@ -40,8 +39,6 @@ pub struct HealthQuery {
 pub fn problem_kinds() -> &'static [&'static str] {
     &health::SECTIONS
 }
-
-static LAST_CHECK: Mutex<BTreeMap<i64, SidecarCheck>> = Mutex::new(BTreeMap::new());
 
 fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
     let mut input = HealthInput::default();
@@ -163,7 +160,7 @@ impl Library {
     pub async fn health(&self, q: HealthQuery) -> Result<Report, Error> {
         let unmatched =
             self.match_queue(QueueQuery { library: q.library, limit: Some(200), ..QueueQuery::default() }).await?;
-        let sidecars = LAST_CHECK.lock().ok().and_then(|m| m.get(&q.library.unwrap_or(0)).cloned());
+        let sidecars = self.state.sidecars.lock().ok().and_then(|m| m.get(&q.library.unwrap_or(0)).cloned());
         self.db
             .read(move |c| {
                 let mut input = read_input(c, &q)?;
@@ -259,7 +256,7 @@ impl Library {
         .await
         .map_err(|_| Error::invalid("library", "The check was cut off."))?;
         let n = check.rows.len();
-        if let Ok(mut m) = LAST_CHECK.lock() {
+        if let Ok(mut m) = self.state.sidecars.lock() {
             m.insert(library.unwrap_or(0), check);
         }
         Ok(n)

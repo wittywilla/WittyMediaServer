@@ -9,5 +9,5 @@ mod queue;
 mod tools;
 
 pub use episodes::{EpisodeListing, EpisodeMap, EpisodeRow};
-pub use queue::{MatchQueue, QueueQuery, QueueRow, SuggestReport, SuggestStatus, suggest_status};
+pub use queue::{MatchQueue, QueueQuery, QueueRow, SuggestReport, SuggestStatus};
 pub use tools::{FieldRow, MatchApplied, MatchPage, RefreshReport, UndoneStep};

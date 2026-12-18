@@ -4,8 +4,6 @@
 //! Network facts for shows scanned before channels existed (LIB-127): the services are asked about only those shows,
 //! without rescanning, and a show that gets no answer is not asked again.
 
-use std::sync::Mutex;
-
 use serde_json::Value;
 use wms_metadata::Source;
 use wms_metadata::lookups::FactsProgress;
@@ -15,33 +13,31 @@ use super::run::read_inputs;
 use super::{Sources, local, store};
 use crate::{Error, Library};
 
-static PROGRESS: Mutex<FactsProgress> = Mutex::new(FactsProgress { running: false, total: 0, done: 0, found: 0 });
-
-/// How the fill is doing.
-pub fn network_facts_progress() -> FactsProgress {
-    PROGRESS.lock().map(|p| *p).unwrap_or_default()
-}
-
-fn update(f: impl FnOnce(&mut FactsProgress)) {
-    if let Ok(mut p) = PROGRESS.lock() {
-        f(&mut p);
-    }
-}
-
 impl Library {
+    /// How the fill is doing, for this library instance.
+    pub fn network_facts_progress(&self) -> FactsProgress {
+        self.state.facts.lock().map(|p| *p).unwrap_or_default()
+    }
+
+    fn update_facts(&self, f: impl FnOnce(&mut FactsProgress)) {
+        if let Ok(mut p) = self.state.facts.lock() {
+            f(&mut p);
+        }
+    }
+
     /// Fills the network and air time of shows that have none, from the service each is matched with (or, for one
     /// with no match, by its name). Returns `(asked, found)`. A show that has no answer is marked, so it isn't asked
     /// again; one already carrying a network, or one a person owns, is left alone.
     pub async fn fill_network_facts(&self, library: i64, s: &Sources) -> Result<(u64, u64), Error> {
         {
-            let mut p = PROGRESS.lock().map_err(|_| Error::invalid("library", "Already running."))?;
+            let mut p = self.state.facts.lock().map_err(|_| Error::invalid("library", "Already running."))?;
             if p.running {
                 return Err(Error::invalid("library", "The network facts are already being filled in."));
             }
             *p = FactsProgress { running: true, ..FactsProgress::default() };
         }
         let r = self.fill_inner(library, s).await;
-        update(|p| p.running = false);
+        self.update_facts(|p| p.running = false);
         r
     }
 
@@ -58,7 +54,7 @@ impl Library {
                 Ok::<_, Error>(stmt.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?)
             })
             .await?;
-        update(|p| p.total = ids.len() as u64);
+        self.update_facts(|p| p.total = ids.len() as u64);
         let (mut asked, mut found) = (0, 0);
         for id in ids {
             let inp = self.db.read(move |c| read_inputs(c, id)).await?;
@@ -101,9 +97,9 @@ impl Library {
                 .await?;
             if got {
                 found += 1;
-                update(|p| p.found += 1);
+                self.update_facts(|p| p.found += 1);
             }
-            update(|p| p.done += 1);
+            self.update_facts(|p| p.done += 1);
         }
         Ok((asked, found))
     }

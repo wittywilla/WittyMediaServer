@@ -3,7 +3,6 @@
 
 //! The match queue (LIB-049) and the background search for matches (LIB-050).
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
@@ -107,17 +106,16 @@ pub struct SuggestReport {
     pub stopped: bool,
 }
 
-static STATUS: Mutex<SuggestStatus> =
-    Mutex::new(SuggestStatus { running: false, library: 0, total: 0, done: 0, found: 0 });
+impl Library {
+    /// How the background search is doing, for this library instance.
+    pub fn suggest_status(&self) -> SuggestStatus {
+        self.state.suggest.lock().map(|s| *s).unwrap_or_default()
+    }
 
-/// How the background search is doing.
-pub fn suggest_status() -> SuggestStatus {
-    STATUS.lock().map(|s| *s).unwrap_or_default()
-}
-
-fn set_status(f: impl FnOnce(&mut SuggestStatus)) {
-    if let Ok(mut s) = STATUS.lock() {
-        f(&mut s);
+    fn set_suggest(&self, f: impl FnOnce(&mut SuggestStatus)) {
+        if let Ok(mut s) = self.state.suggest.lock() {
+            f(&mut s);
+        }
     }
 }
 
@@ -196,7 +194,8 @@ impl Library {
     /// while one runs is refused. `stop` ends it early.
     pub async fn suggest_matches(&self, library: i64, s: &Sources, stop: &AtomicBool) -> Result<SuggestReport, Error> {
         {
-            let mut st = STATUS.lock().map_err(|_| Error::invalid("library", "A search is already running."))?;
+            let mut st =
+                self.state.suggest.lock().map_err(|_| Error::invalid("library", "A search is already running."))?;
             if st.running {
                 return Err(Error::invalid(
                     "library",
@@ -206,7 +205,7 @@ impl Library {
             *st = SuggestStatus { running: true, library, total: 0, done: 0, found: 0 };
         }
         let r = self.suggest_inner(library, s, stop).await;
-        set_status(|st| st.running = false);
+        self.set_suggest(|st| st.running = false);
         r
     }
 
@@ -227,7 +226,7 @@ impl Library {
                 Ok::<_, Error>(out)
             })
             .await?;
-        set_status(|st| st.total = ids.len());
+        self.set_suggest(|st| st.total = ids.len());
         let mut rep = SuggestReport::default();
         for id in ids {
             if stop.load(Ordering::Relaxed) {
@@ -259,12 +258,12 @@ impl Library {
                         .await?;
                     if found {
                         rep.found += 1;
-                        set_status(|st| st.found += 1);
+                        self.set_suggest(|st| st.found += 1);
                     }
                 }
                 Err(_) => rep.failed += 1,
             }
-            set_status(|st| st.done += 1);
+            self.set_suggest(|st| st.done += 1);
         }
         self.core.tell(Change::Items { library });
         Ok(rep)

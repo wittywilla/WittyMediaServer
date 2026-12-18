@@ -533,9 +533,16 @@ impl App {
                         true,
                         if piped { Stdio::piped() } else { Stdio::null() },
                         Stdio::piped(),
-                        Stdio::null(),
+                        Stdio::piped(),
                     );
-                    let Ok(mut child) = spawned else { return };
+                    let mut child = match spawned {
+                        Ok(child) => child,
+                        Err(e) => {
+                            tracing::warn!(target: "transcode", error = %e, "a recording's FFmpeg did not start");
+                            return;
+                        }
+                    };
+                    let mut said = child.inner_mut().stderr.take();
                     let stdin = child.inner_mut().stdin.take();
                     let Some(mut out) = child.inner_mut().stdout.take() else { return };
                     let feeding = async {
@@ -558,7 +565,15 @@ impl App {
                     };
                     let (_, wrote) = tokio::join!(feeding, writing);
                     let _ = file.flush().await;
-                    let _ = child.wait().await;
+                    let status = child.wait().await;
+                    let mut text = String::new();
+                    if let Some(e) = said.as_mut() {
+                        let mut bytes = Vec::new();
+                        let _ =
+                            tokio::time::timeout(Duration::from_secs(1), e.take(4096).read_to_end(&mut bytes)).await;
+                        text = String::from_utf8_lossy(&bytes).into_owned();
+                    }
+                    tracing::debug!(target: "transcode", status = ?status.ok(), stderr = %text, "a recording's FFmpeg ended");
                     // Not the stream but the file: opening the stream again can't help a disk that is full.
                     let Some(again) = &again else { return };
                     if !wrote {

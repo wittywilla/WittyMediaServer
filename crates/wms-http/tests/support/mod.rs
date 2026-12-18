@@ -107,13 +107,13 @@ impl Server {
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
     pub async fn start_media() -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), None).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), true, None).await)
     }
 
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), Some(idle)).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), true, Some(idle)).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
@@ -143,7 +143,7 @@ impl Server {
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
     ) -> Server {
-        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, None).await
+        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, false, None).await
     }
 
     async fn start_everything(
@@ -152,6 +152,7 @@ impl Server {
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
+        playback: bool,
         idle: Option<std::time::Duration>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
@@ -189,8 +190,10 @@ impl Server {
         }
         let mut app = app;
         app = match tools {
-            Some(tools) => app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2)),
-            None => app,
+            Some(tools) if playback => {
+                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+            }
+            _ => app,
         };
         if let Some(idle) = idle {
             app = app.playback_idle(idle);
@@ -325,4 +328,33 @@ pub fn contract() -> Value {
         }
     }
     contract
+}
+
+/// Runs a program that makes a test file, and fails with a clear message when it takes longer than `secs`, instead of
+/// leaving the test waiting for ever. The program is killed when time is up.
+pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process::Output {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
+    let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let readers = std::thread::spawn(move || {
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let _ = out.read_to_end(&mut o);
+        let _ = err.read_to_end(&mut e);
+        (o, e)
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed().as_secs() >= secs {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{command:?} took longer than {secs} s and was stopped");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let (stdout, stderr) = readers.join().unwrap();
+    std::process::Output { status, stdout, stderr }
 }

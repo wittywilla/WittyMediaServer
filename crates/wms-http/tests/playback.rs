@@ -136,7 +136,9 @@ fn make_media(ffmpeg: &Path, folder: &Path) -> (std::path::PathBuf, std::path::P
     let song = folder.join("silent song.mp3");
     let film = folder.join("test film.mp4");
     let run = |args: &[&str]| {
-        let out = std::process::Command::new(ffmpeg).args(["-v", "error", "-y"]).args(args).output().unwrap();
+        let mut command = std::process::Command::new(ffmpeg);
+        command.args(["-v", "error", "-y"]).args(args);
+        let out = support::run_timed(command, 60);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     };
     run(&["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "2", "-c:a", "libmp3lame", song.to_str().unwrap()]);
@@ -599,7 +601,9 @@ async fn a_playback_nobody_asks_for_ends() {
 
 /// Runs FFmpeg to make a file.
 fn ffmpeg(ffmpeg: &Path, args: &[&str]) {
-    let out = std::process::Command::new(ffmpeg).args(["-v", "error", "-y"]).args(args).output().unwrap();
+    let mut command = std::process::Command::new(ffmpeg);
+    command.args(["-v", "error", "-y"]).args(args);
+    let out = support::run_timed(command, 60);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
@@ -743,7 +747,9 @@ async fn a_film_in_two_files_plays_as_one_stream() {
 
 /// Whether this FFmpeg can draw subtitles into a picture.
 fn can_burn(ff: &Path) -> bool {
-    let out = std::process::Command::new(ff).args(["-hide_banner", "-filters"]).output().unwrap();
+    let mut command = std::process::Command::new(ff);
+    command.args(["-hide_banner", "-filters"]);
+    let out = support::run_timed(command, 30);
     String::from_utf8_lossy(&out.stdout).lines().any(|l| l.split_whitespace().nth(1) == Some("subtitles"))
 }
 
@@ -1348,6 +1354,7 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
 #[tokio::test]
 async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
     let Some(server) = Server::start_media().await else { return };
+    logged();
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
@@ -1370,7 +1377,7 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        assert!(!server.app.writing(&output), "it ended with its source");
+        assert!(!server.app.writing(&output), "it ended with its source: {}", logged());
         sizes.push(std::fs::metadata(&output).unwrap().len());
     }
     assert!(sizes[0] > 10_000, "{sizes:?}");
@@ -1380,6 +1387,7 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
 #[tokio::test]
 async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
     let Some(server) = Server::start_media().await else { return };
+    logged();
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
@@ -1412,7 +1420,7 @@ async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
     }
     assert!(!server.app.writing(&output), "it ended at its stop time");
     let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(opened >= 2, "opened {opened} times");
+    assert!(opened >= 2, "opened {opened} times: {}", logged());
     let one = fake.bytes.len() as u64;
     assert!(std::fs::metadata(&output).unwrap().len() > one * 3 / 2, "every opening added to the one file");
     assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), opened, "every read was let go");

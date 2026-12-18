@@ -524,6 +524,26 @@ mod tests {
     use super::redact;
 
     /// What a sign-in started ends with it, and nothing else does.
+    /// A live stream goes when nothing has asked for it for its own short time, though the others wait longer (LIB2-085).
+    #[tokio::test]
+    async fn a_live_stream_ends_after_its_own_idle_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
+        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
+        let viewer = core.viewer(&made.unwrap().token).await.unwrap().unwrap();
+        let playbacks = Playbacks::default();
+        for (id, idle) in [("v-live", Some(Duration::from_millis(50))), ("v-film", None)] {
+            let playing = core.start_playing(&viewer).await.unwrap();
+            let entry = Entry::new(1, viewer.session, How::Hls, PathBuf::new(), playing);
+            playbacks.insert(id.into(), if let Some(idle) = idle { entry.idle_after(idle) } else { entry });
+        }
+        assert!(playbacks.get("v-live").is_ok());
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert!(playbacks.get("v-live").is_err(), "the live stream went");
+        assert!(playbacks.get("v-film").is_ok(), "the film waits its usual time");
+    }
+
     #[tokio::test]
     async fn ending_a_sign_in_ends_what_it_started() {
         let folder = tempfile::tempdir().unwrap();

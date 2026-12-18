@@ -1608,3 +1608,38 @@ async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits()
     assert_eq!(again["segments"], json!([]));
     assert!(again.get("stereo3d").is_none_or(Value::is_null));
 }
+
+#[tokio::test]
+async fn the_height_of_a_running_live_stream_can_be_changed_and_the_playlist_marks_the_break() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let bytes = transport_stream(folder.path(), 4).await;
+    let fake = FakeModules {
+        bytes: Arc::new(bytes),
+        hold: true,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 0,
+    };
+    server.app.with_module_reader(Arc::new(fake.clone()));
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
+    let options = wms_http::LiveOptions {
+        segment_sec: 1,
+        window_sec: 10,
+        retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
+        ..wms_http::LiveOptions::default()
+    };
+    let started = server.app.start_live(&viewer, source, &options).await.unwrap();
+    let base = started.url.clone().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXTINF")).await;
+    assert!(!server.app.change_live(viewer.session + 1000, &started.id, Some(90)), "another sign-in can't");
+    assert!(server.app.change_live(viewer.session, &started.id, Some(90)));
+    let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-DISCONTINUITY\n")).await;
+    assert!(list.contains("#EXT-X-START:TIME-OFFSET=-3"), "a player is held back: {list}");
+    assert!(fake.opened.load(std::sync::atomic::Ordering::SeqCst) >= 2, "the stream was opened again");
+    server.app.stop_stream(viewer.session, &started.id).await;
+}

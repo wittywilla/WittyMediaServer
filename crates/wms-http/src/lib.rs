@@ -8,6 +8,7 @@ mod events;
 mod folders;
 mod network;
 mod pages;
+mod reach;
 mod serve;
 
 use std::net::{IpAddr, SocketAddr};
@@ -65,6 +66,8 @@ pub struct Caller {
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// Whether the request came over the encrypted port.
+    secure: bool,
 }
 
 impl Caller {
@@ -74,6 +77,10 @@ impl Caller {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
     }
 }
+
+/// Added to the requests that came over the encrypted port.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Secure;
 
 /// The address a connection came from. [`serve`] adds it to every request.
 #[derive(Debug, Clone, Copy)]
@@ -132,7 +139,14 @@ impl App {
     pub fn router(self) -> Router {
         let upload = self.clone();
         let remote = self.remote.clone();
+        let reaching = self.clone();
         let api = wms_api::router(self)
+            .route(
+                "/reach/{nonce}",
+                axum::routing::get(move |axum::extract::Path(nonce): axum::extract::Path<String>, request: Request| {
+                    reach::answer(reaching.clone(), nonce, request)
+                }),
+            )
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
@@ -159,9 +173,7 @@ impl Host for App {
         let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
             return Err(Problem::internal(&"a request came without the address it's from"));
         };
-        let address = peer.ip().to_canonical();
-        let here = is_here(address, &request.headers);
-        let origin = Origin { address, here, home: here || is_home(address, &request.headers) };
+        let origin = origin_of(*peer, &request.headers);
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -188,8 +200,16 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        let secure = request.extensions.get::<Secure>().is_some();
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, secure })
     }
+}
+
+/// Where a request came from, from the connection's address and what the request says.
+fn origin_of(peer: SocketAddr, headers: &HeaderMap) -> Origin {
+    let address = peer.ip().to_canonical();
+    let here = is_here(address, headers);
+    Origin { address, here, home: here || is_home(address, headers) }
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {

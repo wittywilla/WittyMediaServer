@@ -6,6 +6,7 @@
 //! the list), and an arm in `run` below. `main.rs` only parses and calls `run`.
 
 mod account;
+pub mod areas;
 mod config;
 pub mod diag;
 mod gone;

@@ -27,6 +27,9 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    /// The areas' services, when this server has them.
+    pub notify: Option<wms_notify::Service>,
+    pub remote: Option<wms_remote::service::Service>,
     pub network: wms_http::Network,
     /// The server's data folder.
     pub data: std::path::PathBuf,
@@ -117,21 +120,31 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, true).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, true).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, true).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// Without the areas' services (notifications, remote access): what they answer is 503.
+    pub async fn start_bare() -> Server {
+        Server::start_app(false, None, false, false).await
+    }
+
+    async fn start_app(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        areas: bool,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -150,9 +163,32 @@ impl Server {
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
         }
+        let (mut notify, mut remote) = (None, None);
+        if areas {
+            db.steps(wms_notify::AREA, wms_notify::STEPS).await.unwrap();
+            let service = wms_notify::Service::new(db.clone());
+            app = app.notify(service.clone());
+            notify = Some(service);
+            let service = wms_remote::service::Service::new(
+                db.clone(),
+                folder.path(),
+                address,
+                wms_remote::settings::RemoteConfig::default(),
+            );
+            service.start().await.unwrap();
+            // Nothing in a test asks the network for a router.
+            let none: wms_remote::service::Finder = std::sync::Arc::new(|| {
+                Box::pin(async {
+                    wms_remote::portmap::Probe { error: "no router in a test".into(), ..Default::default() }
+                })
+            });
+            service.set_router_finder(none);
+            app = app.remote(service.clone());
+            remote = Some(service);
+        }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, core, notify, remote, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

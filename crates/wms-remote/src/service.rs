@@ -41,6 +41,9 @@ const PROOF_LASTS: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// How long the router gets to answer a look.
 const ROUTER_LOOK: Duration = Duration::from_secs(10);
 
+/// How a router is looked for. Tests give their own, so that nothing leaves the machine.
+pub type Finder = Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Probe> + Send>> + Send + Sync>;
+
 const SETTINGS: &str = "settings";
 const LAST_PROOF: &str = "last_proof";
 
@@ -246,6 +249,7 @@ struct Inner {
     held: Mutex<Vec<Want>>,
     applying: tokio::sync::Mutex<()>,
     router: Mutex<Option<Probe>>,
+    finder: Mutex<Option<Finder>>,
     reach: Mutex<Reach>,
 }
 
@@ -295,6 +299,7 @@ impl Service {
                 held: Mutex::new(Vec::new()),
                 applying: tokio::sync::Mutex::new(()),
                 router: Mutex::new(None),
+                finder: Mutex::new(None),
                 reach: Mutex::new(Reach::default()),
             }),
         }
@@ -303,6 +308,11 @@ impl Service {
     /// Says what to do with a connection the encrypted port has accepted. The HTTP layer calls this once.
     pub fn set_handler(&self, handler: Handler) {
         *self.inner.handler.write().unwrap_or_else(PoisonError::into_inner) = Some(handler);
+    }
+
+    /// Looks for the router in another way than the usual one: asking the network. For tests.
+    pub fn set_router_finder(&self, finder: Finder) {
+        *locked(&self.inner.finder) = Some(finder);
     }
 
     /// Reads the saved choices and puts them to use. With remote access off this opens nothing.
@@ -419,7 +429,14 @@ impl Service {
     /// Looks for a router that can forward the port, and keeps what it found for the status. Takes ten seconds at
     /// most; nothing on the router changes.
     pub async fn look_for_router(&self) -> Probe {
-        let found = match tokio::time::timeout(ROUTER_LOOK, portmap::look()).await {
+        let finder = locked(&self.inner.finder).clone();
+        let look = async move {
+            match finder {
+                Some(find) => find().await,
+                None => portmap::look().await,
+            }
+        };
+        let found = match tokio::time::timeout(ROUTER_LOOK, look).await {
             Ok(found) => found,
             Err(_) => Probe { error: "the router didn't answer in time".into(), at: now_unix(), ..Probe::default() },
         };

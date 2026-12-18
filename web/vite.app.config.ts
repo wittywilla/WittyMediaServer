@@ -29,10 +29,10 @@ function finish(): Plugin {
       const page = readFileSync(path.join(out, 'index.html'), 'utf8')
       const missing = [...page.matchAll(/\b(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1].split(/[?#]/)[0]).filter((p) => !existsSync(path.join(out, p)))
       if (missing.length) throw new Error(`app/index.html names files the build doesn't have: ${missing.join(', ')}`)
-      // Only the compressed copy is kept: the server sends it as it is.
+      // Only the compressed copy is kept: the server sends it as it is (the frame's wasm too, once it's built in).
       const assets = path.join(out, 'assets')
       mkdirSync(assets, { recursive: true })
-      for (const name of readdirSync(assets).filter((n) => /\.(js|css)$/.test(n))) {
+      for (const name of readdirSync(assets).filter((n) => /\.(js|css|wasm)$/.test(n))) {
         const file = path.join(assets, name)
         writeFileSync(file + '.gz', gzipSync(readFileSync(file), { level: 9 }))
         rmSync(file)

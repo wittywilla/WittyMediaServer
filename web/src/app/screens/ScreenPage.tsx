@@ -6,7 +6,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AppSduiHost } from './host'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
@@ -31,11 +30,7 @@ const problemOf = (e: unknown): Problem => ({
   error: e,
 })
 
-export default function ScreenPageWithHost(props: { page: string; params: Record<string, string> }) {
-  return <AppSduiHost><ScreenPage {...props} /></AppSduiHost>
-}
-
-function ScreenPage({ page, params }: { page: string; params: Record<string, string> }) {
+export default function ScreenPage({ page, params }: { page: string; params: Record<string, string> }) {
   const device = useDevice()
   const { user } = useHost()
   const nav = useNavigate()

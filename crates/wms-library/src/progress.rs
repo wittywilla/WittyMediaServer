@@ -91,12 +91,10 @@ fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, n
     let was_watched = before.is_some_and(|b| b.watched);
     let play_count = before.map_or(0, |b| b.play_count) + i64::from(watched && !was_watched);
     // Playing on from the last place counts as time watched. A jump (a seek, or a device that was away) doesn't.
-    if input.watched.is_none() {
-        if let Some(b) = before.filter(|b| !b.watched) {
-            let moved = position - b.position_ms;
-            if moved > 0 && moved <= MAX_TICK_MS {
-                crate::activity::log_play(tx, viewer.account.id, item.id, moved as f64 / 1000.0)?;
-            }
+    if let (None, Some(b)) = (input.watched, before.filter(|b| !b.watched)) {
+        let moved = position - b.position_ms;
+        if moved > 0 && moved <= MAX_TICK_MS {
+            crate::activity::log_play(tx, viewer.account.id, item.id, moved as f64 / 1000.0)?;
         }
     }
     // Watched titles keep no place: the next play starts at the beginning.

@@ -212,7 +212,7 @@ impl Library {
                     short("description", change.description.as_deref().unwrap_or(&found.description), 8000)?;
                 let platform = short("platform", change.platform.as_deref().unwrap_or(&found.platform), 80)?;
                 let url = short("url", change.url.as_deref().unwrap_or(&found.url), 2000)?;
-                if !url.is_empty() && !(url.starts_with("https://") || url.starts_with("http://")) {
+                if !(url.is_empty() || url.starts_with("https://") || url.starts_with("http://")) {
                     return Err(Error::invalid("url", "A web address starts with http:// or https://."));
                 }
                 tx.execute(

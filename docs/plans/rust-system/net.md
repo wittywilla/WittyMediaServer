@@ -36,7 +36,7 @@ re-exported there so callers need no `tokio-rustls` dependency. The client build
 - wms-update: done. `Fetcher` holds a `Client`; downloads stream through `Download::next_chunk`.
 - wms-notify: done. Webhooks use one `Client`; mail uses `tls::connector`. Its tests trust their loopback TLS server
   through `extra_roots`.
-- wms-remote: stop using `instant-acme`'s `hyper-rustls` feature; implement its HTTP client trait over `Client::send`.
+- wms-remote: done. `instant-acme` runs without its `hyper-rustls` feature; `acme::NetHttp` implements its `HttpClient` over `Client::send` (4 MiB answer limit, no redirects).
 - Modules and metadata fetchers: take a `Client` clone; never add another HTTP client crate.
 
 ## Windows handoff

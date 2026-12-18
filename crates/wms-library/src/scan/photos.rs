@@ -48,7 +48,7 @@ fn part_of(c: &Cand) -> Part {
 /// One folder of photos.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
     let _ = dir;
-    let cands = r.candidates(items).await?;
+    let cands = Box::pin(r.candidates(items)).await?;
     let mut by_stem: BTreeMap<String, Vec<Cand>> = BTreeMap::new();
     for c in cands {
         if c.name().starts_with('.') {
@@ -58,7 +58,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         by_stem.entry(stem).or_default().push(c);
     }
     let all: Vec<Cand> = by_stem.values().flatten().cloned().collect();
-    let known = r.known(&all).await?;
+    let known = Box::pin(r.known(&all)).await?;
     let mut same = Vec::new();
     let mut jobs = Vec::new();
     r.done += all.len() as u64;
@@ -111,6 +111,6 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         d.extra.insert("parts".into(), json!(roles));
         todo.push(Job::of(d));
     }
-    r.commit(todo, same).await?;
+    Box::pin(r.commit(todo, same)).await?;
     Ok(())
 }

@@ -23,6 +23,7 @@ import { why } from './words'
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+const PlayRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute')) : null
 // Built in only once the server draws pages (__SERVER_SCREENS__): until then none of the renderer or its frame code
 // is in the app the server embeds.
 const ServerFrame = __SERVER_SCREENS__ ? lazy(() => import('./screens/ServerFrame')) : null
@@ -86,6 +87,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Route path="settings/*" element={<Settings />} />
         <Route path="switch" element={<Switch />} />
         <Route path="play/disc/:module/:item" element={<DiscRoute />} />
+        {PlayRoute && <Route path="play/:item" element={<PlayRoute />} />}
         <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
       </Routes>
     </Suspense>

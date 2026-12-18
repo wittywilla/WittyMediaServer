@@ -269,7 +269,6 @@ paths:
   /wittyinfo/convert/counts:
     get:
       operationId: getConvertCounts
-      x-witty-status: planned
       tags: [libraries]
       summary: 'How much there is to convert between NFO files and pictures and .wittyinfo files.'
       x-witty-auth: admin
@@ -285,7 +284,6 @@ paths:
   /wittyinfo/convert/report:
     get:
       operationId: getConvertReport
-      x-witty-status: planned
       tags: [libraries]
       summary: 'What a finished conversion did, counted by kind.'
       x-witty-auth: admin
@@ -301,7 +299,6 @@ paths:
   /wittyinfo/convert:
     post:
       operationId: convertWittyinfo
-      x-witty-status: planned
       tags: [libraries]
       summary: 'Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.'
       description: 'Runs as a task. What a .wittyinfo already says is never replaced by what lies beside it. Spreading writes beside the media, so needs saving of metadata to be on.'

@@ -103,16 +103,17 @@ impl LibrariesApi for App {
         Ok(self.listen_to_show(caller.viewer()?, &show_id, body).await?.into())
     }
 
-    async fn get_convert_counts(&self, _: Caller, _: GetConvertCountsQuery) -> Outcome<ConvertCountsAnswer> {
-        Err(not_built())
+    async fn get_convert_counts(&self, _: Caller, q: GetConvertCountsQuery) -> Outcome<ConvertCountsAnswer> {
+        Ok(self.convert_counts(q.libraries).await?.into())
     }
 
-    async fn get_convert_report(&self, _: Caller, _: GetConvertReportQuery) -> Outcome<ConvertReport> {
-        Err(not_built())
+    async fn get_convert_report(&self, _: Caller, q: GetConvertReportQuery) -> Outcome<ConvertReport> {
+        Ok(self.convert_report(&q.task).await?.into())
     }
 
-    async fn convert_wittyinfo(&self, _: Caller, _: ConvertStart) -> Outcome<ConvertStarted> {
-        Err(not_built())
+    async fn convert_wittyinfo(&self, caller: Caller, body: ConvertStart) -> Outcome<ConvertStarted> {
+        let by = caller.viewer()?.account.id;
+        Ok(self.convert_start(by, body).await?.into())
     }
 
     async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {
@@ -215,7 +216,7 @@ impl LibrariesApi for App {
         query: ImportWittyinfoQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.bytes).await?.into())
+        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.all().await?).await?.into())
     }
 
     async fn use_wittyinfo_anyway(
@@ -238,7 +239,9 @@ impl LibrariesApi for App {
         query: PutWittyinfoImageQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        let change = wittyinfo::picture_change(&body.content_type, &body.bytes, query.add.unwrap_or(false));
+        let kind = body.kind.clone();
+        let bytes = body.all().await?;
+        let change = wittyinfo::picture_change(&kind, &bytes, query.add.unwrap_or(false));
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, change).await?.into())
     }
 
@@ -288,7 +291,7 @@ impl LibrariesApi for App {
         if query.sdh == Some(true) {
             entry.insert("sdh".into(), true.into());
         }
-        let put = Some((body.bytes.to_vec(), entry));
+        let put = Some((body.all().await?.to_vec(), entry));
         Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())
     }
 
@@ -339,10 +342,4 @@ impl LibrariesApi for App {
     async fn forget_all_metadata(&self, _: Caller, body: ForgetRequest) -> Outcome<ForgetResult> {
         Ok(self.forget_metadata(None, body).await?.into())
     }
-}
-
-/// The conversion between what lies beside the media and `.wittyinfo` files isn't built yet (its work is on the
-/// branch lib/scanfill-wip).
-fn not_built() -> Problem {
-    Problem::new(StatusCode::NOT_IMPLEMENTED, "not_implemented", "Converting isn't built yet")
 }

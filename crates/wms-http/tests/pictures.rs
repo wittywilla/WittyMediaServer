@@ -83,7 +83,7 @@ async fn a_picture_comes_by_the_id_the_title_tells() {
     let id = item.pictures.unwrap().poster.unwrap();
     assert_eq!(id, format!("{}-poster", s.open));
     let token = server.token("owner").await;
-    let (status, headers, body) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     // Never enlarged: asked for more than it is, it is sent as it is.
     assert_eq!(body.as_ref(), s.original.as_slice());
@@ -100,7 +100,7 @@ async fn it_comes_no_bigger_than_asked_and_the_small_copy_is_kept() {
     let source = read_header(std::io::Cursor::new(s.original.clone())).unwrap();
     assert!(source.width > 320, "the made poster is {}x{}", source.width, source.height);
     let id = format!("{}-poster", s.open);
-    let (status, headers, body) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
     let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
@@ -117,7 +117,7 @@ async fn it_comes_no_bigger_than_asked_and_the_small_copy_is_kept() {
         (f64::from(small.width) / f64::from(small.height), f64::from(source.width) / f64::from(source.height));
     assert!((ratio - was).abs() < 0.02, "{ratio} vs {was}");
     // Asked again, the same copy: the same tag, and the copy is in the cache once.
-    let (_, again, body2) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+    let (_, again, body2) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
     assert_eq!(again["etag"], headers["etag"]);
     assert_eq!(body2, body);
     let copies = std::fs::read_dir(server.images().dir())
@@ -126,7 +126,7 @@ async fn it_comes_no_bigger_than_asked_and_the_small_copy_is_kept() {
         .count();
     assert_eq!(copies, 1);
     // A different box is a different copy, with its own tag.
-    let (_, wide, _) = server.bytes("GET", &asked(&id, 160, 160), token.expose()).await;
+    let (_, wide, _) = server.fetch_bytes("GET", &asked(&id, 160, 160), token.expose()).await;
     assert_ne!(wide["etag"], headers["etag"]);
 }
 
@@ -136,7 +136,7 @@ async fn the_tag_and_caching_let_apps_ask_again_cheaply() {
     let s = seed(&server).await;
     let token = server.token("owner").await;
     let id = format!("{}-poster", s.open);
-    let (_, headers, _) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+    let (_, headers, _) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
     assert_eq!(headers["cache-control"], "private, max-age=86400");
     let tag = headers["etag"].to_str().unwrap().to_owned();
     let auth = format!("Bearer {}", token.expose());
@@ -159,11 +159,11 @@ async fn a_title_the_viewer_may_not_see_has_no_picture_for_them() {
     let kid = server.token("Little").await;
     let boss = server.token("owner").await;
     let adult = format!("{}-poster", s.adult);
-    assert_eq!(server.bytes("GET", &asked(&adult, 320, 320), boss.expose()).await.0, StatusCode::OK);
-    assert_eq!(server.bytes("GET", &asked(&adult, 320, 320), kid.expose()).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.fetch_bytes("GET", &asked(&adult, 320, 320), boss.expose()).await.0, StatusCode::OK);
+    assert_eq!(server.fetch_bytes("GET", &asked(&adult, 320, 320), kid.expose()).await.0, StatusCode::NOT_FOUND);
     // What they may see, they get.
     let open = format!("{}-poster", s.open);
-    assert_eq!(server.bytes("GET", &asked(&open, 320, 320), kid.expose()).await.0, StatusCode::OK);
+    assert_eq!(server.fetch_bytes("GET", &asked(&open, 320, 320), kid.expose()).await.0, StatusCode::OK);
     // Signed out, nothing.
     assert_eq!(server.raw("GET", &asked(&open, 320, 320), None, None).await.0, StatusCode::UNAUTHORIZED);
 }
@@ -182,20 +182,20 @@ async fn what_is_missing_is_not_found() {
         "poster".to_owned(),
         "x-poster".to_owned(),
     ] {
-        let (status, _, _) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+        let (status, _, _) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
     }
     // A backdrop with none stands in the poster, as the first server did.
     let backdrop = format!("{}-backdrop", s.open);
-    assert_eq!(server.bytes("GET", &asked(&backdrop, 3840, 3840), token.expose()).await.0, StatusCode::OK);
+    assert_eq!(server.fetch_bytes("GET", &asked(&backdrop, 3840, 3840), token.expose()).await.0, StatusCode::OK);
     // A picture that has gone from the cache is not found either, and nothing wrong is sent.
     for e in std::fs::read_dir(server.images().dir()).unwrap() {
         std::fs::remove_file(e.unwrap().path()).unwrap();
     }
     let gone = format!("{}-poster", s.open);
-    assert_eq!(server.bytes("GET", &asked(&gone, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.fetch_bytes("GET", &asked(&gone, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
     // A size outside the range is clamped, not refused: what is not there is still not found.
-    let (status, ..) = server.bytes("GET", &asked(&gone, 8, 8), token.expose()).await;
+    let (status, ..) = server.fetch_bytes("GET", &asked(&gone, 8, 8), token.expose()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -332,7 +332,7 @@ async fn a_drawing_is_cleaned_and_sent_sandboxed() {
     let b = beside(&server).await;
     let token = server.token("owner").await;
     let id = format!("{}-logo", b.ids["svg"]);
-    let (status, headers, body) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 320, 320), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/svg+xml");
     assert_eq!(headers["content-security-policy"], "default-src 'none'; sandbox");
@@ -347,18 +347,18 @@ async fn an_animated_picture_named_jpg_is_read_by_its_bytes_and_shrunk_from_its_
     let b = beside(&server).await;
     let token = server.token("owner").await;
     let id = format!("{}-logo", b.ids["apng"]);
-    let (status, headers, body) = server.bytes("GET", &asked(&id, 160, 160), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 160, 160), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
     let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
     assert!(small.width <= 320, "{}x{}", small.width, small.height);
     // Asked for no smaller than it is, it is sent whole, as the picture its bytes say it is.
-    let (_, headers, whole) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    let (_, headers, whole) = server.fetch_bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(headers["content-type"], "image/png");
     assert_eq!(whole.as_ref(), animated_png().as_slice());
     // Something named like a picture that isn't one is not sent.
     let text = format!("{}-logo", b.ids["text"]);
-    assert_eq!(server.bytes("GET", &asked(&text, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.fetch_bytes("GET", &asked(&text, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -368,12 +368,12 @@ async fn only_what_is_inside_the_library_is_read() {
     let token = server.token("owner").await;
     // A picture outside the library's folders is not served, though the database says it is the title's.
     let away = format!("{}-logo", b.ids["away"]);
-    assert_eq!(server.bytes("GET", &asked(&away, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.fetch_bytes("GET", &asked(&away, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
     // Nor one inside that is a link leading out of them.
     #[cfg(unix)]
     {
         let link = format!("{}-logo", b.ids["link"]);
-        assert_eq!(server.bytes("GET", &asked(&link, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(server.fetch_bytes("GET", &asked(&link, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
     }
     let _ = &b.outside;
 }
@@ -386,7 +386,7 @@ async fn one_side_or_none_asked_keeps_the_shape_and_the_stored_size() {
     let id = format!("{}-poster", s.open);
     let source = read_header(std::io::Cursor::new(s.original.clone())).unwrap();
     // Only a width: the height follows the shape.
-    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?w=200"), token.expose()).await;
+    let (status, _, body) = server.fetch_bytes("GET", &format!("/api/v2/pictures/{id}?w=200"), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
     assert!(small.width <= 320 && small.width < source.width, "{}x{}", small.width, small.height);
@@ -394,15 +394,16 @@ async fn one_side_or_none_asked_keeps_the_shape_and_the_stored_size() {
         (f64::from(small.width) / f64::from(small.height), f64::from(source.width) / f64::from(source.height));
     assert!((ratio - was).abs() < 0.02, "{ratio} vs {was}");
     // Only a height works the same.
-    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?h=200"), token.expose()).await;
+    let (status, _, body) = server.fetch_bytes("GET", &format!("/api/v2/pictures/{id}?h=200"), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(read_header(std::io::Cursor::new(body.to_vec())).unwrap().width < source.width);
     // Neither: as stored, since it is less than the cap.
-    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}"), token.expose()).await;
+    let (status, _, body) = server.fetch_bytes("GET", &format!("/api/v2/pictures/{id}"), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body.as_ref(), s.original.as_slice());
     // Too big or too small an ask is clamped, not refused.
-    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?w=99999&h=0"), token.expose()).await;
+    let (status, _, body) =
+        server.fetch_bytes("GET", &format!("/api/v2/pictures/{id}?w=99999&h=0"), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!body.is_empty());
 }

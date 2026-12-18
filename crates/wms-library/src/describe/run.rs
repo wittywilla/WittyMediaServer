@@ -215,16 +215,16 @@ async fn lookup(s: &Sources, inp: &Inputs) -> Result<Option<Details>, String> {
     let lib = inp.lib.lib;
     if let Some(r) = &inp.named_id {
         let typed = format!("{}:{}", r.source, r.id);
-        let res = s.meta.search(&SearchQuery::typed(kind, lib, &typed, None)).await;
+        let res = Box::pin(s.meta.search(&SearchQuery::typed(kind, lib, &typed, None))).await;
         if let Some(c) = res.results.first() {
-            return s.meta.details(&c.source, &c.id).await.map(Some).map_err(|e| e.to_string());
+            return Box::pin(s.meta.details(&c.source, &c.id)).await.map(Some).map_err(|e| e.to_string());
         }
     }
     let year = inp.file_year;
     let r = if kind == TitleKind::Show {
-        s.meta.lookup_series(lib, &inp.file_name, year).await
+        Box::pin(s.meta.lookup_series(lib, &inp.file_name, year)).await
     } else {
-        s.meta.lookup_film(&inp.file_name, year).await
+        Box::pin(s.meta.lookup_film(&inp.file_name, year)).await
     };
     match r {
         Ok(d) => Ok(Some(d)),
@@ -278,7 +278,7 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
             return out;
         }
         out.asked = true;
-        match s.meta.details(&src, &id).await {
+        match Box::pin(s.meta.details(&src, &id)).await {
             Ok(d) => Some(d),
             Err(e) => {
                 out.failure = Some(e.to_string());
@@ -290,7 +290,7 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
             return out;
         }
         out.asked = true;
-        match lookup(s, inp).await {
+        match Box::pin(lookup(s, inp)).await {
             Ok(d) => d,
             Err(e) => {
                 out.failure = Some(e);
@@ -307,7 +307,7 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         Some(o) => art_in(o),
         None => ART_FIELDS.iter().map(|f| (*f).to_string()).filter(|f| t.has_field(f)).collect(),
     };
-    out.art_credits = art::localize(s, &mut d, t, &wanted).await;
+    out.art_credits = Box::pin(art::localize(s, &mut d, t, &wanted)).await;
     out.only = only;
     out.details = Some(d);
     out
@@ -399,6 +399,56 @@ pub(crate) fn fill_episode(t: &mut Title, provider: &Source, eps: &Episodes) -> 
     Some(rep)
 }
 
+/// Writes what was found for one title, and fills its episodes from the show's list: all in one transaction.
+#[inline(never)]
+fn apply_described(
+    tx: &wms_db::rusqlite::Transaction<'_>,
+    id: i64,
+    found: &Found,
+    loc2: &local::Local,
+    eps: Option<&(Source, Episodes)>,
+    ep_ids: &[i64],
+    country: &str,
+) -> Result<(bool, bool, usize), Error> {
+    let mut t = store::load(tx, id)?;
+    let before_provider = t.state.provider.clone();
+    let applied = apply_found(&mut t, found, loc2);
+    let had_match = t.state.provider.is_some();
+    let mut changed = applied.changed;
+    if let Some((src, list)) = &applied.credits {
+        if let Some(src) = src {
+            credits::set_source(tx, id, src, list)?;
+            credits::drop_other_services(tx, id, src)?;
+        }
+        changed = true;
+    }
+    if !loc2.credits.is_empty() {
+        credits::set_source(tx, id, "nfo", &loc2.credits)?;
+    }
+    t.state.meta.suggestions.clear();
+    store::save(tx, &mut t, country)?;
+    tx.execute("UPDATE items SET describe = 0 WHERE id = ?1", [id])?;
+    let mut filled = 0;
+    if let Some((src, list)) = eps {
+        for eid in ep_ids {
+            let mut e = store::load(tx, *eid)?;
+            let before = e.state.clone();
+            if let Some(rep) = fill_episode(&mut e, src, list) {
+                if let Some(c) = rep.credits {
+                    let src = rep.credits_source.unwrap_or("tmdb");
+                    let l: Vec<_> = c.iter().filter_map(|c| credits::stored_of(src, c)).collect();
+                    credits::set_source(tx, *eid, src, &l)?;
+                }
+                if e.state != before {
+                    store::save(tx, &mut e, country)?;
+                    filled += 1;
+                }
+            }
+        }
+    }
+    Ok::<_, Error>((had_match && before_provider.is_none(), changed, filled))
+}
+
 impl Library {
     /// Identifies and describes these items (LIB-032 to LIB-060): what sits beside the media is read, what a service
     /// knows fills what is missing, and what a person owns stays as it is. `full` is a full rescan: matches are
@@ -431,7 +481,7 @@ impl Library {
         order.sort_unstable();
         order.dedup();
         for id in order {
-            let inp = match self.db.read(move |c0| read_inputs(c0, id)).await {
+            let inp = match Box::pin(self.db.read(move |c0| read_inputs(c0, id))).await {
                 Ok(i) => i,
                 Err(Error::NotFound) | Err(Error::Invalid { .. }) => {
                     report.skipped += 1;
@@ -451,7 +501,7 @@ impl Library {
             for p in loc.problems.iter().filter(|p| local::is_error(p)) {
                 report.problems.push((id, p.to_string()));
             }
-            let found = find_details(sources, &inp, full).await;
+            let found = Box::pin(find_details(sources, &inp, full)).await;
             if found.asked {
                 report.looked_up += 1;
             }
@@ -470,7 +520,7 @@ impl Library {
                 if let Some((src, pid)) = provider
                     && !inp.episodes.is_empty()
                     && (found.details.is_some() || full)
-                    && let Ok(list) = sources.meta.series_episodes(inp.lib.lib, Some(&src), &pid).await
+                    && let Ok(list) = Box::pin(sources.meta.series_episodes(inp.lib.lib, Some(&src), &pid)).await
                 {
                     eps = Some((src, list));
                 }
@@ -481,45 +531,7 @@ impl Library {
             let loc2 = loc;
             let (matched, changed, filled) = self
                 .db
-                .write(move |tx| {
-                    let mut t = store::load(tx, id)?;
-                    let before_provider = t.state.provider.clone();
-                    let applied = apply_found(&mut t, &found, &loc2);
-                    let had_match = t.state.provider.is_some();
-                    let mut changed = applied.changed;
-                    if let Some((src, list)) = &applied.credits {
-                        if let Some(src) = src {
-                            credits::set_source(tx, id, src, list)?;
-                            credits::drop_other_services(tx, id, src)?;
-                        }
-                        changed = true;
-                    }
-                    if !loc2.credits.is_empty() {
-                        credits::set_source(tx, id, "nfo", &loc2.credits)?;
-                    }
-                    t.state.meta.suggestions.clear();
-                    store::save(tx, &mut t, &country)?;
-                    tx.execute("UPDATE items SET describe = 0 WHERE id = ?1", [id])?;
-                    let mut filled = 0;
-                    if let Some((src, list)) = &eps {
-                        for eid in &ep_ids {
-                            let mut e = store::load(tx, *eid)?;
-                            let before = e.state.clone();
-                            if let Some(rep) = fill_episode(&mut e, src, list) {
-                                if let Some(c) = rep.credits {
-                                    let src = rep.credits_source.unwrap_or("tmdb");
-                                    let l: Vec<_> = c.iter().filter_map(|c| credits::stored_of(src, c)).collect();
-                                    credits::set_source(tx, *eid, src, &l)?;
-                                }
-                                if e.state != before {
-                                    store::save(tx, &mut e, &country)?;
-                                    filled += 1;
-                                }
-                            }
-                        }
-                    }
-                    Ok::<_, Error>((had_match && before_provider.is_none(), changed, filled))
-                })
+                .write(move |tx| apply_described(tx, id, &found, &loc2, eps.as_ref(), &ep_ids, &country))
                 .await?;
             if matched {
                 report.matched += 1;

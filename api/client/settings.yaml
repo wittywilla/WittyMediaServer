@@ -39,7 +39,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -63,10 +63,23 @@ components:
         tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
         tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
         guideKeySet: { type: boolean, description: 'Whether there is a programme guide key. The key itself is never shown.' }
+        updateCheck: { type: boolean, description: 'Whether the server looks for new releases by itself, twice a day. Checking by hand always works.' }
+        hwEncoders: { type: string, description: 'Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.' }
+        remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
       enum: [profiles, names]
+    RemoteStreaming:
+      type: string
+      description: 'How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.'
+      enum: [standard, robust]
+    SyncplayCreate:
+      type: string
+      description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
+      enum: [everyone, adults, admins]
     SettingsChange:
       type: object
       additionalProperties: false
@@ -88,6 +101,11 @@ components:
         tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
         tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }
         guideKey: { type: string, format: password, maxLength: 512, description: 'A programme guide key. Empty takes it away.' }
+        updateCheck: { type: boolean }
+        hwEncoders: { type: string, maxLength: 700, description: 'auto, empty, or up to 16 encoder names with commas between them.' }
+        remoteControl: { type: boolean }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
     NameColourKind:
       type: string
       description: >-

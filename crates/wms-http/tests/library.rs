@@ -396,10 +396,10 @@ async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
     let token = server.token("owner").await;
     let preview = |name: &str| format!("/api/v2/logos/preview?src=https%3A%2F%2Fupload.wikimedia.org%2Fx%2F{name}");
     // Nothing is asked of the internet before the owner agrees.
-    assert_eq!(server.bytes("GET", &preview("a.png"), token.expose()).await.0, 409);
+    assert_eq!(server.fetch_bytes("GET", &preview("a.png"), token.expose()).await.0, 409);
     assert!(seen.lock().unwrap().is_empty());
     owner.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await.unwrap();
-    let (status, headers, body) = server.bytes("GET", &preview("a.png"), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &preview("a.png"), token.expose()).await;
     assert_eq!(status, 200);
     assert_eq!(headers["content-type"], "image/png");
     assert!(!body.windows(14).any(|w| w == b"HIDDEN-TRAILER"), "made again from its pixels");
@@ -407,8 +407,8 @@ async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
     assert_eq!((made.width(), made.height()), (64, 32));
     assert!(seen.lock().unwrap().iter().any(|u| u.ends_with("/x/a.png")), "the server asked, not the browser");
     // What isn't a picture, and what the source hasn't got, is a bad answer from the source.
-    assert_eq!(server.bytes("GET", &preview("page.html"), token.expose()).await.0, 502);
-    assert_eq!(server.bytes("GET", &preview("missing.png"), token.expose()).await.0, 502);
+    assert_eq!(server.fetch_bytes("GET", &preview("page.html"), token.expose()).await.0, 502);
+    assert_eq!(server.fetch_bytes("GET", &preview("missing.png"), token.expose()).await.0, 502);
 }
 
 #[tokio::test]

@@ -31,7 +31,7 @@
       "id": "wittyplay",
       "repo": "wittywilla/WittyPlay",
       "branch": "rust-0.10",
-      "rev": "1763402f07ee2a25142cd973364b0c2035bb5520",
+      "rev": "37b3e2109fb938a60301e939f382100824462896",
       "owner": "wittyplay"
     },
     {
@@ -99,6 +99,6 @@
   "client": {
     "repo": "wittywilla/WittyMediaClient",
     "branch": "rust-rebuild",
-    "rev": "5181d0d5a28b01707da2ec5f779cae266f158b5e"
+    "rev": "ef5b37c423b0f0ae0012036c59961518cb27b769"
   }
 }

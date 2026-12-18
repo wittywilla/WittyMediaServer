@@ -33,7 +33,8 @@ impl StopFlag {
     pub fn stop(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
-    fn stopped(&self) -> bool {
+    /// Whether it was asked to stop.
+    pub fn stopped(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -121,7 +122,7 @@ impl Library {
         dir: &Path,
         stop: &StopFlag,
     ) -> Result<ExportResult, Error> {
-        let list = self.db.read(move |c| rows(c, library)).await?;
+        let list = Box::pin(self.db.read(move |c| rows(c, library))).await?;
         let titles: Vec<ExportTitle> = list
             .iter()
             .map(|r| ExportTitle {
@@ -140,7 +141,7 @@ impl Library {
     }
 
     async fn lookup_table(&self) -> Result<Arc<HashMap<(Target, i64), TitleState>>, Error> {
-        let list = self.db.read(|c| rows(c, None)).await?;
+        let list = Box::pin(self.db.read(|c| rows(c, None))).await?;
         Ok(Arc::new(list.iter().map(|r| ((target_of(r.t.state.kind), r.t.id), scan_state(&r.t, &r.path))).collect()))
     }
 

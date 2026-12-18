@@ -38,8 +38,9 @@ impl Sources {
             }
             q.finish()
         };
-        let mut req =
-            Request::get(format!("{}{path}?{query}", self.cfg.urls.tmdb)).timeout(std::time::Duration::from_secs(15));
+        let mut req = Request::get(format!("{}{path}?{query}", self.cfg.urls.tmdb))
+            .limits(crate::limits::TMDB)
+            .timeout(std::time::Duration::from_secs(15));
         if bearer {
             req = req.header("Authorization", &format!("Bearer {}", key.expose()));
         }

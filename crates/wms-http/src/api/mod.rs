@@ -16,6 +16,10 @@ mod activity;
 mod collections;
 mod comments;
 mod creators;
+pub(crate) mod backup;
+mod convert;
+mod diag;
+pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;
@@ -37,6 +41,7 @@ mod server;
 mod settings;
 mod stream;
 mod tasks;
+mod update;
 mod wittyinfo;
 
 /// An error from the rules, as the contract says it.
@@ -111,6 +116,12 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
 /// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
 fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
     serde_json::from_value(serde_json::to_value(a).ok()?).ok()
+}
+
+/// What a missing service answers: this server was started without that area. `what` names it in a sentence, such as
+/// "Updates aren't available on this server".
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

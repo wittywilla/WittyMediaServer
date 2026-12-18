@@ -55,6 +55,8 @@ pub(crate) struct Shared {
     /// The metadata folder, and what is running in it.
     pub(crate) meta: crate::api::Meta,
     pub(crate) meta_dir: std::path::PathBuf,
+    /// What finished conversions did.
+    pub(crate) converts: crate::api::Converts,
 }
 
 impl Shared {
@@ -342,6 +344,7 @@ impl Scan {
             work: Work::default(),
             meta: crate::api::Meta::default(),
             meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
+            converts: crate::api::Converts::default(),
         });
         let asked = Arc::clone(&busy);
         let config = ScanConfig {

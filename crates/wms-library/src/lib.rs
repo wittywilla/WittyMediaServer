@@ -9,6 +9,7 @@ mod activity;
 mod collections;
 mod comments;
 mod creators;
+mod convert;
 mod credits;
 mod describe;
 mod items;
@@ -33,6 +34,7 @@ pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal,
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
+pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;

@@ -101,7 +101,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     }
     if !playlists.is_empty() {
         let (library, token) = (r.library, r.run.token);
-        r.write(move |tx| {
+        Box::pin(r.write(move |tx| {
             for p in playlists {
                 let name = p.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 let format = playlist_format(&p.path.to_string_lossy()).unwrap_or("m3u");
@@ -113,10 +113,10 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
                 )?;
             }
             Ok::<_, Error>(())
-        })
+        }))
         .await?;
     }
-    let cands = super::disc::without_sheet_tracks(r.candidates(songs).await?);
+    let cands = super::disc::without_sheet_tracks(Box::pin(r.candidates(songs)).await?);
     let mut cands: Vec<Cand> = cands
         .into_iter()
         .filter(|c| !c.name().starts_with("._") && (c.class == FileClass::Audio || c.folder.is_none()))
@@ -145,10 +145,10 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     for i in drop.into_iter().rev() {
         cands.remove(i);
     }
-    let known = r.known(&cands).await?;
+    let known = Box::pin(r.known(&cands)).await?;
     let (same, todo) = r.tell_apart(cands, &known);
     r.done += (same.len() + todo.len()) as u64;
-    r.commit(Vec::new(), same).await?;
+    Box::pin(r.commit(Vec::new(), same)).await?;
     let cover_dir = album_folder(&dir.join("x"));
     let mut cover: Option<Option<PathBuf>> = None;
     let window = (r.inner.cfg.lookahead * 2).max(2);
@@ -164,13 +164,13 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         });
         let probe_paths: Vec<PathBuf> =
             chunk.iter().filter(|c| c.class == FileClass::Audio).map(|c| c.path.clone()).collect();
-        let infos = r.probe_window(probe_paths.clone()).await;
+        let infos = Box::pin(r.probe_window(probe_paths.clone())).await;
         let mut by_path: HashMap<PathBuf, Option<MediaInfo>> = probe_paths.into_iter().zip(infos).collect();
         let mut jobs = Vec::new();
         for c in chunk {
             if matches!(c.class, FileClass::DiscImage | FileClass::MaybeDiscImage) {
                 let (p, s) = (c.path.clone(), c.size);
-                match r.blocking(move || image_kind(&p, s)).await? {
+                match Box::pin(r.blocking(move || image_kind(&p, s))).await? {
                     Some(k) => jobs.push(Job::of(disc_track(&c, k))),
                     None => r.failed_file(&c.path, "This file isn't a disc, so it was left out."),
                 }
@@ -178,11 +178,11 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             }
             let info = by_path.remove(&c.path).flatten();
             let path = c.path.clone();
-            let native = r.blocking(move || read_tags_file(&path).ok().flatten()).await?;
+            let native = Box::pin(r.blocking(move || read_tags_file(&path).ok().flatten())).await?;
             let tags = tags_of(info.as_ref(), native.as_ref().map(|n| &n.tags), &c.path, &r.roots);
             if cover.is_none() {
                 let d = cover_dir.clone();
-                let found = r.blocking(move || album_cover(&d)).await?;
+                let found = Box::pin(r.blocking(move || album_cover(&d))).await?;
                 cover = Some(found);
             }
             let dir_cover = cover.clone().flatten();
@@ -200,7 +200,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             });
             jobs.push(track_job(r, &c, info.as_ref(), &tags, embedded, dir_cover));
         }
-        r.commit(jobs, Vec::new()).await?;
+        Box::pin(r.commit(jobs, Vec::new())).await?;
     }
     Ok(())
 }
@@ -260,7 +260,7 @@ fn track_job(
 /// Whether the song a stem goes with is in the library already.
 async fn owner_song_exists(r: &Runner, dir: &Path, base: &str) -> R<bool> {
     let (library, dir, base) = (r.library, dir.to_path_buf(), base.to_owned());
-    r.read(move |c| {
+    Box::pin(r.read(move |c| {
         let prefix = format!("{}{}", dir.to_string_lossy(), std::path::MAIN_SEPARATOR);
         let mut q = c.prepare_cached(
             "SELECT m.path FROM media_files m JOIN items i ON i.id = m.item_id
@@ -276,7 +276,7 @@ async fn owner_song_exists(r: &Runner, dir: &Path, base: &str) -> R<bool> {
             }
         }
         Ok(false)
-    })
+    }))
     .await
 }
 
@@ -302,7 +302,7 @@ pub(crate) async fn finish(r: &mut Runner) -> R<()> {
     for folder in folders {
         r.point().await?;
         let (run, f) = (r.run, folder.clone());
-        r.write(move |tx| unify(tx, library, &run, &f)).await?;
+        Box::pin(r.write(move |tx| unify(tx, library, &run, &f))).await?;
     }
     import_playlists(r).await
 }
@@ -386,13 +386,13 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
 /// name only songs in the library: web addresses and paths out of the library find nothing.
 async fn import_playlists(r: &mut Runner) -> R<()> {
     let (library, token) = (r.library, r.run.token);
-    r.write(move |tx| {
+    Box::pin(r.write(move |tx| {
         tx.execute(
             "UPDATE playlist_files SET missing = 1 WHERE library_id = ?1 AND seen != ?2",
             params![library, token],
         )?;
         Ok::<_, Error>(())
-    })
+    }))
     .await?;
     let lists = r
         .read(move |c| {
@@ -424,7 +424,7 @@ async fn import_playlists(r: &mut Runner) -> R<()> {
             .filter(|t| wms_scan::names::paths::in_roots(t, &roots))
             .collect();
         let path2 = path.clone();
-        r.write(move |tx| {
+        Box::pin(r.write(move |tx| {
             let mut ids: HashMap<PathBuf, i64> = HashMap::new();
             for chunk in targets.chunks(400) {
                 let marks = vec!["?"; chunk.len()].join(",");
@@ -472,7 +472,7 @@ async fn import_playlists(r: &mut Runner) -> R<()> {
                 }
             }
             Ok::<_, Error>(())
-        })
+        }))
         .await?;
     }
     Ok(())

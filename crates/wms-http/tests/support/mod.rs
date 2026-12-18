@@ -29,10 +29,13 @@ pub struct Server {
     /// The app itself, for what only code in the server calls.
     pub app: App,
     pub core: Core,
-    pub db: Db,
     /// The library, for what a test sets up through it.
     pub library: wms_library::Library,
     pub network: wms_http::Network,
+    /// The server's data folder.
+    pub data: std::path::PathBuf,
+    /// The server's database.
+    pub db: Db,
     _folder: TempDir,
 }
 
@@ -54,7 +57,7 @@ impl Transport for Wire {
 
 impl Wire {
     /// Sends a request, and leaves the answer's body to be read.
-    async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
+    pub async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("http://{}{}", self.address, parts.uri).parse().map_err(std::io::Error::other)?;
         for (name, value) in &self.extra {
@@ -97,13 +100,28 @@ impl Listening {
 }
 
 impl Server {
+    /// Sets one of the server's shared settings, as the settings area does.
+    pub async fn set_setting(&self, key: &'static str, value: &'static str) {
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+                    [key, value],
+                )
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+            })
+            .await
+            .unwrap();
+    }
+
     pub async fn start() -> Server {
         Server::start_with(false).await
     }
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None).await
+        Server::start_all(setup_from_home, None, false, None, None, None, false).await
     }
 
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
@@ -120,22 +138,33 @@ impl Server {
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None).await
+        Server::start_all(false, Some(answer), false, None, None, None, false).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None).await
+        Server::start_all(false, None, true, None, None, None, false).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None).await
+        Server::start_all(false, None, true, Some(fetch), None, None, false).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools).await
+        Server::start_all(false, None, true, Some(fetch), tools, None, false).await
+    }
+
+    /// With an updater, so the update operations work.
+    pub async fn start_updating(updater: wms_update::Updater) -> Server {
+        Server::start_all(false, None, false, None, None, Some(updater), false).await
+    }
+
+    /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
+    /// program has only one place for it.
+    pub async fn start_diag() -> Server {
+        Server::start_all(false, None, false, None, None, None, true).await
     }
 
     async fn start_all(
@@ -144,6 +173,8 @@ impl Server {
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
     ) -> Server {
         Server::start_everything(setup_from_home, fake, scanning, fetch, tools, false, None).await
     }
@@ -177,18 +208,23 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan = wms_http::Scan::build(
-            core.clone(),
-            library.clone(),
-            &folder.path().join("metadata"),
-            fetch,
-            tools.clone(),
-            base,
-        );
+        let scan =
+            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools.clone(), base);
+        // Uploads leave a megabyte free, so that a test drive is never "full".
+        let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
+        let folders = wms_backup::Folders::new(folder.path());
+        let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
+                .backup(backups)
                 .modules(modules);
+        if let Some(updater) = updater {
+            app = app.updater(updater);
+        }
+        if with_diag {
+            app = app.diag(diag(&folder, db.clone()).await);
+        }
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }
@@ -204,7 +240,7 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, db, library, network, _folder: folder }
+        Server { address, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.
@@ -281,7 +317,7 @@ impl Server {
     }
 
     /// One request, with the answer's body as it came.
-    pub async fn bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
+    pub async fn fetch_bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
         let request =
             Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
@@ -298,6 +334,25 @@ impl Server {
         let request = Request::builder().method(method).uri(path);
         let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
+    }
+
+    /// One request with a body of bytes, and what came back as bytes.
+    pub async fn bytes(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        headers: &[(&str, &str)],
+        body: Bytes,
+    ) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let request = match token {
+            Some(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            None => request,
+        };
+        let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
         (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
@@ -380,4 +435,56 @@ pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process:
     };
     let (stdout, stderr) = readers.join().unwrap();
     std::process::Output { status, stdout, stderr }
+}
+
+/// The one log of this test program, kept for as long as it runs.
+pub struct Logging {
+    pub logger: wms_log::Logger,
+    pub dir: std::path::PathBuf,
+    _log: wms_log::Log,
+    _dir: TempDir,
+}
+
+pub fn logging() -> &'static Logging {
+    use tracing_subscriber::layer::SubscriberExt;
+    static LOGGING: std::sync::OnceLock<Logging> = std::sync::OnceLock::new();
+    LOGGING.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let (log, layer) = wms_log::build(dir.path(), "info", false).unwrap();
+        let logger = log.logger();
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
+        Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
+    })
+}
+
+/// A server of only these rules, with an empty library and nothing else given to it, for a test that builds its own
+/// router.
+#[allow(dead_code, reason = "not every test program builds its own")]
+pub async fn bare_app(core: Core, db: Db, folder: &std::path::Path, instance: &str, network: wms_http::Network) -> App {
+    let library = wms_library::Library::start(db, core.clone()).await.unwrap();
+    let base = wms_metadata::Config {
+        tvmaze_on: false,
+        wikidata_on: false,
+        pacing: wms_metadata::config::Pacing::off(),
+        ..Default::default()
+    };
+    let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
+    let scan = wms_http::Scan::build(core.clone(), library.clone(), &folder.join("metadata"), fetch, None, base);
+    App::new(core, library, folder.join("logos"), instance.into(), network, scan)
+}
+
+async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
+    let log = logging();
+    let setup = wms_diag::service::Setup {
+        logger: log.logger.clone(),
+        db,
+        data_dir: folder.path().to_path_buf(),
+        log_dir: log.dir.clone(),
+        crash_dir: folder.path().join("crash"),
+        folders: Vec::new(),
+        ffmpeg: None,
+        probe_hardware: false,
+        roomy: false,
+    };
+    wms_diag::service::Diag::start(setup).await.unwrap()
 }

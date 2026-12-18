@@ -23,14 +23,14 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
@@ -57,7 +57,7 @@ wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -68,7 +68,6 @@ bytes = "1"
 data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
-encoding_rs = "0.8"
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
@@ -92,9 +91,6 @@ rustls-platform-verifier = "0.7"
 regex-lite = "0.1"
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
-# HTTP client for the online metadata services: rustls with the small `ring` provider (installed by wms-metadata),
-# no JSON feature (answers are read with serde_json), no HTTP/2 or system proxy, to stay light on a weak PC.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
@@ -123,7 +119,7 @@ tray-icon = { version = "0.28", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
-# Reading and building web addresses (already pulled in by reqwest)
+# Reading and building web addresses with form encoding (wms-net itself uses http::Uri)
 url = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
@@ -152,13 +148,6 @@ opt-level = 3
 [profile.release.package.libsqlite3-sys]
 opt-level = 3
 
-# Pictures are decoded at full speed: posters and thumbnails come through these on every scan (the rest of the
-# release build is sized for small machines; see #1170).
-[profile.release.package.zune-jpeg]
-opt-level = 3
-
-[profile.release.package.image-webp]
-opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

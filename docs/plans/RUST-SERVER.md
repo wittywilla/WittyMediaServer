@@ -83,7 +83,7 @@ health, backup, connect, touch. Then RS5b–f below.
   Content-Type, using the generator's raw-body support (WittyModule#52), and is streamed to a temp file, never held
   in memory. The cap is the named action's declared `maxMb`, looked up by the server (no client number is
   trusted), and anything over it gets 413. The answer is `{upload: id}`, and the app then runs the command with
-  `params.upload = id`, so commands stay JSON. An id is single-use and belongs to whoever uploaded it; the file is
+  `params.upload = id`, so commands stay JSON. An id is single-use, belongs to whoever uploaded it, and is bound to the action it was uploaded for (any other command gets 409); the file is
   deleted once used, or after an hour.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.

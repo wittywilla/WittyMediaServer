@@ -16,7 +16,7 @@ export const NATIVE_LIBRARY_KINDS = ['radio', 'shorts', 'channels', 'musicvideos
 // Titles whose page is the app's own screen.
 export const SDUI_DETAIL_KINDS = ['movie', 'show', 'episode', 'video', 'disc', 'album', 'collection', 'audiobook', 'podcast', 'recording']
 
-export type LibraryFacts = { id: number; type: string; console?: string }
+export type LibraryFacts = { id: number | string; type: string; console?: string }
 
 // The tabs of the hand-built music page that the page model has no section for: Songs,
 // Playlists, Music videos. An address asking for one opens that page on it.

@@ -930,3 +930,75 @@ impl Library {
             .await
     }
 }
+
+impl Library {
+    /// The parts of a person's work that have titles the viewer may see, in the order a page lists them: cast, guest
+    /// appearances, the departments, and the rest of the crew.
+    pub async fn person_parts(&self, viewer: &Viewer, person: i64) -> Result<Vec<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let (limits_sql, mut args) = items::limits(&viewer);
+                args.push(Value::Integer(person));
+                let n = args.len();
+                let sql = format!(
+                    "SELECT DISTINCT cr.role, lower(cr.department) FROM {FROM} JOIN credits cr ON cr.item_id = i.id
+                     WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.kind IN ('movie', 'show', 'video')
+                       AND cr.person_id = ?{n}"
+                );
+                let found: Vec<(String, String)> = c
+                    .prepare(&sql)?
+                    .query_map(params_from_iter(&args), |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<_, _>>()?;
+                let mut parts: HashSet<&'static str> = HashSet::new();
+                for (role, department) in found {
+                    parts.insert(match role.as_str() {
+                        "cast" => "cast",
+                        "guest" => "guests",
+                        _ => DEPARTMENTS
+                            .iter()
+                            .find(|(_, held)| held.contains(&department.as_str()))
+                            .map_or("crew", |(word, _)| *word),
+                    });
+                }
+                let order = [
+                    "cast",
+                    "guests",
+                    "directing",
+                    "writing",
+                    "production",
+                    "camera",
+                    "lighting",
+                    "editing",
+                    "sound",
+                    "art",
+                    "costume",
+                    "crew",
+                ];
+                Ok(order.into_iter().filter(|p| parts.contains(p)).map(str::to_owned).collect())
+            })
+            .await
+    }
+
+    /// The series, or the authors, of the books and comics in a library the viewer may see, by name.
+    pub async fn book_groups(&self, viewer: &Viewer, library: i64, authors: bool) -> Result<Vec<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                if !viewer.limits.allows_library(library) {
+                    return Err(Error::NotFound);
+                }
+                let column = if authors { "i.album_artist" } else { "i.album" };
+                let (limits_sql, mut args) = items::limits(&viewer);
+                args.push(Value::Integer(library));
+                let n = args.len();
+                let sql = format!(
+                    "SELECT {column} FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.library_id = ?{n}
+                       AND i.kind IN ('book', 'comic') AND coalesce({column}, '') != ''
+                     GROUP BY {column} COLLATE NOCASE ORDER BY {column} COLLATE NOCASE"
+                );
+                Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+}

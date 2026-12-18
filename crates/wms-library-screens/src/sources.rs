@@ -54,6 +54,37 @@ pub(crate) const TYPES: &[&str] = &[
     "recentSearches",
 ];
 
+/// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
+pub(crate) const GROUPS: &[(&str, &str, &[ItemKind], &[&str])] = &[
+    ("films", "Films", &[ItemKind::Movie], &[]),
+    ("videos", "Videos", &[ItemKind::Video], &[]),
+    ("shows", "Shows", &[ItemKind::Show], &[]),
+    ("episodes", "Episodes", &[ItemKind::Episode], &[]),
+    ("artists", "Artists", &[ItemKind::Artist], &[]),
+    ("albums", "Albums", &[ItemKind::Album], &["music"]),
+    ("songs", "Songs", &[ItemKind::Track], &["music"]),
+    ("audiobooks", "Audiobooks", &[ItemKind::Album], &["audiobooks"]),
+    ("podcasts", "Podcasts", &[ItemKind::Album], &["podcasts"]),
+    ("books", "Books", &[ItemKind::Book], &[]),
+    ("comics", "Comics", &[ItemKind::Comic], &[]),
+    ("photos", "Photos", &[ItemKind::Photo], &[]),
+];
+
+/// What a search group looks in: its kinds of title, and its libraries when they are only some. None for a group the
+/// library doesn't have, or has no library of.
+pub(crate) fn group_query(
+    group: &str,
+    libraries: &std::collections::HashMap<i64, wms_core::LibraryKind>,
+) -> Option<(Vec<ItemKind>, Vec<i64>)> {
+    let (_, _, kinds, only) = GROUPS.iter().find(|(key, ..)| *key == group)?;
+    if only.is_empty() {
+        return Some((kinds.to_vec(), Vec::new()));
+    }
+    let mut ids: Vec<i64> = libraries.iter().filter(|(_, k)| only.contains(&k.word())).map(|(id, _)| *id).collect();
+    ids.sort_unstable();
+    (!ids.is_empty()).then(|| (kinds.to_vec(), ids))
+}
+
 /// A list read whole, cut to the page asked for.
 pub(crate) fn cut(all: Vec<ws::Item>, req: &ws::SourceRequest) -> ws::SourceResult {
     let total = all.len();
@@ -887,14 +918,8 @@ impl LibrarySources {
             let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
             query.library = Some(id);
             query.kinds = kinds_for(*kind);
-        } else if !group.is_empty() {
-            // A group is a kind of library: movies, shows, music, books...
-            let of_kind: Vec<i64> = kinds.iter().filter(|(_, k)| k.word() == group).map(|(id, _)| *id).collect();
-            let Some(first) = of_kind.first().and_then(|id| kinds.get(id)) else {
-                return Ok(ws::SourceResult::default());
-            };
-            query.libraries = of_kind;
-            query.kinds = kinds_for(*first);
+        } else if let Some(found) = group_query(&group, &kinds) {
+            (query.kinds, query.libraries) = found;
         } else {
             return Ok(ws::SourceResult::default());
         }

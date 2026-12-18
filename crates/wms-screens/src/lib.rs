@@ -26,7 +26,7 @@ use witty_screens as ws;
 use wms_core::Core;
 
 pub use ask::Ask;
-pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
+pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
 
 use offered::Offered;
 use resolver::Bridge;

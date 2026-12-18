@@ -240,6 +240,114 @@ impl LibrarySources {
     }
 }
 
+impl LibrarySources {
+    async fn each_of(
+        &self,
+        ask: &Ask,
+        over: String,
+        kinds: Vec<String>,
+        limit: usize,
+    ) -> Result<Vec<ws::Each>, SourceError> {
+        let viewer = &ask.viewer;
+        let each = |key: &str, label: &str| ws::Each { key: key.into(), label: label.into(), ..ws::Each::default() };
+        let mut out = match over.as_str() {
+            "collections" => {
+                let list = self.library.collections(viewer).await.map_err(failed)?;
+                list.into_iter()
+                    .filter(|c| c.system.is_none() && c.count > 0)
+                    .map(|c| each(&c.id.to_string(), &c.name))
+                    .collect()
+            }
+            "personParts" => {
+                let Some(id) =
+                    ask.params.get("person").and_then(|p| p.strip_prefix("person-").unwrap_or(p).parse().ok())
+                else {
+                    return Ok(Vec::new());
+                };
+                let parts = match self.library.person_parts(viewer, id).await {
+                    Ok(parts) => parts,
+                    Err(wms_library::Error::NotFound) => Vec::new(),
+                    Err(e) => return Err(failed(e)),
+                };
+                parts.into_iter().map(|p| each(&p, &part_label(&p))).collect()
+            }
+            "bookSeries" | "bookAuthors" => {
+                let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
+                    return Ok(Vec::new());
+                };
+                let names = match self.library.book_groups(viewer, library, over == "bookAuthors").await {
+                    Ok(names) => names,
+                    Err(wms_library::Error::NotFound) => Vec::new(),
+                    Err(e) => return Err(failed(e)),
+                };
+                names.into_iter().map(|n| each(&n, &n)).collect()
+            }
+            "searchGroups" => self.search_groups(ask, &kinds).await?,
+            _ => return Err(SourceError::Failed(format!("This server doesn't answer {over} yet."))),
+        };
+        if limit > 0 {
+            out.truncate(limit);
+        }
+        Ok(out)
+    }
+
+    /// The groups of results the page's search has something in.
+    async fn search_groups(&self, ask: &Ask, kinds: &[String]) -> Result<Vec<ws::Each>, SourceError> {
+        let term: String = ask
+            .params
+            .get("q")
+            .or_else(|| ask.params.get("query"))
+            .map(|t| t.trim().chars().take(100).collect())
+            .unwrap_or_default();
+        if term.chars().count() < 2 {
+            return Ok(Vec::new());
+        }
+        let libraries = self.shown(ask).library_kinds().await;
+        let wanted = |key: &str| kinds.is_empty() || kinds.iter().any(|k| k == key);
+        let mut out = Vec::new();
+        for (key, label, ..) in crate::sources::GROUPS.iter().filter(|(key, ..)| wanted(key)) {
+            let Some((item_kinds, ids)) = crate::sources::group_query(key, &libraries) else { continue };
+            let query = wms_library::Browse {
+                search: Some(term.clone()),
+                kinds: item_kinds,
+                libraries: ids,
+                limit: 1,
+                ..Default::default()
+            };
+            if self.library.browse(&ask.viewer, query).await.map_err(failed)?.total > 0 {
+                out.push(ws::Each {
+                    key: (*key).into(),
+                    label: (*label).into(),
+                    kind: (*key).into(),
+                    ..ws::Each::default()
+                });
+            }
+        }
+        if wanted("people") && !self.library.find_people(&ask.viewer, &term, 0, 1).await.map_err(failed)?.is_empty() {
+            out.push(ws::Each {
+                key: "people".into(),
+                label: "People".into(),
+                kind: "people".into(),
+                ..ws::Each::default()
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// What a part of someone's work is called.
+fn part_label(part: &str) -> String {
+    match part {
+        "cast" => "Acting".to_owned(),
+        "guests" => "Guest appearances".to_owned(),
+        "crew" => "Crew".to_owned(),
+        other => {
+            let mut chars = other.chars();
+            chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+        }
+    }
+}
+
 impl Titles for LibrarySources {
     fn subject<'a>(&'a self, ask: &'a Ask) -> Answer<'a, Subject> {
         Box::pin(self.subject_of(ask))
@@ -251,5 +359,9 @@ impl Titles for LibrarySources {
 
     fn facets<'a>(&'a self, ask: &'a Ask, library: String, fields: Vec<String>) -> Answer<'a, Vec<Facet>> {
         Box::pin(self.facets_of(ask, library, fields))
+    }
+
+    fn each<'a>(&'a self, ask: &'a Ask, over: String, kinds: Vec<String>, limit: usize) -> Answer<'a, Vec<ws::Each>> {
+        Box::pin(self.each_of(ask, over, kinds, limit))
     }
 }

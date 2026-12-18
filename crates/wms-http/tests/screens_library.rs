@@ -338,7 +338,7 @@ async fn every_source_type_gives_the_titles_it_names() {
             vec!["Kite Flyers", "Moon Pie"],
         ),
         (json!({"type": "featured"}), vec!["Paper Lantern"]),
-        (json!({"type": "libraries"}), vec!["Films", "Series", "Music", "Books"]),
+        (json!({"type": "libraries"}), vec!["Books", "Films", "Music", "Series"]),
         (json!({"type": "libraries", "kind": "music"}), vec!["Music"]),
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),
@@ -369,7 +369,7 @@ async fn every_source_type_gives_the_titles_it_names() {
         (json!({"type": "comments", "item": lantern}), vec![]),
         (json!({"type": "markers", "item": lantern}), vec![]),
         (json!({"type": "search", "query": "lantern", "library": "1"}), vec!["Paper Lantern"]),
-        (json!({"type": "search", "query": "rooms", "group": "music"}), vec!["Loud Rooms", "Quiet Rooms"]),
+        (json!({"type": "search", "query": "rooms", "group": "albums"}), vec!["Loud Rooms", "Quiet Rooms"]),
         (json!({"type": "search", "query": "mira", "in": "people"}), vec!["Mira Vale"]),
         (json!({"type": "search", "query": "a"}), vec![]),
     ];
@@ -460,7 +460,7 @@ async fn items_say_what_the_person_did_with_them() {
 #[tokio::test]
 async fn a_childs_limits_hide_what_they_may_not_see() {
     let w = world().await;
-    let owner = w.server.owner().await;
+    let owner = w.server.sign_in("owner").await;
     let made = owner
         .create_account(&NewAccount {
             name: "Little".into(),
@@ -590,6 +590,30 @@ async fn titles_say_what_their_page_is_about() {
     assert_eq!(facets[1].options[0].label, "2020s");
     let books = w.sources.facets(&w.ask, "4".into(), vec!["reading".into(), "format".into()]).await.unwrap();
     assert_eq!(books.len(), 2);
+    // What a page is repeated over.
+    let each = |over: &str, params: &[(&str, &str)], kinds: &[&str]| {
+        let (ask, over, kinds) = (about(params), over.to_owned(), kinds.iter().map(|k| (*k).to_owned()).collect());
+        let titles = &w.sources;
+        async move {
+            titles.each(&ask, over, kinds, 0).await.unwrap().into_iter().map(|e| (e.key, e.label)).collect::<Vec<_>>()
+        }
+    };
+    let person = w.ids.person.to_string();
+    assert_eq!(
+        each("personParts", &[("person", &person)], &[]).await,
+        [("cast".to_owned(), "Acting".to_owned()), ("directing".into(), "Directing".into())]
+    );
+    assert_eq!(each("collections", &[], &[]).await, [(w.ids.list.to_string(), "Cosy nights".to_owned())]);
+    assert_eq!(
+        each("bookSeries", &[("library", "4")], &[]).await,
+        [("Kite Squad".to_owned(), "Kite Squad".to_owned())]
+    );
+    assert_eq!(each("bookAuthors", &[("library", "4")], &[]).await, [("A. Writer".to_owned(), "A. Writer".to_owned())]);
+    let keys = |found: Vec<(String, String)>| found.into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+    assert_eq!(keys(each("searchGroups", &[("q", "rooms")], &[]).await), ["albums"]);
+    assert_eq!(keys(each("searchGroups", &[("q", "lantern")], &["films", "videos"]).await), ["films"]);
+    assert_eq!(keys(each("searchGroups", &[("q", "mira")], &[]).await), ["people"]);
+    assert!(each("searchGroups", &[("q", "rooms")], &["films"]).await.is_empty());
     assert!(w.sources.facets(&w.ask, "99".into(), vec!["genre".into()]).await.unwrap().is_empty());
 }
 

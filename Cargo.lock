@@ -3019,6 +3019,7 @@ name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
  "image",
+ "regex-lite",
  "rusqlite",
  "serde",
  "serde_json",

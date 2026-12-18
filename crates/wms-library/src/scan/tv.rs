@@ -3,7 +3,7 @@
 
 //! Scanning shows and anime: a show holds seasons and a season holds episodes (LIB-011, LIB-025, LIB-026, LIB-100).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::json;
 use wms_media::MediaInfo;
@@ -153,5 +153,3 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     process(r, dir, units, build).await
 }
 
-#[allow(dead_code)]
-fn _unused(_: PathBuf) {}

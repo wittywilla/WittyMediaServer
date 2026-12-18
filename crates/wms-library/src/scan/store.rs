@@ -136,12 +136,9 @@ pub(crate) fn rule_set(options: &Options, roots: &[std::path::PathBuf]) -> RuleS
 /// What the library already holds about a file (LIB-012).
 #[derive(Debug, Clone)]
 pub(crate) struct Known {
-    pub item: i64,
     pub size: i64,
     pub modified: i64,
     pub read_at: i64,
-    pub missing: bool,
-    pub parent: Option<i64>,
 }
 
 const CHUNK: usize = 400;
@@ -152,7 +149,7 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
     for chunk in paths.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
         let sql = format!(
-            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at, m.missing OR i.missing, i.parent_id
+            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at
              FROM media_files m JOIN items i ON i.id = m.item_id WHERE m.path IN ({marks})"
         );
         let mut q = c.prepare(&sql)?;
@@ -160,12 +157,9 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
             Ok((
                 r.get::<_, String>(0)?,
                 Known {
-                    item: r.get(1)?,
                     size: r.get(2)?,
                     modified: r.get(3)?,
                     read_at: r.get(4)?,
-                    missing: r.get::<_, i64>(5)? != 0,
-                    parent: r.get(6)?,
                 },
             ))
         })?;
@@ -202,6 +196,13 @@ pub(crate) fn touch(c: &Connection, paths: &[String], token: i64) -> Result<(), 
             params_from_iter(args.iter()),
         )?;
     }
+    Ok(())
+}
+
+/// Gives an item the new path of the file that moved.
+pub(crate) fn rebase(c: &Connection, item: i64, old: &str, new: &str) -> Result<(), Error> {
+    c.execute("UPDATE items SET key = ?3 WHERE id = ?1 AND key = ?2", params![item, old, new])?;
+    c.execute("UPDATE media_files SET path = ?3 WHERE item_id = ?1 AND path = ?2", params![item, old, new])?;
     Ok(())
 }
 
@@ -296,6 +297,7 @@ impl Draft {
 
 /// What saving an item came to.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code, reason = "read by callers that report what changed")]
 pub(crate) struct Saved {
     pub id: i64,
     pub is_new: bool,
@@ -627,20 +629,4 @@ pub(crate) fn described(c: &Connection, ids: &[i64]) -> Result<(), Error> {
         c.execute(&format!("UPDATE items SET describe = 0 WHERE id IN ({marks})"), params_from_iter(chunk.iter()))?;
     }
     Ok(())
-}
-
-/// The ids of items that are new or changed and want pictures: those with none.
-pub(crate) fn lacking_pictures(c: &Connection, ids: &[i64]) -> Result<Vec<i64>, Error> {
-    let mut out = Vec::new();
-    for chunk in ids.chunks(CHUNK) {
-        let marks = vec!["?"; chunk.len()].join(",");
-        let mut q = c.prepare(&format!(
-            "SELECT id FROM items WHERE id IN ({marks}) AND NOT EXISTS
-               (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id)"
-        ))?;
-        for row in q.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, i64>(0))? {
-            out.push(row?);
-        }
-    }
-    Ok(out)
 }

@@ -223,7 +223,7 @@ impl Scanner {
             }
             runs.insert(library, Arc::clone(&handle));
         }
-        let token = (now() as i64).saturating_mul(1000) + i64::from(std::process::id() % 1000);
+        let token = now().saturating_mul(1000) + i64::from(std::process::id() % 1000);
         let started = now();
         let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
         let run = match run {
@@ -296,7 +296,7 @@ impl Scanner {
     /// Carries on the scans a restart cut short, each with the mode it was asked for. A library that is gone is
     /// dropped from the list (LIB-006). Gives how many were started.
     pub async fn resume_unfinished(&self) -> Result<usize, Error> {
-        let runs = self.inner.library.db.read(|c| store::unfinished(c)).await?;
+        let runs = self.inner.library.db.read(store::unfinished).await?;
         let mut n = 0;
         for (library, mode, _since) in runs {
             match self.start(library, mode).await {
@@ -323,7 +323,6 @@ pub(crate) struct Runner {
     pub(crate) inner: Arc<Inner>,
     handle: Arc<Handle>,
     pub(crate) library: i64,
-    pub(crate) name: String,
     pub(crate) kind: Kind,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) run: Run,
@@ -347,7 +346,6 @@ impl Runner {
             inner,
             handle,
             library: lib.id,
-            name: lib.name,
             kind,
             rules: RuleSet::default(),
             roots,
@@ -420,20 +418,21 @@ impl Runner {
     /// folder.
     pub(crate) async fn point(&mut self) -> R<()> {
         loop {
-            let n = self.ctl().notify.notified();
+            let handle = Arc::clone(&self.handle);
+            let n = handle.ctl.notify.notified();
             tokio::pin!(n);
-            if let Some(s) = self.ctl().stopped() {
+            if let Some(s) = handle.ctl.stopped() {
                 return Err(s.into());
             }
-            if !self.ctl().paused.load(Ordering::SeqCst) {
+            if !handle.ctl.paused.load(Ordering::SeqCst) {
                 break;
             }
             // Paused: another library may have the disk meanwhile (LIB-009).
             self.permit = None;
-            lock(&self.handle.status).state = State::Paused;
-            self.ctl().waiting.fetch_add(1, Ordering::SeqCst);
+            lock(&handle.status).state = State::Paused;
+            handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
             n.await;
-            self.ctl().waiting.fetch_sub(1, Ordering::SeqCst);
+            handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
         }
         if self.permit.is_none() {
             self.take_slot().await?;

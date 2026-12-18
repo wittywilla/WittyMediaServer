@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use wms_media::Tools;
-use wms_play::convert::Engine;
+use wms_play::convert::engine::Engine;
 
 use super::modules::ScanModules;
 
@@ -154,6 +154,9 @@ pub enum Started {
     NothingToScan,
 }
 
+/// Told when a scan ends: the library and how.
+pub type Ended = Arc<dyn Fn(i64, &Ending) + Send + Sync>;
+
 /// What a scan is told about the machine and the server around it.
 #[derive(Clone)]
 pub struct ScanConfig {
@@ -164,7 +167,7 @@ pub struct ScanConfig {
     /// Told whenever a scan's progress changes.
     pub progress: Arc<dyn Fn(&Progress) + Send + Sync>,
     /// Told when a scan ends.
-    pub ended: Arc<dyn Fn(i64, &Ending) + Send + Sync>,
+    pub ended: Ended,
     /// Finishes conversions a crash left half done, before the first scan after start (LIB2-119).
     pub convert: Option<Arc<Engine>>,
     /// The modules that scan kinds of library.

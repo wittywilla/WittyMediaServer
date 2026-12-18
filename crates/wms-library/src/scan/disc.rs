@@ -60,7 +60,7 @@ pub fn image_kind(path: &Path, size: u64) -> Option<DiscKind> {
         return None;
     }
     // No file system, whole sectors: the sound of a CD (LIB-022).
-    if size > 0 && size % RAW_SECTOR == 0 && !head.is_empty() && head.iter().any(|b| *b != 0) {
+    if size > 0 && size.is_multiple_of(RAW_SECTOR) && !head.is_empty() && head.iter().any(|b| *b != 0) {
         return Some(DiscKind::Cd);
     }
     let _ = f.seek(SeekFrom::Start(0));
@@ -116,6 +116,7 @@ pub fn disc_source_of(path: &Path, video_codec: &str, height: u32) -> Option<&'s
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use wms_media::{MediaInfo, StreamKind};
@@ -265,6 +265,14 @@ impl Runner {
                 store::touch(tx, &unchanged, run.token)?;
                 let mut saved = Vec::with_capacity(jobs.len());
                 for mut job in jobs {
+                    // A file that moved is the same title: it keeps its item and what is known of it.
+                    if let Some(f) = job.draft.files.first()
+                        && job.draft.key == f.path
+                        && let Some(id) = &f.file_id
+                        && let Some((item, old)) = store::moved_from(tx, library, id, f.size as u64)?
+                    {
+                        store::rebase(tx, item, &old, &f.path)?;
+                    }
                     let mut parent = job.draft.parent;
                     for anc in &job.ancestors {
                         let key = (anc.kind.clone(), anc.key.clone());
@@ -331,9 +339,4 @@ fn sniff_audio(path: &Path) -> bool {
     let Ok(f) = std::fs::File::open(path) else { return false };
     let mut head = Vec::with_capacity(4096);
     f.take(4096).read_to_end(&mut head).is_ok() && wms_scan::music::extras::audio_ext(&head).is_some()
-}
-
-/// Json object from pairs.
-pub(crate) fn object(pairs: &[(&str, Value)]) -> Map<String, Value> {
-    pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }

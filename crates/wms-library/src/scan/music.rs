@@ -366,15 +366,6 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
 /// name only songs in the library: web addresses and paths out of the library find nothing.
 async fn import_playlists(r: &mut Runner) -> R<()> {
     let (library, token) = (r.library, r.run.token);
-    let lists = r
-        .read(move |c| {
-            c.execute("UPDATE playlist_files SET missing = 1 WHERE library_id = ?1 AND seen != ?2", params![library, token])?;
-            let mut q = c.prepare("SELECT id, path FROM playlist_files WHERE library_id = ?1 AND missing = 0")?;
-            Ok(q.query_map([library], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?)
-        })
-        .await;
-    // `read` can't write: the marking above ran on a read connection, so do it again properly.
-    let _ = lists;
     r.write(move |tx| {
         tx.execute("UPDATE playlist_files SET missing = 1 WHERE library_id = ?1 AND seen != ?2", params![library, token])?;
         Ok::<_, Error>(())

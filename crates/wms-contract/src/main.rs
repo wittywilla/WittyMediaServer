@@ -10,7 +10,8 @@
 
 use std::{path::Path, process::ExitCode};
 
-use witty_gen::{Doc, client_api};
+use witty_doc::Doc;
+use witty_gen::client_api;
 
 mod load;
 

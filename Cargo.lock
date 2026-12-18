@@ -4214,6 +4214,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "serde-saphyr",
  "serde_json",
+ "witty-doc",
  "witty-gen",
 ]
 

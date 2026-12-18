@@ -14,4 +14,5 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 serde-saphyr.workspace = true
+witty-doc.workspace = true
 witty-gen.workspace = true

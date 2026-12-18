@@ -122,7 +122,7 @@ impl Server {
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer, None, false), false, None, None).await
+        Server::start_all(false, Some(answer), false, None, None, None, false).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
@@ -132,12 +132,12 @@ impl Server {
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch, None, false), None).await
+        Server::start_all(false, None, true, Some(fetch), None, None, false).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch, None, false), tools).await
+        Server::start_all(false, None, true, Some(fetch), tools, None, false).await
     }
 
     /// With an updater, so the update operations work.
@@ -279,7 +279,7 @@ impl Server {
     }
 
     /// One request, with the answer's body as it came.
-    pub async fn bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
+    pub async fn fetch_bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
         let request =
             Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();

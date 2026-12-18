@@ -1381,6 +1381,12 @@ export interface PlaybackRequest {
   /** What the connection carried in the app's own test. */
   measuredKbps?: number
   streaming?: StreamingMode
+  /** The viewer's choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer's own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply. */
+  quality?: string
+  /** Show one eye of a 3D picture, for a screen that is not 3D. */
+  flatten3d?: boolean
+  /** Keep styled subtitles as they are: drawn into the picture unless the device draws them styled. */
+  keepStyling?: boolean
 }
 
 /** standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home. */
@@ -2176,6 +2182,7 @@ export const LIMITS = {
     subtitleLanguage: { maxLength: 20 },
     videoTrack: { minimum: 0 },
     measuredKbps: { minimum: 0 },
+    quality: { maxLength: 80 },
   },
   PlaybackDevice: {
     containers: { maxItems: 50 },

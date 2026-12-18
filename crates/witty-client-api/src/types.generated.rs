@@ -5670,6 +5670,16 @@ pub struct PlaybackRequest {
     /// `streaming`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streaming: Option<StreamingMode>,
+    /// The viewer's choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer's own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    /// Show one eye of a 3D picture, for a screen that is not 3D.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flatten3d: Option<bool>,
+    /// Keep styled subtitles as they are: drawn into the picture unless the device draws them styled.
+    #[serde(rename = "keepStyling")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_styling: Option<bool>,
 }
 
 impl Validate for PlaybackRequest {
@@ -5703,6 +5713,9 @@ impl Validate for PlaybackRequest {
         }
         if let Some(v) = &self.streaming {
             v.validate(&format!("{at}/streaming"))?;
+        }
+        if let Some(v) = &self.quality {
+            check::length(v, None, Some(80), &format!("{at}/quality"))?;
         }
         Ok(())
     }

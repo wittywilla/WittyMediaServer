@@ -211,7 +211,7 @@ Covers the 183 route lines in routes-part-03 (method, path, file:line) in server
 | RT4-201 | Settings key `discCountry`: country used for disc ratings | Free text; no check and no default | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-202 | Settings key `saveMetadata`: save NFO files and pictures beside the media | Default 1. 1 = saved beside the media; 0 = kept by the server only. No check beyond the flag | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-203 | Settings key `saveWittyinfo`: save .wittyinfo files beside the media | Default 1; 1 or 0. Needs saveMetadata to write beside the media | internal/server/api_admin.go:35 | none | server | todo |  |
-| RT4-204 | Settings key `dvdStart`: where a DVD starts | Default menu; other values as the DVD code reads them | internal/server/api_admin.go:35 | none | module WittyDVD | todo |  |
+| RT4-204 | Settings key `dvdStart`: where a DVD starts | Default menu; other values as the DVD code reads them | internal/server/api_admin.go:35 | none | module WittyDVD | done | wittydvd tests::dvd_start_goes_into_the_play_route (settings key `dvdStart`: menu or title) (WittyDVD#43) |
 | RT4-205 | Settings key `insertFx`: play the sound and effects of disc insert | Default 1; 1 or 0 | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-206 | Settings key `episodeView`: default layout of a show's episodes | Default cards; cards or list | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-207 | Settings key `hwEncoders`: which hardware encoders may be used | Default auto; auto, or a list of encoder names (checked by the encoder code) | internal/server/api_admin.go:35 | none | server | todo |  |

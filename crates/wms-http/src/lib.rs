@@ -112,7 +112,9 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
-        let screens = wms_screens::Screens::builder(core.clone()).build();
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());

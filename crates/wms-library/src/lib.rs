@@ -6,6 +6,7 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod browse;
 mod collections;
 mod comments;
 mod creators;
@@ -25,6 +26,9 @@ mod search;
 use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use browse::{
+    Browse, BrowseSort, Counts, Credit, Facets, Found, Home, MAX_BROWSE, Marker, Person, SeasonRow, credit_in_part,
+};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};

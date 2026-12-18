@@ -57,6 +57,7 @@ wms-metadata = { path = "crates/wms-metadata" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
 wms-library = { path = "crates/wms-library" }
+wms-library-screens = { path = "crates/wms-library-screens" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.

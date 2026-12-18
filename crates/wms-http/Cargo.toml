@@ -36,6 +36,7 @@ wms-config.workspace = true
 wms-core.workspace = true
 wms-guard.workspace = true
 wms-library.workspace = true
+wms-library-screens.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
 wms-modules.workspace = true

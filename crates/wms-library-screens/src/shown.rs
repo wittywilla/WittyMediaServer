@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A title as a page shows it: the one shape every card style reads. Everything a list needs about the viewer (where they
+//! got to, what is on their Watch later list, how many episodes are left) is asked once for the whole list.
+
+use std::collections::{BTreeMap, HashMap};
+
+use witty_screens as ws;
+use wms_core::{Core, Feature, LibraryKind, Viewer};
+use wms_library::{Counts, Home, Item, ItemKind, ItemSource, Library, Progress};
+use wms_screens::Ask;
+
+/// A text made safe to put in a route's query: everything but letters, digits and `-_.~` is written as %XX.
+pub(crate) fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(b).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// What the kinds of library hold at the top of their lists.
+pub(crate) fn kinds_for(kind: LibraryKind) -> Vec<ItemKind> {
+    match kind {
+        LibraryKind::Shows | LibraryKind::Anime => vec![ItemKind::Show],
+        LibraryKind::Music | LibraryKind::Audiobooks | LibraryKind::Podcasts => vec![ItemKind::Album],
+        LibraryKind::Books => vec![ItemKind::Book, ItemKind::Comic],
+        LibraryKind::Photos => vec![ItemKind::Photo],
+        LibraryKind::Movies
+        | LibraryKind::Discs
+        | LibraryKind::Videos
+        | LibraryKind::Commercials
+        | LibraryKind::Shorts
+        | LibraryKind::MusicVideos => vec![ItemKind::Movie, ItemKind::Video],
+        LibraryKind::Channels | LibraryKind::Radio | LibraryKind::Games => Vec::new(),
+    }
+}
+
+/// What a viewer's pages need to know about them, read once for a list.
+pub(crate) struct Shown<'a> {
+    pub library: &'a Library,
+    pub core: &'a Core,
+    pub ask: &'a Ask,
+}
+
+/// What is known about a list's titles.
+#[derive(Default)]
+struct Known {
+    progress: HashMap<i64, Progress>,
+    later: std::collections::HashSet<i64>,
+    sources: BTreeMap<i64, ItemSource>,
+    homes: HashMap<i64, Home>,
+    counts: HashMap<i64, Counts>,
+    kinds: HashMap<i64, LibraryKind>,
+    /// Their screen time is over: nothing offers to play.
+    no_play: bool,
+}
+
+impl Shown<'_> {
+    fn viewer(&self) -> &Viewer {
+        &self.ask.viewer
+    }
+
+    /// Whether the viewer's screen time is over.
+    pub(crate) async fn no_play(&self) -> bool {
+        let id = self.viewer().account.id;
+        self.core.screen_time(self.viewer(), id).await.is_ok_and(|v| !v.allowed)
+    }
+
+    /// The kinds of the viewer's libraries, by number.
+    pub(crate) async fn library_kinds(&self) -> HashMap<i64, LibraryKind> {
+        match self.core.libraries(self.viewer()).await {
+            Ok(list) => list.into_iter().map(|l| (l.id, l.kind)).collect(),
+            Err(_) => HashMap::new(),
+        }
+    }
+
+    async fn know(&self, list: &[Item]) -> Result<Known, wms_library::Error> {
+        let ids: Vec<i64> = list.iter().map(|i| i.id).collect();
+        let of_kind = |kinds: &[ItemKind]| -> Vec<i64> {
+            list.iter().filter(|i| kinds.contains(&i.kind)).map(|i| i.id).collect()
+        };
+        let viewer = self.viewer();
+        let discs = of_kind(&[ItemKind::Movie, ItemKind::Video]);
+        let (episodes, held) =
+            (of_kind(&[ItemKind::Episode]), of_kind(&[ItemKind::Show, ItemKind::Season, ItemKind::Album]));
+        let mut known = Known {
+            progress: self.library.progress_of(viewer, &ids).await?,
+            later: self.library.on_watch_later(viewer, &ids).await?,
+            sources: self.library.item_sources(&discs).await?,
+            homes: self.library.homes_of(&episodes).await?,
+            counts: self.library.counts(viewer, &held).await?,
+            kinds: self.library_kinds().await,
+            no_play: false,
+        };
+        if list.iter().any(|i| i.kind.playable()) {
+            known.no_play = self.no_play().await;
+        }
+        Ok(known)
+    }
+
+    /// The titles as a page shows them.
+    pub(crate) async fn items(&self, list: Vec<Item>) -> Result<Vec<ws::Item>, wms_library::Error> {
+        if list.is_empty() {
+            return Ok(Vec::new());
+        }
+        let known = self.know(&list).await?;
+        Ok(list.iter().map(|i| self.one(i, &known)).collect())
+    }
+
+    /// One title, with what is known of it.
+    pub(crate) async fn item(&self, one: Item) -> Result<ws::Item, wms_library::Error> {
+        Ok(self.items(vec![one]).await?.pop().unwrap_or_default())
+    }
+
+    fn can(&self, play: bool) -> Vec<String> {
+        let limits = &self.viewer().limits;
+        let mut can = Vec::new();
+        if play {
+            can.push("play".to_owned());
+        }
+        if limits.can(Feature::Downloads) {
+            can.push("download".into());
+        }
+        if limits.can(Feature::Sharing) {
+            can.push("share".into());
+        }
+        if play {
+            can.extend(["watchLater".to_owned(), "watched".into()]);
+            if limits.can(Feature::RemoteControl) {
+                can.push("playOn".into());
+            }
+            if limits.can(Feature::WatchParties) {
+                can.push("watchParty".into());
+            }
+        } else {
+            can.extend(["watchLater".to_owned(), "watched".into()]);
+        }
+        can
+    }
+
+    fn one(&self, i: &Item, known: &Known) -> ws::Item {
+        let id = i.id.to_string();
+        let library_kind = known.kinds.get(&i.library_id).copied();
+        let disc = known.sources.get(&i.id).is_some_and(|s| s.disc_kind.is_some() && s.source != "file");
+        let kind = match i.kind {
+            ItemKind::Movie if disc => "disc",
+            ItemKind::Movie => "movie",
+            ItemKind::Video | ItemKind::Extra => "video",
+            ItemKind::Show => "show",
+            ItemKind::Season => "season",
+            ItemKind::Episode => "episode",
+            ItemKind::Artist => "artist",
+            ItemKind::Album => "album",
+            ItemKind::Track => match library_kind {
+                Some(LibraryKind::Audiobooks) => "audiobook",
+                Some(LibraryKind::Podcasts) => "podcast",
+                _ => "track",
+            },
+            ItemKind::Photo => "photo",
+            ItemKind::Book | ItemKind::Comic => "book",
+        };
+        let mut out = ws::Item {
+            id: id.clone(),
+            kind: kind.into(),
+            title: i.title.clone(),
+            overview: i.overview.clone().unwrap_or_default(),
+            tagline: i.tagline.clone().unwrap_or_default(),
+            content_rating: i.content_rating.clone().unwrap_or_default(),
+            runtime_sec: i.runtime_ms.map_or(0.0, |ms| ms as f64 / 1000.0),
+            genres: i.genres.clone(),
+            studio: i.network.clone().or_else(|| i.studios.first().cloned()).unwrap_or_default(),
+            rating: i.rating.unwrap_or(0.0),
+            route: format!("/item/{id}"),
+            ..ws::Item::default()
+        };
+        if let Some(year) = i.year.filter(|y| *y > 0) {
+            out.year = year;
+            out.subtitle = year.to_string();
+        }
+        self.pictures(i, &mut out);
+        match i.kind {
+            ItemKind::Show => {
+                out.route = format!("/show/{id}");
+                let k = known.counts.get(&i.id).copied().unwrap_or_default();
+                (out.count, out.unwatched) = (k.total, k.unwatched);
+                out.watched = k.total > 0 && k.unwatched == 0;
+                out.can = self.can(false);
+            }
+            ItemKind::Season => {
+                if let Some(show) = i.parent_id {
+                    out.route = format!("/show/{show}");
+                }
+                out.season = i.number.unwrap_or(0);
+                let k = known.counts.get(&i.id).copied().unwrap_or_default();
+                (out.count, out.unwatched) = (k.total, k.unwatched);
+            }
+            ItemKind::Episode => {
+                out.season = known.homes.get(&i.id).map_or(0, |h| h.season);
+                out.episode = i.number.unwrap_or(0);
+                out.episode_end = i.number_end.filter(|e| *e > out.episode).unwrap_or(0);
+                if let Some(home) = known.homes.get(&i.id) {
+                    out.show_title = home.show_title.clone();
+                    out.show_id = home.show.to_string();
+                }
+                out.subtitle = format!("S{} E{}", out.season, out.episode);
+                if !out.show_title.is_empty() {
+                    out.subtitle = format!("{} \u{b7} {}", out.show_title, out.subtitle);
+                }
+            }
+            ItemKind::Artist => {
+                let name = i.title.clone();
+                out.artist = name.clone();
+                out.route = format!("/artist/{}?name={}", i.library_id, encode(&name));
+                out.subtitle.clear();
+            }
+            ItemKind::Album => {
+                let artist = i.album_artist.clone().or_else(|| i.artist.clone()).unwrap_or_default();
+                out.route = format!("/album/{}?artist={}&album={}", i.library_id, encode(&artist), encode(&i.title));
+                if !artist.is_empty() {
+                    out.artist_route = format!("/artist/{}?name={}", i.library_id, encode(&artist));
+                    out.subtitle.clone_from(&artist);
+                }
+                out.artist = artist;
+                out.count = known.counts.get(&i.id).map_or(0, |k| k.total);
+            }
+            ItemKind::Track => {
+                let artist = i.artist.clone().or_else(|| i.album_artist.clone()).unwrap_or_default();
+                out.subtitle.clone_from(&artist);
+                out.artist = artist;
+                out.track = i.number.unwrap_or(0);
+                out.disc = i.disc_number.unwrap_or(0);
+                if let Some(p) = out.images.get("poster").cloned() {
+                    out.images.insert("square".into(), p);
+                }
+            }
+            ItemKind::Book | ItemKind::Comic => {
+                if let Some(author) = i.album_artist.clone().or_else(|| i.artist.clone()) {
+                    out.subtitle = author;
+                }
+            }
+            _ => {}
+        }
+        if let Some(p) = known.progress.get(&i.id) {
+            out.watched = p.watched;
+            if !p.watched && p.position_ms > 0 {
+                if let Some(runtime) = i.runtime_ms.filter(|r| *r > 0) {
+                    out.progress = (p.position_ms as f64 / runtime as f64).min(1.0);
+                }
+                out.resume_sec = wms_library::resume_at(Some(*p), i.runtime_ms) as f64 / 1000.0;
+            }
+        }
+        if matches!(i.kind, ItemKind::Movie | ItemKind::Episode) {
+            let (w, h) = (i.width.unwrap_or(0), i.height.unwrap_or(0));
+            if w >= 3800 || h >= 2100 {
+                out.badges.push("4K".into());
+            } else if w >= 1900 || h >= 1000 {
+                out.badges.push("HD".into());
+            }
+        }
+        if i.kind.playable() && !matches!(i.kind, ItemKind::Photo) {
+            out.play_id = id;
+            out.can = self.can(true);
+        }
+        out.in_watch_later = known.later.contains(&i.id);
+        if known.no_play {
+            unplayable(&mut out);
+        }
+        out
+    }
+
+    fn pictures(&self, i: &Item, out: &mut ws::Item) {
+        let has = |role: &str| i.pictures.iter().any(|r| r == role);
+        let url = |role: &str| format!("/api/v2/pictures/{}-{role}", i.id);
+        let poster = if has("poster") {
+            Some("poster")
+        } else if has("cover") {
+            Some("cover")
+        } else {
+            None
+        };
+        if let Some(role) = poster {
+            out.images.insert("poster".into(), url(role));
+            if i.kind.is_music() {
+                out.images.insert("square".into(), url(role));
+            }
+        }
+        if has("backdrop") {
+            out.images.insert("backdrop".into(), url("backdrop"));
+        } else if has("thumbnail") {
+            out.images.insert("backdrop".into(), url("thumbnail"));
+        }
+        if has("logo") {
+            out.images.insert("logo".into(), url("logo"));
+        }
+    }
+}
+
+/// Takes what plays out of an item: the profile's screen time is over.
+pub(crate) fn unplayable(item: &mut ws::Item) {
+    item.play_id.clear();
+    item.next_id.clear();
+    item.can.retain(|c| !matches!(c.as_str(), "play" | "playOn" | "watchParty"));
+}

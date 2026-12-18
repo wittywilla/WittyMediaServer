@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+mod diag;
 mod items;
 mod libraries;
 mod name;
@@ -67,6 +68,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// The answer for an operation whose part of the server isn't running: 503, with `what` said in words.
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", &format!("{what} aren't available on this server"))
+        .detail(format!("{what} aren't available on this server right now."))
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

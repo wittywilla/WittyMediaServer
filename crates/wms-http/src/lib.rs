@@ -35,6 +35,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Logs, crash reports, system facts and statistics, once the server has started them.
+    diag: Option<wms_diag::service::Diag>,
 }
 
 /// What a handler is told about the caller.
@@ -48,6 +50,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// What the program that asked calls itself.
+    agent: Option<String>,
 }
 
 impl Caller {
@@ -65,12 +69,18 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+        App { core, instance, network, setup_from_home: false, diag: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Answers for logs, crash reports, system facts and statistics.
+    pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
+        self.diag = Some(service);
+        self
     }
 
     /// Everything the server answers.
@@ -121,7 +131,8 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, agent })
     }
 }
 

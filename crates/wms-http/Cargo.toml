@@ -19,6 +19,7 @@ futures-util.workspace = true
 http.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
 time.workspace = true
@@ -30,6 +31,7 @@ witty-client-api.workspace = true
 wms-api.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-diag.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

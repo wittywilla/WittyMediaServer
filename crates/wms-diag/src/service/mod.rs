@@ -23,7 +23,7 @@ pub use logs::{
     FolderSpace, HealthView, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView, PartView, Replaced,
     Summary,
 };
-pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, Section, SeriesView};
+pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, StreamSlot, Section, SeriesView};
 pub use system::{SystemFacts, home_urls};
 
 /// The statistics are kept going for this long after someone last asked for them.

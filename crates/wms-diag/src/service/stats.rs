@@ -56,6 +56,7 @@ pub(crate) struct Stats {
     file: PathBuf,
     client: Mutex<(i64, usize)>,
     drives: Mutex<Option<(Instant, Vec<DriveReport>)>>,
+    streams: Mutex<std::collections::HashMap<i64, usize>>,
 }
 
 impl std::fmt::Debug for Stats {
@@ -76,6 +77,7 @@ impl Stats {
             file,
             client: Mutex::new((0, 0)),
             drives: Mutex::new(None),
+            streams: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -179,6 +181,30 @@ pub struct DriveReport {
     pub note: String,
 }
 
+/// The most streams one account may hold open.
+const STREAMS_EACH: usize = 4;
+/// The most streams the server holds open.
+const STREAMS_ALL: usize = 32;
+
+/// One open statistics stream, counted until this is dropped.
+#[derive(Debug)]
+pub struct StreamSlot {
+    inner: std::sync::Arc<Inner>,
+    account: i64,
+}
+
+impl Drop for StreamSlot {
+    fn drop(&mut self) {
+        let mut m = self.inner.stats.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(n) = m.get_mut(&self.account) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.account);
+            }
+        }
+    }
+}
+
 /// Someone is watching the statistics until this is dropped.
 #[derive(Debug)]
 pub struct MetricsWatch {
@@ -197,6 +223,16 @@ impl Diag {
         if !st.running.swap(true, Ordering::SeqCst) {
             tokio::spawn(sampler(self.arc()));
         }
+    }
+
+    /// Takes a place for one open stream, or says there are too many.
+    pub fn take_stream(&self, account: i64) -> Result<StreamSlot, Error> {
+        let mut m = self.inner().stats.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        if m.values().sum::<usize>() >= STREAMS_ALL || m.get(&account).is_some_and(|n| *n >= STREAMS_EACH) {
+            return Err(Error::Limited("Too many statistics streams are open.".into()));
+        }
+        *m.entry(account).or_insert(0) += 1;
+        Ok(StreamSlot { inner: self.arc(), account })
     }
 
     /// Keeps the fast sampler going until the guard is dropped.

@@ -149,6 +149,8 @@ pub(crate) struct Shared {
     pub(crate) trace: crate::trace::Trace,
     writer: Option<Writer>,
     console: AtomicBool,
+    /// Areas whose level was fixed by the `--log` flag: saved settings never change them.
+    pinned: RwLock<BTreeMap<&'static str, Level>>,
 }
 
 fn idx(l: Level) -> u8 {
@@ -160,6 +162,13 @@ fn from_idx(i: u8) -> Level {
 }
 
 impl Shared {
+    /// Puts the fixed areas back to the levels the `--log` flag gave them.
+    fn enforce(&self, by: &mut BTreeMap<&'static str, Level>) {
+        for (k, v) in self.pinned.read().unwrap_or_else(PoisonError::into_inner).iter() {
+            by.insert(k, *v);
+        }
+    }
+
     fn floor(&self) -> Level {
         from_idx(self.floor.load(Ordering::Relaxed))
     }
@@ -368,6 +377,7 @@ impl Logger {
             trace: crate::trace::Trace::default(),
             writer: dir.map(|d| Writer::start(d, 4096)),
             console: AtomicBool::new(console),
+            pinned: RwLock::new(BTreeMap::new()),
         });
         (Logger { shared: shared.clone() }, HubLayer { shared })
     }
@@ -379,6 +389,7 @@ impl Logger {
         if let Some(c) = crate::level::CATEGORIES.iter().find(|c| c.id == cat) {
             by.insert(c.id, level);
         }
+        self.shared.enforce(&mut by);
         *t = Table::new(by, t.modules.clone());
     }
 
@@ -391,6 +402,7 @@ impl Logger {
                 by.insert(k, *v);
             }
         }
+        self.shared.enforce(&mut by);
         *t = Table::new(by, t.modules.clone());
     }
 
@@ -400,8 +412,23 @@ impl Logger {
         for (k, v) in want {
             by.insert(k, *v);
         }
+        self.shared.enforce(&mut by);
         let mut t = self.shared.table.write().unwrap_or_else(PoisonError::into_inner);
         *t = Table::new(by, t.modules.clone());
+    }
+
+    /// Fixes an area's level for as long as the server runs: the `--log` flag outranks saved settings, so nothing that
+    /// sets levels later (`set_level`, `set_levels`, `reset_levels`) changes it.
+    pub fn pin(&self, cat: &str, level: Level) {
+        if let Some(c) = crate::level::CATEGORIES.iter().find(|c| c.id == cat) {
+            self.shared.pinned.write().unwrap_or_else(PoisonError::into_inner).insert(c.id, level);
+            self.set_level(c.id, level);
+        }
+    }
+
+    /// The areas the `--log` flag fixed.
+    pub fn pinned(&self) -> Vec<String> {
+        self.shared.pinned.read().unwrap_or_else(PoisonError::into_inner).keys().map(|k| (*k).to_string()).collect()
     }
 
     /// The level of each area, by name.
@@ -525,6 +552,24 @@ impl Logger {
             .iter()
             .map(|(k, v)| (k.clone(), v.1.clone()))
             .collect()
+    }
+
+    /// Whether a record of this area and level would be written, by the levels as they are now.
+    pub fn accepts(&self, cat: &str, level: Level) -> bool {
+        level >= self.shared.threshold(cat, None, false)
+    }
+
+    /// Moves the log files to another folder, live. The folder must be usable; if it isn't, nothing changes.
+    pub fn set_dir(&self, dir: &std::path::Path) -> Result<(), String> {
+        match &self.shared.writer {
+            Some(w) => w.set_dir(dir),
+            None => Err("this server isn't keeping log files".into()),
+        }
+    }
+
+    /// The folder log files go in now.
+    pub fn dir(&self) -> Option<std::path::PathBuf> {
+        self.shared.writer.as_ref().map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).dir.clone())
     }
 
     /// Whether the log folder can be used.

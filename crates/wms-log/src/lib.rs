@@ -11,6 +11,7 @@ pub mod bundle;
 pub mod calls;
 pub mod client_errors;
 pub mod crash;
+pub mod crashes;
 pub mod explain;
 mod hub;
 pub mod level;
@@ -107,8 +108,12 @@ pub fn build(folder: &Path, filter: &str, console: bool) -> Result<(Log, HubLaye
     writer::check_dir(folder).map_err(|message| Error::Folder { folder: folder.display().to_string(), message })?;
     let (logger, layer) = Logger::new(Some(folder), console);
     logger.set_level(level::DEFAULT_CATEGORY, general);
+    // A level the flag names outranks the saved settings. `info` is also what no flag gives, so it fixes nothing.
+    if general != Level::Info {
+        logger.pin(level::DEFAULT_CATEGORY, general);
+    }
     for (c, l) in per {
-        logger.set_level(c, l);
+        logger.pin(c, l);
     }
     if general == Level::Debug {
         logger.set_floor(Level::Debug);

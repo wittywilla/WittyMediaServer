@@ -45,6 +45,7 @@ pub struct Health {
 pub(crate) enum Msg {
     Line(Date, String),
     Flush(SyncSender<()>),
+    Dir(PathBuf, SyncSender<Result<(), String>>),
     Stop,
 }
 
@@ -114,6 +115,16 @@ impl State {
         let mut h = self.health.lock().unwrap_or_else(PoisonError::into_inner);
         h.problem = problem;
         h.waiting = self.waiting.len();
+    }
+
+    fn move_to(&mut self, dir: PathBuf) -> Result<(), String> {
+        check_dir(&dir)?;
+        self.flush();
+        self.file = None;
+        self.dir = dir.clone();
+        self.health.lock().unwrap_or_else(PoisonError::into_inner).dir = dir;
+        self.retry();
+        Ok(())
     }
 
     fn open(&mut self, day: Date) -> Result<(), String> {
@@ -223,6 +234,13 @@ impl Writer {
         }
     }
 
+    /// Moves new lines to another folder, which must be usable. Lines waiting for the old folder are tried there.
+    pub(crate) fn set_dir(&self, dir: &Path) -> Result<(), String> {
+        let (ack, wait) = sync_channel(1);
+        self.tx.send(Msg::Dir(dir.to_path_buf(), ack)).map_err(|e| e.to_string())?;
+        wait.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?
+    }
+
     pub(crate) fn stop(&self) {
         let _ = self.tx.send(Msg::Stop);
         if let Some(t) = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take() {
@@ -247,6 +265,9 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
         };
         match msg {
             Ok(Msg::Line(day, line)) => state.put(day, line),
+            Ok(Msg::Dir(dir, ack)) => {
+                let _ = ack.send(state.move_to(dir));
+            }
             Ok(Msg::Flush(ack)) => {
                 state.retry();
                 state.flush();
@@ -313,5 +334,27 @@ mod tests {
         w.stop();
         let text = fs::read_to_string(blocker.join("logs").join(file_name(today(), 1))).expect("file");
         assert_eq!(text, "kept\n");
+    }
+}
+
+#[cfg(test)]
+mod dir_tests {
+    use super::*;
+
+    #[test]
+    fn new_lines_go_to_a_new_folder() {
+        let (a, b) = (tempfile::tempdir().expect("a"), tempfile::tempdir().expect("b"));
+        let w = Writer::start(a.path(), 16);
+        w.send(today(), "one".into());
+        w.set_dir(b.path()).expect("moved");
+        w.send(today(), "two".into());
+        w.flush();
+        assert_eq!(fs::read_to_string(a.path().join(file_name(today(), 1))).expect("a"), "one\n");
+        assert_eq!(fs::read_to_string(b.path().join(file_name(today(), 1))).expect("b"), "two\n");
+        assert_eq!(w.health.lock().expect("health").dir, b.path());
+        let blocker = a.path().join("f");
+        fs::write(&blocker, "x").expect("write");
+        assert!(w.set_dir(&blocker.join("sub")).is_err());
+        w.stop();
     }
 }

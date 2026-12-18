@@ -96,6 +96,11 @@ impl ClientErrors {
         ClientErrors::default()
     }
 
+    /// Counts one report from `device` against the limits, without recording anything.
+    pub fn admit_now(&self, device: &str) -> Result<(), Refused> {
+        self.admit(device, Instant::now())
+    }
+
     fn admit(&self, device: &str, now: Instant) -> Result<(), Refused> {
         let mut s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if s.minute_start.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(60)) {

@@ -64,17 +64,22 @@ pub fn write_report(dir: &Path, kind: &str, signature_of: &str, body: &str) -> s
     Ok(Some(path))
 }
 
+/// Whether a file name is a report (and not a part kept beside one).
+pub(crate) fn is_report(name: &str) -> bool {
+    name.starts_with("crash-") && name.ends_with(".txt")
+}
+
 fn prune(dir: &Path) {
     let mut files: Vec<_> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+        .filter(|e| is_report(&e.file_name().to_string_lossy()))
         .map(|e| e.path())
         .collect();
     files.sort();
     while files.len() > KEPT {
-        let _ = fs::remove_file(files.remove(0));
+        crate::crashes::remove(&files.remove(0));
     }
 }
 
@@ -84,7 +89,7 @@ pub fn list(dir: &Path) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+        .filter(|e| is_report(&e.file_name().to_string_lossy()))
         .map(|e| e.path())
         .collect();
     files.sort_by(|a, b| b.cmp(a));

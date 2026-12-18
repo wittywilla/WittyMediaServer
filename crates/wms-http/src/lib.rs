@@ -9,7 +9,7 @@ mod folders;
 mod host_media;
 mod internet;
 mod live;
-pub use live::{COPY_BURST_SEC, HEAD_START_SEC, IDLE_STOP, START_BURST_SEC};
+pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
 mod pages;
 mod play;
@@ -37,8 +37,7 @@ use wms_library::Library;
 
 pub use api::StartedDisc;
 pub use host_media::{
-    Backoff, FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError,
-    StartedStream,
+    Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
 };
 pub use internet::Fake;
 pub use network::Network;

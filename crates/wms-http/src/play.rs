@@ -147,8 +147,8 @@ impl Drop for DiscRun {
 pub(crate) struct LiveRun {
     pub dir: PathBuf,
     pub playlist: PathBuf,
-    /// The length of its pieces, for the playlist a player reads.
-    pub segment_sec: u32,
+    /// How far from the end a player is told to start, seconds.
+    pub hold_back_sec: u32,
     /// The tallest picture wanted; changing it starts FFmpeg again where it was.
     pub height: tokio::sync::watch::Sender<Option<u32>>,
     pub task: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,

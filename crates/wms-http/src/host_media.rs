@@ -20,7 +20,7 @@ use wms_core::Viewer;
 use wms_media::proc::Child;
 use wms_play::hls::Input;
 
-use crate::live::{self, LiveSpec, ToneMap};
+use crate::live::{self, LiveOptions, LiveSpec, ToneMap};
 
 use crate::{
     App,
@@ -103,39 +103,6 @@ pub struct Backoff {
 impl Default for Backoff {
     fn default() -> Self {
         Backoff { first: Duration::from_secs(2), max: Duration::from_secs(30) }
-    }
-}
-
-/// How a live stream is made.
-#[derive(Debug, Clone)]
-pub struct LiveOptions {
-    /// When a stream that was cut is opened again: the wait before try number n is n times this (LIB2-088).
-    pub retry: Backoff,
-    /// The length of each piece, seconds.
-    pub segment_sec: u32,
-    /// How far back a player can go, seconds.
-    pub window_sec: u32,
-    /// The whole programme stays, so a viewer can start it over.
-    pub start_over: bool,
-    /// The tallest picture, lines. It can be changed on a running stream.
-    pub max_height: Option<u32>,
-    /// A picture shown, at the stream's frame rate, while the source is away.
-    pub slate: Option<PathBuf>,
-    /// A server with little processing power: short pieces, the fastest preset, at most 720 lines.
-    pub small_machine: bool,
-}
-
-impl Default for LiveOptions {
-    fn default() -> Self {
-        LiveOptions {
-            retry: Backoff::default(),
-            segment_sec: 4,
-            window_sec: 24,
-            start_over: false,
-            max_height: None,
-            slate: None,
-            small_machine: false,
-        }
     }
 }
 
@@ -386,23 +353,20 @@ impl App {
             }
         };
         let spec = LiveSpec {
-            segment_sec: options.segment_sec,
-            window_sec: options.window_sec,
-            start_over: options.start_over,
+            options: options.clone(),
             max_height: options.max_height,
-            small: options.small_machine,
             has_video,
             hdr,
             feed: first.is_some(),
         };
         if spec.tone_map() == ToneMap::Left {
-            tracing::info!(target: "transcode", "a high dynamic range picture is left as it is: this machine could not map it fast enough");
+            tracing::info!(target: "transcode", "a high dynamic range picture is left as it is: this machine could not map it fast enough (hdr_left)");
         }
         let playlist = live::playlist_path(&dir);
         let (height, mut height_changes) = tokio::sync::watch::channel(options.max_height);
         let (ffmpeg, task_dir) = (engine.tools.ffmpeg.clone(), dir.clone());
         let (retry, slate) = (options.retry, options.slate.clone());
-        let segment_sec = spec.segment();
+        let (hold_back_sec, idle_stop) = (spec.hold_back_sec(), options.idle_stop);
         let task = tokio::spawn(async move {
             let mut feed = first;
             let mut restart = false;
@@ -439,7 +403,7 @@ impl App {
                 if changed {
                     let _ = child.kill().await;
                 }
-                let ran_well = started.elapsed() >= live::RAN_WELL;
+                let ran_well = started.elapsed() >= spec.options.ran_well;
                 // A playout that has run through is over; a stream of a module that stopped is opened again.
                 let Some(reopen) = &again else {
                     if changed {
@@ -453,7 +417,7 @@ impl App {
                         failures = 0;
                     } else {
                         failures += 1;
-                        match live::retry_wait(failures, retry.first) {
+                        match live::retry_wait(&spec.options, failures) {
                             Some(wait) => tokio::time::sleep(wait).await,
                             None => return,
                         }
@@ -483,7 +447,7 @@ impl App {
             })
         };
         let entry = Entry::new(viewer.account.id, viewer.session, How::Live(run), PathBuf::new(), playing)
-            .idle_after(live::IDLE_STOP)
+            .idle_after(idle_stop)
             .stopping(stopper);
         // TODO: tell core that a stream ended through idleness (a transcode-ended change) when core has one.
         self.playbacks.insert(id.clone(), entry);
@@ -632,7 +596,7 @@ impl App {
         let run = Arc::new(LiveRun {
             dir: PathBuf::new(),
             playlist: PathBuf::new(),
-            segment_sec: 0,
+            hold_back_sec: 0,
             height: tokio::sync::watch::channel(None).0,
             task: tokio::sync::Mutex::new(Some(task)),
         });

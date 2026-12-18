@@ -10,42 +10,130 @@ use std::{
     time::Duration,
 };
 
-/// How many seconds of a programme file the first run of a live stream reads at once, ahead of real time (LIB2-084).
-pub const START_BURST_SEC: u32 = 12;
-/// The same when the picture is copied.
-pub const COPY_BURST_SEC: u32 = 24;
-/// How far ahead of real time a stream starts out, which what feeds it may keep to.
-pub const HEAD_START_SEC: u32 = START_BURST_SEC;
-/// When nothing has asked for a piece for this long the stream ends (LIB2-085).
-pub const IDLE_STOP: Duration = Duration::from_secs(45);
-/// A player is held back from the live edge by this many target durations (LIB2-085).
-pub const HOLD_BACK_PIECES: u32 = 3;
-/// What a small machine uses (LIB2-086): short pieces so tuning in is quick, the fastest preset, at most this height.
-pub const SMALL_SEGMENT_SEC: u32 = 2;
-/// The preset of a small machine.
-pub const SMALL_PRESET: &str = "ultrafast";
-/// The highest picture of a small machine.
-pub const SMALL_HEIGHT: u32 = 720;
-/// How many times in a row a stream may fail before the session ends (LIB2-088).
-pub const MAX_RETRIES: u32 = 5;
-/// A run that lasted this long did not fail, however it ended.
-pub const RAN_WELL: Duration = Duration::from_secs(2);
-/// The sound of every live stream (LIB2-090).
-pub const AUDIO_RATE: &str = "160k";
+use crate::host_media::Backoff;
 
-/// What a run of FFmpeg is made from.
+/// What the host does when a module starts a live stream: the extension point of a module that makes live television
+/// or radio. Every value that decides how the stream is made or kept is here, and the defaults are the ones of the Go
+/// server. A module changes any of them by giving its own `LiveOptions`; the host has no other policy for live streams.
 #[derive(Debug, Clone)]
-pub struct LiveSpec {
-    /// Length of a piece, seconds.
+pub struct LiveOptions {
+    /// How a stream of a module that was cut is opened again.
+    pub retry: Backoff,
+    /// How many times in a row a stream may fail before the session ends (LIB2-088).
+    pub max_retries: u32,
+    /// The wait before the next try is this long times the number of failures in a row.
+    pub retry_step: Duration,
+    /// A run that lasted this long did not fail, however it ended.
+    pub ran_well: Duration,
+    /// The length of each piece, seconds.
     pub segment_sec: u32,
     /// How far back a player can go, seconds.
     pub window_sec: u32,
     /// The whole programme stays, so a viewer can start it over.
     pub start_over: bool,
-    /// The tallest picture, lines.
+    /// The tallest picture, lines. It can be changed on a running stream.
     pub max_height: Option<u32>,
-    /// A server with little processing power.
-    pub small: bool,
+    /// A picture shown, at the stream's frame rate, while the source is away.
+    pub slate: Option<PathBuf>,
+    /// How many seconds of a file the first run reads at once, ahead of real time (LIB2-084).
+    pub start_burst_sec: u32,
+    /// The same when the picture is copied, not converted.
+    pub copy_burst_sec: u32,
+    /// How far ahead of real time the stream starts out, which a feed may keep to.
+    pub head_start_sec: u32,
+    /// A player is told to start this many pieces from the end (LIB2-085).
+    pub hold_back_pieces: u32,
+    /// The stream ends when nothing has asked for it for this long (LIB2-085).
+    pub idle_stop: Duration,
+    /// The settings of a server with little processing power; none on a larger one (LIB2-086).
+    pub small_machine: Option<SmallMachine>,
+    /// The preset of the picture's encoder on a machine that isn't small.
+    pub preset: String,
+    /// The sound of the stream (LIB2-090).
+    pub audio: Audio,
+    /// What is done about a high dynamic range picture (LIB2-087).
+    pub tone_map: ToneMapPolicy,
+}
+
+impl Default for LiveOptions {
+    fn default() -> Self {
+        LiveOptions {
+            retry: Backoff::default(),
+            max_retries: 5,
+            retry_step: Duration::from_secs(1),
+            ran_well: Duration::from_secs(2),
+            segment_sec: 4,
+            window_sec: 24,
+            start_over: false,
+            max_height: None,
+            slate: None,
+            start_burst_sec: 12,
+            copy_burst_sec: 24,
+            head_start_sec: 12,
+            hold_back_pieces: 3,
+            idle_stop: Duration::from_secs(45),
+            small_machine: None,
+            preset: "veryfast".into(),
+            audio: Audio::default(),
+            tone_map: ToneMapPolicy::Auto,
+        }
+    }
+}
+
+/// What a small machine makes: short pieces so tuning in is quick, the fastest preset, and a lower picture.
+#[derive(Debug, Clone)]
+pub struct SmallMachine {
+    /// The length of a piece.
+    pub segment_sec: u32,
+    /// The preset of the encoder.
+    pub preset: String,
+    /// The tallest picture.
+    pub max_height: u32,
+}
+
+impl Default for SmallMachine {
+    fn default() -> Self {
+        SmallMachine { segment_sec: 2, preset: "ultrafast".into(), max_height: 720 }
+    }
+}
+
+/// The sound of a stream, the same throughout so that it stays playable across programmes.
+#[derive(Debug, Clone)]
+pub struct Audio {
+    /// FFmpeg's name of the encoder.
+    pub codec: String,
+    /// The rate, as FFmpeg writes it.
+    pub bitrate: String,
+    /// The number of channels.
+    pub channels: u32,
+    /// Samples a second.
+    pub sample_rate: u32,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Audio { codec: "aac".into(), bitrate: "160k".into(), channels: 2, sample_rate: 48000 }
+    }
+}
+
+/// What is done about a high dynamic range picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToneMapPolicy {
+    /// The processor maps it on a machine that is not small, and a small one leaves it as it is.
+    Auto,
+    /// Always map it.
+    Map,
+    /// Always leave it as it is.
+    Leave,
+}
+
+/// What a run of FFmpeg is made from: the options, and what is known of the stream.
+#[derive(Debug, Clone)]
+pub struct LiveSpec {
+    /// The options the stream was started with.
+    pub options: LiveOptions,
+    /// The tallest picture now.
+    pub max_height: Option<u32>,
     /// Whether there is a picture.
     pub has_video: bool,
     /// The picture is high dynamic range.
@@ -55,32 +143,44 @@ pub struct LiveSpec {
 }
 
 impl LiveSpec {
+    fn small(&self) -> Option<&SmallMachine> {
+        self.options.small_machine.as_ref()
+    }
+
     /// The length of a piece the machine makes.
     pub fn segment(&self) -> u32 {
-        if self.small { SMALL_SEGMENT_SEC } else { self.segment_sec.max(1) }
+        self.small().map_or(self.options.segment_sec, |s| s.segment_sec).max(1)
     }
 
     /// The tallest picture the machine makes.
     pub fn height(&self) -> Option<u32> {
-        match (self.max_height, self.small) {
-            (Some(h), true) => Some(h.min(SMALL_HEIGHT)),
-            (None, true) => Some(SMALL_HEIGHT),
-            (h, false) => h,
+        match (self.max_height, self.small()) {
+            (Some(h), Some(s)) => Some(h.min(s.max_height)),
+            (None, Some(s)) => Some(s.max_height),
+            (h, None) => h,
         }
     }
 
     /// How many pieces the playlist holds; 0 means all of them.
     pub fn pieces(&self) -> u32 {
-        if self.start_over { 0 } else { self.window_sec.div_ceil(self.segment()).max(2) }
+        if self.options.start_over { 0 } else { self.options.window_sec.div_ceil(self.segment()).max(2) }
     }
 
-    /// How a high dynamic range picture is dealt with: mapped to an ordinary one by the processor on a machine that can,
-    /// left as it is on a small one, which could not keep up (LIB2-087).
+    /// How far from the end a player is told to start, seconds.
+    pub fn hold_back_sec(&self) -> u32 {
+        self.options.hold_back_pieces * self.segment()
+    }
+
+    /// How a high dynamic range picture is dealt with.
     pub fn tone_map(&self) -> ToneMap {
-        match (self.hdr, self.small) {
-            (false, _) => ToneMap::None,
-            (true, false) => ToneMap::Processor,
-            (true, true) => ToneMap::Left,
+        if !self.hdr {
+            return ToneMap::None;
+        }
+        match self.options.tone_map {
+            ToneMapPolicy::Map => ToneMap::Processor,
+            ToneMapPolicy::Leave => ToneMap::Left,
+            ToneMapPolicy::Auto if self.small().is_some() => ToneMap::Left,
+            ToneMapPolicy::Auto => ToneMap::Processor,
         }
     }
 }
@@ -140,7 +240,7 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
         filters.push("format=yuv420p".into());
         put(&mut a, ["-map", "0:v:0?", "-vf"]);
         a.push(filters.join(",").into());
-        let preset = if spec.small { SMALL_PRESET } else { "veryfast" };
+        let preset = spec.small().map_or(spec.options.preset.as_str(), |s| s.preset.as_str());
         put(&mut a, ["-c:v", "libx264", "-preset", preset, "-tune", "zerolatency"]);
         a.push("-force_key_frames".into());
         a.push(format!("expr:gte(t,n_forced*{})", spec.segment()).into());
@@ -159,9 +259,26 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
     } else {
         "aresample=async=1:min_hard_comp=0.01:first_pts=0"
     };
-    put(&mut a, ["-map", "0:a:0?", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", AUDIO_RATE, "-af", af]);
+    let audio = &spec.options.audio;
+    put(
+        &mut a,
+        [
+            "-map".to_owned(),
+            "0:a:0?".into(),
+            "-c:a".into(),
+            audio.codec.clone(),
+            "-ac".into(),
+            audio.channels.to_string(),
+            "-ar".into(),
+            audio.sample_rate.to_string(),
+            "-b:a".into(),
+            audio.bitrate.clone(),
+            "-af".into(),
+            af.into(),
+        ],
+    );
     let mut flags = String::from("independent_segments+omit_endlist");
-    if !spec.start_over {
+    if !spec.options.start_over {
         flags.push_str("+delete_segments");
     }
     if restart {
@@ -226,7 +343,7 @@ pub fn slate_args(spec: &LiveSpec, slate: &Path, dir: &Path) -> Vec<OsString> {
 
 /// What a player reads: the pieces under their own folder, and where to start, three target durations from the end
 /// (LIB2-085).
-pub fn player_playlist(text: &str, segment_sec: u32) -> String {
+pub fn player_playlist(text: &str, hold_back_sec: u32) -> String {
     let mut out = Vec::new();
     for line in text.lines() {
         if line.ends_with(".ts") && !line.starts_with('#') {
@@ -235,15 +352,15 @@ pub fn player_playlist(text: &str, segment_sec: u32) -> String {
             out.push(line.to_owned());
         }
         if line.starts_with("#EXT-X-VERSION") {
-            out.push(format!("#EXT-X-START:TIME-OFFSET=-{},PRECISE=NO", HOLD_BACK_PIECES * segment_sec));
+            out.push(format!("#EXT-X-START:TIME-OFFSET=-{hold_back_sec},PRECISE=NO"));
         }
     }
     out.join("\n") + "\n"
 }
 
 /// How long to wait before the next try after `retries` failures in a row (LIB2-088), or none: the session ends.
-pub fn retry_wait(retries: u32, step: Duration) -> Option<Duration> {
-    (retries <= MAX_RETRIES).then(|| step * retries)
+pub fn retry_wait(options: &LiveOptions, retries: u32) -> Option<Duration> {
+    (retries <= options.max_retries).then(|| options.retry_step * retries)
 }
 
 /// The path of the playlist FFmpeg writes.
@@ -256,16 +373,17 @@ mod tests {
     use super::*;
 
     fn spec() -> LiveSpec {
-        LiveSpec {
-            segment_sec: 4,
-            window_sec: 24,
-            start_over: false,
-            max_height: None,
-            small: false,
-            has_video: true,
-            hdr: false,
-            feed: false,
-        }
+        LiveSpec { options: LiveOptions::default(), max_height: None, has_video: true, hdr: false, feed: false }
+    }
+
+    fn with(f: impl FnOnce(&mut LiveOptions)) -> LiveSpec {
+        let mut s = spec();
+        f(&mut s.options);
+        s
+    }
+
+    fn small() -> LiveSpec {
+        with(|o| o.small_machine = Some(SmallMachine::default()))
     }
 
     fn line(a: &[OsString]) -> String {
@@ -278,54 +396,85 @@ mod tests {
 
     #[test]
     fn lib2_084_files_are_read_ahead_at_first_and_the_head_start_is_the_burst() {
-        assert_eq!((START_BURST_SEC, COPY_BURST_SEC, HEAD_START_SEC), (12, 24, 12));
+        let o = LiveOptions::default();
+        assert_eq!((o.start_burst_sec, o.copy_burst_sec, o.head_start_sec), (12, 24, 12));
         assert!(run(&spec(), false).contains("-readrate 1 -readrate_initial_burst 12"));
         assert!(!run(&spec(), true).contains("initial_burst"));
+        assert!(run(&with(|o| o.start_burst_sec = 5), false).contains("-readrate_initial_burst 5"));
     }
 
     #[test]
     fn lib2_085_a_player_is_held_three_pieces_back_and_the_stream_ends_after_45_seconds_unasked() {
+        let o = LiveOptions::default();
+        assert_eq!((o.hold_back_pieces, o.idle_stop), (3, Duration::from_secs(45)));
         let text = "#EXTM3U\n#EXT-X-VERSION:6\n#EXTINF:4.0,\nseg00001.ts\n";
-        let got = player_playlist(text, 4);
+        let got = player_playlist(text, spec().hold_back_sec());
         assert!(got.contains("#EXT-X-START:TIME-OFFSET=-12,PRECISE=NO"), "{got}");
         assert!(got.contains("segments/seg00001.ts"));
-        assert_eq!(IDLE_STOP, Duration::from_secs(45));
+        assert_eq!(with(|o| o.hold_back_pieces = 2).hold_back_sec(), 8);
     }
 
     #[test]
     fn lib2_086_a_small_machine_makes_short_pieces_with_the_fastest_preset_and_at_most_720_lines() {
-        let small = LiveSpec { small: true, max_height: Some(1080), ..spec() };
-        let args = run(&small, false);
+        let mut s = small();
+        s.max_height = Some(1080);
+        let args = run(&s, false);
         assert!(args.contains("-hls_time 2"), "{args}");
         assert!(args.contains("-preset ultrafast"), "{args}");
         assert!(args.contains("min(ih,720)"), "{args}");
-        assert_eq!(LiveSpec { small: true, ..spec() }.height(), Some(720));
-        assert_eq!(LiveSpec { small: false, max_height: Some(480), ..spec() }.height(), Some(480));
+        assert_eq!(small().height(), Some(720));
+        let mut big = spec();
+        big.max_height = Some(480);
+        assert_eq!(big.height(), Some(480));
+        // A module that wants other small-machine settings gives them.
+        let own = with(|o| {
+            o.small_machine = Some(SmallMachine { segment_sec: 3, preset: "superfast".into(), max_height: 480 })
+        });
+        let args = run(&own, false);
+        assert!(
+            args.contains("-hls_time 3") && args.contains("-preset superfast") && args.contains("min(ih,480)"),
+            "{args}"
+        );
     }
 
     #[test]
     fn lib2_087_hdr_is_mapped_by_the_processor_on_a_machine_that_can_and_left_on_a_small_one() {
-        let hdr = LiveSpec { hdr: true, ..spec() };
+        let mut hdr = spec();
+        hdr.hdr = true;
         assert_eq!(hdr.tone_map(), ToneMap::Processor);
         assert!(run(&hdr, false).contains("tonemap=hable"));
-        let small = LiveSpec { small: true, ..hdr.clone() };
-        assert_eq!(small.tone_map(), ToneMap::Left);
-        assert!(!run(&small, false).contains("tonemap"));
+        let mut on_small = small();
+        on_small.hdr = true;
+        assert_eq!(on_small.tone_map(), ToneMap::Left);
+        assert!(!run(&on_small, false).contains("tonemap"));
         assert_eq!(spec().tone_map(), ToneMap::None);
+        // The module's own choice wins.
+        let mut chosen = with(|o| o.tone_map = ToneMapPolicy::Leave);
+        chosen.hdr = true;
+        assert_eq!(chosen.tone_map(), ToneMap::Left);
+        let mut forced = with(|o| {
+            o.tone_map = ToneMapPolicy::Map;
+            o.small_machine = Some(SmallMachine::default());
+        });
+        forced.hdr = true;
+        assert_eq!(forced.tone_map(), ToneMap::Processor);
     }
 
     #[test]
     fn lib2_088_five_tries_in_a_row_with_growing_waits_then_the_session_ends() {
-        let step = Duration::from_secs(1);
-        let waits: Vec<_> = (1..=6).map(|n| retry_wait(n, step)).collect();
+        let o = LiveOptions::default();
+        let waits: Vec<_> = (1..=6).map(|n| retry_wait(&o, n)).collect();
         assert_eq!(waits[0], Some(Duration::from_secs(1)));
         assert_eq!(waits[4], Some(Duration::from_secs(5)));
         assert_eq!(waits[5], None);
+        let own = LiveOptions { max_retries: 2, retry_step: Duration::from_secs(10), ..LiveOptions::default() };
+        assert_eq!((retry_wait(&own, 2), retry_wait(&own, 3)), (Some(Duration::from_secs(20)), None));
     }
 
     #[test]
     fn lib2_089_a_feed_keeps_the_time_of_each_picture() {
-        let feed = LiveSpec { feed: true, ..spec() };
+        let mut feed = spec();
+        feed.feed = true;
         let args = run(&feed, false);
         assert!(args.contains("-fps_mode:v vfr -enc_time_base:v 1:90000"), "{args}");
         assert!(args.contains("-f mpegts"), "a feed is a transport stream");
@@ -336,6 +485,10 @@ mod tests {
     fn lib2_090_the_sound_is_aac_at_160k_stereo_48k() {
         let args = run(&spec(), false);
         assert!(args.contains("-c:a aac -ac 2 -ar 48000 -b:a 160k"), "{args}");
+        let own = with(|o| {
+            o.audio = Audio { codec: "libopus".into(), bitrate: "96k".into(), channels: 1, sample_rate: 44100 }
+        });
+        assert!(run(&own, false).contains("-c:a libopus -ac 1 -ar 44100 -b:a 96k"));
     }
 
     #[test]
@@ -344,16 +497,20 @@ mod tests {
         assert!(args.contains("append_list+discont_start"), "{args}");
         assert!(args.contains("aresample=async=1:min_hard_comp=0.01:first_pts=0"));
         // A tuner's sound keeps its own times.
-        assert!(!run(&LiveSpec { feed: true, ..spec() }, true).contains("first_pts"));
+        let mut feed = spec();
+        feed.feed = true;
+        assert!(!run(&feed, true).contains("first_pts"));
     }
 
     #[test]
     fn the_window_and_start_over_decide_how_many_pieces_stay() {
         assert_eq!(spec().pieces(), 6);
         assert!(run(&spec(), false).contains("delete_segments"));
-        let all = LiveSpec { start_over: true, ..spec() };
+        let all = with(|o| o.start_over = true);
         assert_eq!(all.pieces(), 0);
         assert!(!run(&all, false).contains("delete_segments"));
+        assert_eq!(with(|o| o.preset = "medium".into()).options.preset, "medium");
+        assert!(run(&with(|o| o.preset = "medium".into()), false).contains("-preset medium"));
     }
 
     #[test]

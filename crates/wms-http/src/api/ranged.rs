@@ -206,6 +206,7 @@ mod tests {
 
     /// An answer already going out ends where it is when its playback does, however it ended.
     #[tokio::test]
+    #[allow(clippy::unwrap_used)]
     async fn an_answer_ends_when_its_playback_does() {
         use futures_util::StreamExt as _;
         let dir = tempfile::tempdir().unwrap();

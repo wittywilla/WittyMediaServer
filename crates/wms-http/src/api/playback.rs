@@ -349,7 +349,7 @@ impl App {
             method: PlaybackMethod::Transcode,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
-                detail: Some("A disc is converted as it plays.".to_owned()),
+                detail: "A disc is converted as it plays.".to_owned(),
             }],
             url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
             mime_type: HLS_TYPE.to_owned(),
@@ -504,9 +504,10 @@ impl PlaybackApi for App {
             video_track: body.video_track.and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
             file_parts: u32::try_from(files.len()).unwrap_or(1),
             measured_kbps: body.measured_kbps.and_then(|k| u32::try_from(k).ok()),
-            device_stream_mode: body.streaming.map(|m| match m {
-                StreamingMode::Standard => StreamMode::Standard,
-                StreamingMode::Robust => StreamMode::Robust,
+            device_stream_mode: body.streaming.and_then(|m| match m {
+                StreamingMode::Standard => Some(StreamMode::Standard),
+                StreamingMode::Robust => Some(StreamMode::Robust),
+                _ => None,
             }),
             ..PlanRequest::default()
         };

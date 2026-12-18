@@ -110,6 +110,7 @@ impl Engine {
 pub(crate) const DISC_SEGMENT_SEC: f64 = 4.0;
 
 /// A disc title that is being converted.
+#[derive(Debug)]
 pub(crate) struct DiscRun {
     pub dir: PathBuf,
     /// The playlist FFmpeg writes as it goes.

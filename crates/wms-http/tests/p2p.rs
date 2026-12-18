@@ -282,9 +282,9 @@ async fn an_invite_is_for_your_own_profile_or_one_you_look_after() {
     // A kids' profile, without a password.
     let for_kid = P2pInviteRequest { user_id: Some(kid.id.clone()), ..mine() };
     assert_eq!(owner.create_p2p_invite(&for_kid).await.unwrap().user.id, kid.id);
-    // Another adult's profile, or one that isn't there, isn't theirs to give away, and looks like none.
+    // Another adult's profile, or one that isn't there, isn't theirs to give away.
     let for_ada = P2pInviteRequest { user_id: Some(ada.id.clone()), ..mine() };
-    assert_eq!(code(owner.create_p2p_invite(&for_ada).await), "not_found");
+    assert_eq!(code(owner.create_p2p_invite(&for_ada).await), "forbidden");
     let nobody = P2pInviteRequest { user_id: Some("999".into()), ..mine() };
     assert_eq!(code(owner.create_p2p_invite(&nobody).await), "not_found");
     // An adult makes one for their own profile with no password, and cannot for another adult.

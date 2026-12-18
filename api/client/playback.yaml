@@ -149,6 +149,7 @@ paths:
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
         - { name: file, in: path, required: true, schema: { type: string } }
+        - { name: shiftMs, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 86400000 }, description: 'Moves every cue this much earlier, for a player whose clock starts that far into the film. WebVTT only.' }
       responses:
         '200':
           description: The subtitles.

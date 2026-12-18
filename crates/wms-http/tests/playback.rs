@@ -266,7 +266,7 @@ async fn songs_and_films_say_how_they_play() {
     // Only titles that play can be played, and nothing is made for a title nobody can see.
     let (status, refused) =
         post(&server, &format!("/api/v2/items/{show}/playback"), token, &json!({ "device": device })).await;
-    assert_eq!((status, refused["code"].as_str()), (400, Some("invalid")));
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("invalid")));
     let (status, _) = post(&server, "/api/v2/items/99999/playback", token, &json!({ "device": device })).await;
     assert_eq!(status, 404);
 }
@@ -356,7 +356,7 @@ async fn the_speed_test_sends_zeros_and_profiles_are_listed() {
     let token = server.token("owner").await;
     let token = token.expose();
     let (status, headers, body) = server.raw("GET", "/api/v2/playback/speedtest", Some(token), None).await;
-    assert_eq!((status, body.len()), (200, 512 * 1024));
+    assert_eq!((status.as_u16(), body.len()), (200, 512 * 1024));
     assert!(body.bytes().all(|b| b == 0));
     assert_eq!(headers["cache-control"], "no-store");
     let (_, _, body) = server.raw("GET", "/api/v2/playback/speedtest?kb=64", Some(token), None).await;
@@ -398,5 +398,5 @@ async fn playing_is_refused_when_time_is_up() {
     let device = json!({ "containers": [], "video": [], "audio": [], "subtitles": [], "hls": true });
     let (status, refused) =
         post(&server, &format!("/api/v2/items/{song}/playback"), token.expose(), &json!({ "device": device })).await;
-    assert_eq!((status, refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
 }

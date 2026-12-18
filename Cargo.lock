@@ -4821,6 +4821,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonschema",
+ "rcgen",
  "serde_json",
  "socket2",
  "tempfile",
@@ -4834,6 +4835,9 @@ dependencies = [
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-net",
+ "wms-notify",
+ "wms-remote",
  "wms-web",
 ]
 
@@ -5028,6 +5032,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "wms-db",
  "wms-net",
 ]
 
@@ -5071,6 +5076,8 @@ dependencies = [
  "wms-instance",
  "wms-log",
  "wms-media",
+ "wms-notify",
+ "wms-remote",
  "wms-update",
 ]
 

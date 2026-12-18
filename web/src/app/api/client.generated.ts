@@ -314,7 +314,11 @@ export interface AgeLimit {
   unrated: boolean
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | (string & {})
+
+export interface WatchedInput {
+  watched: boolean
+}
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
 
@@ -382,6 +386,130 @@ export interface LibraryInput {
   kind: LibraryKind
   /** Full paths of folders on the server's computer. */
   folders: string[]
+}
+
+export type LogoKind = 'studio' | 'network' | 'platform' | (string & {})
+
+/** pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone. */
+export type LogoStatus = 'pending' | 'found' | 'none' | 'text' | (string & {})
+
+export type LogoVariant = 'white' | 'dark' | 'original' | (string & {})
+
+export type LogoOwnVariant = 'white' | 'dark' | (string & {})
+
+/** auto lets the server choose. The others are for a picture it gets wrong. */
+export type LogoDraw = 'auto' | 'shape' | 'invert' | 'colour' | (string & {})
+
+/** unasked is not answered yet, or what was agreed to has changed and the question is to be asked again. */
+export type LogoConsent = 'yes' | 'no' | 'unasked' | (string & {})
+
+export interface LogoCounts {
+  pending: number
+  found: number
+  none: number
+  text: number
+}
+
+export interface LogoService {
+  consent: LogoConsent
+  /** Where logos are downloaded from, in words. */
+  source: string
+  /** The page that says what may be done with them. */
+  sourceUrl: string
+  counts?: LogoCounts
+}
+
+export interface LogoConsentInput {
+  accepted: boolean
+  /** With a no, also remove the logos that were downloaded. */
+  removeDownloaded?: boolean
+}
+
+export interface LogoRef {
+  kind: LogoKind
+  name: string
+}
+
+export interface LogoLookup {
+  logos: LogoRef[]
+}
+
+export interface Logo {
+  /** 0 for a name nobody has asked about. */
+  id: string
+  kind: LogoKind
+  name: string
+  status: LogoStatus
+  /** There is a picture to show. Without one, show the name. */
+  has: boolean
+  /** Goes up whenever its pictures change, so apps fetch them again. */
+  version: number
+  /** Its picture has a background of its own, so it is to be shown on a plate. */
+  opaque: boolean
+  draw?: LogoDraw
+  cut?: number
+  /** The versions an administrator uploaded. */
+  own?: LogoOwnVariant[]
+  /** Where it came from. */
+  source?: string
+  sourceUrl?: string
+  license?: string
+  licenseUrl?: string
+  credit?: string
+}
+
+export interface LogoList {
+  logos: Logo[]
+}
+
+export interface LogoPage {
+  logos: Logo[]
+  total: number
+}
+
+export interface ChannelCredit {
+  name: string
+  /** owner for a picture the owner chose, list for one from a channel list. */
+  source: string
+}
+
+export interface LogoCredits {
+  logos: Logo[]
+  channels: ChannelCredit[]
+}
+
+export interface LogoCandidate {
+  source: string
+  /** What a choice is made by. */
+  sourceId: string
+  name: string
+  note?: string
+  /** Only for getLogoPreview. */
+  imageUrl: string
+  pageUrl: string
+  license: string
+  licenseUrl?: string
+  credit?: string
+  /** Its name is the name asked about. */
+  exact: boolean
+}
+
+export interface LogoCandidates {
+  candidates: LogoCandidate[]
+  /** Logos of this kind already downloaded, to use again with copyFrom. */
+  downloaded: Logo[]
+}
+
+export interface LogoChange {
+  sourceId?: string
+  q?: string
+  copyFrom?: string
+  status?: LogoStatus
+}
+
+export interface LogoDrawing {
+  draw: LogoDraw
+  cut?: number
 }
 
 export interface PlaybackRequest {
@@ -818,6 +946,22 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  LogoRef: {
+    name: { minLength: 1, maxLength: 200 },
+  },
+  LogoLookup: {
+    logos: { maxItems: 200 },
+  },
+  Logo: {
+    cut: { minimum: 0, maximum: 255 },
+  },
+  LogoChange: {
+    sourceId: { maxLength: 500 },
+    q: { maxLength: 200 },
+  },
+  LogoDrawing: {
+    cut: { minimum: 0, maximum: 255 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -922,8 +1066,11 @@ export const LIMITS = {
 export interface ListItemsQuery {
   /** Only this library. */
   library?: string
+  /** Only this kind. */
+  kind?: ItemKind
   /** What is inside this item, such as a season's episodes. */
   parent?: string
+  /** Words from the title, the original title or the people in it. */
   search?: string
   sort?: ItemSort
   descending?: boolean
@@ -931,6 +1078,47 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `searchItems` can be asked. */
+export interface SearchItemsQuery {
+  q: string
+  /** Only this library. */
+  library?: string
+  /** Only this kind. */
+  kind?: ItemKind
+  /** 50 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listLogos` can be asked. */
+export interface ListLogosQuery {
+  kind?: LogoKind
+  /** Words from the name. */
+  q?: string
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getLogoPreview` can be asked. */
+export interface GetLogoPreviewQuery {
+  /** A candidate's imageUrl. */
+  src: string
+}
+
+/** What `getLogoImage` can be asked. */
+export interface GetLogoImageQuery {
+  /** white when left out. */
+  variant?: LogoVariant
+}
+
+/** What `listLogoCandidates` can be asked. */
+export interface ListLogoCandidatesQuery {
+  /** Other words to search by than the name. */
+  q?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1073,26 +1261,23 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
-/**
- * Titles, filtered and sorted by the server.
- *
- * Not built yet.
- */
+/** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
 
-/**
- * One title.
- *
- * Not built yet.
- */
+/** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
-/**
- * Keep where this account got to. Send it every 10 seconds and when stopping.
- *
- * Not built yet.
- */
+/** Where this account got to in a title. Nothing kept yet reads as the start. */
+export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
+
+/** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it. */
+export const markWatched = (http: Http, itemId: string, body: WatchedInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/watched`, body, options)
+
+/** Find titles by words from their name or their people, while typing. The last word may be a start. */
+export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -1115,6 +1300,62 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  * Not built yet.
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Whether logos are downloaded, from where, and how far the server has got. */
+export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
+
+/** Agree to downloading logos, or decline. Declining can also remove what was downloaded. */
+export const setLogoConsent = (http: Http, body: LogoConsentInput, options?: Options): Promise<LogoService> => http.json('PUT', '/logos/consent', body, options)
+
+/** What to show for many names at once. */
+export const lookupLogos = (http: Http, body: LogoLookup, options?: Options): Promise<LogoList> => http.json('POST', '/logos/lookup', body, options)
+
+/** Where every logo came from, as its licence asks. */
+export const getLogoCredits = (http: Http, options?: Options): Promise<LogoCredits> => http.json('GET', '/logos/credits', undefined, options)
+
+/** Every name the service knows, for an administrator to find one and change it. */
+export const listLogos = (http: Http, query?: ListLogosQuery, options?: Options): Promise<LogoPage> => http.json('GET', `/logos${search(query)}`, undefined, options)
+
+/**
+ * A picture a source offers, fetched by the server, so a browser never talks to the source.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLogoPreviewPath = (query: GetLogoPreviewQuery): string => `/logos/preview${search(query)}`
+
+/** A picture a source offers, fetched by the server, so a browser never talks to the source. */
+export const getLogoPreview = (http: Http, query: GetLogoPreviewQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoPreviewPath(query), undefined, options)
+
+/** One logo, with which of its versions are an administrator's own. */
+export const getLogo = (http: Http, logoId: string, options?: Options): Promise<Logo> => http.json('GET', `/logos/${segment(logoId)}`, undefined, options)
+
+/** Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it. */
+export const changeLogo = (http: Http, logoId: string, body: LogoChange, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}`, body, options)
+
+/**
+ * A logo's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getLogoImagePath = (logoId: string, query?: GetLogoImageQuery): string => `/logos/${segment(logoId)}/image${search(query)}`
+
+/** A logo's picture. */
+export const getLogoImage = (http: Http, logoId: string, query?: GetLogoImageQuery, options?: Options): Promise<Response> => http.raw('GET', getLogoImagePath(logoId, query), undefined, options)
+
+/** What a source has for this name, to choose from, and the logos already downloaded that could be used again. */
+export const listLogoCandidates = (http: Http, logoId: string, query?: ListLogoCandidatesQuery, options?: Options): Promise<LogoCandidates> => http.json('GET', `/logos/${segment(logoId)}/candidates${search(query)}`, undefined, options)
+
+/** Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB. */
+export const uploadLogo = (http: Http, logoId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/upload`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** How the white and dark versions are drawn. They are drawn again at once. */
+export const setLogoDrawing = (http: Http, logoId: string, body: LogoDrawing, options?: Options): Promise<Logo> => http.json('PUT', `/logos/${segment(logoId)}/drawing`, body, options)
+
+/** An administrator's own white or dark version, in place of the drawn one. */
+export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<Logo> => http.upload('PUT', `/logos/${segment(logoId)}/own/${segment(variant)}`, body, contentType, options).then(async (r) => (await r.json()) as Logo)
+
+/** Back to the drawn version. */
+export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

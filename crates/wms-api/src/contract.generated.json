@@ -988,7 +988,6 @@
         ],
         "summary": "Titles, filtered and sorted by the server.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "library",
@@ -997,6 +996,14 @@
               "type": "string"
             },
             "description": "Only this library."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            },
+            "description": "Only this kind."
           },
           {
             "name": "parent",
@@ -1012,7 +1019,8 @@
             "schema": {
               "type": "string",
               "maxLength": 200
-            }
+            },
+            "description": "Words from the title, the original title or the people in it."
           },
           {
             "name": "sort",
@@ -1074,7 +1082,6 @@
         ],
         "summary": "One title.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "itemId",
@@ -1103,6 +1110,39 @@
       }
     },
     "/items/{itemId}/progress": {
+      "get": {
+        "operationId": "getProgress",
+        "tags": [
+          "items"
+        ],
+        "summary": "Where this account got to in a title. Nothing kept yet reads as the start.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "put": {
         "operationId": "saveProgress",
         "tags": [
@@ -1110,7 +1150,6 @@
         ],
         "summary": "Keep where this account got to. Send it every 10 seconds and when stopping.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "itemId",
@@ -1134,6 +1173,117 @@
         "responses": {
           "204": {
             "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/watched": {
+      "put": {
+        "operationId": "markWatched",
+        "tags": [
+          "items"
+        ],
+        "summary": "Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Marked."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "searchItems",
+        "tags": [
+          "items"
+        ],
+        "summary": "Find titles by words from their name or their people, while typing. The last word may be a start.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            },
+            "description": "Only this kind."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "50 when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "The last page's nextCursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, by title.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1329,6 +1479,581 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/status": {
+      "get": {
+        "operationId": "getLogoService",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Whether logos are downloaded, from where, and how far the server has got.",
+        "description": "How many names are in each state is for administrators.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoService"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/consent": {
+      "put": {
+        "operationId": "setLogoConsent",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Agree to downloading logos, or decline. Declining can also remove what was downloaded.",
+        "description": "A logo that an administrator uploaded stays whatever is answered.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoConsentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The service, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoService"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/lookup": {
+      "post": {
+        "operationId": "lookupLogos",
+        "tags": [
+          "logos"
+        ],
+        "summary": "What to show for many names at once.",
+        "description": "Asking can start a search of the internet for a name nobody has asked about, so only an administrator's request adds names. For anyone else the answer is what is known already.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoLookup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One logo for each name asked, in the same order. One nobody knows has id 0.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/credits": {
+      "get": {
+        "operationId": "getLogoCredits",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Where every logo came from, as its licence asks.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The logos with a picture, and the channels with a picture of their own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoCredits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos": {
+      "get": {
+        "operationId": "listLogos",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Every name the service knows, for an administrator to find one and change it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LogoKind"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Words from the name."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/preview": {
+      "get": {
+        "operationId": "getLogoPreview",
+        "tags": [
+          "logos"
+        ],
+        "summary": "A picture a source offers, fetched by the server, so a browser never talks to the source.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "src",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "description": "A candidate's imageUrl."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {},
+              "image/gif": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}": {
+      "get": {
+        "operationId": "getLogo",
+        "tags": [
+          "logos"
+        ],
+        "summary": "One logo, with which of its versions are an administrator's own.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "changeLogo",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it.",
+        "description": "Say one of sourceId (with q, the words the candidates were searched by), copyFrom, or status. status text means the name alone, and pending means look again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}/image": {
+      "get": {
+        "operationId": "getLogoImage",
+        "tags": [
+          "logos"
+        ],
+        "summary": "A logo's picture.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LogoVariant"
+            },
+            "description": "white when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture, a PNG.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}/candidates": {
+      "get": {
+        "operationId": "listLogoCandidates",
+        "tags": [
+          "logos"
+        ],
+        "summary": "What a source has for this name, to choose from, and the logos already downloaded that could be used again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Other words to search by than the name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The candidates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoCandidates"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}/upload": {
+      "put": {
+        "operationId": "uploadLogo",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 8388608,
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/gif": {},
+            "image/webp": {},
+            "image/svg+xml": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}/drawing": {
+      "put": {
+        "operationId": "setLogoDrawing",
+        "tags": [
+          "logos"
+        ],
+        "summary": "How the white and dark versions are drawn. They are drawn again at once.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoDrawing"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Drawn.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logos/{logoId}/own/{variant}": {
+      "put": {
+        "operationId": "uploadOwnLogoVariant",
+        "tags": [
+          "logos"
+        ],
+        "summary": "An administrator's own white or dark version, in place of the drawn one.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 8388608,
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "white or dark."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/gif": {},
+            "image/webp": {},
+            "image/svg+xml": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeOwnLogoVariant",
+        "tags": [
+          "logos"
+        ],
+        "summary": "Back to the drawn version.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "white or dark."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logo"
                 }
               }
             }
@@ -3197,8 +3922,21 @@
           "artist",
           "album",
           "track",
-          "video"
+          "video",
+          "extra"
         ]
+      },
+      "WatchedInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "watched"
+        ],
+        "properties": {
+          "watched": {
+            "type": "boolean"
+          }
+        }
       },
       "ItemSort": {
         "type": "string",
@@ -3439,6 +4177,408 @@
               "minLength": 1,
               "maxLength": 4096
             }
+          }
+        }
+      },
+      "LogoKind": {
+        "type": "string",
+        "enum": [
+          "studio",
+          "network",
+          "platform"
+        ]
+      },
+      "LogoStatus": {
+        "type": "string",
+        "description": "pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone.",
+        "enum": [
+          "pending",
+          "found",
+          "none",
+          "text"
+        ]
+      },
+      "LogoVariant": {
+        "type": "string",
+        "enum": [
+          "white",
+          "dark",
+          "original"
+        ]
+      },
+      "LogoOwnVariant": {
+        "type": "string",
+        "enum": [
+          "white",
+          "dark"
+        ]
+      },
+      "LogoDraw": {
+        "type": "string",
+        "description": "auto lets the server choose. The others are for a picture it gets wrong.",
+        "enum": [
+          "auto",
+          "shape",
+          "invert",
+          "colour"
+        ]
+      },
+      "LogoConsent": {
+        "type": "string",
+        "description": "unasked is not answered yet, or what was agreed to has changed and the question is to be asked again.",
+        "enum": [
+          "yes",
+          "no",
+          "unasked"
+        ]
+      },
+      "LogoCounts": {
+        "type": "object",
+        "required": [
+          "pending",
+          "found",
+          "none",
+          "text"
+        ],
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "none": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LogoService": {
+        "type": "object",
+        "required": [
+          "consent",
+          "source",
+          "sourceUrl"
+        ],
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/LogoConsent"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where logos are downloaded from, in words."
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The page that says what may be done with them."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/LogoCounts"
+          }
+        }
+      },
+      "LogoConsentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "removeDownloaded": {
+            "type": "boolean",
+            "description": "With a no, also remove the logos that were downloaded."
+          }
+        }
+      },
+      "LogoRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LogoKind"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "LogoLookup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "logos"
+        ],
+        "properties": {
+          "logos": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/LogoRef"
+            }
+          }
+        }
+      },
+      "Logo": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "status",
+          "has",
+          "version",
+          "opaque"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "0 for a name nobody has asked about."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LogoKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LogoStatus"
+          },
+          "has": {
+            "type": "boolean",
+            "description": "There is a picture to show. Without one, show the name."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes up whenever its pictures change, so apps fetch them again."
+          },
+          "opaque": {
+            "type": "boolean",
+            "description": "Its picture has a background of its own, so it is to be shown on a plate."
+          },
+          "draw": {
+            "$ref": "#/components/schemas/LogoDraw"
+          },
+          "cut": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogoOwnVariant"
+            },
+            "description": "The versions an administrator uploaded."
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it came from."
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          }
+        }
+      },
+      "LogoList": {
+        "type": "object",
+        "required": [
+          "logos"
+        ],
+        "properties": {
+          "logos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Logo"
+            }
+          }
+        }
+      },
+      "LogoPage": {
+        "type": "object",
+        "required": [
+          "logos",
+          "total"
+        ],
+        "properties": {
+          "logos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Logo"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChannelCredit": {
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "owner for a picture the owner chose, list for one from a channel list."
+          }
+        }
+      },
+      "LogoCredits": {
+        "type": "object",
+        "required": [
+          "logos",
+          "channels"
+        ],
+        "properties": {
+          "logos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Logo"
+            }
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelCredit"
+            }
+          }
+        }
+      },
+      "LogoCandidate": {
+        "type": "object",
+        "required": [
+          "source",
+          "sourceId",
+          "name",
+          "imageUrl",
+          "pageUrl",
+          "license",
+          "exact"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "What a choice is made by."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "Only for getLogoPreview."
+          },
+          "pageUrl": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "exact": {
+            "type": "boolean",
+            "description": "Its name is the name asked about."
+          }
+        }
+      },
+      "LogoCandidates": {
+        "type": "object",
+        "required": [
+          "candidates",
+          "downloaded"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogoCandidate"
+            }
+          },
+          "downloaded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Logo"
+            },
+            "description": "Logos of this kind already downloaded, to use again with copyFrom."
+          }
+        }
+      },
+      "LogoChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "copyFrom": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LogoStatus"
+          }
+        }
+      },
+      "LogoDrawing": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draw"
+        ],
+        "properties": {
+          "draw": {
+            "$ref": "#/components/schemas/LogoDraw"
+          },
+          "cut": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 255
           }
         }
       },

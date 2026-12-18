@@ -196,6 +196,15 @@ impl IntoResponse for Problem {
     }
 }
 
+/// A body that is bytes as they are, with what they are.
+#[derive(Debug, Clone)]
+pub struct Upload {
+    /// The content type it came with, one the contract names.
+    pub content_type: String,
+    /// The bytes.
+    pub bytes: bytes::Bytes,
+}
+
 /// One request, after its caller was let in.
 #[derive(Debug)]
 pub struct Call {
@@ -220,14 +229,29 @@ impl Call {
         Ok(query)
     }
 
-    /// The body, checked against the contract.
-    pub async fn body<B: DeserializeOwned + Validate>(self) -> Result<B, Problem> {
+    /// What the request says its body is, without parameters, in lower case.
+    fn content_type(&self) -> String {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
-        // Anything but JSON is refused: a form on another site can send text, but not this type.
-        if !kind.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json") {
-            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
-                .detail("The Content-Type must be application/json."));
+        kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
+    }
+
+    /// A body that is bytes as they are, such as a picture, of one of the content types the contract names. Its size
+    /// is the operation's `x-witty-max-body`.
+    pub async fn upload(self, allowed: &[&str]) -> Result<Upload, Problem> {
+        let content_type = self.content_type();
+        if !allowed.contains(&content_type.as_str()) {
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "That kind of file isn't taken here",
+            )
+            .detail(format!("The Content-Type must be one of: {}.", allowed.join(", "))));
         }
+        Ok(Upload { content_type, bytes: self.read().await? })
+    }
+
+    /// The whole body, within the operation's limit and time.
+    async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
         let bytes = match tokio::time::timeout(self.operation.body_time(), read).await {
@@ -245,6 +269,17 @@ impl Call {
             Ok(Err(_)) => return Err(Problem::unreadable("It stopped part-way.".into())),
             Ok(Ok(body)) => body.to_bytes(),
         };
+        Ok(bytes)
+    }
+
+    /// The body, checked against the contract.
+    pub async fn body<B: DeserializeOwned + Validate>(self) -> Result<B, Problem> {
+        // Anything but JSON is refused: a form on another site can send text, but not this type.
+        if self.content_type() != "application/json" {
+            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
+                .detail("The Content-Type must be application/json."));
+        }
+        let bytes = self.read().await?;
         let mut json = serde_json::Deserializer::from_slice(&bytes);
         let body: B = serde_path_to_error::deserialize(&mut json).map_err(|e| {
             // serde's words can repeat a value from the body, which may be a password. Only its place is told.

@@ -177,16 +177,19 @@ paths:
     put:
       operationId: uploadLogo
       tags: [logos]
-      summary: Use a picture of the administrator's own for this name.
+      summary: Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.
       x-witty-auth: admin
-      x-witty-max-body: 12000000
+      x-witty-max-body: 8388608
       parameters:
         - { name: logoId, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
         content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LogoPicture' }
+          image/png: {}
+          image/jpeg: {}
+          image/gif: {}
+          image/webp: {}
+          image/svg+xml: {}
       responses:
         '200':
           description: Kept.
@@ -220,15 +223,18 @@ paths:
       tags: [logos]
       summary: An administrator's own white or dark version, in place of the drawn one.
       x-witty-auth: admin
-      x-witty-max-body: 12000000
+      x-witty-max-body: 8388608
       parameters:
         - { name: logoId, in: path, required: true, schema: { type: string } }
-        - { name: variant, in: path, required: true, schema: { $ref: '#/components/schemas/LogoOwnVariant' } }
+        - { name: variant, in: path, required: true, schema: { type: string }, description: white or dark. }
       requestBody:
         required: true
         content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LogoPicture' }
+          image/png: {}
+          image/jpeg: {}
+          image/gif: {}
+          image/webp: {}
+          image/svg+xml: {}
       responses:
         '200':
           description: Kept.
@@ -243,7 +249,7 @@ paths:
       x-witty-auth: admin
       parameters:
         - { name: logoId, in: path, required: true, schema: { type: string } }
-        - { name: variant, in: path, required: true, schema: { $ref: '#/components/schemas/LogoOwnVariant' } }
+        - { name: variant, in: path, required: true, schema: { type: string }, description: white or dark. }
       responses:
         '200':
           description: Removed.
@@ -273,7 +279,7 @@ components:
     LogoConsent:
       type: string
       description: unasked is not answered yet, or what was agreed to has changed and the question is to be asked again.
-      enum: [yes, no, unasked]
+      enum: ['yes', 'no', unasked]
     LogoCounts:
       type: object
       required: [pending, found, none, text]
@@ -287,7 +293,7 @@ components:
       required: [consent, source, sourceUrl]
       properties:
         consent: { $ref: '#/components/schemas/LogoConsent' }
-        source: { type: string, description: Where logos are downloaded from, in words. }
+        source: { type: string, description: 'Where logos are downloaded from, in words.' }
         sourceUrl: { type: string, description: The page that says what may be done with them. }
         counts: { $ref: '#/components/schemas/LogoCounts' }
     LogoConsentInput:
@@ -296,7 +302,7 @@ components:
       required: [accepted]
       properties:
         accepted: { type: boolean }
-        removeDownloaded: { type: boolean, description: With a no, also remove the logos that were downloaded. }
+        removeDownloaded: { type: boolean, description: 'With a no, also remove the logos that were downloaded.' }
     LogoRef:
       type: object
       additionalProperties: false
@@ -318,9 +324,9 @@ components:
         kind: { $ref: '#/components/schemas/LogoKind' }
         name: { type: string }
         status: { $ref: '#/components/schemas/LogoStatus' }
-        has: { type: boolean, description: There is a picture to show. Without one, show the name. }
-        version: { type: integer, format: int64, description: Goes up whenever its pictures change, so apps fetch them again. }
-        opaque: { type: boolean, description: Its picture has a background of its own, so it is to be shown on a plate. }
+        has: { type: boolean, description: 'There is a picture to show. Without one, show the name.' }
+        version: { type: integer, format: int64, description: 'Goes up whenever its pictures change, so apps fetch them again.' }
+        opaque: { type: boolean, description: 'Its picture has a background of its own, so it is to be shown on a plate.' }
         draw: { $ref: '#/components/schemas/LogoDraw' }
         cut: { type: integer, format: int32, minimum: 0, maximum: 255 }
         own: { type: array, items: { $ref: '#/components/schemas/LogoOwnVariant' }, description: The versions an administrator uploaded. }
@@ -371,7 +377,7 @@ components:
       required: [candidates, downloaded]
       properties:
         candidates: { type: array, items: { $ref: '#/components/schemas/LogoCandidate' } }
-        downloaded: { type: array, items: { $ref: '#/components/schemas/Logo' }, description: Logos of this kind already downloaded, to use again with copyFrom. }
+        downloaded: { type: array, items: { $ref: '#/components/schemas/Logo' }, description: 'Logos of this kind already downloaded, to use again with copyFrom.' }
     LogoChange:
       type: object
       additionalProperties: false
@@ -380,12 +386,6 @@ components:
         q: { type: string, maxLength: 200 }
         copyFrom: { type: string }
         status: { $ref: '#/components/schemas/LogoStatus' }
-    LogoPicture:
-      type: object
-      additionalProperties: false
-      required: [data]
-      properties:
-        data: { type: string, maxLength: 11200000, description: 'The picture, up to 8 MB, in base64.' }
     LogoDrawing:
       type: object
       additionalProperties: false

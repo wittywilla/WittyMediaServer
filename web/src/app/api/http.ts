@@ -10,6 +10,8 @@ export interface Http {
   json<T>(method: string, path: string, body?: unknown, options?: Options): Promise<T>
   none(method: string, path: string, body?: unknown, options?: Options): Promise<void>
   raw(method: string, path: string, body?: unknown, options?: Options): Promise<Response>
+  /** Sends bytes as they are, with their content type, such as a picture to keep. */
+  upload(method: string, path: string, body: Blob | ArrayBuffer | Uint8Array, contentType: string, options?: Options): Promise<Response>
 }
 
 export const BASE = '/api/v2'
@@ -48,11 +50,12 @@ type Settings = {
 
 /** The server this page came from. */
 export function connect(settings: Settings = {}): Http {
-  const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false): Promise<Response> => {
+  const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false, contentType?: string): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (body !== undefined) headers['Content-Type'] = contentType ?? 'application/json'
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token
-    const request = { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: options?.signal, credentials: 'same-origin' as const }
+    const sent = body === undefined ? undefined : contentType ? body as BodyInit : JSON.stringify(body)
+    const request = { method, headers, body: sent, signal: options?.signal, credentials: 'same-origin' as const }
     let answer: Response
     try {
       answer = await (settings.fetch ?? fetch)(BASE + path, request)
@@ -64,7 +67,7 @@ export function connect(settings: Settings = {}): Http {
     const said = await answer.json().catch(() => null) as { code?: string; title?: string; detail?: string; fix?: string; field?: string } | null
     if (answer.status === 401) settings.signedOut?.()
     if (answer.status === 403 && said?.code === 'confirm_needed' && !again && settings.confirm && await settings.confirm()) {
-      return raw(method, path, body, options, true)
+      return raw(method, path, body, options, true, contentType)
     }
     const wait = Number(answer.headers.get('Retry-After')) || undefined
     throw new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', { field: said?.field, fix: said?.fix, wait })
@@ -73,5 +76,6 @@ export function connect(settings: Settings = {}): Http {
     raw: (method, path, body, options) => raw(method, path, body, options),
     json: async <T>(method: string, path: string, body?: unknown, options?: Options) => (await raw(method, path, body, options)).json() as Promise<T>,
     none: async (method, path, body, options) => { await raw(method, path, body, options) },
+    upload: (method, path, body, contentType, options) => raw(method, path, body, options, false, contentType),
   }
 }

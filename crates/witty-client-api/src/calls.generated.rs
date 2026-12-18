@@ -162,24 +162,33 @@ impl<T: Transport> Client<T> {
     }
 
     /// Titles, filtered and sorted by the server.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
     }
 
     /// One title.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn get_item(&self, item_id: &str) -> Result<Item, Error> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
+    /// Where this account got to in a title. Nothing kept yet reads as the start.
+    pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
+        self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
+    }
+
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
+    }
+
+    /// Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
+    pub async fn mark_watched(&self, item_id: &str, body: &WatchedInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "watched"])?, Some(body)).await
+    }
+
+    /// Find titles by words from their name or their people, while typing. The last word may be a start.
+    pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
+        self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
     /// The libraries this account may open.
@@ -212,6 +221,90 @@ impl<T: Transport> Client<T> {
     /// Planned: the server answers 501 for now.
     pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Whether logos are downloaded, from where, and how far the server has got.
+    pub async fn get_logo_service(&self) -> Result<LogoService, Error> {
+        self.send(Method::GET, path(&["logos", "status"])?, None::<&()>).await
+    }
+
+    /// Agree to downloading logos, or decline. Declining can also remove what was downloaded.
+    pub async fn set_logo_consent(&self, body: &LogoConsentInput) -> Result<LogoService, Error> {
+        self.send(Method::PUT, path(&["logos", "consent"])?, Some(body)).await
+    }
+
+    /// What to show for many names at once.
+    pub async fn lookup_logos(&self, body: &LogoLookup) -> Result<LogoList, Error> {
+        self.send(Method::POST, path(&["logos", "lookup"])?, Some(body)).await
+    }
+
+    /// Where every logo came from, as its licence asks.
+    pub async fn get_logo_credits(&self) -> Result<LogoCredits, Error> {
+        self.send(Method::GET, path(&["logos", "credits"])?, None::<&()>).await
+    }
+
+    /// Every name the service knows, for an administrator to find one and change it.
+    pub async fn list_logos(&self, query: &ListLogosQuery) -> Result<LogoPage, Error> {
+        self.send(Method::GET, with_query(path(&["logos"])?, query)?, None::<&()>).await
+    }
+
+    /// A picture a source offers, fetched by the server, so a browser never talks to the source.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_preview_path(&self, query: &GetLogoPreviewQuery) -> Result<String, Error> {
+        with_query(path(&["logos", "preview"])?, query)
+    }
+
+    /// One logo, with which of its versions are an administrator's own.
+    pub async fn get_logo(&self, logo_id: &str) -> Result<Logo, Error> {
+        self.send(Method::GET, path(&["logos", logo_id])?, None::<&()>).await
+    }
+
+    /// Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it.
+    pub async fn change_logo(&self, logo_id: &str, body: &LogoChange) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id])?, Some(body)).await
+    }
+
+    /// A logo's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_image_path(&self, logo_id: &str, query: &GetLogoImageQuery) -> Result<String, Error> {
+        with_query(path(&["logos", logo_id, "image"])?, query)
+    }
+
+    /// What a source has for this name, to choose from, and the logos already downloaded that could be used again.
+    pub async fn list_logo_candidates(
+        &self,
+        logo_id: &str,
+        query: &ListLogoCandidatesQuery,
+    ) -> Result<LogoCandidates, Error> {
+        self.send(Method::GET, with_query(path(&["logos", logo_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
+    /// Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.
+    pub async fn upload_logo(&self, logo_id: &str, content_type: &str, body: bytes::Bytes) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "upload"])?, content_type, body).await
+    }
+
+    /// How the white and dark versions are drawn. They are drawn again at once.
+    pub async fn set_logo_drawing(&self, logo_id: &str, body: &LogoDrawing) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id, "drawing"])?, Some(body)).await
+    }
+
+    /// An administrator's own white or dark version, in place of the drawn one.
+    pub async fn upload_own_logo_variant(
+        &self,
+        logo_id: &str,
+        variant: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "own", variant])?, content_type, body).await
+    }
+
+    /// Back to the drawn version.
+    pub async fn remove_own_logo_variant(&self, logo_id: &str, variant: &str) -> Result<Logo, Error> {
+        self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.

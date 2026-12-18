@@ -71,6 +71,40 @@ impl<T: Transport> Client<T> {
         self.exchange(method, path, body).await.map(drop)
     }
 
+    /// Sends bytes as they are, with what they are, and reads a JSON answer.
+    pub(crate) async fn upload<A: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: String,
+        content_type: &str,
+        body: Bytes,
+    ) -> Result<A, Error> {
+        let answer = self.upload_raw(method, path, content_type, body).await?;
+        serde_json::from_slice(&answer).map_err(|e| Error::Contract(e.to_string()))
+    }
+
+    /// The same, for an answer with nothing in it.
+    pub(crate) async fn upload_empty(
+        &self,
+        method: Method,
+        path: String,
+        content_type: &str,
+        body: Bytes,
+    ) -> Result<(), Error> {
+        self.upload_raw(method, path, content_type, body).await.map(drop)
+    }
+
+    /// The same, for an answer that is read as it came.
+    pub(crate) async fn upload_raw(
+        &self,
+        method: Method,
+        path: String,
+        content_type: &str,
+        body: Bytes,
+    ) -> Result<Bytes, Error> {
+        self.request(method, path, Some((content_type, body))).await
+    }
+
     /// The answer's bytes, as they came.
     pub(crate) async fn exchange(
         &self,
@@ -78,6 +112,17 @@ impl<T: Transport> Client<T> {
         path: String,
         body: Option<&impl Serialize>,
     ) -> Result<Bytes, Error> {
+        let body = match body {
+            Some(body) => Some((
+                "application/json",
+                Bytes::from(serde_json::to_vec(body).map_err(|e| Error::Contract(e.to_string()))?),
+            )),
+            None => None,
+        };
+        self.request(method, path, body).await
+    }
+
+    async fn request(&self, method: Method, path: String, body: Option<(&str, Bytes)>) -> Result<Bytes, Error> {
         let contract = |e: &dyn std::fmt::Display| Error::Contract(e.to_string());
         let mut request = Request::builder().method(method).uri(path).header(header::ACCEPT, "application/json");
         if let Some(token) = &self.token {
@@ -86,9 +131,9 @@ impl<T: Transport> Client<T> {
             request = request.header(header::AUTHORIZATION, value);
         }
         let body = match body {
-            Some(body) => {
-                request = request.header(header::CONTENT_TYPE, "application/json");
-                Bytes::from(serde_json::to_vec(body).map_err(|e| contract(&e))?)
+            Some((content_type, body)) => {
+                request = request.header(header::CONTENT_TYPE, content_type);
+                body
             }
             None => Bytes::new(),
         };

@@ -1342,6 +1342,9 @@ pub enum ItemKind {
     /// `video`
     #[serde(rename = "video")]
     Video,
+    /// `extra`
+    #[serde(rename = "extra")]
+    Extra,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -1359,6 +1362,7 @@ impl ItemKind {
             Self::Album => "album",
             Self::Track => "track",
             Self::Video => "video",
+            Self::Extra => "extra",
             Self::Unknown => "unknown",
         }
     }
@@ -1368,10 +1372,24 @@ impl Validate for ItemKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
             Self::Unknown => {
-                Err(Invalid::new(at, "must be one of movie, show, season, episode, artist, album, track, video"))
+                Err(Invalid::new(at, "must be one of movie, show, season, episode, artist, album, track, video, extra"))
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// `WatchedInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchedInput {
+    /// `watched`
+    pub watched: bool,
+}
+
+impl Validate for WatchedInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
     }
 }
 
@@ -1738,6 +1756,635 @@ impl Validate for LibraryInput {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// `LogoKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoKind {
+    /// `studio`
+    #[serde(rename = "studio")]
+    Studio,
+    /// `network`
+    #[serde(rename = "network")]
+    Network,
+    /// `platform`
+    #[serde(rename = "platform")]
+    Platform,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Studio => "studio",
+            Self::Network => "network",
+            Self::Platform => "platform",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of studio, network, platform")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoStatus {
+    /// `pending`
+    #[serde(rename = "pending")]
+    Pending,
+    /// `found`
+    #[serde(rename = "found")]
+    Found,
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// `text`
+    #[serde(rename = "text")]
+    Text,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoStatus {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Found => "found",
+            Self::None => "none",
+            Self::Text => "text",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of pending, found, none, text")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LogoVariant`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoVariant {
+    /// `white`
+    #[serde(rename = "white")]
+    White,
+    /// `dark`
+    #[serde(rename = "dark")]
+    Dark,
+    /// `original`
+    #[serde(rename = "original")]
+    Original,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoVariant {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Dark => "dark",
+            Self::Original => "original",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoVariant {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of white, dark, original")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LogoOwnVariant`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoOwnVariant {
+    /// `white`
+    #[serde(rename = "white")]
+    White,
+    /// `dark`
+    #[serde(rename = "dark")]
+    Dark,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoOwnVariant {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Dark => "dark",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoOwnVariant {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of white, dark")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// auto lets the server choose. The others are for a picture it gets wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoDraw {
+    /// `auto`
+    #[serde(rename = "auto")]
+    Auto,
+    /// `shape`
+    #[serde(rename = "shape")]
+    Shape,
+    /// `invert`
+    #[serde(rename = "invert")]
+    Invert,
+    /// `colour`
+    #[serde(rename = "colour")]
+    Colour,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoDraw {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Shape => "shape",
+            Self::Invert => "invert",
+            Self::Colour => "colour",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoDraw {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of auto, shape, invert, colour")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// unasked is not answered yet, or what was agreed to has changed and the question is to be asked again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LogoConsent {
+    /// `yes`
+    #[serde(rename = "yes")]
+    Yes,
+    /// `no`
+    #[serde(rename = "no")]
+    No,
+    /// `unasked`
+    #[serde(rename = "unasked")]
+    Unasked,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LogoConsent {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+            Self::Unasked => "unasked",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LogoConsent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of yes, no, unasked")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LogoCounts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoCounts {
+    /// `pending`
+    pub pending: i64,
+    /// `found`
+    pub found: i64,
+    /// `none`
+    pub none: i64,
+    /// `text`
+    pub text: i64,
+}
+
+impl Validate for LogoCounts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LogoService`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoService {
+    /// `consent`
+    pub consent: LogoConsent,
+    /// Where logos are downloaded from, in words.
+    pub source: String,
+    /// The page that says what may be done with them.
+    #[serde(rename = "sourceUrl")]
+    pub source_url: String,
+    /// `counts`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<LogoCounts>,
+}
+
+impl Validate for LogoService {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.consent;
+        v.validate(&format!("{at}/consent"))?;
+
+        if let Some(v) = &self.counts {
+            v.validate(&format!("{at}/counts"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LogoConsentInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogoConsentInput {
+    /// `accepted`
+    pub accepted: bool,
+    /// With a no, also remove the logos that were downloaded.
+    #[serde(rename = "removeDownloaded")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_downloaded: Option<bool>,
+}
+
+impl Validate for LogoConsentInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LogoRef`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogoRef {
+    /// `kind`
+    pub kind: LogoKind,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for LogoRef {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.name;
+        check::length(v, Some(1), Some(200), &format!("{at}/name"))?;
+
+        Ok(())
+    }
+}
+
+/// `LogoLookup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogoLookup {
+    /// `logos`
+    pub logos: Vec<LogoRef>,
+}
+
+impl Validate for LogoLookup {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.logos;
+        check::count(v.len(), None, Some(200), &format!("{at}/logos"))?;
+        {
+            let at = &format!("{at}/logos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `Logo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Logo {
+    /// 0 for a name nobody has asked about.
+    pub id: String,
+    /// `kind`
+    pub kind: LogoKind,
+    /// `name`
+    pub name: String,
+    /// `status`
+    pub status: LogoStatus,
+    /// There is a picture to show. Without one, show the name.
+    pub has: bool,
+    /// Goes up whenever its pictures change, so apps fetch them again.
+    pub version: i64,
+    /// Its picture has a background of its own, so it is to be shown on a plate.
+    pub opaque: bool,
+    /// `draw`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draw: Option<LogoDraw>,
+    /// `cut`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<i32>,
+    /// The versions an administrator uploaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<Vec<LogoOwnVariant>>,
+    /// Where it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// `sourceUrl`
+    #[serde(rename = "sourceUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// `license`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// `licenseUrl`
+    #[serde(rename = "licenseUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_url: Option<String>,
+    /// `credit`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+}
+
+impl Validate for Logo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.status;
+        v.validate(&format!("{at}/status"))?;
+
+        if let Some(v) = &self.draw {
+            v.validate(&format!("{at}/draw"))?;
+        }
+        if let Some(v) = &self.cut {
+            check::range(i64::from(*v), Some(0), Some(255), &format!("{at}/cut"))?;
+        }
+        if let Some(v) = &self.own {
+            {
+                let at = &format!("{at}/own");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `LogoList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoList {
+    /// `logos`
+    pub logos: Vec<Logo>,
+}
+
+impl Validate for LogoList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.logos;
+        {
+            let at = &format!("{at}/logos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `LogoPage`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoPage {
+    /// `logos`
+    pub logos: Vec<Logo>,
+    /// `total`
+    pub total: i64,
+}
+
+impl Validate for LogoPage {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.logos;
+        {
+            let at = &format!("{at}/logos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ChannelCredit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChannelCredit {
+    /// `name`
+    pub name: String,
+    /// owner for a picture the owner chose, list for one from a channel list.
+    pub source: String,
+}
+
+impl Validate for ChannelCredit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LogoCredits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoCredits {
+    /// `logos`
+    pub logos: Vec<Logo>,
+    /// `channels`
+    pub channels: Vec<ChannelCredit>,
+}
+
+impl Validate for LogoCredits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.logos;
+        {
+            let at = &format!("{at}/logos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.channels;
+        {
+            let at = &format!("{at}/channels");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `LogoCandidate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoCandidate {
+    /// `source`
+    pub source: String,
+    /// What a choice is made by.
+    #[serde(rename = "sourceId")]
+    pub source_id: String,
+    /// `name`
+    pub name: String,
+    /// `note`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Only for getLogoPreview.
+    #[serde(rename = "imageUrl")]
+    pub image_url: String,
+    /// `pageUrl`
+    #[serde(rename = "pageUrl")]
+    pub page_url: String,
+    /// `license`
+    pub license: String,
+    /// `licenseUrl`
+    #[serde(rename = "licenseUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_url: Option<String>,
+    /// `credit`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// Its name is the name asked about.
+    pub exact: bool,
+}
+
+impl Validate for LogoCandidate {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LogoCandidates`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogoCandidates {
+    /// `candidates`
+    pub candidates: Vec<LogoCandidate>,
+    /// Logos of this kind already downloaded, to use again with copyFrom.
+    pub downloaded: Vec<Logo>,
+}
+
+impl Validate for LogoCandidates {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.candidates;
+        {
+            let at = &format!("{at}/candidates");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.downloaded;
+        {
+            let at = &format!("{at}/downloaded");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `LogoChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LogoChange {
+    /// `sourceId`
+    #[serde(rename = "sourceId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    /// `q`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    /// `copyFrom`
+    #[serde(rename = "copyFrom")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_from: Option<String>,
+    /// `status`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<LogoStatus>,
+}
+
+impl Validate for LogoChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.source_id {
+            check::length(v, None, Some(500), &format!("{at}/sourceId"))?;
+        }
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(200), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.status {
+            v.validate(&format!("{at}/status"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LogoDrawing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogoDrawing {
+    /// `draw`
+    pub draw: LogoDraw,
+    /// `cut`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<i32>,
+}
+
+impl Validate for LogoDrawing {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.draw;
+        v.validate(&format!("{at}/draw"))?;
+
+        if let Some(v) = &self.cut {
+            check::range(i64::from(*v), Some(0), Some(255), &format!("{at}/cut"))?;
+        }
         Ok(())
     }
 }
@@ -3391,10 +4038,13 @@ pub struct ListItemsQuery {
     /// Only this library.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
+    /// Only this kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ItemKind>,
     /// What is inside this item, such as a season's episodes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
-    /// `search`
+    /// Words from the title, the original title or the people in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
     /// `sort`
@@ -3413,6 +4063,9 @@ pub struct ListItemsQuery {
 
 impl Validate for ListItemsQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
         if let Some(v) = &self.search {
             check::length(v, None, Some(200), &format!("{at}/search"))?;
         }
@@ -3424,6 +4077,133 @@ impl Validate for ListItemsQuery {
         }
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `searchItems` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchItemsQuery {
+    /// `q`
+    pub q: String,
+    /// Only this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Only this kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ItemKind>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// The last page's nextCursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
+impl Validate for SearchItemsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.q;
+        check::length(v, Some(1), Some(200), &format!("{at}/q"))?;
+
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.cursor {
+            check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listLogos` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListLogosQuery {
+    /// `kind`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<LogoKind>,
+    /// Words from the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    /// 100 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// `offset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i32>,
+}
+
+impl Validate for ListLogosQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(200), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.offset {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getLogoPreview` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetLogoPreviewQuery {
+    /// A candidate's imageUrl.
+    pub src: String,
+}
+
+impl Validate for GetLogoPreviewQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.src;
+        check::length(v, Some(1), Some(2048), &format!("{at}/src"))?;
+
+        Ok(())
+    }
+}
+
+/// What `getLogoImage` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetLogoImageQuery {
+    /// white when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<LogoVariant>,
+}
+
+impl Validate for GetLogoImageQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.variant {
+            v.validate(&format!("{at}/variant"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listLogoCandidates` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListLogoCandidatesQuery {
+    /// Other words to search by than the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+}
+
+impl Validate for ListLogoCandidatesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(200), &format!("{at}/q"))?;
         }
         Ok(())
     }

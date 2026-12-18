@@ -126,7 +126,7 @@ async fn health_fix_makes_the_rest_copies_of_the_first() {
     let [a, b, _, _, kite] = add(&w.db).await;
     w.library.make_versions(&[kite, a, b]).await.unwrap();
     assert_eq!(w.library.attached_to(&w.admin, kite, Some(Link::Version)).await.unwrap().len(), 2);
-    assert_eq!(titles(&w).await, ["Kite"]);
+    assert_eq!(titles(&w).await, ["Kite", "Pilot"]);
 }
 
 #[tokio::test]

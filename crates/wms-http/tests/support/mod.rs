@@ -27,6 +27,10 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    /// Private connections, when the server was started with them.
+    pub p2p: Option<wms_p2p::Service>,
+    /// What the service's helper was told, when it was.
+    pub helper: Option<wms_p2p::FakeHelper>,
     pub network: wms_http::Network,
     _folder: TempDir,
 }
@@ -98,14 +102,29 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_full(setup_from_home, false).await
+    }
+
+    /// With private connections, whose helper is a fake that records what it is told.
+    pub async fn start_p2p() -> Server {
+        Server::start_full(false, true).await
+    }
+
+    async fn start_full(setup_from_home: bool, p2p: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let helper = wms_p2p::FakeHelper::new();
+        let service = if p2p { Some(wms_p2p::Service::start(db, std::sync::Arc::new(helper.clone())).await.unwrap()) } else { None };
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
-        tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        let mut app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
+        if let Some(service) = service.clone() {
+            app = app.p2p(service);
+        }
+        tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+        Server { address, core, p2p: service, helper: p2p.then_some(helper), network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

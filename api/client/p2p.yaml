@@ -479,7 +479,7 @@ components:
       properties:
         ok: { type: boolean }
         error: { type: string }
-        allows: { type: string, description: What the relay allows, in words. }
+        allows: { type: string, description: 'What the relay allows, in words.' }
     P2pStep:
       type: object
       required: [id, title]
@@ -498,7 +498,7 @@ components:
         kind: { type: string, enum: [invite, code, connect] }
         ok: { type: boolean }
         step: { type: string, description: The step that failed. }
-        title: { type: string, description: The step that failed, in words. }
+        title: { type: string, description: 'The step that failed, in words.' }
         code: { type: string, description: A stable name for why. }
         reason: { type: string }
         path: { type: string }

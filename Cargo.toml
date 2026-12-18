@@ -23,13 +23,13 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-config = { path = "crates/wms-config" }
@@ -41,7 +41,7 @@ wms-log = { path = "crates/wms-log" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "a51428842e4bfe7954680f2e6d7b0afd398547dd" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
 
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }

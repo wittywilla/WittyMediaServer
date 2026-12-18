@@ -32,4 +32,4 @@ wms-db.workspace = true
 [dev-dependencies]
 sha2.workspace = true
 witty-engine.workspace = true
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }

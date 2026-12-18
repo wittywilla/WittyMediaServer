@@ -12,7 +12,7 @@ use wms_api::Problem;
 use wms_library::{self as lib, LyricsFound, Song, Words};
 
 use super::*;
-use crate::{App, Scan};
+use crate::{App, Caller, Scan};
 
 /// What the lyrics service is asked at.
 const SERVICE: &str = "https://lrclib.net";

@@ -5,7 +5,7 @@
 
 use serde_json::json;
 use witty_client_api::types::Settings;
-use witty_screens::{Item, Page, Props};
+use witty_screens::{Item, Page, Props, PropsExt};
 use wms_core::ratings::RATING_COUNTRIES;
 use wms_screens::Ask;
 

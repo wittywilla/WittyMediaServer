@@ -475,7 +475,7 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
             &made.id,
             &Limits {
                 ages: Some(AgeLimit { age: 7, unrated: false }),
-                library_ids: Some([1, 2, 3, 4].into_iter().collect()),
+                library_ids: Some(["1", "2", "3", "4"].map(String::from).to_vec()),
                 ..Limits::default()
             },
         )

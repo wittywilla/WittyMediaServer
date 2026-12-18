@@ -96,7 +96,8 @@ async fn while_it_is_off_nothing_runs_and_the_answers_say_so() {
     assert!(!info.enabled && info.server_id.is_none() && info.addrs.is_none());
     let settings = owner.get_p2p_settings().await.unwrap();
     assert!(!settings.running && !settings.settings.enabled && settings.settings.devices_only);
-    assert!(settings.server_id.is_none() && settings.third_parties.is_empty());
+    // The page lists who would be contacted before the owner accepts it, so it is there while off.
+    assert!(settings.server_id.is_none() && !settings.third_parties.is_empty());
     let status = owner.get_p2p_status().await.unwrap();
     assert!(!status.running && status.node.is_none() && status.verdict.is_none());
     assert!(!status.steps.is_empty());
@@ -281,16 +282,16 @@ async fn an_invite_is_for_your_own_profile_or_one_you_look_after() {
     // A kids' profile, without a password.
     let for_kid = P2pInviteRequest { user_id: Some(kid.id.clone()), ..mine() };
     assert_eq!(owner.create_p2p_invite(&for_kid).await.unwrap().user.id, kid.id);
-    // Another adult's profile, or one that isn't there, isn't theirs to give away.
+    // Another adult's profile, or one that isn't there, isn't theirs to give away, and looks like none.
     let for_ada = P2pInviteRequest { user_id: Some(ada.id.clone()), ..mine() };
-    assert_eq!(code(owner.create_p2p_invite(&for_ada).await), "forbidden");
+    assert_eq!(code(owner.create_p2p_invite(&for_ada).await), "not_found");
     let nobody = P2pInviteRequest { user_id: Some("999".into()), ..mine() };
     assert_eq!(code(owner.create_p2p_invite(&nobody).await), "not_found");
     // An adult makes one for their own profile with no password, and cannot for another adult.
     let adult = server.sign_in("ada").await;
     assert_eq!(adult.create_p2p_invite(&mine()).await.unwrap().user.id, ada.id);
     let for_owner = P2pInviteRequest { user_id: Some(me.id.clone()), ..mine() };
-    assert_eq!(code(adult.create_p2p_invite(&for_owner).await), "forbidden");
+    assert_eq!(code(adult.create_p2p_invite(&for_owner).await), "not_found");
     // A kids' profile can't invite at all.
     let tapped = Credentials { name: "kid".into(), password: None, code: None, device: "test".into() };
     let kids = server.client().with_token(server.client().create_session(&tapped).await.unwrap().token);
@@ -438,5 +439,5 @@ async fn a_request_through_the_helper_is_never_from_home() {
     let (status, _, text) = server.send_json("POST", path, &through, body).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "from away, the setup code is needed: {text}");
     let (status, _, text) = server.send_json("POST", path, &[], body).await;
-    assert_eq!(status, StatusCode::OK, "from this computer it is not: {text}");
+    assert_eq!(status, StatusCode::CREATED, "from this computer it is not: {text}");
 }

@@ -453,7 +453,11 @@ impl P2pApi for App {
                     "code" => P2pAttemptKind::Code,
                     _ => P2pAttemptKind::Connect,
                 };
-                let listed = service.device(&a.device).is_some();
+                let listed_as = service.device(&a.device);
+                let listed = listed_as.is_some();
+                // A listed device is called what the list calls it.
+                let name =
+                    listed_as.map(|d| d.name).filter(|n| !n.is_empty()).or(Some(a.name).filter(|n| !n.is_empty()));
                 P2pAttempt {
                     at: when(a.at),
                     short: p2p::identity::short(&a.device).to_owned(),
@@ -462,7 +466,7 @@ impl P2pApi for App {
                     ok: a.ok,
                     title: Some(p2p::history::step_title(&a.step).to_owned()).filter(|_| !a.step.is_empty()),
                     step: Some(a.step).filter(|s| !s.is_empty()),
-                    name: Some(a.name).filter(|n| !n.is_empty()),
+                    name,
                     code: Some(a.code).filter(|c| !c.is_empty()),
                     reason: Some(a.reason).filter(|r| !r.is_empty()),
                     path: Some(a.path).filter(|p| !p.is_empty()),

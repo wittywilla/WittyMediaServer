@@ -1460,8 +1460,52 @@
           "libraries"
         ],
         "summary": "Look for new, changed and missing files.",
+        "description": "A scan runs in the background, one library at a time. Follow it with getScan or the live events.",
         "x-witty-auth": "admin",
-        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "What asking did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getScan",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How a library's scan is, or what the last one said.",
+        "description": "Anyone who may see the library may ask. The file being read and the paths of problems are for administrators.",
+        "x-witty-auth": "user",
         "parameters": [
           {
             "name": "libraryId",
@@ -1473,15 +1517,346 @@
           }
         ],
         "responses": {
-          "202": {
-            "description": "Started. Follow it with getTask or the live events.",
+          "200": {
+            "description": "The scan.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Task"
+                  "$ref": "#/components/schemas/ScanStatus"
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/nfo": {
+      "put": {
+        "operationId": "setLibraryNfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Choose whether NFO files this server did not write are used.",
+        "description": "The library is read again in full, so what such a file said is taken out or brought back.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NfoChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/read-only": {
+      "put": {
+        "operationId": "setLibraryReadOnly",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Mark a library read-only or writable.",
+        "description": "A read-only library is never written to: not by uploads, conversions, or the NFO files and pictures saved beside the media.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadOnlyChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/purge-metadata": {
+      "post": {
+        "operationId": "purgeLibraryMetadata",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Delete the metadata files this server wrote beside the media.",
+        "description": "Only what the server recorded as its own is deleted, and only if it is unchanged. Refused for a read-only library.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/forget-metadata": {
+      "post": {
+        "operationId": "forgetLibraryMetadata",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Forget what was downloaded about one library, to match it again from its file names.",
+        "description": "Refused while the library is being scanned. What a person typed or locked is kept, and so are play history and numbers.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was forgotten.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgetResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/forget-metadata": {
+      "post": {
+        "operationId": "forgetAllMetadata",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Forget what was downloaded about every library.",
+        "description": "Refused while any library is being scanned.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was forgotten.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgetResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/health/library": {
+      "get": {
+        "operationId": "getLibraryHealth",
+        "tags": [
+          "health"
+        ],
+        "summary": "What in the libraries needs a look.",
+        "description": "Read from what is stored, not from the media, except the NFO section, which shows the last check.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library."
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/HealthSectionId"
+            },
+            "description": "Only this section."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "Rows a section shows, at most. 25 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryHealth"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/health/library/check": {
+      "post": {
+        "operationId": "startHealthCheck",
+        "tags": [
+          "health"
+        ],
+        "summary": "Read the NFO and JSON files beside the titles, and list those that cannot be used.",
+        "description": "Runs in the background, within a number of files and a time. Asking while one runs says so.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "What asking did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthCheckState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "stopHealthCheck",
+        "tags": [
+          "health"
+        ],
+        "summary": "Stop the check that is running.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Stopped, or none was running."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/health/library/fix": {
+      "post": {
+        "operationId": "fixLibraryHealth",
+        "tags": [
+          "health"
+        ],
+        "summary": "Apply one fix to one problem.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthFix"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -4180,6 +4555,512 @@
               "minLength": 1,
               "maxLength": 4096
             }
+          }
+        }
+      },
+      "ScanMode": {
+        "type": "string",
+        "description": "How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.",
+        "enum": [
+          "changes",
+          "full"
+        ]
+      },
+      "ScanRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ScanMode"
+          }
+        }
+      },
+      "ScanOutcome": {
+        "type": "string",
+        "enum": [
+          "started",
+          "alreadyRunning",
+          "nothingToScan"
+        ],
+        "description": "nothingToScan is a kind of library with nothing in folders to scan, such as a radio."
+      },
+      "ScanStarted": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "mode"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/ScanOutcome"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ScanMode"
+          }
+        }
+      },
+      "ScanState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "queued",
+          "running",
+          "paused"
+        ]
+      },
+      "ScanPhase": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "looking",
+          "tidying",
+          "sound",
+          "describing"
+        ]
+      },
+      "ScanProgress": {
+        "type": "object",
+        "required": [
+          "phase",
+          "phaseWords",
+          "done",
+          "total",
+          "startedAt",
+          "mode",
+          "resumed"
+        ],
+        "properties": {
+          "phase": {
+            "$ref": "#/components/schemas/ScanPhase"
+          },
+          "phaseWords": {
+            "type": "string",
+            "description": "The phase in a person's words."
+          },
+          "current": {
+            "type": "string",
+            "description": "The file or folder it is on. Only for administrators."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "What the phase has to get through. 0 when not known."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ScanMode"
+          },
+          "resumed": {
+            "type": "boolean",
+            "description": "A restart cut it short and it carried on."
+          }
+        }
+      },
+      "ScanProblem": {
+        "type": "object",
+        "required": [
+          "message",
+          "count"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file or folder. Only for administrators."
+          },
+          "message": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "ScanStatus": {
+        "type": "object",
+        "required": [
+          "scanning",
+          "state",
+          "problems"
+        ],
+        "properties": {
+          "scanning": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ScanState"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ScanProgress"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScanProblem"
+            }
+          },
+          "result": {
+            "type": "string",
+            "description": "How the last scan went, in a sentence."
+          }
+        }
+      },
+      "NfoChoice": {
+        "type": "object",
+        "required": [
+          "use"
+        ],
+        "properties": {
+          "use": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReadOnlyChoice": {
+        "type": "object",
+        "required": [
+          "readOnly"
+        ],
+        "properties": {
+          "readOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PurgeResult": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ForgetRequest": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "boolean",
+            "description": "Remove what the server saved beside the media. On when left out."
+          },
+          "details": {
+            "type": "boolean",
+            "description": "Put the details back to what the file names say. On when left out; both off is refused."
+          },
+          "rescan": {
+            "type": "boolean",
+            "description": "Scan again afterwards. Off when left out."
+          }
+        }
+      },
+      "ForgetResult": {
+        "type": "object",
+        "required": [
+          "libraries",
+          "removed",
+          "restored",
+          "skipped",
+          "titles",
+          "shows",
+          "cached",
+          "logos",
+          "lockedKept",
+          "notReset"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Files of the server's that were removed."
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "NFO files of a person's put back."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Recorded files that changed since or could not be removed."
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "shows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cached": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Pictures removed from the cache."
+          },
+          "logos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Downloaded logos dropped."
+          },
+          "lockedKept": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Fields kept because a person locked or typed them."
+          },
+          "notReset": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Libraries whose kind of details are not looked up this way."
+          }
+        }
+      },
+      "HealthSectionId": {
+        "type": "string",
+        "enum": [
+          "missing",
+          "unmatched",
+          "duplicates",
+          "names",
+          "nfo",
+          "artwork",
+          "unreadable",
+          "endsearly"
+        ]
+      },
+      "HealthFixKind": {
+        "type": "string",
+        "description": "The fixes a row offers.",
+        "enum": [
+          "forget",
+          "scan",
+          "match",
+          "leave",
+          "versions",
+          "open",
+          "rules",
+          "refresh",
+          "probe",
+          "setaside"
+        ]
+      },
+      "HealthMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "path",
+          "height",
+          "size"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "HealthRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "target",
+          "id",
+          "libraryId",
+          "title",
+          "path",
+          "detail",
+          "members",
+          "fixes"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable, to set it aside."
+          },
+          "target": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "What is wrong, in words."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthMember"
+            }
+          },
+          "fixes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthFixKind"
+            }
+          }
+        }
+      },
+      "HealthSection": {
+        "type": "object",
+        "required": [
+          "id",
+          "count",
+          "rows"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/HealthSectionId"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthRow"
+            }
+          },
+          "checked": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the files were last read, for a section that reads them."
+          }
+        }
+      },
+      "HealthCheckState": {
+        "type": "object",
+        "required": [
+          "running"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "started": {
+            "type": "boolean",
+            "description": "A check was started by this ask."
+          }
+        }
+      },
+      "LibraryHealth": {
+        "type": "object",
+        "required": [
+          "sections",
+          "setAside",
+          "scanning",
+          "check"
+        ],
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthSection"
+            }
+          },
+          "setAside": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Rows hidden because someone said they are fine."
+          },
+          "scanning": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Libraries being scanned, whose numbers are moving."
+          },
+          "check": {
+            "$ref": "#/components/schemas/HealthCheckState"
+          }
+        }
+      },
+      "HealthFixAction": {
+        "type": "string",
+        "description": "forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again.",
+        "enum": [
+          "forget",
+          "setaside",
+          "bringback"
+        ]
+      },
+      "HealthFix": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/HealthFixAction"
+          },
+          "target": {
+            "type": "string",
+            "description": "For forget: item or show."
+          },
+          "id": {
+            "type": "string",
+            "description": "For forget."
+          },
+          "key": {
+            "type": "string",
+            "description": "For setaside and bringback. Without one, bringback shows every problem again."
           }
         }
       },

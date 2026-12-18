@@ -388,6 +388,162 @@ export interface LibraryInput {
   folders: string[]
 }
 
+/** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
+export type ScanMode = 'changes' | 'full' | (string & {})
+
+export interface ScanRequest {
+  mode?: ScanMode
+}
+
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. */
+export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | (string & {})
+
+export interface ScanStarted {
+  outcome: ScanOutcome
+  mode: ScanMode
+}
+
+export type ScanState = 'idle' | 'queued' | 'running' | 'paused' | (string & {})
+
+export type ScanPhase = 'waiting' | 'looking' | 'tidying' | 'sound' | 'describing' | (string & {})
+
+export interface ScanProgress {
+  phase: ScanPhase
+  /** The phase in a person's words. */
+  phaseWords: string
+  /** The file or folder it is on. Only for administrators. */
+  current?: string
+  done: number
+  /** What the phase has to get through. 0 when not known. */
+  total: number
+  startedAt: string
+  mode: ScanMode
+  /** A restart cut it short and it carried on. */
+  resumed: boolean
+}
+
+export interface ScanProblem {
+  /** The file or folder. Only for administrators. */
+  path?: string
+  message: string
+  count: number
+}
+
+export interface ScanStatus {
+  scanning: boolean
+  state: ScanState
+  progress?: ScanProgress
+  problems: ScanProblem[]
+  /** How the last scan went, in a sentence. */
+  result?: string
+}
+
+export interface NfoChoice {
+  use: boolean
+}
+
+export interface ReadOnlyChoice {
+  readOnly: boolean
+}
+
+export interface PurgeResult {
+  deleted: number
+}
+
+export interface ForgetRequest {
+  /** Remove what the server saved beside the media. On when left out. */
+  files?: boolean
+  /** Put the details back to what the file names say. On when left out; both off is refused. */
+  details?: boolean
+  /** Scan again afterwards. Off when left out. */
+  rescan?: boolean
+}
+
+export interface ForgetResult {
+  libraries: number
+  /** Files of the server's that were removed. */
+  removed: number
+  /** NFO files of a person's put back. */
+  restored: number
+  /** Recorded files that changed since or could not be removed. */
+  skipped: number
+  titles: number
+  shows: number
+  /** Pictures removed from the cache. */
+  cached: number
+  /** Downloaded logos dropped. */
+  logos: number
+  /** Fields kept because a person locked or typed them. */
+  lockedKept: number
+  /** Libraries whose kind of details are not looked up this way. */
+  notReset: string[]
+}
+
+export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | (string & {})
+
+/** The fixes a row offers. */
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+
+export interface HealthMember {
+  id: string
+  title: string
+  path: string
+  height: number
+  size: number
+}
+
+export interface HealthRow {
+  /** Stable, to set it aside. */
+  key: string
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  path: string
+  /** What is wrong, in words. */
+  detail: string
+  members: HealthMember[]
+  fixes: HealthFixKind[]
+}
+
+export interface HealthSection {
+  id: HealthSectionId
+  count: number
+  rows: HealthRow[]
+  /** When the files were last read, for a section that reads them. */
+  checked?: string
+}
+
+export interface HealthCheckState {
+  running: boolean
+  /** A check was started by this ask. */
+  started?: boolean
+}
+
+export interface LibraryHealth {
+  sections: HealthSection[]
+  /** Rows hidden because someone said they are fine. */
+  setAside: number
+  /** Libraries being scanned, whose numbers are moving. */
+  scanning: string[]
+  check: HealthCheckState
+}
+
+/** forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again. */
+export type HealthFixAction = 'forget' | 'setaside' | 'bringback' | (string & {})
+
+export interface HealthFix {
+  action: HealthFixAction
+  /** For forget: item or show. */
+  target?: string
+  /** For forget. */
+  id?: string
+  /** For setaside and bringback. Without one, bringback shows every problem again. */
+  key?: string
+}
+
 export type LogoKind = 'studio' | 'network' | 'platform' | (string & {})
 
 /** pending is not looked for yet, found has a picture, none was looked for in vain, and text is the name alone. */
@@ -954,6 +1110,33 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  ScanProgress: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+  },
+  ScanProblem: {
+    count: { minimum: 1 },
+  },
+  PurgeResult: {
+    deleted: { minimum: 0 },
+  },
+  ForgetResult: {
+    libraries: { minimum: 0 },
+    removed: { minimum: 0 },
+    restored: { minimum: 0 },
+    skipped: { minimum: 0 },
+    titles: { minimum: 0 },
+    shows: { minimum: 0 },
+    cached: { minimum: 0 },
+    logos: { minimum: 0 },
+    lockedKept: { minimum: 0 },
+  },
+  HealthSection: {
+    count: { minimum: 0 },
+  },
+  LibraryHealth: {
+    setAside: { minimum: 0 },
+  },
   LogoRef: {
     name: { minLength: 1, maxLength: 200 },
   },
@@ -1099,6 +1282,22 @@ export interface SearchItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getLibraryHealth` can be asked. */
+export interface GetLibraryHealthQuery {
+  /** Only this library. */
+  library?: string
+  /** Only this section. */
+  section?: HealthSectionId
+  /** Rows a section shows, at most. 25 when left out. */
+  limit?: number
+}
+
+/** What `startHealthCheck` can be asked. */
+export interface StartHealthCheckQuery {
+  /** Only this library. */
+  library?: string
 }
 
 /** What `listLogos` can be asked. */
@@ -1302,12 +1501,38 @@ export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput,
 /** Remove a library from the server. Its files stay where they are. */
 export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
 
-/**
- * Look for new, changed and missing files.
- *
- * Not built yet.
- */
-export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+/** Look for new, changed and missing files. */
+export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)
+
+/** How a library's scan is, or what the last one said. */
+export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Choose whether NFO files this server did not write are used. */
+export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
+
+/** Mark a library read-only or writable. */
+export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
+
+/** Delete the metadata files this server wrote beside the media. */
+export const purgeLibraryMetadata = (http: Http, libraryId: string, options?: Options): Promise<PurgeResult> => http.json('POST', `/libraries/${segment(libraryId)}/purge-metadata`, undefined, options)
+
+/** Forget what was downloaded about one library, to match it again from its file names. */
+export const forgetLibraryMetadata = (http: Http, libraryId: string, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', `/libraries/${segment(libraryId)}/forget-metadata`, body, options)
+
+/** Forget what was downloaded about every library. */
+export const forgetAllMetadata = (http: Http, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', '/libraries/forget-metadata', body, options)
+
+/** What in the libraries needs a look. */
+export const getLibraryHealth = (http: Http, query?: GetLibraryHealthQuery, options?: Options): Promise<LibraryHealth> => http.json('GET', `/health/library${search(query)}`, undefined, options)
+
+/** Read the NFO and JSON files beside the titles, and list those that cannot be used. */
+export const startHealthCheck = (http: Http, query?: StartHealthCheckQuery, options?: Options): Promise<HealthCheckState> => http.json('POST', `/health/library/check${search(query)}`, undefined, options)
+
+/** Stop the check that is running. */
+export const stopHealthCheck = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/health/library/check', undefined, options)
+
+/** Apply one fix to one problem. */
+export const fixLibraryHealth = (http: Http, body: HealthFix, options?: Options): Promise<void> => http.none('POST', '/health/library/fix', body, options)
 
 /** Whether logos are downloaded, from where, and how far the server has got. */
 export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)

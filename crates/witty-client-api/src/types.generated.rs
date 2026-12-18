@@ -1773,6 +1773,774 @@ impl Validate for LibraryInput {
     }
 }
 
+/// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanMode {
+    /// `changes`
+    #[serde(rename = "changes")]
+    Changes,
+    /// `full`
+    #[serde(rename = "full")]
+    Full,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScanMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Changes => "changes",
+            Self::Full => "full",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScanMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of changes, full")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ScanRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ScanRequest {
+    /// `mode`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ScanMode>,
+}
+
+impl Validate for ScanRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.mode {
+            v.validate(&format!("{at}/mode"))?;
+        }
+        Ok(())
+    }
+}
+
+/// nothingToScan is a kind of library with nothing in folders to scan, such as a radio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanOutcome {
+    /// `started`
+    #[serde(rename = "started")]
+    Started,
+    /// `alreadyRunning`
+    #[serde(rename = "alreadyRunning")]
+    AlreadyRunning,
+    /// `nothingToScan`
+    #[serde(rename = "nothingToScan")]
+    NothingToScan,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScanOutcome {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Started => "started",
+            Self::AlreadyRunning => "alreadyRunning",
+            Self::NothingToScan => "nothingToScan",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScanOutcome {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of started, alreadyRunning, nothingToScan")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ScanStarted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanStarted {
+    /// `outcome`
+    pub outcome: ScanOutcome,
+    /// `mode`
+    pub mode: ScanMode,
+}
+
+impl Validate for ScanStarted {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.outcome;
+        v.validate(&format!("{at}/outcome"))?;
+
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ScanState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanState {
+    /// `idle`
+    #[serde(rename = "idle")]
+    Idle,
+    /// `queued`
+    #[serde(rename = "queued")]
+    Queued,
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScanState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Paused => "paused",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScanState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of idle, queued, running, paused")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ScanPhase`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScanPhase {
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `looking`
+    #[serde(rename = "looking")]
+    Looking,
+    /// `tidying`
+    #[serde(rename = "tidying")]
+    Tidying,
+    /// `sound`
+    #[serde(rename = "sound")]
+    Sound,
+    /// `describing`
+    #[serde(rename = "describing")]
+    Describing,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScanPhase {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Looking => "looking",
+            Self::Tidying => "tidying",
+            Self::Sound => "sound",
+            Self::Describing => "describing",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScanPhase {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of waiting, looking, tidying, sound, describing")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ScanProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanProgress {
+    /// `phase`
+    pub phase: ScanPhase,
+    /// The phase in a person's words.
+    #[serde(rename = "phaseWords")]
+    pub phase_words: String,
+    /// The file or folder it is on. Only for administrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// `done`
+    pub done: i64,
+    /// What the phase has to get through. 0 when not known.
+    pub total: i64,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    pub started_at: String,
+    /// `mode`
+    pub mode: ScanMode,
+    /// A restart cut it short and it carried on.
+    pub resumed: bool,
+}
+
+impl Validate for ScanProgress {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.phase;
+        v.validate(&format!("{at}/phase"))?;
+
+        let v = &self.done;
+        check::range(*v, Some(0), None, &format!("{at}/done"))?;
+
+        let v = &self.total;
+        check::range(*v, Some(0), None, &format!("{at}/total"))?;
+
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ScanProblem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanProblem {
+    /// The file or folder. Only for administrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// `message`
+    pub message: String,
+    /// `count`
+    pub count: i64,
+}
+
+impl Validate for ScanProblem {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.count;
+        check::range(*v, Some(1), None, &format!("{at}/count"))?;
+
+        Ok(())
+    }
+}
+
+/// `ScanStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScanStatus {
+    /// `scanning`
+    pub scanning: bool,
+    /// `state`
+    pub state: ScanState,
+    /// `progress`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ScanProgress>,
+    /// `problems`
+    pub problems: Vec<ScanProblem>,
+    /// How the last scan went, in a sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+}
+
+impl Validate for ScanStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        if let Some(v) = &self.progress {
+            v.validate(&format!("{at}/progress"))?;
+        }
+        let v = &self.problems;
+        {
+            let at = &format!("{at}/problems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `NfoChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NfoChoice {
+    /// `use`
+    pub r#use: bool,
+}
+
+impl Validate for NfoChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReadOnlyChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadOnlyChoice {
+    /// `readOnly`
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+}
+
+impl Validate for ReadOnlyChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PurgeResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PurgeResult {
+    /// `deleted`
+    pub deleted: i64,
+}
+
+impl Validate for PurgeResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.deleted;
+        check::range(*v, Some(0), None, &format!("{at}/deleted"))?;
+
+        Ok(())
+    }
+}
+
+/// `ForgetRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ForgetRequest {
+    /// Remove what the server saved beside the media. On when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<bool>,
+    /// Put the details back to what the file names say. On when left out; both off is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<bool>,
+    /// Scan again afterwards. Off when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rescan: Option<bool>,
+}
+
+impl Validate for ForgetRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ForgetResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ForgetResult {
+    /// `libraries`
+    pub libraries: i64,
+    /// Files of the server's that were removed.
+    pub removed: i64,
+    /// NFO files of a person's put back.
+    pub restored: i64,
+    /// Recorded files that changed since or could not be removed.
+    pub skipped: i64,
+    /// `titles`
+    pub titles: i64,
+    /// `shows`
+    pub shows: i64,
+    /// Pictures removed from the cache.
+    pub cached: i64,
+    /// Downloaded logos dropped.
+    pub logos: i64,
+    /// Fields kept because a person locked or typed them.
+    #[serde(rename = "lockedKept")]
+    pub locked_kept: i64,
+    /// Libraries whose kind of details are not looked up this way.
+    #[serde(rename = "notReset")]
+    pub not_reset: Vec<String>,
+}
+
+impl Validate for ForgetResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.libraries;
+        check::range(*v, Some(0), None, &format!("{at}/libraries"))?;
+
+        let v = &self.removed;
+        check::range(*v, Some(0), None, &format!("{at}/removed"))?;
+
+        let v = &self.restored;
+        check::range(*v, Some(0), None, &format!("{at}/restored"))?;
+
+        let v = &self.skipped;
+        check::range(*v, Some(0), None, &format!("{at}/skipped"))?;
+
+        let v = &self.titles;
+        check::range(*v, Some(0), None, &format!("{at}/titles"))?;
+
+        let v = &self.shows;
+        check::range(*v, Some(0), None, &format!("{at}/shows"))?;
+
+        let v = &self.cached;
+        check::range(*v, Some(0), None, &format!("{at}/cached"))?;
+
+        let v = &self.logos;
+        check::range(*v, Some(0), None, &format!("{at}/logos"))?;
+
+        let v = &self.locked_kept;
+        check::range(*v, Some(0), None, &format!("{at}/lockedKept"))?;
+
+        Ok(())
+    }
+}
+
+/// `HealthSectionId`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HealthSectionId {
+    /// `missing`
+    #[serde(rename = "missing")]
+    Missing,
+    /// `unmatched`
+    #[serde(rename = "unmatched")]
+    Unmatched,
+    /// `duplicates`
+    #[serde(rename = "duplicates")]
+    Duplicates,
+    /// `names`
+    #[serde(rename = "names")]
+    Names,
+    /// `nfo`
+    #[serde(rename = "nfo")]
+    Nfo,
+    /// `artwork`
+    #[serde(rename = "artwork")]
+    Artwork,
+    /// `unreadable`
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    /// `endsearly`
+    #[serde(rename = "endsearly")]
+    Endsearly,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HealthSectionId {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Unmatched => "unmatched",
+            Self::Duplicates => "duplicates",
+            Self::Names => "names",
+            Self::Nfo => "nfo",
+            Self::Artwork => "artwork",
+            Self::Unreadable => "unreadable",
+            Self::Endsearly => "endsearly",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HealthSectionId {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The fixes a row offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HealthFixKind {
+    /// `forget`
+    #[serde(rename = "forget")]
+    Forget,
+    /// `scan`
+    #[serde(rename = "scan")]
+    Scan,
+    /// `match`
+    #[serde(rename = "match")]
+    Match,
+    /// `leave`
+    #[serde(rename = "leave")]
+    Leave,
+    /// `versions`
+    #[serde(rename = "versions")]
+    Versions,
+    /// `open`
+    #[serde(rename = "open")]
+    Open,
+    /// `rules`
+    #[serde(rename = "rules")]
+    Rules,
+    /// `refresh`
+    #[serde(rename = "refresh")]
+    Refresh,
+    /// `probe`
+    #[serde(rename = "probe")]
+    Probe,
+    /// `setaside`
+    #[serde(rename = "setaside")]
+    Setaside,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HealthFixKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Forget => "forget",
+            Self::Scan => "scan",
+            Self::Match => "match",
+            Self::Leave => "leave",
+            Self::Versions => "versions",
+            Self::Open => "open",
+            Self::Rules => "rules",
+            Self::Refresh => "refresh",
+            Self::Probe => "probe",
+            Self::Setaside => "setaside",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HealthFixKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `HealthMember`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HealthMember {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `path`
+    pub path: String,
+    /// `height`
+    pub height: i64,
+    /// `size`
+    pub size: i64,
+}
+
+impl Validate for HealthMember {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `HealthRow`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HealthRow {
+    /// Stable, to set it aside.
+    pub key: String,
+    /// item or show.
+    pub target: String,
+    /// `id`
+    pub id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `path`
+    pub path: String,
+    /// What is wrong, in words.
+    pub detail: String,
+    /// `members`
+    pub members: Vec<HealthMember>,
+    /// `fixes`
+    pub fixes: Vec<HealthFixKind>,
+}
+
+impl Validate for HealthRow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.members;
+        {
+            let at = &format!("{at}/members");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.fixes;
+        {
+            let at = &format!("{at}/fixes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `HealthSection`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HealthSection {
+    /// `id`
+    pub id: HealthSectionId,
+    /// `count`
+    pub count: i64,
+    /// `rows`
+    pub rows: Vec<HealthRow>,
+    /// When the files were last read, for a section that reads them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<String>,
+}
+
+impl Validate for HealthSection {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        v.validate(&format!("{at}/id"))?;
+
+        let v = &self.count;
+        check::range(*v, Some(0), None, &format!("{at}/count"))?;
+
+        let v = &self.rows;
+        {
+            let at = &format!("{at}/rows");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `HealthCheckState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HealthCheckState {
+    /// `running`
+    pub running: bool,
+    /// A check was started by this ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<bool>,
+}
+
+impl Validate for HealthCheckState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LibraryHealth`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LibraryHealth {
+    /// `sections`
+    pub sections: Vec<HealthSection>,
+    /// Rows hidden because someone said they are fine.
+    #[serde(rename = "setAside")]
+    pub set_aside: i64,
+    /// Libraries being scanned, whose numbers are moving.
+    pub scanning: Vec<String>,
+    /// `check`
+    pub check: HealthCheckState,
+}
+
+impl Validate for LibraryHealth {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sections;
+        {
+            let at = &format!("{at}/sections");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.set_aside;
+        check::range(*v, Some(0), None, &format!("{at}/setAside"))?;
+
+        let v = &self.check;
+        v.validate(&format!("{at}/check"))?;
+
+        Ok(())
+    }
+}
+
+/// forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HealthFixAction {
+    /// `forget`
+    #[serde(rename = "forget")]
+    Forget,
+    /// `setaside`
+    #[serde(rename = "setaside")]
+    Setaside,
+    /// `bringback`
+    #[serde(rename = "bringback")]
+    Bringback,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HealthFixAction {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Forget => "forget",
+            Self::Setaside => "setaside",
+            Self::Bringback => "bringback",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HealthFixAction {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of forget, setaside, bringback")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `HealthFix`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HealthFix {
+    /// `action`
+    pub action: HealthFixAction,
+    /// For forget: item or show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// For forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// For setaside and bringback. Without one, bringback shows every problem again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+impl Validate for HealthFix {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        v.validate(&format!("{at}/action"))?;
+
+        Ok(())
+    }
+}
+
 /// `LogoKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LogoKind {
@@ -4143,6 +4911,48 @@ impl Validate for SearchItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getLibraryHealth` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetLibraryHealthQuery {
+    /// Only this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Only this section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<HealthSectionId>,
+    /// Rows a section shows, at most. 25 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetLibraryHealthQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.section {
+            v.validate(&format!("{at}/section"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(500), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `startHealthCheck` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct StartHealthCheckQuery {
+    /// Only this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for StartHealthCheckQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

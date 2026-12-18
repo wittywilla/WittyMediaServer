@@ -217,10 +217,58 @@ impl<T: Transport> Client<T> {
     }
 
     /// Look for new, changed and missing files.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await
+    }
+
+    /// How a library's scan is, or what the last one said.
+    pub async fn get_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::GET, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Choose whether NFO files this server did not write are used.
+    pub async fn set_library_nfo(&self, library_id: &str, body: &NfoChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await
+    }
+
+    /// Mark a library read-only or writable.
+    pub async fn set_library_read_only(&self, library_id: &str, body: &ReadOnlyChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "read-only"])?, Some(body)).await
+    }
+
+    /// Delete the metadata files this server wrote beside the media.
+    pub async fn purge_library_metadata(&self, library_id: &str) -> Result<PurgeResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "purge-metadata"])?, None::<&()>).await
+    }
+
+    /// Forget what was downloaded about one library, to match it again from its file names.
+    pub async fn forget_library_metadata(&self, library_id: &str, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "forget-metadata"])?, Some(body)).await
+    }
+
+    /// Forget what was downloaded about every library.
+    pub async fn forget_all_metadata(&self, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", "forget-metadata"])?, Some(body)).await
+    }
+
+    /// What in the libraries needs a look.
+    pub async fn get_library_health(&self, query: &GetLibraryHealthQuery) -> Result<LibraryHealth, Error> {
+        self.send(Method::GET, with_query(path(&["health", "library"])?, query)?, None::<&()>).await
+    }
+
+    /// Read the NFO and JSON files beside the titles, and list those that cannot be used.
+    pub async fn start_health_check(&self, query: &StartHealthCheckQuery) -> Result<HealthCheckState, Error> {
+        self.send(Method::POST, with_query(path(&["health", "library", "check"])?, query)?, None::<&()>).await
+    }
+
+    /// Stop the check that is running.
+    pub async fn stop_health_check(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["health", "library", "check"])?, None::<&()>).await
+    }
+
+    /// Apply one fix to one problem.
+    pub async fn fix_library_health(&self, body: &HealthFix) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["health", "library", "fix"])?, Some(body)).await
     }
 
     /// Whether logos are downloaded, from where, and how far the server has got.

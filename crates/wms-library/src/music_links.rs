@@ -210,7 +210,7 @@ impl Library {
     /// Matches every song with every music video again. What someone tied or untied stays as it is; the rest is
     /// replaced with this round's answer.
     pub async fn rematch_music(&self) -> Result<Matched, Error> {
-        self.db.write(|tx| rematch(tx)).await
+        self.db.write(rematch).await
     }
 
     /// The song or the video at one end of a link, when the viewer may see it and it is still there.

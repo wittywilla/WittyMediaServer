@@ -110,7 +110,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, &started, &recorder));
+        .block_on(start(config, db, &started, &recorder, &_log));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -126,9 +126,11 @@ async fn start(
     db: Db,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    kept: &commands::Kept,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(false)?;
+    let diag = commands::diag::start(&config, &db, kept).await;
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -184,8 +186,12 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    let app = match diag {
+        Some(diag) => app.diag(diag),
+        None => app,
+    };
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;

@@ -7,6 +7,7 @@
 
 mod account;
 mod config;
+pub mod diag;
 mod gone;
 
 use wms_config::{Config, Options};
@@ -261,8 +262,8 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
             }
         }
     }
-    // What `Settings::apply` does besides the levels: the levels given with `--log` must stay as they are, and the
-    // saved `logLevel`, `logLevels` and `logCategories` join them when the settings store is wired in.
+    // The saved log settings are applied once the database's tables are ready (`diag::start`); until then the
+    // recorders start with their defaults.
     logger.set_flight(true);
     logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
     Kept { _log: log, _marker: marker, pace }

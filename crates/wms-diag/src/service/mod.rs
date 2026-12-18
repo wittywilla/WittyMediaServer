@@ -7,6 +7,7 @@
 mod logs;
 mod stats;
 mod system;
+mod upkeep;
 
 use std::{
     path::PathBuf,
@@ -25,6 +26,8 @@ pub use logs::{
 };
 pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, StreamSlot, Section, SeriesView};
 pub use system::{SystemFacts, home_urls};
+pub use upkeep::Upkeep;
+pub use wms_log::sanitize::Known;
 
 /// The statistics are kept going for this long after someone last asked for them.
 pub const STATS_KEEP: std::time::Duration = std::time::Duration::from_secs(600);
@@ -110,6 +113,7 @@ pub(crate) struct Inner {
     pub(crate) stats: stats::Stats,
     pub(crate) hardware: Mutex<system::Hardware>,
     pub(crate) started: Instant,
+    pub(crate) upkeep: Mutex<Option<(Instant, Upkeep)>>,
 }
 
 const STEPS: &[&str] = &["CREATE TABLE log_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;"];
@@ -128,6 +132,7 @@ impl Diag {
             stats,
             hardware: Mutex::new(system::Hardware::default()),
             started: Instant::now(),
+            upkeep: Mutex::new(None),
         };
         let diag = Diag { inner: Arc::new(inner) };
         diag.apply_saved().await?;

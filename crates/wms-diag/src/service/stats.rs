@@ -265,7 +265,7 @@ impl Diag {
         let st = &self.inner().stats;
         let now = time::OffsetDateTime::now_utc().unix_timestamp();
         let last = st.collector.latest();
-        if st.collector.is_watched() || (last.time > 0 && now - last.time <= 5) {
+        if last.time > 0 && (st.collector.is_watched() || now - last.time <= 5) {
             return last;
         }
         let take = |inner: std::sync::Arc<Inner>| async move {

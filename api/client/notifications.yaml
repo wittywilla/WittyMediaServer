@@ -185,10 +185,10 @@ components:
     NotificationChoice:
       type: object
       additionalProperties: false
-      required: [kind, on]
+      required: [kind, 'on']
       properties:
         kind: { $ref: '#/components/schemas/NotificationKind' }
-        on: { type: boolean }
+        'on': { type: boolean }
     NotificationChoices:
       type: object
       additionalProperties: false

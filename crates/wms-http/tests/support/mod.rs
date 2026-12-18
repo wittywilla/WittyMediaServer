@@ -107,13 +107,13 @@ impl Server {
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
     pub async fn start_media() -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), None).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), false, None).await)
     }
 
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), Some(idle)).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), false, Some(idle)).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
@@ -149,7 +149,7 @@ impl Server {
         tools: Option<wms_media::Tools>,
         tvmaze: bool,
     ) -> Server {
-        Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
+        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, tvmaze, None).await
     }
 
     async fn start_everything(
@@ -158,6 +158,7 @@ impl Server {
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
+        tvmaze: bool,
         idle: Option<std::time::Duration>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
@@ -180,8 +181,14 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
@@ -191,8 +198,10 @@ impl Server {
         }
         let mut app = app;
         app = match tools {
-            Some(tools) => app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2)),
-            None => app,
+            Some(tools) if !scanning => {
+                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+            }
+            _ => app,
         };
         if let Some(idle) = idle {
             app = app.playback_idle(idle);

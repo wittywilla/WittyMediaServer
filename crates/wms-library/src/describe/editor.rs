@@ -402,9 +402,8 @@ impl Library {
                         failed.push(format!("{name}: {}", e.0));
                         continue;
                     }
-                    for f in edit.lock.iter().filter(|f| next.state.has_field(f)) {
-                        next.state.meta.locks.insert(f.clone());
-                    }
+                    let lockable: Vec<String> = edit.lock.iter().filter(|f| next.state.has_field(f)).cloned().collect();
+                    next.state.meta.locks.extend(lockable);
                     for f in &edit.unlock {
                         next.state.meta.locks.remove(f);
                     }
@@ -870,7 +869,7 @@ fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
         } else if family(&current.2) == "tv" {
             "TV"
         } else {
-            &current.2
+            current.2.as_str()
         };
         format!("There's no other {words} library to move it to.")
     };

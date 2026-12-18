@@ -103,7 +103,7 @@ fn main_address() -> Option<IpAddr> {
 
 fn own_addresses() -> Vec<IpAddr> {
     let networks = sysinfo::Networks::new_with_refreshed_list();
-    networks.iter().flat_map(|(_, n)| n.ip_networks().iter().map(|i| i.addr)).collect()
+    networks.values().flat_map(|n| n.ip_networks().iter().map(|i| i.addr)).collect()
 }
 
 impl Diag {

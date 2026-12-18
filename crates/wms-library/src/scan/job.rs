@@ -446,9 +446,12 @@ impl Runner {
         if self.permit.is_none() {
             self.take_slot().await?;
         }
-        while (self.inner.cfg.busy)() {
-            // Someone is being served: the scan waits its turn, and waiting isn't being stuck (LIB-009).
+        let mut waited = Duration::ZERO;
+        while (self.inner.cfg.busy)() && waited < self.inner.cfg.busy_max {
+            // Someone is being served: the scan waits its turn, and waiting isn't being stuck. It never waits for
+            // ever: after a while one piece goes through, so a long film cannot hold a scan back for good (LIB-009).
             self.ctl().nap(self.inner.cfg.busy_wait).await;
+            waited += self.inner.cfg.busy_wait;
             if let Some(s) = self.ctl().stopped() {
                 return Err(s.into());
             }
@@ -644,6 +647,7 @@ impl Runner {
             self.walk_roots().await?;
         }
         self.tidy().await?;
+        self.fill_sounds().await?;
         self.describe_phase().await?;
         let (library, at) = (self.library, now());
         self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;

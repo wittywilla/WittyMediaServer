@@ -71,6 +71,16 @@ impl World {
         self.core.create_library(LibraryDraft { name: "Lib".into(), kind, folders }).await.unwrap().id
     }
 
+    async fn exec(&self, sql: String) {
+        self.db
+            .write(move |tx| {
+                tx.execute_batch(&sql)?;
+                Ok::<_, wms_library::Error>(())
+            })
+            .await
+            .unwrap();
+    }
+
     async fn rows(&self, sql: &'static str) -> Vec<Vec<String>> {
         self.db
             .read(move |c| {
@@ -144,10 +154,16 @@ async fn a_film_library_is_scanned_and_unchanged_files_are_left_alone() {
     assert_eq!(w.rows("SELECT updated_at FROM items").await, updated, "an unchanged file is not saved again");
     assert_eq!(w.rec.described.lock().unwrap().len(), 1, "nothing new, nothing to describe");
     // A full rescan reads again and describes everything.
+    let read = w.rows("SELECT read_at FROM media_files").await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
     scan(&s, id, ScanMode::Full).await;
+    assert_ne!(w.rows("SELECT read_at FROM media_files").await, read, "a full rescan reads every file again");
     let d = w.rec.described.lock().unwrap().clone();
     assert_eq!(d.len(), 2);
     assert!(d[1].1, "the describe was a full one");
+    let all: Vec<String> = w.rows("SELECT id FROM items").await.into_iter().flatten().collect();
+    let told: Vec<String> = d[1].0.iter().map(ToString::to_string).collect();
+    assert_eq!(told, all, "every title is described again, not only the new ones");
     assert_eq!(s.status(id).state, State::Idle);
 }
 
@@ -449,6 +465,109 @@ async fn pause_stops_at_the_next_file_and_cancel_ends_it() {
     assert!(w.rows("SELECT * FROM library_scans").await.is_empty(), "a cancelled scan is over");
 }
 
+#[tokio::test]
+async fn a_scan_waits_for_people_being_served_but_not_for_ever() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let a = Arc::clone(&asked);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || {
+            a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        }),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_millis(100),
+        ..ScanConfig::default()
+    });
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["1"]], "it went through in the end");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 10, "it looked again and again while they were served");
+}
+
+#[tokio::test]
+async fn a_paused_scan_lets_another_library_have_its_turn() {
+    let w = world().await;
+    let (one, two) = (w.folder("one"), w.folder("two"));
+    for i in 0..5 {
+        big(&one.join(format!("First {i} (2000).mkv")), MB6);
+    }
+    big(&two.join("Second (2001).mkv"), MB6);
+    let first = w.add(LibraryKind::Movies, &[&one]).await;
+    let second = w.add(LibraryKind::Movies, &[&two]).await;
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let b = Arc::clone(&busy);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || b.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_secs(60),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(first, ScanMode::Changes).await.unwrap(), Started::Started);
+    assert!(s.pause(first));
+    busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(s.status(first).state, State::Paused);
+    // The paused scan gave up its turn, so the other library is scanned meanwhile.
+    scan(&s, second, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Second"]]);
+    assert_eq!(s.status(first).state, State::Paused);
+    assert!(s.cancel(first));
+    wait(&s, first).await;
+}
+
+#[tokio::test]
+async fn sound_formats_are_filled_for_old_titles_two_hundred_to_a_scan() {
+    let w = world().await;
+    let root = w.folder("films");
+    for i in 0..205 {
+        big(&root.join(format!("Film {i:03} (2000).mkv")), MB6);
+    }
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    // As if scanned before sound formats were kept: probed, with no format.
+    let probe =
+        r#"{"container":"matroska,webm","streams":[{"index":1,"kind":"audio","codec":"ac3","audio":{"channels":6}}]}"#;
+    w.exec(format!("UPDATE media_files SET probe = '{probe}'")).await;
+    w.exec("UPDATE items SET extra = json_set(extra, '$.container', 'matroska')".into()).await;
+    scan(&s, id, ScanMode::Changes).await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
+    assert_eq!(filled, vec![vec!["200"]], "no more than two hundred in one scan");
+    scan(&s, id, ScanMode::Changes).await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
+    assert_eq!(filled, vec![vec!["205"]], "the rest wait for the next scan");
+}
+
+#[tokio::test]
+async fn one_library_is_scanned_at_a_time_and_the_next_waits_its_turn() {
+    let w = world().await;
+    let (one, two) = (w.folder("one"), w.folder("two"));
+    big(&one.join("First (2000).mkv"), MB6);
+    big(&two.join("Second (2001).mkv"), MB6);
+    let first = w.add(LibraryKind::Movies, &[&one]).await;
+    let second = w.add(LibraryKind::Movies, &[&two]).await;
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let b = Arc::clone(&busy);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || b.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_secs(60),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(first, ScanMode::Changes).await.unwrap(), Started::Started);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.start(second, ScanMode::Changes).await.unwrap(), Started::Started);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.status(second).state, State::Queued, "the second waits for the first");
+    busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    wait(&s, first).await;
+    wait(&s, second).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["2"]]);
+}
+
 struct Hangs;
 
 impl ScanModules for Hangs {
@@ -525,6 +644,39 @@ async fn the_periodic_tick_scans_every_library() {
     wait(&s, a).await;
     wait(&s, b).await;
     assert!(w.rows("SELECT last_scan_at FROM library_options").await.len() >= 2);
+}
+
+#[tokio::test]
+async fn the_timer_carries_on_cut_short_scans_and_then_scans_every_library_each_time_it_rings() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    // A restart cut a scan short.
+    w.exec(format!("INSERT INTO library_scans (library_id, mode, started_at, queued) VALUES ({id}, 'full', 5, 0)"))
+        .await;
+    let s = w.scanner(ScanConfig::default());
+    let task = s.keep_going(Duration::from_millis(250));
+    let ended = |w: &World| *w.rec.finished.lock().unwrap();
+    // The cut-short one first, then nothing until the timer rings.
+    for _ in 0..100 {
+        if ended(&w) >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(ended(&w), 1, "the scan a restart cut short was carried on");
+    for _ in 0..200 {
+        if ended(&w) >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    task.abort();
+    assert!(ended(&w) >= 3, "every ring of the timer scanned the library again");
+    let after = ended(&w);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(ended(&w), after, "an aborted timer scans nothing more");
 }
 
 #[tokio::test]

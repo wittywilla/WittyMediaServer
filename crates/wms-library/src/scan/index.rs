@@ -209,26 +209,21 @@ impl Runner {
     /// Reads a window of files with ffprobe, a few at once; a probe that takes too long is given up (LIB-013).
     pub(crate) async fn probe_window(&self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
         let Some(tools) = self.inner.cfg.tools.clone() else { return vec![None; paths.len()] };
-        let slots = Arc::new(Semaphore::new(self.inner.cfg.lookahead.max(1)));
-        let timeout = self.inner.cfg.probe_timeout;
-        let mut set = JoinSet::new();
-        for (i, path) in paths.into_iter().enumerate() {
-            let (tools, slots) = (tools.clone(), Arc::clone(&slots));
-            set.spawn(async move {
-                let _slot = slots.acquire_owned().await.ok();
-                let r = tokio::time::timeout(timeout, tools.probe(&path)).await;
-                let info = match r {
+        let (timeout, count) = (self.inner.cfg.probe_timeout, paths.len());
+        let done = read_ahead(paths, self.inner.cfg.lookahead, move |path| {
+            let tools = tools.clone();
+            async move {
+                match tokio::time::timeout(timeout, tools.probe(&path)).await {
                     Ok(Ok(info)) => Ok(info),
                     Ok(Err(e)) => Err(e.to_string()),
                     Err(_) => Err("it took too long to read".to_owned()),
-                };
-                (i, path, info)
-            });
-        }
+                }
+            }
+        })
+        .await;
         let mut out: Vec<Option<MediaInfo>> = Vec::new();
-        out.resize(set.len(), None);
-        while let Some(done) = set.join_next().await {
-            let Ok((i, path, info)) = done else { continue };
+        out.resize(count, None);
+        for (i, path, info) in done {
             self.ctl().moved();
             match info {
                 Ok(info) => out[i] = Some(info),
@@ -341,4 +336,69 @@ fn sniff_audio(path: &Path) -> bool {
     let Ok(f) = std::fs::File::open(path) else { return false };
     let mut head = Vec::with_capacity(4096);
     f.take(4096).read_to_end(&mut head).is_ok() && wms_scan::music::extras::audio_ext(&head).is_some()
+}
+
+/// Reads files a few at a time: never more than `width` at once, whatever the number of files (LIB-013). Gives each
+/// file's number, its path and what `read` made of it, in the order they were read.
+pub(crate) async fn read_ahead<T, F, Fut>(
+    paths: Vec<PathBuf>,
+    width: usize,
+    read: F,
+) -> Vec<(usize, PathBuf, Result<T, String>)>
+where
+    T: Send + 'static,
+    F: Fn(PathBuf) -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>> + Send + 'static,
+{
+    let slots = Arc::new(Semaphore::new(width.max(1)));
+    let mut set = JoinSet::new();
+    for (i, path) in paths.into_iter().enumerate() {
+        let (slots, work) = (Arc::clone(&slots), read(path.clone()));
+        set.spawn(async move {
+            let _slot = slots.acquire_owned().await.ok();
+            (i, path, work.await)
+        });
+    }
+    let mut done = Vec::new();
+    while let Some(one) = set.join_next().await {
+        if let Ok(one) = one {
+            done.push(one);
+        }
+    }
+    done
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn files_are_read_ahead_but_never_more_than_the_width_at_once() {
+        let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let paths: Vec<PathBuf> = (0..12).map(|i| PathBuf::from(format!("{i}.mkv"))).collect();
+        let (n, m) = (Arc::clone(&now), Arc::clone(&most));
+        let done = read_ahead(paths, 3, move |_| {
+            let (now, most) = (Arc::clone(&n), Arc::clone(&m));
+            async move {
+                let here = now.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(here, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                now.fetch_sub(1, Ordering::SeqCst);
+                Ok::<u32, String>(1)
+            }
+        })
+        .await;
+        assert_eq!(done.len(), 12);
+        assert_eq!(most.load(Ordering::SeqCst), 3, "three were read at once, no more");
+    }
+
+    #[tokio::test]
+    async fn a_width_of_nothing_still_reads_one_at_a_time() {
+        let paths = vec![PathBuf::from("a.mkv"), PathBuf::from("b.mkv")];
+        let done = read_ahead(paths, 0, |p| async move { Ok::<_, String>(p.to_string_lossy().into_owned()) }).await;
+        assert_eq!(done.len(), 2);
+    }
 }

@@ -32,7 +32,9 @@ impl LibrariesApi for App {
     }
 
     async fn create_library(&self, _: Caller, body: LibraryInput) -> Outcome<Library> {
-        Ok(library(self.core.create_library(draft(body)?).await.map_err(problem)?).into())
+        let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
+        self.scan_after_change(made.id).await;
+        Ok(library(made).into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
@@ -42,7 +44,10 @@ impl LibrariesApi for App {
 
     async fn update_library(&self, _: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
-        Ok(library(changed.map_err(problem)?).into())
+        let changed = changed.map_err(problem)?;
+        // Folders may have been added.
+        self.scan_after_change(changed.id).await;
+        Ok(library(changed).into())
     }
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {

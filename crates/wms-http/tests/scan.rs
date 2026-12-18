@@ -33,7 +33,10 @@ async fn films(server: &Server, owner: &Client<Wire>, folder: &std::path::Path) 
         folders: vec![folder.to_string_lossy().into_owned()],
     };
     let _ = server;
-    owner.create_library(&input).await.unwrap().id
+    let id = owner.create_library(&input).await.unwrap().id;
+    // A library that is added is scanned straight away.
+    finished(owner, &id).await;
+    id
 }
 
 /// Waits until a library's scan has ended.
@@ -74,9 +77,10 @@ async fn a_scan_finds_the_files_and_anyone_may_ask_how_it_went() {
     let folder = tempfile::tempdir().unwrap();
     let library = films(&server, &owner, &folder.path().join("films")).await;
     let kid = child(&server, &owner).await;
-    // Nothing yet: no scan has been asked for.
-    let idle = owner.get_scan(&library).await.unwrap();
-    assert_eq!((idle.scanning, idle.state), (false, ScanState::Idle));
+    // Adding the library has scanned it already.
+    let first = owner.get_scan(&library).await.unwrap();
+    assert!(!first.scanning && first.result.is_some());
+    assert_eq!(first.state, ScanState::Idle);
     // Only an administrator asks for one.
     assert_eq!(code(kid.start_scan(&library, &ScanRequest { mode: None }).await), "forbidden");
     let started = owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();

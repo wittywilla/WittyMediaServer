@@ -114,6 +114,9 @@ fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
     })
 }
 
+/// Tells whether anyone is being served right now.
+pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// What looks after the libraries' files.
 pub struct Scan {
     /// Scans, one library at a time.
@@ -121,6 +124,8 @@ pub struct Scan {
     shared: Arc<Shared>,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
+    /// Whether people are being served; set by the server once it knows (LIB-009).
+    busy: Arc<OnceLock<Busy>>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -150,9 +155,20 @@ impl Scan {
             logos: OnceLock::new(),
             pictures: Arc::clone(&pictures),
         });
-        let config = ScanConfig { tools, ..ScanConfig::default() };
+        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
+        let asked = Arc::clone(&busy);
+        let config = ScanConfig {
+            tools,
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+            ..ScanConfig::default()
+        };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None) }
+        Scan { scanner, shared, pictures, busy, check: Mutex::new(None) }
+    }
+
+    /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
+    pub fn give_busy(&self, busy: Busy) {
+        let _ = self.busy.set(busy);
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -204,21 +220,7 @@ impl Scan {
     /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
-        let scanner = self.scanner.clone();
-        tokio::spawn(async move {
-            if let Err(error) = scanner.resume_unfinished().await {
-                tracing::warn!(%error, "scans a restart cut short couldn't be carried on");
-            }
-            let mut every = tokio::time::interval(wms_library::RESCAN_EVERY);
-            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            every.tick().await;
-            loop {
-                every.tick().await;
-                if let Err(error) = scanner.tick().await {
-                    tracing::warn!(%error, "the scan of the libraries couldn't be started");
-                }
-            }
-        })
+        self.scanner.keep_going(wms_library::RESCAN_EVERY)
     }
 
     /// The server is stopping: scans end so that they carry on at the next start.

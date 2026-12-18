@@ -466,6 +466,312 @@ impl App {
 
 impl PlaybackApi for App {
     async fn start_playback(&self, caller: Caller, item_id: String, body: PlaybackRequest) -> Outcome<Playback> {
+        let collection = body.collection.as_deref().map(number).transpose()?;
+        let viewer = caller.viewer()?.clone();
+        let mut playback = self.start_one(caller, item_id.clone(), body).await?.into_value();
+        // What plays after it, so a player can offer it before this one ends.
+        if let Some(next) = self
+            .library
+            .next_for(&viewer, viewer.session, number(&item_id)?, collection)
+            .await
+            .map_err(library_problem)?
+        {
+            playback.next = Some(NextUp {
+                entry_id: next.entry_id.map(|e| e.to_string()),
+                item_id: next.item_id.to_string(),
+                title: next.title,
+                subtitle: next.subtitle,
+                picture: next.picture,
+                kind: super::items::kind(next.kind),
+                reason: match next.reason {
+                    lib::Reason::Queue => NextReason::Queue,
+                    lib::Reason::Episode => NextReason::Episode,
+                    lib::Reason::Album => NextReason::Album,
+                    lib::Reason::Collection => NextReason::Collection,
+                },
+                autoplay: next.autoplay,
+                countdown_sec: i32::try_from(next.countdown_sec).unwrap_or(i32::MAX),
+            });
+        }
+        Ok(playback.into())
+    }
+
+    async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let entry = self.playback(&playback_id).await?;
+        if entry.account != viewer.account.id && !viewer.is_admin() {
+            return Err(Problem::not_found());
+        }
+        if let (Some(engine), How::Hls) = (self.engine.get(), &entry.how) {
+            let key = viewer.account.id.to_string();
+            if query.gone == Some(true) {
+                // A page going away: another may open the same playback in a moment, so wait before ending it.
+                for id in &entry.sessions {
+                    engine.sessions.leave_soon(id, &key);
+                }
+                return Ok(().into());
+            }
+            for id in &entry.sessions {
+                engine.sessions.stop(id).await;
+            }
+        }
+        match &entry.how {
+            How::Disc(run) => run.stop().await,
+            How::Live(run) => run.stop().await,
+            _ => {}
+        }
+        self.playbacks.remove(&playback_id);
+        Ok(().into())
+    }
+
+    async fn get_playback_file(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        let How::Direct { path, mime } = &entry.how else { return Err(Problem::not_found()) };
+        let hold = ranged::Hold {
+            login: Some((self.core.clone(), entry.login)),
+            cut: Some(entry.cut.subscribe()),
+            touch: Some(entry.used.clone()),
+        };
+        Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
+    }
+
+    async fn get_playback_master(&self, _: Caller, playback_id: String) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        if matches!(entry.how, How::Disc(_) | How::Live(_)) {
+            let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nplaylist.m3u8\n";
+            return Ok(text_answer(HLS_TYPE, text).into());
+        }
+        let (entry, session, _) = self.hls(&playback_id, None).await?;
+        session.see(&entry.account.to_string());
+        let subs = |i: usize| format!("subtitles/{}.m3u8", entry.renditions.get(i).copied().unwrap_or(i));
+        let text = if entry.sessions.len() > 1 {
+            // The step to start at first: a player starts at the first one listed.
+            let order = std::iter::once(entry.start).chain((0..entry.sessions.len()).filter(|k| *k != entry.start));
+            let engine = self.engine()?;
+            let steps: Vec<LadderEntry> = order
+                .filter_map(|k| {
+                    let variant = engine.sessions.get(&entry.sessions[k])?.spec().variant.clone().unwrap_or_default();
+                    Some(LadderEntry { media: format!("playlist.m3u8?rung={k}"), variant })
+                })
+                .collect();
+            session.ladder_playlist(&steps, subs)
+        } else {
+            session.master_playlist("playlist.m3u8", subs)
+        };
+        Ok(text_answer(HLS_TYPE, text).into())
+    }
+
+    async fn get_playback_playlist(
+        &self,
+        _: Caller,
+        playback_id: String,
+        query: GetPlaybackPlaylistQuery,
+    ) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        if let How::Disc(run) = &entry.how {
+            return Ok(text_answer(HLS_TYPE, self.disc_playlist(&entry, run).await?).into());
+        }
+        if let How::Live(run) = &entry.how {
+            return Ok(text_answer(HLS_TYPE, self.live_playlist(&entry, run).await?).into());
+        }
+        let (entry, session, rung) = self.hls(&playback_id, query.rung).await?;
+        session.see(&entry.account.to_string());
+        let ladder = entry.sessions.len() > 1;
+        let piece = |n: u32| {
+            let name = format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT);
+            if ladder { format!("{name}?rung={rung}") } else { name }
+        };
+        let init = if ladder { format!("segments/init.mp4?rung={rung}") } else { "segments/init.mp4".to_owned() };
+        let text = if session.spec().growing {
+            let name = |n: Option<u32>| n.map_or_else(|| init.clone(), piece);
+            tokio::select! {
+                text = session.growing_playlist(name) => text.map_err(hls_problem)?,
+                () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
+            }
+        } else {
+            session.playlist(&init, piece)
+        };
+        Ok(text_answer(HLS_TYPE, text).into())
+    }
+
+    async fn get_playback_segment(
+        &self,
+        caller: Caller,
+        playback_id: String,
+        segment: String,
+        query: GetPlaybackSegmentQuery,
+    ) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        if let How::Disc(run) = &entry.how {
+            let path = self.disc_segment(&entry, run, &segment).await?;
+            let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            return Ok(response.into());
+        }
+        if let How::Live(run) = &entry.how {
+            let path = live_segment(run, &segment)?;
+            let mut response = ranged::serve(&path, "video/mp2t", caller.range(), None, None).await?;
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            return Ok(response.into());
+        }
+        let (entry, session, _) = self.hls(&playback_id, query.rung).await?;
+        session.see(&entry.account.to_string());
+        let wait = async {
+            if segment == "init.mp4" {
+                if !session.spec().growing {
+                    session.warm().await;
+                }
+                return session.init_segment().await;
+            }
+            let number = segment.strip_suffix(wms_play::hls::SEGMENT_EXT).or_else(|| segment.strip_suffix(".ts"));
+            let n = number.and_then(|n| n.parse::<u32>().ok()).ok_or(HlsError::OutOfRange)?;
+            session.segment(n).await
+        };
+        let path = tokio::select! {
+            path = wait => path.map_err(hls_problem)?,
+            () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
+        };
+        let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        Ok(response.into())
+    }
+
+    async fn get_playback_subtitles(&self, _: Caller, playback_id: String, file: String) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        let (stem, kind) = file.rsplit_once('.').ok_or_else(Problem::not_found)?;
+        let n: usize = stem.parse().map_err(|_| Problem::not_found())?;
+        let sub = entry.subtitles.get(n).ok_or_else(Problem::not_found)?;
+        match kind {
+            "vtt" => {
+                let vtt = self.webvtt(&entry, sub).await?;
+                let mut response = text_answer("text/vtt; charset=utf-8", vtt);
+                response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+                Ok(response.into())
+            }
+            "m3u8" => {
+                let (_, session, _) = self.hls(&playback_id, None).await?;
+                Ok(text_answer(HLS_TYPE, session.subtitle_playlist(&format!("{n}.vtt"))).into())
+            }
+            _ => Err(Problem::not_found()),
+        }
+    }
+
+    async fn set_playback_rate(
+        &self,
+        caller: Caller,
+        playback_id: String,
+        body: PlaybackRate,
+    ) -> Outcome<PlaybackPace> {
+        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
+        session.set_rate(f64::from(body.rate_percent) / 100.0);
+        Ok(pace(session.pace()).into())
+    }
+
+    async fn get_playback_work(&self, caller: Caller, playback_id: String) -> Outcome<PlaybackWork> {
+        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
+        let w = session.work();
+        Ok(PlaybackWork {
+            work: PlaybackEncoder {
+                encoder: w.encoder,
+                gpu_encode: w.gpu_encode,
+                gpu_decode: w.gpu_decode,
+                gpu_tone_map: w.gpu_tone_map,
+                hdr_left: w.hdr_left,
+                running: w.running,
+            },
+            pace: pace(session.pace()),
+        }
+        .into())
+    }
+
+    async fn list_playback_profiles(&self, _: Caller) -> Outcome<PlaybackProfiles> {
+        let profiles = plan::presets()
+            .into_iter()
+            .filter_map(|p| {
+                Some(PlaybackProfile { id: p.id.to_owned(), name: p.name.to_owned(), device: same(&p.device)? })
+            })
+            .collect();
+        Ok(PlaybackProfiles { profiles }.into())
+    }
+
+    async fn get_speed_test(&self, _: Caller, query: GetSpeedTestQuery) -> Outcome<Response> {
+        const CHUNK: usize = 64 * 1024;
+        static ZEROS: [u8; CHUNK] = [0; CHUNK];
+        let total = u64::try_from(query.kb.unwrap_or(512)).unwrap_or(512) * 1024;
+        let body = futures_util::stream::unfold(total, |left| async move {
+            if left == 0 {
+                return None;
+            }
+            let n = usize::try_from(left).unwrap_or(CHUNK).min(CHUNK);
+            Some((Ok::<_, std::io::Error>(Bytes::from_static(&ZEROS[..n])), left - n as u64))
+        });
+        let mut response = Response::new(Body::from_stream(body));
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        // Zeros would shrink to nothing, and that would measure nothing.
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
+        Ok(response.into())
+    }
+}
+
+fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
+    info.map(|i| {
+        i.chapters
+            .iter()
+            .map(|c| PlaybackChapter { start_ms: c.start_ms, end_ms: c.end_ms, title: c.title.clone() })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// The file of one piece of a live stream: only the names FFmpeg gives its pieces.
+fn live_segment(run: &crate::play::LiveRun, name: &str) -> Result<std::path::PathBuf, Problem> {
+    let digits = name.strip_prefix("seg").and_then(|n| n.strip_suffix(".ts")).ok_or_else(Problem::not_found)?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Problem::not_found());
+    }
+    Ok(run.dir.join(name))
+}
+
+/// A disc title that is playing: where to fetch it, like any other playback.
+#[derive(Debug, Clone)]
+pub struct StartedDisc {
+    /// The playback's id, which stops it (`DELETE /playbacks/{id}`) for whoever started it.
+    pub id: String,
+    /// The master playlist's address, relative to the server's own.
+    pub url: String,
+}
+
+impl App {
+    /// Starts the title a disc module's plan names. This is the host's side of a module's `transcode` call: `media` is the
+    /// plan, `listed` the item's files as the host lists them, and `start_sec` where to begin. It runs as a playback of
+    /// the sign-in (`viewer`) that asked, with every rule of the others: an address nobody can guess, ended with the
+    /// sign-in, the playback and the account's screen time, and counted as playing.
+    ///
+    /// # Errors
+    /// A [`Problem`] when the plan is not valid or its title is encrypted, when the account's time is up, or when this
+    /// server can't convert video.
+    pub async fn start_disc_plan(
+        &self,
+        viewer: &wms_core::Viewer,
+        media: &wms_play::disc::Media,
+        listed: &[wms_play::disc::ListedFile],
+        start_sec: f64,
+    ) -> Result<StartedDisc, Problem> {
+        let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+        let id = new_id()?;
+        let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
+        let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
+        self.launch_disc(viewer.account.id, viewer.session, playing, media, listed, from_seg, &shown, &id).await?;
+        let url = address(&id, "master.m3u8");
+        Ok(StartedDisc { id, url })
+    }
+}
+
+impl App {
+    async fn start_one(&self, caller: Caller, item_id: String, body: PlaybackRequest) -> Outcome<Playback> {
         let viewer = caller.viewer()?;
         let item = self.library.item(viewer, number(&item_id)?).await.map_err(library_problem)?;
         let (kind, audio_only) = match item.kind {
@@ -837,278 +1143,5 @@ impl PlaybackApi for App {
             chapters: chapters(Some(&info)),
         }
         .into())
-    }
-
-    async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
-        let viewer = caller.viewer()?;
-        let entry = self.playback(&playback_id).await?;
-        if entry.account != viewer.account.id && !viewer.is_admin() {
-            return Err(Problem::not_found());
-        }
-        if let (Some(engine), How::Hls) = (self.engine.get(), &entry.how) {
-            let key = viewer.account.id.to_string();
-            if query.gone == Some(true) {
-                // A page going away: another may open the same playback in a moment, so wait before ending it.
-                for id in &entry.sessions {
-                    engine.sessions.leave_soon(id, &key);
-                }
-                return Ok(().into());
-            }
-            for id in &entry.sessions {
-                engine.sessions.stop(id).await;
-            }
-        }
-        match &entry.how {
-            How::Disc(run) => run.stop().await,
-            How::Live(run) => run.stop().await,
-            _ => {}
-        }
-        self.playbacks.remove(&playback_id);
-        Ok(().into())
-    }
-
-    async fn get_playback_file(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
-        let entry = self.playback(&playback_id).await?;
-        let How::Direct { path, mime } = &entry.how else { return Err(Problem::not_found()) };
-        let hold = ranged::Hold {
-            login: Some((self.core.clone(), entry.login)),
-            cut: Some(entry.cut.subscribe()),
-            touch: Some(entry.used.clone()),
-        };
-        Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
-    }
-
-    async fn get_playback_master(&self, _: Caller, playback_id: String) -> Outcome<Response> {
-        let entry = self.playback(&playback_id).await?;
-        if matches!(entry.how, How::Disc(_) | How::Live(_)) {
-            let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nplaylist.m3u8\n";
-            return Ok(text_answer(HLS_TYPE, text).into());
-        }
-        let (entry, session, _) = self.hls(&playback_id, None).await?;
-        session.see(&entry.account.to_string());
-        let subs = |i: usize| format!("subtitles/{}.m3u8", entry.renditions.get(i).copied().unwrap_or(i));
-        let text = if entry.sessions.len() > 1 {
-            // The step to start at first: a player starts at the first one listed.
-            let order = std::iter::once(entry.start).chain((0..entry.sessions.len()).filter(|k| *k != entry.start));
-            let engine = self.engine()?;
-            let steps: Vec<LadderEntry> = order
-                .filter_map(|k| {
-                    let variant = engine.sessions.get(&entry.sessions[k])?.spec().variant.clone().unwrap_or_default();
-                    Some(LadderEntry { media: format!("playlist.m3u8?rung={k}"), variant })
-                })
-                .collect();
-            session.ladder_playlist(&steps, subs)
-        } else {
-            session.master_playlist("playlist.m3u8", subs)
-        };
-        Ok(text_answer(HLS_TYPE, text).into())
-    }
-
-    async fn get_playback_playlist(
-        &self,
-        _: Caller,
-        playback_id: String,
-        query: GetPlaybackPlaylistQuery,
-    ) -> Outcome<Response> {
-        let entry = self.playback(&playback_id).await?;
-        if let How::Disc(run) = &entry.how {
-            return Ok(text_answer(HLS_TYPE, self.disc_playlist(&entry, run).await?).into());
-        }
-        if let How::Live(run) = &entry.how {
-            return Ok(text_answer(HLS_TYPE, self.live_playlist(&entry, run).await?).into());
-        }
-        let (entry, session, rung) = self.hls(&playback_id, query.rung).await?;
-        session.see(&entry.account.to_string());
-        let ladder = entry.sessions.len() > 1;
-        let piece = |n: u32| {
-            let name = format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT);
-            if ladder { format!("{name}?rung={rung}") } else { name }
-        };
-        let init = if ladder { format!("segments/init.mp4?rung={rung}") } else { "segments/init.mp4".to_owned() };
-        let text = if session.spec().growing {
-            let name = |n: Option<u32>| n.map_or_else(|| init.clone(), piece);
-            tokio::select! {
-                text = session.growing_playlist(name) => text.map_err(hls_problem)?,
-                () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
-            }
-        } else {
-            session.playlist(&init, piece)
-        };
-        Ok(text_answer(HLS_TYPE, text).into())
-    }
-
-    async fn get_playback_segment(
-        &self,
-        caller: Caller,
-        playback_id: String,
-        segment: String,
-        query: GetPlaybackSegmentQuery,
-    ) -> Outcome<Response> {
-        let entry = self.playback(&playback_id).await?;
-        if let How::Disc(run) = &entry.how {
-            let path = self.disc_segment(&entry, run, &segment).await?;
-            let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
-            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            return Ok(response.into());
-        }
-        if let How::Live(run) = &entry.how {
-            let path = live_segment(run, &segment)?;
-            let mut response = ranged::serve(&path, "video/mp2t", caller.range(), None, None).await?;
-            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            return Ok(response.into());
-        }
-        let (entry, session, _) = self.hls(&playback_id, query.rung).await?;
-        session.see(&entry.account.to_string());
-        let wait = async {
-            if segment == "init.mp4" {
-                if !session.spec().growing {
-                    session.warm().await;
-                }
-                return session.init_segment().await;
-            }
-            let number = segment.strip_suffix(wms_play::hls::SEGMENT_EXT).or_else(|| segment.strip_suffix(".ts"));
-            let n = number.and_then(|n| n.parse::<u32>().ok()).ok_or(HlsError::OutOfRange)?;
-            session.segment(n).await
-        };
-        let path = tokio::select! {
-            path = wait => path.map_err(hls_problem)?,
-            () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
-        };
-        let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
-        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        Ok(response.into())
-    }
-
-    async fn get_playback_subtitles(&self, _: Caller, playback_id: String, file: String) -> Outcome<Response> {
-        let entry = self.playback(&playback_id).await?;
-        let (stem, kind) = file.rsplit_once('.').ok_or_else(Problem::not_found)?;
-        let n: usize = stem.parse().map_err(|_| Problem::not_found())?;
-        let sub = entry.subtitles.get(n).ok_or_else(Problem::not_found)?;
-        match kind {
-            "vtt" => {
-                let vtt = self.webvtt(&entry, sub).await?;
-                let mut response = text_answer("text/vtt; charset=utf-8", vtt);
-                response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
-                Ok(response.into())
-            }
-            "m3u8" => {
-                let (_, session, _) = self.hls(&playback_id, None).await?;
-                Ok(text_answer(HLS_TYPE, session.subtitle_playlist(&format!("{n}.vtt"))).into())
-            }
-            _ => Err(Problem::not_found()),
-        }
-    }
-
-    async fn set_playback_rate(
-        &self,
-        caller: Caller,
-        playback_id: String,
-        body: PlaybackRate,
-    ) -> Outcome<PlaybackPace> {
-        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
-        session.set_rate(f64::from(body.rate_percent) / 100.0);
-        Ok(pace(session.pace()).into())
-    }
-
-    async fn get_playback_work(&self, caller: Caller, playback_id: String) -> Outcome<PlaybackWork> {
-        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
-        let w = session.work();
-        Ok(PlaybackWork {
-            work: PlaybackEncoder {
-                encoder: w.encoder,
-                gpu_encode: w.gpu_encode,
-                gpu_decode: w.gpu_decode,
-                gpu_tone_map: w.gpu_tone_map,
-                hdr_left: w.hdr_left,
-                running: w.running,
-            },
-            pace: pace(session.pace()),
-        }
-        .into())
-    }
-
-    async fn list_playback_profiles(&self, _: Caller) -> Outcome<PlaybackProfiles> {
-        let profiles = plan::presets()
-            .into_iter()
-            .filter_map(|p| {
-                Some(PlaybackProfile { id: p.id.to_owned(), name: p.name.to_owned(), device: same(&p.device)? })
-            })
-            .collect();
-        Ok(PlaybackProfiles { profiles }.into())
-    }
-
-    async fn get_speed_test(&self, _: Caller, query: GetSpeedTestQuery) -> Outcome<Response> {
-        const CHUNK: usize = 64 * 1024;
-        static ZEROS: [u8; CHUNK] = [0; CHUNK];
-        let total = u64::try_from(query.kb.unwrap_or(512)).unwrap_or(512) * 1024;
-        let body = futures_util::stream::unfold(total, |left| async move {
-            if left == 0 {
-                return None;
-            }
-            let n = usize::try_from(left).unwrap_or(CHUNK).min(CHUNK);
-            Some((Ok::<_, std::io::Error>(Bytes::from_static(&ZEROS[..n])), left - n as u64))
-        });
-        let mut response = Response::new(Body::from_stream(body));
-        let headers = response.headers_mut();
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-        // Zeros would shrink to nothing, and that would measure nothing.
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
-        Ok(response.into())
-    }
-}
-
-fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
-    info.map(|i| {
-        i.chapters
-            .iter()
-            .map(|c| PlaybackChapter { start_ms: c.start_ms, end_ms: c.end_ms, title: c.title.clone() })
-            .collect()
-    })
-    .unwrap_or_default()
-}
-
-/// The file of one piece of a live stream: only the names FFmpeg gives its pieces.
-fn live_segment(run: &crate::play::LiveRun, name: &str) -> Result<std::path::PathBuf, Problem> {
-    let digits = name.strip_prefix("seg").and_then(|n| n.strip_suffix(".ts")).ok_or_else(Problem::not_found)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Problem::not_found());
-    }
-    Ok(run.dir.join(name))
-}
-
-/// A disc title that is playing: where to fetch it, like any other playback.
-#[derive(Debug, Clone)]
-pub struct StartedDisc {
-    /// The playback's id, which stops it (`DELETE /playbacks/{id}`) for whoever started it.
-    pub id: String,
-    /// The master playlist's address, relative to the server's own.
-    pub url: String,
-}
-
-impl App {
-    /// Starts the title a disc module's plan names. This is the host's side of a module's `transcode` call: `media` is the
-    /// plan, `listed` the item's files as the host lists them, and `start_sec` where to begin. It runs as a playback of
-    /// the sign-in (`viewer`) that asked, with every rule of the others: an address nobody can guess, ended with the
-    /// sign-in, the playback and the account's screen time, and counted as playing.
-    ///
-    /// # Errors
-    /// A [`Problem`] when the plan is not valid or its title is encrypted, when the account's time is up, or when this
-    /// server can't convert video.
-    pub async fn start_disc_plan(
-        &self,
-        viewer: &wms_core::Viewer,
-        media: &wms_play::disc::Media,
-        listed: &[wms_play::disc::ListedFile],
-        start_sec: f64,
-    ) -> Result<StartedDisc, Problem> {
-        let playing = self.core.start_playing(viewer).await.map_err(problem)?;
-        let id = new_id()?;
-        let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
-        let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
-        self.launch_disc(viewer.account.id, viewer.session, playing, media, listed, from_seg, &shown, &id).await?;
-        let url = address(&id, "master.m3u8");
-        Ok(StartedDisc { id, url })
     }
 }

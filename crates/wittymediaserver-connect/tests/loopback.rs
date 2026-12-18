@@ -127,6 +127,7 @@ impl Run {
     }
 
     async fn maybe<T>(&mut self, seconds: u64, mut pick: impl FnMut(&Event) -> Option<T>) -> Option<T> {
+        let mut seen = Vec::new();
         let end = Instant::now() + Duration::from_secs(seconds);
         loop {
             let left = end.saturating_duration_since(Instant::now());
@@ -135,8 +136,12 @@ impl Run {
                     if let Some(found) = pick(&event) {
                         return Some(found);
                     }
+                    seen.push(format!("{event:?}"));
                 }
-                _ => return None,
+                _ => {
+                    eprintln!("not what was waited for, but seen meanwhile: {seen:#?}");
+                    return None;
+                }
             }
         }
     }
@@ -188,7 +193,8 @@ fn base64_of(bytes: [u8; 32]) -> String {
 async fn ask(handle: &Handle, server: PeerId, request: &str) -> Vec<u8> {
     let mut control = handle.control.clone();
     let mut stream = control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await.expect("a stream");
-    stream.write_all(request.as_bytes()).await.expect("writes");
+    // A device that is turned away may find the stream closed before it has written.
+    let _ = stream.write_all(request.as_bytes()).await;
     let mut got = Vec::new();
     let _ = timeout(Duration::from_secs(10), stream.read_to_end(&mut got)).await;
     got

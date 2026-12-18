@@ -226,3 +226,17 @@ pub fn contract() -> Value {
     }
     contract
 }
+
+impl Server {
+    /// With the app built further by `build`, such as an area's service added to it.
+    pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
+        let folder = tempfile::tempdir().unwrap();
+        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let address = listener.local_addr().unwrap();
+        let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
+        let router = build(App::new(core.clone(), "test".into(), network.clone())).router();
+        tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
+        Server { address, core, network, _folder: folder }
+    }
+}

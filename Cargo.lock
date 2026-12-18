@@ -4821,6 +4821,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonschema",
+ "serde",
  "serde_json",
  "socket2",
  "tempfile",
@@ -4834,6 +4835,7 @@ dependencies = [
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-together",
  "wms-web",
 ]
 
@@ -5071,6 +5073,7 @@ dependencies = [
  "wms-instance",
  "wms-log",
  "wms-media",
+ "wms-together",
  "wms-update",
 ]
 

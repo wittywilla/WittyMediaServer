@@ -228,6 +228,73 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
     }
 
+    /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+    pub async fn get_remote_control(&self) -> Result<RemoteControlInfo, Error> {
+        self.send(Method::GET, path(&["remote-control"])?, None::<&()>).await
+    }
+
+    /// Every account, and whether it may control devices that are signed in as other accounts.
+    pub async fn list_remote_control_accounts(&self) -> Result<RemoteAccountList, Error> {
+        self.send(Method::GET, path(&["remote-control", "accounts"])?, None::<&()>).await
+    }
+
+    /// Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+    pub async fn set_remote_control_account(
+        &self,
+        account_id: &str,
+        body: &RemoteAccountChange,
+    ) -> Result<RemoteAccount, Error> {
+        self.send(Method::PUT, path(&["remote-control", "accounts", account_id])?, Some(body)).await
+    }
+
+    /// The devices this profile may see and control.
+    pub async fn list_remote_devices(&self) -> Result<RemoteDeviceList, Error> {
+        self.send(Method::GET, path(&["remote-control", "devices"])?, None::<&()>).await
+    }
+
+    /// A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+    pub async fn announce_remote_device(&self, body: &RemoteAnnounce) -> Result<RemoteAnnounced, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices"])?, Some(body)).await
+    }
+
+    /// A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+    pub async fn forget_remote_device(&self, device_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote-control", "devices", device_id])?, None::<&()>).await
+    }
+
+    /// The channel a device keeps open to receive commands, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn open_remote_channel_path(&self, device_id: &str) -> Result<String, Error> {
+        path(&["remote-control", "devices", device_id, "channel"])
+    }
+
+    /// A device says what it is playing and how it is. It is also the device's heartbeat.
+    pub async fn report_remote_state(
+        &self,
+        device_id: &str,
+        body: &RemoteDeviceState,
+    ) -> Result<RemoteStateTaken, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "state"])?, Some(body)).await
+    }
+
+    /// A device answers a command it was sent, done or not.
+    pub async fn answer_remote_command(&self, device_id: &str, body: &RemoteAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["remote-control", "devices", device_id, "ack"])?, Some(body)).await
+    }
+
+    /// Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+    pub async fn send_remote_command(&self, device_id: &str, body: &RemoteCommand) -> Result<RemoteCommandDone, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "commands"])?, Some(body)).await
+    }
+
+    /// For controllers: the devices this profile may control, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_remote_events_path(&self) -> Result<String, Error> {
+        path(&["remote-control", "events"])
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     ///
     /// Planned: the server answers 501 for now.
@@ -357,6 +424,16 @@ impl<T: Transport> Client<T> {
     /// Change the settings that are given, all or none of them, and leave the others.
     pub async fn change_settings(&self, body: &SettingsChange) -> Result<Settings, Error> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
+    }
+
+    /// End a watch party for everyone. The host may, and so may an administrator.
+    pub async fn close_sync_room(&self, room_id: &str, query: &CloseSyncRoomQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["syncplay", "rooms", room_id])?, query)?, None::<&()>).await
+    }
+
+    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    pub async fn leave_sync_room(&self, room_id: &str, body: &SyncSeat) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "leave"])?, Some(body)).await
     }
 
     /// The work the server is doing and has done lately, the newest first.

@@ -2362,6 +2362,520 @@ impl Validate for Track {
     }
 }
 
+/// `RemoteControlInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteControlInfo {
+    /// Whether the server has remote control on.
+    pub enabled: bool,
+    /// Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do.
+    #[serde(rename = "canControl")]
+    pub can_control: bool,
+    /// The protocol version the server speaks.
+    pub v: i32,
+    /// The oldest it accepts.
+    #[serde(rename = "minV")]
+    pub min_v: i32,
+    /// Whether this account may control devices signed in as other accounts.
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+    /// The kinds of device.
+    pub kinds: Vec<String>,
+    /// The features a device can say it has.
+    pub features: Vec<String>,
+    /// The kinds of item a device can say it plays.
+    #[serde(rename = "mediaKinds")]
+    pub media_kinds: Vec<String>,
+    /// The keys a navigate command can press.
+    #[serde(rename = "navigateKeys")]
+    pub navigate_keys: Vec<String>,
+    /// `limits`
+    pub limits: RemoteLimits,
+}
+
+impl Validate for RemoteControlInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.limits;
+        v.validate(&format!("{at}/limits"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteLimits {
+    /// `devicesPerAccount`
+    #[serde(rename = "devicesPerAccount")]
+    pub devices_per_account: i32,
+    /// How many controllers an account may have watching.
+    #[serde(rename = "watchersPerAccount")]
+    pub watchers_per_account: i32,
+    /// How many commands may wait for one device.
+    #[serde(rename = "commandQueue")]
+    pub command_queue: i32,
+    /// `stateBytes`
+    #[serde(rename = "stateBytes")]
+    pub state_bytes: i32,
+    /// `commandBytes`
+    #[serde(rename = "commandBytes")]
+    pub command_bytes: i32,
+    /// The shortest time between a device's reports, on average.
+    #[serde(rename = "stateEveryMs")]
+    pub state_every_ms: i32,
+    /// The shortest time between an account's commands, on average.
+    #[serde(rename = "commandEveryMs")]
+    pub command_every_ms: i32,
+    /// How often a device must report.
+    #[serde(rename = "heartbeatSec")]
+    pub heartbeat_sec: i32,
+    /// How long a device may be quiet before it is forgotten.
+    #[serde(rename = "idleSec")]
+    pub idle_sec: i32,
+    /// How long a device has to open its channel, or to come back to it.
+    #[serde(rename = "reconnectSec")]
+    pub reconnect_sec: i32,
+    /// How long a command waits for the device's answer.
+    #[serde(rename = "ackTimeoutMs")]
+    pub ack_timeout_ms: i32,
+    /// The most items in a queue.
+    #[serde(rename = "queueItems")]
+    pub queue_items: i32,
+}
+
+impl Validate for RemoteLimits {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAccount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccount {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// What other people are shown for it.
+    #[serde(rename = "displayName")]
+    pub display_name: String,
+    /// `role`
+    pub role: Role,
+    /// `controlOthers`
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+}
+
+impl Validate for RemoteAccount {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.role;
+        v.validate(&format!("{at}/role"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteAccountList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccountList {
+    /// `enabled`
+    pub enabled: bool,
+    /// `accounts`
+    pub accounts: Vec<RemoteAccount>,
+}
+
+impl Validate for RemoteAccountList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.accounts;
+        {
+            let at = &format!("{at}/accounts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteAccountChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteAccountChange {
+    /// `controlOthers`
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+}
+
+impl Validate for RemoteAccountChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What a device can do. A word the server doesn't know is left out of what is agreed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteCapabilities {
+    /// `mediaKinds`
+    #[serde(rename = "mediaKinds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_kinds: Option<Vec<String>>,
+    /// `features`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub features: Option<Vec<String>>,
+}
+
+impl Validate for RemoteCapabilities {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAnnounce`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteAnnounce {
+    /// The protocol version it speaks. Left out means the server's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// The id it had before, to come back as the same device.
+    #[serde(rename = "deviceId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    /// What to call it. Left out means a name made from the request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// web, tv, phone, tablet, desktop or other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// `capabilities`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<RemoteCapabilities>,
+}
+
+impl Validate for RemoteAnnounce {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.capabilities {
+            v.validate(&format!("{at}/capabilities"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteAnnounced`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAnnounced {
+    /// `v`
+    pub v: i32,
+    /// `minV`
+    #[serde(rename = "minV")]
+    pub min_v: i32,
+    /// `deviceId`
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    /// `name`
+    pub name: String,
+    /// `kind`
+    pub kind: String,
+    /// `capabilities`
+    pub capabilities: RemoteCapabilities,
+    /// `heartbeatSec`
+    #[serde(rename = "heartbeatSec")]
+    pub heartbeat_sec: i32,
+    /// `openWithinSec`
+    #[serde(rename = "openWithinSec")]
+    pub open_within_sec: i32,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteAnnounced {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.capabilities;
+        v.validate(&format!("{at}/capabilities"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteTrack`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTrack {
+    /// `id`
+    pub id: String,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `lang`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+}
+
+impl Validate for RemoteTrack {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteDeviceState {
+    /// `v`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// idle, playing, paused or buffering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// What it is playing.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// `positionSec`
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// `durationSec`
+    #[serde(rename = "durationSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    /// `rate`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// 0 to 1, when it has a volume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    /// `muted`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
+    /// The sound track in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// The subtitle track in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// `audioTracks`
+    #[serde(rename = "audioTracks")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_tracks: Option<Vec<RemoteTrack>>,
+    /// `subtitleTracks`
+    #[serde(rename = "subtitleTracks")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_tracks: Option<Vec<RemoteTrack>>,
+    /// `queue`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// `queueIndex`
+    #[serde(rename = "queueIndex")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<i32>,
+    /// Where in its interface it is, when it isn't playing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+}
+
+impl Validate for RemoteDeviceState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.audio_tracks {
+            {
+                let at = &format!("{at}/audioTracks");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.subtitle_tracks {
+            {
+                let at = &format!("{at}/subtitleTracks");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteDevice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteDevice {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `kind`
+    pub kind: String,
+    /// The account it is signed in as.
+    #[serde(rename = "userId")]
+    pub user_id: String,
+    /// That account's name, as others are shown it.
+    #[serde(rename = "userName")]
+    pub user_name: String,
+    /// `v`
+    pub v: i32,
+    /// `capabilities`
+    pub capabilities: RemoteCapabilities,
+    /// Its channel is open, so a command can reach it.
+    pub online: bool,
+    /// `state`
+    pub state: RemoteDeviceState,
+    /// When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state.
+    #[serde(rename = "stateAt")]
+    pub state_at: i64,
+    /// It is signed in as the caller's own account.
+    pub mine: bool,
+    /// And from this very sign-in, which is how an app finds itself in the list.
+    #[serde(rename = "thisSession")]
+    pub this_session: bool,
+    /// What it is playing, when the caller may see that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `itemKind`
+    #[serde(rename = "itemKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_kind: Option<String>,
+    /// It is playing something the caller may not see. The state then says only how it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+}
+
+impl Validate for RemoteDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.capabilities;
+        v.validate(&format!("{at}/capabilities"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteDeviceList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteDeviceList {
+    /// `devices`
+    pub devices: Vec<RemoteDevice>,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteDeviceList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.devices;
+        {
+            let at = &format!("{at}/devices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteStateTaken`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStateTaken {
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteStateTaken {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAnswer {
+    /// The command's id, as the channel gave it.
+    pub id: String,
+    /// `ok`
+    pub ok: bool,
+    /// Why it couldn't, when it couldn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for RemoteAnswer {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCommand {
+    /// `v`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// `type`
+    pub r#type: String,
+    /// play: the item.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// play: the queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// play: where in the queue to start.
+    #[serde(rename = "queueIndex")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<i32>,
+    /// play and seek: where, in seconds from the start.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// seek: this far from where it is now.
+    #[serde(rename = "bySec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_sec: Option<f64>,
+    /// play and audio: a track's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// play and subtitle: a track's id, or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// volume: 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
+    /// mute: on or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
+    /// rate: 1 is normal speed, 0.25 to 4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// navigate: up, down, left, right, select, back, home, menu or playpause.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// cast: the device to take over from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+impl Validate for RemoteCommand {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteCommandDone`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteCommandDone {
+    /// cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened.
+    #[serde(rename = "sourceStopped")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_stopped: Option<bool>,
+}
+
+impl Validate for RemoteCommandDone {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `PersonalChange`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3232,6 +3746,20 @@ impl Validate for NameMark {
     }
 }
 
+/// `SyncSeat`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncSeat {
+    /// The caller's seat in the room, as joining gave it.
+    pub member: String,
+}
+
+impl Validate for SyncSeat {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Job {
@@ -3549,6 +4077,21 @@ impl Validate for GetPictureQuery {
         let v = &self.height;
         check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/height"))?;
 
+        Ok(())
+    }
+}
+
+/// What `closeSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CloseSyncRoomQuery {
+    /// The caller's seat in the room. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+}
+
+impl Validate for CloseSyncRoomQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

@@ -14,9 +14,11 @@ mod items;
 mod libraries;
 mod name;
 mod playback;
+mod remote_control;
 mod screens;
 mod server;
 mod settings;
+mod syncplay;
 mod tasks;
 
 /// An error from the rules, as the contract says it.
@@ -67,6 +69,11 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// The answer for an operation whose part of the server isn't running: 503, with `what` said as a sentence.
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

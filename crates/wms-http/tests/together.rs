@@ -1,0 +1,602 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Remote control and watch parties, through the same typed client the apps use, and the two streams by hand.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::{
+    fmt::Debug,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI64, Ordering},
+    },
+    time::Duration,
+};
+
+use bytes::Bytes;
+use http::{Request, StatusCode, header};
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper_util::{client::legacy::Client as Http, rt::TokioExecutor};
+use serde_json::{Value, json};
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, Secret, types::*};
+use wms_together::{
+    ItemInfo, Items, Limits, Options, PartyConfig, Service, Switches, SystemClock, TogetherSettings, User,
+    service::Answer,
+};
+
+/// What an item is called here: 7 and 9 are videos, 6 is a photo, 8 is a video one account can't see.
+#[derive(Clone)]
+struct Titles {
+    hidden_from: Arc<AtomicI64>,
+}
+
+impl Items for Titles {
+    fn find(&self, user: i64, item: i64) -> Option<ItemInfo> {
+        let kind = match item {
+            6 => "photo",
+            7 | 8 => "video",
+            _ => return None,
+        };
+        if item == 8 && self.hidden_from.load(Ordering::SeqCst) == user {
+            return None;
+        }
+        Some(ItemInfo { title: format!("Test {kind} {item}"), kind: kind.into() })
+    }
+}
+
+/// The two switches, which a test turns.
+struct Toggles {
+    remote: Arc<AtomicBool>,
+    party: Arc<AtomicBool>,
+}
+
+impl Switches for Toggles {
+    fn read(&self) -> Answer<'_, TogetherSettings> {
+        let settings = TogetherSettings {
+            remote_control: self.remote.load(Ordering::SeqCst),
+            syncplay: self.party.load(Ordering::SeqCst),
+            ..TogetherSettings::default()
+        };
+        Box::pin(std::future::ready(settings))
+    }
+}
+
+const LONG: Duration = Duration::from_secs(300);
+
+struct World {
+    server: Server,
+    service: Service,
+    owner: Client<Wire>,
+    owner_id: i64,
+    ada_id: i64,
+    bo_id: i64,
+    hidden_from: Arc<AtomicI64>,
+    remote: Arc<AtomicBool>,
+    party: Arc<AtomicBool>,
+}
+
+/// A server with the service, an administrator `owner`, and two adults, `ada` and `bo`.
+async fn world(beat: Duration) -> World {
+    world_with(beat, 50).await
+}
+
+/// The same, where an account may send `burst` commands at once.
+async fn world_with(beat: Duration, burst: u32) -> World {
+    let (remote, party) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(true)));
+    let hidden_from = Arc::new(AtomicI64::new(0));
+    let limits = Limits { command_burst: burst, ..Limits::default() };
+    let toggles = Toggles { remote: remote.clone(), party: party.clone() };
+    let titles = Titles { hidden_from: hidden_from.clone() };
+    let service = Service::with(toggles, titles, limits, PartyConfig::default(), beat, Arc::new(SystemClock));
+    service.start();
+    let server = Server::start_built({
+        let service = service.clone();
+        move |app| app.together(service)
+    })
+    .await;
+    let owner = server.owner().await;
+    let mut ids = Vec::new();
+    for name in ["ada", "bo"] {
+        let new =
+            NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+        ids.push(owner.create_account(&new).await.unwrap().id.parse::<i64>().unwrap());
+    }
+    let owner_id = owner.get_me().await.unwrap().id.parse().unwrap();
+    World { server, service, owner, owner_id, ada_id: ids[0], bo_id: ids[1], hidden_from, remote, party }
+}
+
+/// A new sign-in of an account, and its token for the streams.
+async fn login(server: &Server, name: &str) -> (Client<Wire>, Secret) {
+    let token = server.token(name).await;
+    (server.client().with_token(token.clone()), token)
+}
+
+fn problem<T: Debug>(result: Result<T, Error>) -> Box<Problem> {
+    match result {
+        Err(Error::Problem(problem)) => problem,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+fn is<T: Debug>(result: Result<T, Error>, status: i32, code: &str) -> Box<Problem> {
+    let problem = problem(result);
+    assert_eq!((problem.status, problem.code.as_str()), (status, code), "{problem:?}");
+    problem
+}
+
+fn announce(value: Value) -> RemoteAnnounce {
+    serde_json::from_value(value).unwrap()
+}
+
+fn state(value: Value) -> RemoteDeviceState {
+    serde_json::from_value(value).unwrap()
+}
+
+fn command(value: Value) -> RemoteCommand {
+    serde_json::from_value(value).unwrap()
+}
+
+fn answer(id: &str, ok: bool, error: Option<&str>) -> RemoteAnswer {
+    RemoteAnswer { id: id.into(), ok, error: error.map(Into::into) }
+}
+
+/// A device that plays video, and can seek and keep a queue.
+async fn tv(client: &Client<Wire>, name: &str) -> String {
+    let said = json!({ "name": name, "kind": "tv", "capabilities": { "mediaKinds": ["video"], "features": ["seek", "queue"] } });
+    client.announce_remote_device(&announce(said)).await.unwrap().device_id
+}
+
+/// A stream of events, read as they come.
+struct Stream {
+    body: Incoming,
+    text: String,
+}
+
+/// Opens a stream. It answers with the stream, or with what was said when it isn't one.
+async fn open(server: &Server, path: &str, token: &Secret) -> Result<Stream, (StatusCode, Value)> {
+    let http: Http<_, Full<Bytes>> = Http::builder(TokioExecutor::new()).build_http();
+    let request = Request::get(format!("http://{}{path}", server.address))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let answered = http.request(request).await.unwrap();
+    let status = answered.status();
+    if status != StatusCode::OK {
+        let text = answered.into_body().collect().await.unwrap().to_bytes();
+        return Err((status, serde_json::from_slice(&text).unwrap()));
+    }
+    assert_eq!(answered.headers()[header::CONTENT_TYPE], "text/event-stream");
+    Ok(Stream { body: answered.into_body(), text: String::new() })
+}
+
+impl Stream {
+    /// The next event's name and data, or `None` once the stream is over.
+    async fn next(&mut self) -> Option<(String, Value)> {
+        loop {
+            if let Some((message, rest)) = self.text.split_once("\n\n") {
+                let (message, rest) = (message.to_owned(), rest.to_owned());
+                self.text = rest;
+                // A line that only shows the connection works.
+                if message.starts_with(':') {
+                    continue;
+                }
+                let (name, data) = message.strip_prefix("event: ").unwrap().split_once("\ndata: ").unwrap();
+                return Some((name.to_owned(), serde_json::from_str(data).unwrap()));
+            }
+            let frame = tokio::time::timeout(Duration::from_secs(10), self.body.frame()).await;
+            let frame = frame.expect("no event came").and_then(Result::ok)?;
+            if let Some(data) = frame.data_ref() {
+                self.text.push_str(std::str::from_utf8(data).unwrap());
+            }
+        }
+    }
+
+    /// The next event, which must be this one.
+    async fn expect(&mut self, name: &str) -> Value {
+        let (got, data) = self.next().await.unwrap_or_else(|| panic!("the stream ended, wanted {name}"));
+        assert_eq!(got, name, "{data}");
+        data
+    }
+}
+
+fn channel_path(id: &str) -> String {
+    format!("/api/v2/remote-control/devices/{id}/channel")
+}
+
+#[tokio::test]
+async fn a_server_without_the_service_says_so_everywhere() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let id = "x";
+    let body = RemoteAccountChange { control_others: true };
+    is(owner.get_remote_control().await, 503, "unavailable");
+    is(owner.list_remote_control_accounts().await, 503, "unavailable");
+    is(owner.set_remote_control_account("1", &body).await, 503, "unavailable");
+    is(owner.list_remote_devices().await, 503, "unavailable");
+    is(owner.announce_remote_device(&announce(json!({}))).await, 503, "unavailable");
+    is(owner.forget_remote_device(id).await, 503, "unavailable");
+    is(owner.report_remote_state(id, &state(json!({}))).await, 503, "unavailable");
+    is(owner.answer_remote_command(id, &answer("c", true, None)).await, 503, "unavailable");
+    is(owner.send_remote_command(id, &command(json!({ "type": "pause" }))).await, 503, "unavailable");
+    is(owner.close_sync_room(id, &CloseSyncRoomQuery::default()).await, 503, "unavailable");
+    is(owner.leave_sync_room(id, &SyncSeat { member: "m".into() }).await, 503, "unavailable");
+    let token = server.token("owner").await;
+    for path in ["/api/v2/remote-control/devices/x/channel", "/api/v2/remote-control/events"] {
+        let (status, _, text) = server.raw("GET", path, Some(token.expose()), None).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path}");
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["code"], "unavailable");
+    }
+}
+
+#[tokio::test]
+async fn the_feature_says_what_it_offers_and_to_whom() {
+    let w = world(LONG).await;
+    let (ada, _) = login(&w.server, "ada").await;
+    let info = ada.get_remote_control().await.unwrap();
+    assert!(info.enabled && info.can_control && !info.control_others);
+    assert_eq!((info.v, info.min_v), (1, 1));
+    assert!(info.kinds.contains(&"tv".to_owned()) && info.features.contains(&"seek".to_owned()));
+    assert!(info.media_kinds.contains(&"video".to_owned()) && info.navigate_keys.contains(&"select".to_owned()));
+    assert_eq!((info.limits.command_queue, info.limits.state_bytes, info.limits.command_bytes), (16, 32768, 8192));
+    assert_eq!(info.limits.queue_items, 200);
+    // With the server's switch off nobody may steer, and it says so.
+    w.remote.store(false, Ordering::SeqCst);
+    let info = ada.get_remote_control().await.unwrap();
+    assert!(!info.enabled && !info.can_control);
+}
+
+#[tokio::test]
+async fn a_device_is_steered_from_another_sign_in_and_forgotten() {
+    let w = world(LONG).await;
+    let (device, token) = login(&w.server, "ada").await;
+    let (phone, _) = login(&w.server, "ada").await;
+    let id = tv(&device, "Test TV").await;
+    let unconnected = tv(&device, "Spare").await;
+
+    // A name given, a kind kept, and only what both sides know of what it can do.
+    let said =
+        announce(json!({ "name": "Other", "kind": "toaster", "capabilities": { "features": ["seek", "teleport"] } }));
+    let other = device.announce_remote_device(&said).await.unwrap();
+    assert_eq!((other.kind.as_str(), other.capabilities.features), ("other", Some(vec!["seek".to_owned()])));
+    assert!(other.heartbeat_sec > 0 && other.open_within_sec > 0 && other.server_time_ms > 0);
+
+    let mut channel = open(&w.server, &channel_path(&id), &token).await.unwrap();
+    let hello = channel.expect("hello").await;
+    assert_eq!((hello["deviceId"].as_str(), hello["v"].as_i64()), (Some(id.as_str()), Some(1)));
+
+    // The device's own sign-in is told it's this one, another sign-in of the account isn't.
+    let mine = device.list_remote_devices().await.unwrap();
+    let found = mine.devices.iter().find(|d| d.id == id).unwrap();
+    assert!(found.online && found.mine && found.this_session && found.state.status.as_deref() == Some("idle"));
+    let theirs = phone.list_remote_devices().await.unwrap();
+    assert!(theirs.devices.iter().all(|d| d.mine && !d.this_session) && theirs.server_time_ms > 0);
+
+    // What it is playing is shown with its title, and a queue is shown only as far as it may be seen.
+    let playing = state(json!({ "status": "playing", "itemId": "7", "positionSec": 31, "durationSec": 5400, "rate": 1,
+        "volume": 0.5, "queue": ["7", "9"], "queueIndex": 0, "audioTracks": [{ "id": "a1", "label": "English" }] }));
+    assert!(device.report_remote_state(&id, &playing).await.unwrap().server_time_ms > 0);
+    let shown = phone.list_remote_devices().await.unwrap().devices.into_iter().find(|d| d.id == id).unwrap();
+    assert_eq!(
+        (shown.title.as_deref(), shown.item_kind.as_deref(), shown.hidden),
+        (Some("Test video 7"), Some("video"), None)
+    );
+    assert_eq!(shown.state.queue, Some(vec!["7".to_owned(), "0".to_owned()]));
+    assert_eq!(shown.state.audio_tracks.unwrap()[0].label.as_deref(), Some("English"));
+
+    // A command reaches the device, which answers it.
+    let sending = tokio::spawn({
+        let (phone, id) = (phone.clone(), id.clone());
+        async move { phone.send_remote_command(&id, &command(json!({ "type": "pause" }))).await }
+    });
+    let sent = channel.expect("command").await;
+    assert_eq!((sent["type"].as_str(), sent["sender"]["userName"].as_str()), (Some("pause"), Some("ada")));
+    assert!(sent["sentAt"].as_i64().unwrap() > 0);
+    device.answer_remote_command(&id, &answer(sent["id"].as_str().unwrap(), true, None)).await.unwrap();
+    assert_eq!(sending.await.unwrap().unwrap().source_stopped, None);
+
+    // A play carries the item, and is answered the same way.
+    let sending = tokio::spawn({
+        let (phone, id) = (phone.clone(), id.clone());
+        async move {
+            phone.send_remote_command(&id, &command(json!({ "type": "play", "itemId": "7", "positionSec": 12 }))).await
+        }
+    });
+    let sent = channel.expect("command").await;
+    assert_eq!((sent["itemId"].as_str(), sent["positionSec"].as_f64()), (Some("7"), Some(12.0)));
+    device.answer_remote_command(&id, &answer(sent["id"].as_str().unwrap(), true, None)).await.unwrap();
+    sending.await.unwrap().unwrap();
+
+    // A device that says no is passed on, with its words.
+    let sending = tokio::spawn({
+        let (phone, id) = (phone.clone(), id.clone());
+        async move { phone.send_remote_command(&id, &command(json!({ "type": "resume" }))).await }
+    });
+    let sent = channel.expect("command").await;
+    device.answer_remote_command(&id, &answer(sent["id"].as_str().unwrap(), false, Some("Not now"))).await.unwrap();
+    let refused = is(sending.await.unwrap(), 409, "refused");
+    assert_eq!(refused.detail.as_deref(), Some("Not now"));
+    // The same answer twice is nothing waiting.
+    is(device.answer_remote_command(&id, &answer(sent["id"].as_str().unwrap(), true, None)).await, 404, "no_command");
+
+    // What can't go is refused before it reaches the device.
+    is(phone.send_remote_command(&id, &command(json!({ "type": "volume" }))).await, 400, "bad_command");
+    is(phone.send_remote_command(&id, &command(json!({ "type": "juggle" }))).await, 400, "bad_command");
+    is(
+        phone.send_remote_command(&id, &command(json!({ "type": "play", "itemId": "seven" }))).await,
+        400,
+        "bad_command",
+    );
+    is(phone.send_remote_command(&id, &command(json!({ "type": "mute", "muted": true }))).await, 409, "unsupported");
+    is(phone.send_remote_command(&id, &command(json!({ "type": "play", "itemId": "6" }))).await, 409, "unsupported");
+    is(phone.send_remote_command(&id, &command(json!({ "type": "play", "itemId": "99" }))).await, 404, "no_item");
+    w.hidden_from.store(w.ada_id, Ordering::SeqCst);
+    is(phone.send_remote_command(&id, &command(json!({ "type": "play", "itemId": "8" }))).await, 404, "no_item");
+    w.hidden_from.store(0, Ordering::SeqCst);
+    is(phone.send_remote_command(&unconnected, &command(json!({ "type": "pause" }))).await, 409, "offline");
+    is(phone.send_remote_command("nothing", &command(json!({ "type": "pause" }))).await, 404, "no_device");
+
+    // Only the sign-in that announced a device is the device: another of the same account is a stranger to it.
+    is(phone.forget_remote_device(&id).await, 404, "no_device");
+    is(phone.report_remote_state(&id, &playing).await, 404, "no_device");
+    is(phone.answer_remote_command(&id, &answer("c", true, None)).await, 404, "no_device");
+    let (status, _) = open(&w.server, &channel_path(&id), &w.server.token("ada").await).await.err().unwrap();
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    device.forget_remote_device(&id).await.unwrap();
+    assert!(phone.list_remote_devices().await.unwrap().devices.iter().all(|d| d.id != id));
+    assert_eq!(channel.expect("bye").await["reason"], "removed");
+    assert!(channel.next().await.is_none());
+}
+
+#[tokio::test]
+async fn taking_over_hands_what_is_playing_to_another_device() {
+    let w = world(LONG).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let (old, new) = (tv(&ada, "Old").await, tv(&ada, "New").await);
+    let mut at_old = open(&w.server, &channel_path(&old), &token).await.unwrap();
+    let mut at_new = open(&w.server, &channel_path(&new), &token).await.unwrap();
+    at_old.expect("hello").await;
+    at_new.expect("hello").await;
+    let paused = state(
+        json!({ "status": "paused", "itemId": "7", "positionSec": 100, "durationSec": 5000, "rate": 1, "audio": "a1" }),
+    );
+    ada.report_remote_state(&old, &paused).await.unwrap();
+    // It hands over from something that isn't there, to itself, and from something that plays nothing.
+    is(ada.send_remote_command(&new, &command(json!({ "type": "cast", "from": "nothing" }))).await, 404, "no_device");
+    is(ada.send_remote_command(&new, &command(json!({ "type": "cast", "from": new }))).await, 400, "bad_command");
+    is(ada.send_remote_command(&old, &command(json!({ "type": "cast", "from": new }))).await, 409, "nothing_playing");
+
+    let sending = tokio::spawn({
+        let (ada, new, old) = (ada.clone(), new.clone(), old.clone());
+        async move { ada.send_remote_command(&new, &command(json!({ "type": "cast", "from": old }))).await }
+    });
+    let play = at_new.expect("command").await;
+    assert_eq!(
+        (play["type"].as_str(), play["itemId"].as_str(), play["positionSec"].as_f64()),
+        (Some("play"), Some("7"), Some(100.0))
+    );
+    assert_eq!(play["audio"], "a1");
+    ada.answer_remote_command(&new, &answer(play["id"].as_str().unwrap(), true, None)).await.unwrap();
+    let stop = at_old.expect("command").await;
+    assert_eq!(stop["type"], "stop");
+    ada.answer_remote_command(&old, &answer(stop["id"].as_str().unwrap(), true, None)).await.unwrap();
+    assert_eq!(sending.await.unwrap().unwrap().source_stopped, Some(true));
+}
+
+#[tokio::test]
+async fn only_an_administrators_word_lets_an_account_steer_another_accounts_devices() {
+    let w = world(LONG).await;
+    let (ada, _) = login(&w.server, "ada").await;
+    let id = tv(&ada, "Ada's TV").await;
+    ada.report_remote_state(
+        &id,
+        &state(json!({ "status": "playing", "itemId": "8", "positionSec": 5, "durationSec": 50, "rate": 1 })),
+    )
+    .await
+    .unwrap();
+    // Not even an administrator sees another account's devices without being given them.
+    assert!(w.owner.list_remote_devices().await.unwrap().devices.is_empty());
+    is(w.owner.send_remote_command(&id, &command(json!({ "type": "pause" }))).await, 404, "no_device");
+
+    // Nobody but an administrator says who may.
+    let allow = RemoteAccountChange { control_others: true };
+    is(ada.set_remote_control_account(&w.ada_id.to_string(), &allow).await, 403, "forbidden");
+    is(ada.list_remote_control_accounts().await, 403, "forbidden");
+    is(w.owner.set_remote_control_account("abc", &allow).await, 400, "invalid");
+    is(w.owner.set_remote_control_account("999999", &allow).await, 404, "not_found");
+    let listed = w.owner.list_remote_control_accounts().await.unwrap();
+    assert!(listed.enabled && listed.accounts.len() == 3 && listed.accounts.iter().all(|a| !a.control_others));
+    let admin = listed.accounts.iter().find(|a| a.id == w.owner_id.to_string()).unwrap();
+    assert_eq!((admin.name.as_str(), admin.role), ("owner", Role::Admin));
+    let owner_token = w.server.token("owner").await;
+    let path = format!("/api/v2/remote-control/accounts/{}", w.bo_id);
+    let (status, _, text) =
+        w.server.raw("PUT", &path, Some(owner_token.expose()), Some(("application/json", "{}"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+
+    let given = w.owner.set_remote_control_account(&w.owner_id.to_string(), &allow).await.unwrap();
+    assert!(given.control_others);
+    assert!(w.owner.get_remote_control().await.unwrap().control_others);
+    let seen = w.owner.list_remote_devices().await.unwrap().devices;
+    assert_eq!(seen.len(), 1);
+    assert!(!seen[0].mine && seen[0].user_name == "ada");
+    assert_eq!(seen[0].title.as_deref(), Some("Test video 8"));
+    // What it plays is shown only to those who may see it.
+    w.hidden_from.store(w.owner_id, Ordering::SeqCst);
+    let seen = w.owner.list_remote_devices().await.unwrap().devices;
+    assert_eq!((seen[0].hidden, seen[0].title.clone(), seen[0].state.item_id.clone()), (Some(true), None, None));
+    w.hidden_from.store(0, Ordering::SeqCst);
+    // The device isn't connected, which is told to the one who may steer it.
+    is(w.owner.send_remote_command(&id, &command(json!({ "type": "pause" }))).await, 409, "offline");
+
+    let taken = RemoteAccountChange { control_others: false };
+    assert!(!w.owner.set_remote_control_account(&w.owner_id.to_string(), &taken).await.unwrap().control_others);
+    assert!(w.owner.list_remote_devices().await.unwrap().devices.is_empty());
+}
+
+#[tokio::test]
+async fn a_controller_is_told_as_devices_come_change_and_go() {
+    let w = world(LONG).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let owner_token = w.server.token("owner").await;
+    let mut watching = open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap();
+    assert_eq!(watching.expect("snapshot").await["devices"], json!([]));
+    let mut owner_watching = open(&w.server, "/api/v2/remote-control/events", &owner_token).await.unwrap();
+    owner_watching.expect("snapshot").await;
+
+    let id = tv(&ada, "Test TV").await;
+    let shown = watching.expect("device").await;
+    assert_eq!((shown["id"].as_str(), shown["online"].as_bool()), (Some(id.as_str()), Some(false)));
+    ada.report_remote_state(
+        &id,
+        &state(json!({ "status": "playing", "itemId": "7", "positionSec": 1, "durationSec": 9, "rate": 1 })),
+    )
+    .await
+    .unwrap();
+    let shown = watching.expect("device").await;
+    assert_eq!((shown["state"]["status"].as_str(), shown["title"].as_str()), (Some("playing"), Some("Test video 7")));
+
+    // The owner isn't told of it until allowed, and then is told of everything.
+    let allow = RemoteAccountChange { control_others: true };
+    w.owner.set_remote_control_account(&w.owner_id.to_string(), &allow).await.unwrap();
+    let all = owner_watching.expect("snapshot").await;
+    assert_eq!(all["devices"].as_array().unwrap().len(), 1);
+    // Everyone watching looks again when who may control what changes.
+    assert_eq!(watching.expect("snapshot").await["devices"].as_array().unwrap().len(), 1);
+
+    ada.forget_remote_device(&id).await.unwrap();
+    assert_eq!(watching.expect("gone").await["id"], id.as_str());
+    assert_eq!(owner_watching.expect("gone").await["id"], id.as_str());
+}
+
+#[tokio::test]
+async fn a_stream_ends_with_the_sign_in_it_was_opened_by() {
+    let w = world(LONG).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let id = tv(&ada, "Test TV").await;
+    let mut channel = open(&w.server, &channel_path(&id), &token).await.unwrap();
+    channel.expect("hello").await;
+    let mut watching = open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap();
+    watching.expect("snapshot").await;
+
+    let viewer = w.server.core.viewer(token.expose()).await.unwrap().unwrap();
+    w.server.core.sign_out(&viewer, viewer.session).await.unwrap();
+    assert_eq!(channel.expect("bye").await["reason"], "signed-out");
+    assert_eq!(watching.expect("bye").await["reason"], "signed-out");
+    assert!(channel.next().await.is_none() && watching.next().await.is_none());
+    // The device went with the sign-in.
+    assert!(w.service.hub().device(&id).is_none());
+}
+
+#[tokio::test]
+async fn turning_the_feature_off_ends_what_is_open_and_refuses_the_rest() {
+    let w = world(Duration::from_millis(100)).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let id = tv(&ada, "Test TV").await;
+    let mut channel = open(&w.server, &channel_path(&id), &token).await.unwrap();
+    channel.expect("hello").await;
+    let mut watching = open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap();
+    watching.expect("snapshot").await;
+
+    w.remote.store(false, Ordering::SeqCst);
+    assert_eq!(channel.expect("bye").await["reason"], "disabled");
+    loop {
+        // A controller may be told of itself again before it is told why it ends.
+        let (name, data) = watching.next().await.unwrap();
+        if name == "bye" {
+            assert_eq!(data["reason"], "disabled");
+            break;
+        }
+        assert_eq!(name, "snapshot");
+    }
+    let off = is(ada.list_remote_devices().await, 403, "disabled");
+    assert!(off.detail.unwrap().contains("turned off"));
+    is(ada.announce_remote_device(&announce(json!({}))).await, 403, "disabled");
+    is(ada.send_remote_command(&id, &command(json!({ "type": "pause" }))).await, 403, "disabled");
+    let (status, problem) = open(&w.server, "/api/v2/remote-control/events", &token).await.err().unwrap();
+    assert_eq!((status, problem["code"].as_str()), (StatusCode::FORBIDDEN, Some("disabled")));
+    // The administrator's own answers still work, and say it is off.
+    assert!(!w.owner.list_remote_control_accounts().await.unwrap().enabled);
+}
+
+/// One request with a body, as it was written.
+async fn post(
+    server: &Server,
+    token: &Secret,
+    path: &str,
+    kind: &str,
+    body: &str,
+) -> (StatusCode, http::HeaderMap, String) {
+    server.raw("POST", path, Some(token.expose()), Some((kind, body))).await
+}
+
+#[tokio::test]
+async fn messages_that_are_too_fast_or_too_big_or_not_json_are_refused() {
+    let w = world_with(LONG, 5).await;
+    let (ada, token) = login(&w.server, "ada").await;
+    let id = tv(&ada, "Test TV").await;
+    let json = "application/json";
+    let path = format!("/api/v2/remote-control/devices/{id}/state");
+    let big = format!(r#"{{"status":"idle","screen":"{}"}}"#, "x".repeat(40_000));
+    let (status, _, text) = post(&w.server, &token, &path, json, &big).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{text}");
+    let (status, _, text) = post(&w.server, &token, &path, "text/plain", r#"{"status":"idle"}"#).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{text}");
+
+    // An account's commands are counted before the device is looked for: five at once, and then slowly.
+    let path = "/api/v2/remote-control/devices/nothing/commands";
+    for _ in 0..5 {
+        let (status, _, _) = post(&w.server, &token, path, json, r#"{"type":"pause"}"#).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    let (status, headers, text) = post(&w.server, &token, path, json, r#"{"type":"pause"}"#).await;
+    assert_eq!((status, headers["retry-after"].to_str().unwrap()), (StatusCode::TOO_MANY_REQUESTS, "1"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["code"], "rate");
+}
+
+#[tokio::test]
+async fn a_watch_party_is_ended_by_its_host_or_an_administrator_and_left_by_its_members() {
+    let w = world(LONG).await;
+    let (ada, bo) = (w.server.sign_in("ada").await, w.server.sign_in("bo").await);
+    let party = w.service.party();
+    let seat = |id: i64, name: &str| User { id, name: name.into(), seat: format!("{name}:window") };
+    let make = || {
+        let room =
+            party.with(|e| e.create(&seat(w.ada_id, "ada"), Options { items: vec![7], ..Options::default() })).unwrap();
+        let joined = party.with(|e| e.join(&seat(w.bo_id, "bo"), &room.code)).unwrap();
+        (room.id, room.you, joined.you)
+    };
+    let query = |member: &str| CloseSyncRoomQuery { member: Some(member.into()) };
+
+    let (room, host, guest) = make();
+    // Only the host ends it: not a guest, not someone passing the host's seat off as theirs, not anyone without one.
+    is(bo.close_sync_room(&room, &query(&guest)).await, 403, "not_host");
+    is(bo.close_sync_room(&room, &query(&host)).await, 404, "not_member");
+    is(ada.close_sync_room(&room, &CloseSyncRoomQuery::default()).await, 404, "not_member");
+    is(ada.close_sync_room("nothing", &query(&host)).await, 404, "no_room");
+    ada.close_sync_room(&room, &query(&host)).await.unwrap();
+    is(ada.close_sync_room(&room, &query(&host)).await, 404, "no_room");
+
+    // An administrator needs no seat.
+    let (room, _, _) = make();
+    w.owner.close_sync_room(&room, &CloseSyncRoomQuery::default()).await.unwrap();
+    assert_eq!(party.with(|e| e.rooms()), 0);
+
+    // A member gives their seat up, once, and nobody gives up another's.
+    let (room, host, guest) = make();
+    is(ada.leave_sync_room(&room, &SyncSeat { member: guest.clone() }).await, 404, "not_member");
+    bo.leave_sync_room(&room, &SyncSeat { member: guest.clone() }).await.unwrap();
+    is(bo.leave_sync_room(&room, &SyncSeat { member: guest }).await, 404, "not_member");
+    is(bo.leave_sync_room("nothing", &SyncSeat { member: host.clone() }).await, 404, "no_room");
+    assert_eq!(party.with(|e| e.view(&room, &host, w.ada_id)).unwrap().members.len(), 1);
+
+    // With watch parties off for the server, neither works.
+    w.party.store(false, Ordering::SeqCst);
+    is(ada.close_sync_room(&room, &query(&host)).await, 403, "disabled");
+    is(ada.leave_sync_room(&room, &SyncSeat { member: host }).await, 403, "disabled");
+}

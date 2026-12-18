@@ -229,9 +229,16 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    // Until the settings for them are in the core, remote control and watch parties run with their defaults, and the
+    // library has no titles to offer them. Both tasks sleep until something is due.
+    let together = wms_together::Service::new(wms_together::Fixed::default(), wms_together::NoItems);
+    let together_tasks = together.start();
+    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home).together(together);
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
+    for task in together_tasks {
+        task.abort();
+    }
     if let Some(checks) = checks {
         checks.abort();
     }

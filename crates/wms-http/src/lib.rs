@@ -35,6 +35,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Remote control and watch parties. Without it their operations answer 503.
+    together: Option<wms_together::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -65,12 +67,17 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+        App { core, instance, network, setup_from_home: false, together: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Adds remote control and watch parties. The service's own tasks are started by whoever builds it.
+    pub fn together(self, service: wms_together::Service) -> App {
+        App { together: Some(service), ..self }
     }
 
     /// Everything the server answers.

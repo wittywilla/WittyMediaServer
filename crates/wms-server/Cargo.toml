@@ -25,6 +25,7 @@ wms-diag.workspace = true
 wms-http.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
+wms-together.workspace = true
 wms-update.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

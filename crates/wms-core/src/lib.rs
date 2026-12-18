@@ -17,6 +17,7 @@ mod sessions;
 mod settings;
 mod setup;
 mod tasks;
+mod together;
 mod two_factor;
 
 use std::{sync::Arc, time::SystemTime};

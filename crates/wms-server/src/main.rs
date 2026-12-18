@@ -142,7 +142,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder, kept.pace.clone()));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -159,6 +159,7 @@ async fn start(
     updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    pace: wms_diag::pace::Pace,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
@@ -234,7 +235,6 @@ async fn start(
     let counted = core.clone();
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
-    let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan);
     let scanning = app.keep_scanning();

@@ -32,7 +32,7 @@
     },
     {
       "branch": "rs5a-modules",
-      "rev": "7c582039c9fcaffaafbdd6b3810314372ca2cafc",
+      "rev": "d82476de64d2190f34e2ea5fe1961fa7216d2331",
       "pr": 1129,
       "owner": "core",
       "gives": "the module host",

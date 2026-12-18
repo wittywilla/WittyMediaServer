@@ -178,10 +178,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - id: server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
         with:
           name: server-${{ matrix.variant }}
           path: bin
+      - name: The server was built
+        if: steps.server.outcome != 'success'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          echo "::error::The server ($VARIANT) didn't build, so there is nothing to test: see the 'server ($VARIANT)' job. A branch made before the base's latest workflow changes may need the base merged in."
+          exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: module-*

@@ -12,6 +12,7 @@ use wms_core as core;
 mod accounts;
 mod items;
 mod libraries;
+mod logos;
 mod name;
 mod playback;
 mod screens;
@@ -67,6 +68,24 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// An error from the library, as the contract says it.
+pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
+    match error {
+        wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Invalid { field, message } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(message)
+                .field(format!("/{field}"))
+        }
+        e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
+    }
+}
+
+/// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
+fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
+    serde_json::from_value(serde_json::to_value(a).ok()?).ok()
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

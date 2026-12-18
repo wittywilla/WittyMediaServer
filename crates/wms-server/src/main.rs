@@ -32,6 +32,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    Library(#[from] wms_library::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -114,7 +116,8 @@ fn run(cli: Cli) -> Result<Ended, Error> {
 }
 
 async fn start(config: Config, db: Db) -> Result<Ended, Error> {
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
+    let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -156,8 +159,8 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network);
+    wms_http::serve(listener, app.setup_from_home(config.setup_from_home).router(), stop).await;
     jobs.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;

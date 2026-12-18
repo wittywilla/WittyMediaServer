@@ -84,6 +84,7 @@ impl<T: Transport> Client<T> {
     }
 
     /// The same, for an answer with nothing in it.
+    #[allow(dead_code, reason = "for a contract operation that takes bytes and answers with nothing")]
     pub(crate) async fn upload_empty(
         &self,
         method: Method,

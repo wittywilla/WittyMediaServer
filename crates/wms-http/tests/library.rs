@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Titles, search, progress and logos through the typed client, over a real database.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use bytes::Bytes;
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+/// What a scan would have found: seven films, and a show with one season of two episodes. The films named D and E are
+/// for adults only.
+struct Seeded {
+    films: Vec<i64>,
+    show: i64,
+    episodes: Vec<i64>,
+}
+
+async fn seed(server: &Server) -> Seeded {
+    server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            let mut add = |kind: &str, title: &str, age: i64, parent: Option<i64>, n: i64| -> i64 {
+                tx.execute(
+                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, runtime_ms,
+                       added_at, updated_at) VALUES (1, ?1, ?2, ?3, ?4, lower(?4), ?5, 3600000, ?6, 0)",
+                    wms_db::rusqlite::params![parent, kind, format!("{title}-{n}"), title, age, n],
+                )
+                .unwrap();
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                    wms_db::rusqlite::params![id, title],
+                )
+                .unwrap();
+                id
+            };
+            let titles = ["Lantern A", "Lantern B", "Lantern C", "Lantern D", "Lantern E", "Kite F", "Kite G"];
+            let films = titles.iter().enumerate().map(|(n, t)| add("movie", t, if n == 3 || n == 4 { 18 } else { 0 }, None, n as i64)).collect();
+            let show = add("show", "Paper Show", 0, None, 20);
+            let season = add("season", "Season 1", 0, Some(show), 21);
+            let episodes = vec![add("episode", "Pilot", 0, Some(season), 22), add("episode", "Second", 0, Some(season), 23)];
+            Ok::<_, wms_library::Error>(Seeded { films, show, episodes })
+        })
+        .await
+        .unwrap()
+}
+
+/// A child who may see what's fit for seven-year-olds.
+async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    server.sign_in("Little").await
+}
+
+fn titles(page: &ItemPage) -> Vec<&str> {
+    page.items.iter().map(|i| i.title.as_str()).collect()
+}
+
+#[tokio::test]
+async fn titles_come_in_pages_without_repeats() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    seed(&server).await;
+    let mut seen = Vec::new();
+    let mut cursor = None;
+    loop {
+        let query = ListItemsQuery { limit: Some(3), cursor: cursor.clone(), ..Default::default() };
+        let page = owner.list_items(&query).await.unwrap();
+        assert_eq!(page.total, 8, "seven films and a show, not the season or its episodes");
+        seen.extend(page.items.iter().map(|i| i.title.clone()));
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(seen.len(), 8);
+    let mut sorted = seen.clone();
+    sorted.sort_by_key(|t| t.to_lowercase());
+    assert_eq!(seen, sorted, "by title");
+    let reversed = ListItemsQuery { descending: Some(true), limit: Some(1), ..Default::default() };
+    assert_eq!(titles(&owner.list_items(&reversed).await.unwrap()), ["Paper Show"]);
+    let films = ListItemsQuery { kind: Some(ItemKind::Movie), ..Default::default() };
+    assert_eq!(owner.list_items(&films).await.unwrap().total, 7);
+    assert_eq!(code(owner.list_items(&ListItemsQuery { cursor: Some("nonsense".into()), ..Default::default() }).await), "invalid");
+}
+
+#[tokio::test]
+async fn what_is_inside_a_title_is_listed_by_its_parent() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    let seasons = owner.list_items(&ListItemsQuery { parent: Some(seeded.show.to_string()), ..Default::default() }).await.unwrap();
+    assert_eq!(titles(&seasons), ["Season 1"]);
+    let season = seasons.items[0].id.clone();
+    let episodes = owner.list_items(&ListItemsQuery { parent: Some(season.clone()), ..Default::default() }).await.unwrap();
+    assert_eq!(titles(&episodes), ["Pilot", "Second"]);
+    assert_eq!(episodes.items[0].parent_id.as_deref(), Some(season.as_str()));
+    assert_eq!(code(owner.list_items(&ListItemsQuery { parent: Some("9999".into()), ..Default::default() }).await), "not_found");
+    assert_eq!(code(owner.list_items(&ListItemsQuery { parent: Some("nope".into()), ..Default::default() }).await), "not_found");
+}
+
+#[tokio::test]
+async fn a_child_sees_only_what_their_limits_allow() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    let kid = child(&server, &owner).await;
+    let all = kid.list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), ..Default::default() }).await.unwrap();
+    assert_eq!(all.total, 5, "the two for adults are not counted");
+    assert!(!titles(&all).contains(&"Lantern D"));
+    // Paging still fills pages and ends at the true total.
+    let first = kid.list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), limit: Some(4), ..Default::default() }).await.unwrap();
+    assert_eq!((first.items.len(), first.total, first.next_cursor.is_some()), (4, 5, true));
+    // A title they may not see isn't there by its address either, nor can they keep where they got to in it.
+    let hidden = seeded.films[3].to_string();
+    assert_eq!(code(kid.get_item(&hidden).await), "not_found");
+    assert_eq!(code(kid.get_progress(&hidden).await), "not_found");
+    let input = ProgressInput { position_ms: 1000, watched: None };
+    assert_eq!(code(kid.save_progress(&hidden, &input).await), "not_found");
+    assert_eq!(kid.get_item(&seeded.films[0].to_string()).await.unwrap().title, "Lantern A");
+    // Nor in search.
+    let found = kid.search_items(&SearchItemsQuery { q: "lantern".into(), ..Default::default() }).await.unwrap();
+    assert_eq!(found.total, 3);
+    let found = owner.search_items(&SearchItemsQuery { q: "lantern".into(), ..Default::default() }).await.unwrap();
+    assert_eq!(found.total, 5);
+}
+
+#[tokio::test]
+async fn search_finds_words_and_the_start_of_the_last_one() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    seed(&server).await;
+    let search = |q: &str| SearchItemsQuery { q: q.into(), ..Default::default() };
+    assert_eq!(titles(&owner.search_items(&search("kit")).await.unwrap()), ["Kite F", "Kite G"]);
+    assert_eq!(titles(&owner.search_items(&search("paper sho")).await.unwrap()), ["Paper Show"]);
+    assert_eq!(owner.search_items(&search("nothing here")).await.unwrap().total, 0);
+    assert_eq!(owner.search_items(&search("--")).await.unwrap().total, 0, "no words, no titles");
+    let few = SearchItemsQuery { q: "lantern".into(), limit: Some(2), ..Default::default() };
+    let page = owner.search_items(&few).await.unwrap();
+    assert_eq!((page.items.len(), page.total, page.next_cursor.is_some()), (2, 5, true));
+    let films = SearchItemsQuery { q: "pilot".into(), kind: Some(ItemKind::Show), ..Default::default() };
+    assert_eq!(owner.search_items(&films).await.unwrap().total, 0);
+}
+
+#[tokio::test]
+async fn where_you_got_to_is_kept_for_you_alone() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    let film = seeded.films[0].to_string();
+    assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
+    owner.save_progress(&film, &ProgressInput { position_ms: 120_000, watched: None }).await.unwrap();
+    assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 120_000, watched: false });
+    // It shows in the title and in lists.
+    assert_eq!(owner.get_item(&film).await.unwrap().progress, Some(Progress { position_ms: 120_000, watched: false }));
+    let list = owner.list_items(&ListItemsQuery::default()).await.unwrap();
+    assert_eq!(list.items[0].progress.as_ref().map(|p| p.position_ms), Some(120_000));
+    assert_eq!(list.items[1].progress, None);
+    // Near the end counts as watched, and starts over.
+    owner.save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None }).await.unwrap();
+    assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: true });
+    owner.save_progress(&film, &ProgressInput { position_ms: 0, watched: Some(false) }).await.unwrap();
+    assert!(!owner.get_progress(&film).await.unwrap().watched);
+    // Somebody else's progress is their own.
+    let kid = child(&server, &owner).await;
+    assert_eq!(kid.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: false });
+    // A negative position is refused by the contract.
+    assert_eq!(code(owner.save_progress(&film, &ProgressInput { position_ms: -5, watched: None }).await), "invalid");
+    assert_eq!(code(owner.get_progress("9999").await), "not_found");
+}
+
+#[tokio::test]
+async fn a_show_is_marked_watched_with_everything_in_it() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    let mut events = server.listen(&server.token("owner").await, None).await;
+    assert_eq!(events.kind().await, Some(EventKind::Resync));
+    owner.mark_watched(&seeded.show.to_string(), &WatchedInput { watched: true }).await.unwrap();
+    assert_eq!(events.kind().await, Some(EventKind::Progress));
+    for episode in &seeded.episodes {
+        assert!(owner.get_progress(&episode.to_string()).await.unwrap().watched);
+    }
+    owner.mark_watched(&seeded.show.to_string(), &WatchedInput { watched: false }).await.unwrap();
+    assert!(!owner.get_progress(&seeded.episodes[0].to_string()).await.unwrap().watched);
+    // A whole show has no position to keep.
+    let input = ProgressInput { position_ms: 5, watched: None };
+    assert_eq!(code(owner.save_progress(&seeded.show.to_string(), &input).await), "invalid");
+    assert_eq!(code(owner.mark_watched("9999", &WatchedInput { watched: true }).await), "not_found");
+    assert_eq!(code(server.client().list_items(&ListItemsQuery::default()).await), "signed_out");
+}
+
+/// A small PNG with a shape in it.
+fn png() -> Bytes {
+    let mut picture = image::RgbaImage::new(64, 32);
+    for (x, y, pixel) in picture.enumerate_pixels_mut() {
+        *pixel = if (8..56).contains(&x) && (8..24).contains(&y) { image::Rgba([200, 30, 30, 255]) } else { image::Rgba([0, 0, 0, 0]) };
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    Bytes::from(out.into_inner())
+}
+
+fn lookup(names: &[(LogoKind, &str)]) -> LogoLookup {
+    LogoLookup { logos: names.iter().map(|(kind, name)| LogoRef { kind: *kind, name: (*name).into() }).collect() }
+}
+
+#[tokio::test]
+async fn only_an_administrator_adds_names_and_changes_logos() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = child(&server, &owner).await;
+    // A child is shown what is known, and a name nobody asked about is not added for them.
+    let blank = kid.lookup_logos(&lookup(&[(LogoKind::Studio, "Paper Lantern Pictures")])).await.unwrap();
+    assert_eq!(blank.logos[0].id, "0");
+    assert_eq!(owner.list_logos(&ListLogosQuery::default()).await.unwrap().total, 0);
+    let made = owner.lookup_logos(&lookup(&[(LogoKind::Studio, "Paper Lantern Pictures")])).await.unwrap();
+    let id = made.logos[0].id.clone();
+    assert_ne!(id, "0");
+    assert_eq!(owner.list_logos(&ListLogosQuery::default()).await.unwrap().total, 1);
+    // Everything that changes one is for administrators.
+    let change = LogoChange { status: Some(LogoStatus::Text), ..Default::default() };
+    assert_eq!(code(kid.list_logos(&ListLogosQuery::default()).await), "forbidden");
+    assert_eq!(code(kid.get_logo(&id).await), "forbidden");
+    assert_eq!(code(kid.change_logo(&id, &change).await), "forbidden");
+    assert_eq!(code(kid.upload_logo(&id, "image/png", png()).await), "forbidden");
+    assert_eq!(code(kid.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await), "forbidden");
+    assert_eq!(code(kid.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: None }).await), "forbidden");
+    assert_eq!(code(kid.list_logo_candidates(&id, &ListLogoCandidatesQuery::default()).await), "forbidden");
+    assert_eq!(code(kid.remove_own_logo_variant(&id, "white").await), "forbidden");
+    assert_eq!(code(server.client().lookup_logos(&lookup(&[])).await), "signed_out");
+    // More than 200 names at a time is too many.
+    let many = lookup(&vec![(LogoKind::Network, "x"); 201]);
+    assert_eq!(code(owner.lookup_logos(&many).await), "invalid");
+}
+
+#[tokio::test]
+async fn consent_gates_downloads_and_counts_are_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = child(&server, &owner).await;
+    let before = kid.get_logo_service().await.unwrap();
+    assert_eq!((before.consent, before.counts), (LogoConsent::Unasked, None));
+    let id = owner.lookup_logos(&lookup(&[(LogoKind::Network, "Lantern Network")])).await.unwrap().logos[0].id.clone();
+    assert_eq!(owner.get_logo_service().await.unwrap().counts.unwrap().pending, 1);
+    // Nothing is fetched before the owner agrees.
+    assert_eq!(code(owner.list_logo_candidates(&id, &ListLogoCandidatesQuery::default()).await), "logos_not_agreed");
+    let preview = "/api/v2/logos/preview?src=https%3A%2F%2Fupload.wikimedia.org%2Fa.png";
+    let token = server.token("owner").await;
+    let (status, _, body) = server.raw("GET", preview, Some(token.expose()), None).await;
+    assert_eq!(status, 409, "{body}");
+    // Only Wikimedia's own addresses are fetched for a preview.
+    let elsewhere = "/api/v2/logos/preview?src=http%3A%2F%2F127.0.0.1%2Fa.png";
+    assert_eq!(server.raw("GET", elsewhere, Some(token.expose()), None).await.0, 400);
+    let declined = owner.set_logo_consent(&LogoConsentInput { accepted: false, remove_downloaded: Some(true) }).await.unwrap();
+    assert_eq!(declined.consent, LogoConsent::No);
+    assert_eq!(kid.get_logo_service().await.unwrap().consent, LogoConsent::No);
+    assert_eq!(code(owner.change_logo(&id, &LogoChange::default()).await), "invalid");
+    assert_eq!(code(owner.get_logo("99").await), "not_found");
+    assert_eq!(code(owner.get_logo("x").await), "not_found");
+    assert_eq!(code(owner.list_logos(&ListLogosQuery { q: Some("x".into()), limit: Some(0), ..Default::default() }).await), "invalid");
+}
+
+#[tokio::test]
+async fn an_uploaded_logo_is_kept_drawn_and_served() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = child(&server, &owner).await;
+    let id = owner.lookup_logos(&lookup(&[(LogoKind::Studio, "Paper Lantern Pictures")])).await.unwrap().logos[0].id.clone();
+    let token = server.token("owner").await;
+    // Not a picture, and not a kind of file the route takes.
+    assert_eq!(code(owner.upload_logo(&id, "image/png", Bytes::from_static(b"not a picture")).await), "invalid");
+    assert_eq!(code(owner.upload_logo(&id, "text/plain", png()).await), "wrong_type");
+    let kept = owner.upload_logo(&id, "image/png", png()).await.unwrap();
+    assert!(kept.has);
+    assert_eq!(kept.status, LogoStatus::Found);
+    assert_eq!(kept.source.as_deref(), Some("you"));
+    for variant in ["white", "dark", "original"] {
+        let (status, headers, _) = server.raw("GET", &format!("/api/v2/logos/{id}/image?variant={variant}"), Some(token.expose()), None).await;
+        assert_eq!(status, 200, "{variant}");
+        assert_eq!(headers["content-type"], "image/png");
+    }
+    // Anyone signed in may see it, and the credits say where it came from.
+    let (status, ..) = server.raw("GET", &format!("/api/v2/logos/{id}/image"), Some(server.token("Little").await.expose()), None).await;
+    assert_eq!(status, 200);
+    let credits = kid.get_logo_credits().await.unwrap();
+    assert_eq!((credits.logos.len(), credits.channels.len()), (1, 0));
+    // How it is drawn, and a version of the administrator's own.
+    let drawn = owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(10) }).await.unwrap();
+    assert_eq!((drawn.draw, drawn.cut), (Some(LogoDraw::Shape), Some(10)));
+    assert!(drawn.version > kept.version);
+    assert_eq!(code(owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(2) }).await), "invalid");
+    let own = owner.upload_own_logo_variant(&id, "dark", "image/png", png()).await.unwrap();
+    assert_eq!(own.own, Some(vec![LogoOwnVariant::Dark]));
+    assert_eq!(owner.get_logo(&id).await.unwrap().own, Some(vec![LogoOwnVariant::Dark]));
+    assert_eq!(code(owner.upload_own_logo_variant(&id, "grey", "image/png", png()).await), "invalid");
+    assert_eq!(owner.remove_own_logo_variant(&id, "dark").await.unwrap().own, None);
+    // The name alone, and an upload bigger than 8 MB.
+    let text = owner.change_logo(&id, &LogoChange { status: Some(LogoStatus::Text), ..Default::default() }).await.unwrap();
+    assert_eq!((text.has, text.status), (false, LogoStatus::Text));
+    let (status, ..) = server.raw("GET", &format!("/api/v2/logos/{id}/image"), Some(token.expose()), None).await;
+    assert_eq!(status, 404, "a logo with no picture has no image");
+    let too_big = Bytes::from(vec![0u8; (8 << 20) + 1]);
+    assert_eq!(code(owner.upload_logo(&id, "image/png", too_big).await), "too_large");
+}

@@ -5,11 +5,16 @@
 
 mod api;
 mod events;
+mod internet;
 mod network;
 mod pages;
 mod serve;
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -22,6 +27,7 @@ use tower_http::compression::CompressionLayer;
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
+use wms_library::Library;
 
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
@@ -30,6 +36,10 @@ pub use serve::{MAX_CONNECTIONS, bind, serve};
 #[derive(Debug, Clone)]
 pub struct App {
     core: Core,
+    /// Titles, progress and search.
+    library: Library,
+    /// Logos of studios, networks and services.
+    logos: Arc<internet::LogoService>,
     /// Made fresh at every start.
     instance: String,
     network: Network,
@@ -63,9 +73,10 @@ impl Caller {
 pub struct Peer(pub SocketAddr);
 
 impl App {
-    /// A server over these rules.
-    pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+    /// A server over these rules and this library. Logos are kept in `logo_dir`.
+    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network) -> App {
+        let logos = internet::logos(&library, logo_dir);
+        App { core, library, logos, instance, network, setup_from_home: false }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

@@ -27,6 +27,7 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    pub db: Db,
     pub network: wms_http::Network,
     _folder: TempDir,
 }
@@ -99,13 +100,15 @@ impl Server {
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        let router = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        Server { address, core, db, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

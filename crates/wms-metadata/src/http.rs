@@ -21,8 +21,6 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
 use crate::fetch::{BoxFuture, Fetch, FetchError, Method, Request, Response};
 
-const MAX_REDIRECTS: usize = 4;
-
 /// Whether an address is one on the public internet.
 pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
@@ -128,7 +126,7 @@ impl HttpFetch {
         let mut body = req.body.clone();
         let mut headers = req.headers.clone();
         let first_host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-        for hop in 0..=MAX_REDIRECTS {
+        for hop in 0..=req.max_redirects {
             let trusted = req.trusted_host && hop == 0;
             if !matches!(url.scheme(), "http" | "https") {
                 return Err(FetchError::Refused);

@@ -39,6 +39,8 @@ pub struct Request {
     /// The address was typed by the owner (a custom agent), so a private address may be reached
     /// for the first hop. Anything it redirects to is the internet only.
     pub trusted_host: bool,
+    /// How many redirects are followed, each checked like the first address. 4 unless set.
+    pub max_redirects: usize,
 }
 
 /// The default cap on an answer: 20 MiB.
@@ -55,6 +57,7 @@ impl Request {
             timeout: Duration::from_secs(20),
             max_bytes: MAX_BODY,
             trusted_host: false,
+            max_redirects: 4,
         }
     }
     /// A POST of some JSON text.
@@ -73,6 +76,11 @@ impl Request {
     /// Sets the time limit.
     pub fn timeout(mut self, d: Duration) -> Self {
         self.timeout = d;
+        self
+    }
+    /// Sets how many redirects are followed.
+    pub fn max_redirects(mut self, n: usize) -> Self {
+        self.max_redirects = n;
         self
     }
     /// Sets the answer size cap.

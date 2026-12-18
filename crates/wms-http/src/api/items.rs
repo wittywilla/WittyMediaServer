@@ -1,10 +1,147 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Titles: owned by the playback session (RUST-SERVER.md, Who edits what). Planned until it's built.
+//! Titles: lists, one title, search, and where an account got to. Everything goes through the caller's limits, so a
+//! title they may not see isn't there for them.
 
-use wms_api::server::ItemsApi;
+use wms_api::{Outcome, Problem, server::ItemsApi};
+use wms_core::Change;
+use wms_library as lib;
 
-use crate::App;
+use super::*;
+use crate::{App, Caller};
 
-impl ItemsApi for App {}
+fn kind(k: lib::ItemKind) -> ItemKind {
+    // The same words on both sides.
+    same(&k.word()).unwrap_or(ItemKind::Unknown)
+}
+
+fn progress(p: lib::Progress) -> Progress {
+    Progress { position_ms: p.position_ms, watched: p.watched }
+}
+
+/// The ids of a title's pictures, by role. The picture route turns them into pictures.
+fn pictures(id: i64, roles: &[String]) -> Option<Pictures> {
+    let has = |role: &str| roles.iter().any(|r| r == role).then(|| format!("{id}-{role}"));
+    let found = Pictures {
+        poster: has("poster").or_else(|| has("cover")),
+        backdrop: has("backdrop"),
+        logo: has("logo"),
+        thumbnail: has("thumbnail"),
+    };
+    (found.poster.is_some() || found.backdrop.is_some() || found.logo.is_some() || found.thumbnail.is_some())
+        .then_some(found)
+}
+
+fn item(i: lib::Item, progress: Option<Progress>) -> Item {
+    let pictures = pictures(i.id, &i.pictures);
+    Item {
+        id: i.id.to_string(),
+        library_id: i.library_id.to_string(),
+        parent_id: i.parent_id.map(|p| p.to_string()),
+        kind: kind(i.kind),
+        title: i.title,
+        index: i.number.and_then(|n| i32::try_from(n).ok()),
+        year: i.year.and_then(|y| i32::try_from(y).ok()),
+        overview: i.overview,
+        runtime_ms: i.runtime_ms,
+        genres: (!i.genres.is_empty()).then_some(i.genres),
+        added_at: when(i.added_at),
+        progress,
+        pictures,
+    }
+}
+
+impl App {
+    /// A page of titles with where the caller got to in each.
+    async fn item_page(&self, caller: &Caller, query: lib::Query) -> Result<ItemPage, Problem> {
+        let viewer = caller.viewer()?;
+        let page = self.library.items(viewer, query).await.map_err(library_problem)?;
+        let ids: Vec<i64> = page.items.iter().map(|i| i.id).collect();
+        let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        let items = page
+            .items
+            .into_iter()
+            .map(|i| {
+                let started = kept.remove(&i.id).map(progress);
+                item(i, started)
+            })
+            .collect();
+        Ok(ItemPage { items, total: page.total, next_cursor: page.next_cursor })
+    }
+}
+
+/// Which of the library's kinds a contract's kind is.
+fn wanted(k: Option<ItemKind>) -> Vec<lib::ItemKind> {
+    k.and_then(|k| same::<_, String>(&k)).and_then(|w| lib::ItemKind::from_word(&w)).into_iter().collect()
+}
+
+fn sort(s: Option<ItemSort>) -> lib::Sort {
+    match s {
+        Some(ItemSort::Added) => lib::Sort::Added,
+        Some(ItemSort::Released) => lib::Sort::Released,
+        Some(ItemSort::Rating) => lib::Sort::Rating,
+        Some(ItemSort::Runtime) => lib::Sort::Runtime,
+        Some(ItemSort::Title | ItemSort::Unknown) | None => lib::Sort::Title,
+    }
+}
+
+impl ItemsApi for App {
+    async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
+        let wanted_kind = wanted(query.kind);
+        let query = lib::Query {
+            library: query.library.as_deref().map(number).transpose()?,
+            parent: query.parent.as_deref().map(number).transpose()?,
+            search: query.search.filter(|s| !s.trim().is_empty()),
+            kinds: wanted_kind,
+            sort: sort(query.sort),
+            descending: query.descending.unwrap_or(false),
+            limit: query.limit.and_then(|l| u32::try_from(l).ok()),
+            cursor: query.cursor,
+        };
+        Ok(self.item_page(&caller, query).await?.into())
+    }
+
+    async fn get_item(&self, caller: Caller, item_id: String) -> Outcome<Item> {
+        let viewer = caller.viewer()?;
+        let id = number(&item_id)?;
+        let found = self.library.item(viewer, id).await.map_err(library_problem)?;
+        let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
+        Ok(item(found, kept.get(&id).copied().map(progress)).into())
+    }
+
+    async fn get_progress(&self, caller: Caller, item_id: String) -> Outcome<Progress> {
+        let kept = self.library.progress(caller.viewer()?, number(&item_id)?).await.map_err(library_problem)?;
+        Ok(kept.map_or(Progress { position_ms: 0, watched: false }, progress).into())
+    }
+
+    async fn save_progress(&self, caller: Caller, item_id: String, body: ProgressInput) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let input = lib::ProgressInput { position_ms: body.position_ms, watched: body.watched };
+        self.library.save_progress(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        // Counted as watching, and never refused: where they got to is kept when their time is up.
+        self.core.still_watching(viewer).await;
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
+    async fn mark_watched(&self, caller: Caller, item_id: String, body: WatchedInput) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let input = lib::ProgressInput { position_ms: 0, watched: Some(body.watched) };
+        self.library.save_progress(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
+    async fn search_items(&self, caller: Caller, query: SearchItemsQuery) -> Outcome<ItemPage> {
+        let query = lib::Query {
+            library: query.library.as_deref().map(number).transpose()?,
+            search: Some(query.q),
+            kinds: wanted(query.kind),
+            limit: query.limit.and_then(|l| u32::try_from(l).ok()),
+            cursor: query.cursor,
+            ..lib::Query::default()
+        };
+        Ok(self.item_page(&caller, query).await?.into())
+    }
+}

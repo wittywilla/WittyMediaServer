@@ -33,8 +33,10 @@ pub enum Refused {
 pub async fn read_head<R: AsyncRead + Unpin>(from: &mut R) -> Result<(Vec<u8>, Vec<u8>), io::Result<Refused>> {
     let mut buffer: Vec<u8> = Vec::with_capacity(2048);
     let mut chunk = [0_u8; 4096];
+    let mut scanned = 0;
     loop {
-        let from_here = buffer.len().saturating_sub(3);
+        // Only what is new is searched, from three bytes back in case the end of a head was split across two reads.
+        let from_here = scanned;
         if let Some(at) = buffer[from_here..].windows(4).position(|w| w == b"\r\n\r\n") {
             let end = from_here + at + 4;
             let rest = buffer.split_off(end);
@@ -43,6 +45,7 @@ pub async fn read_head<R: AsyncRead + Unpin>(from: &mut R) -> Result<(Vec<u8>, V
         if buffer.len() > MAX_HEAD {
             return Err(Ok(Refused::TooLong));
         }
+        scanned = buffer.len().saturating_sub(3);
         match from.read(&mut chunk).await {
             Ok(0) => return Err(Err(io::ErrorKind::UnexpectedEof.into())),
             Ok(n) => buffer.extend_from_slice(&chunk[..n]),

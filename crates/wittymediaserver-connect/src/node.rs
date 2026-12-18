@@ -40,7 +40,6 @@ const BOOTSTRAP: [(&str, &str); 4] = [
 ];
 
 /// How many relays are asked for a place at once, for the public ones.
-const RELAY_PLACES: usize = 2;
 
 /// What a node is made from.
 pub struct NodeConfig {
@@ -465,6 +464,7 @@ async fn run(
     }
 }
 
+/// The ID the address ends in, if it has one.
 pub fn last_peer(addr: &Multiaddr) -> Option<PeerId> {
     addr.iter().filter_map(|p| if let Protocol::P2p(id) = p { Some(id) } else { None }).last()
 }
@@ -611,10 +611,8 @@ fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<Behav
             }
             me.snapshot(swarm);
         }
-        SwarmEvent::ListenerError { listener_id, .. } => {
-            if !me.circuits.contains_key(&listener_id) {
-                me.status.write(|s| s.listen_failed += 1);
-            }
+        SwarmEvent::ListenerError { listener_id, .. } if !me.circuits.contains_key(&listener_id) => {
+            me.status.write(|s| s.listen_failed += 1);
         }
         SwarmEvent::Behaviour(event) => behaviour_event(swarm, me, event),
         _ => {}
@@ -656,15 +654,15 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
         }
         BehaviourEvent::Kad(kad::Event::OutboundQueryProgressed { id, result, step, .. }) => {
             if let kad::QueryResult::GetProviders(found) = result {
-                if let Some((list, _)) = me.asking.get_mut(&id) {
-                    if let Ok(kad::GetProvidersOk::FoundProviders { providers, .. }) = found {
-                        list.extend(providers);
-                    }
+                if let (Some((list, _)), Ok(kad::GetProvidersOk::FoundProviders { providers, .. })) =
+                    (me.asking.get_mut(&id), found)
+                {
+                    list.extend(providers);
                 }
-                if step.last {
-                    if let Some((list, reply)) = me.asking.remove(&id) {
-                        let _ = reply.send(list);
-                    }
+                if step.last
+                    && let Some((list, reply)) = me.asking.remove(&id)
+                {
+                    let _ = reply.send(list);
                 }
             }
         }

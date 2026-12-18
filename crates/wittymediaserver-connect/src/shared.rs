@@ -360,12 +360,13 @@ mod tests {
     #[test]
     fn tries_are_held_to_the_limits() {
         let limits =
-            Limits { enrol_tries_per_key: 2, enrol_tries_per_address: 3, enrol_tries_all: 100, ..Limits::STANDARD };
+            Limits { enrol_tries_per_key: 2, enrol_tries_per_address: 4, enrol_tries_all: 100, ..Limits::STANDARD };
         let w = Windows::new(&limits);
         assert!(w.allow("a", "203.0.113.1") && w.allow("a", "203.0.113.1"));
+        // A try the key refuses still counts against its address: the address is what holds a stranger.
         assert!(!w.allow("a", "203.0.113.1"), "a third from one key");
-        assert!(w.allow("b", "203.0.113.1"), "another key from the same address, its third");
-        assert!(!w.allow("c", "203.0.113.1"), "the address's fourth");
+        assert!(w.allow("b", "203.0.113.1"), "another key from the same address, the address's fourth");
+        assert!(!w.allow("c", "203.0.113.1"), "the address's fifth");
         assert!(w.allow("d", "203.0.113.2"));
     }
 

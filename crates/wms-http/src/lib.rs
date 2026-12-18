@@ -43,7 +43,7 @@ pub use host_media::{
 pub use internet::Fake;
 pub use network::Network;
 pub use play::Playback;
-pub use scan::Scan;
+pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
@@ -85,6 +85,8 @@ pub struct Caller {
     last_event: Option<String>,
     /// The Range header, when a player asks for a piece of a file.
     range: Option<String>,
+    /// The tags of the answer the caller already holds (`If-None-Match`).
+    if_none_match: Option<String>,
 }
 
 impl Caller {
@@ -228,7 +230,8 @@ impl Host for App {
         // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
         let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, range })
+        let if_none_match = request.headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, range, if_none_match })
     }
 }
 

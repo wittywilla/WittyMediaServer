@@ -23,6 +23,7 @@ pub(crate) const PARENTS_PIN: &str = "parents-pin";
 const SAVE_METADATA: &str = "save-metadata";
 /// Whether a `.wittyinfo` file is written beside the media.
 const SAVE_WITTYINFO: &str = "save-wittyinfo";
+const NO_POSTER: &str = "no-poster";
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
 const TMDB_KEY: &str = "tmdb-key";
@@ -67,6 +68,9 @@ pub struct Settings {
     pub save_metadata: bool,
     /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
     pub save_wittyinfo: bool,
+    /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
+    /// `none` (apps draw their own).
+    pub no_poster: &'static str,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -127,6 +131,8 @@ pub struct SettingsChange {
     pub save_metadata: Option<bool>,
     /// See [`Settings::save_wittyinfo`].
     pub save_wittyinfo: Option<bool>,
+    /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
+    pub no_poster: Option<String>,
     /// A TMDB key, or empty to take it away.
     pub tmdb_key: Option<String>,
     /// A TheTVDB key, or empty to take it away.
@@ -175,6 +181,11 @@ impl Settings {
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
             save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
             save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
+            no_poster: match get(c, NO_POSTER)?.as_deref() {
+                Some("title") => "title",
+                Some("none") => "none",
+                _ => "frame",
+            },
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -305,6 +316,15 @@ impl Core {
             }
             if let Some(on) = change.save_wittyinfo {
                 set(tx, SAVE_WITTYINFO, yes(on))?;
+            }
+            if let Some(what) = change.no_poster {
+                if !matches!(what.as_str(), "frame" | "title" | "none") {
+                    return Err(Error::invalid(
+                        "/noPoster",
+                        "A title with no poster gets a frame, its title, or none.",
+                    ));
+                }
+                set(tx, NO_POSTER, &what)?;
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;

@@ -3,12 +3,15 @@
 
 //! Libraries, as records.
 
+use axum::response::Response;
 use witty_client_api::types::*;
-use wms_api::{Outcome, Problem, server::LibrariesApi};
+use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
 
+use super::wittyinfo;
 use super::*;
 use crate::{App, Caller};
+use wms_scan::sidecars::wittyinfo_edit::ImageChange;
 
 fn library(l: core::Library) -> Library {
     // The same words on both sides.
@@ -32,7 +35,9 @@ impl LibrariesApi for App {
     }
 
     async fn create_library(&self, _: Caller, body: LibraryInput) -> Outcome<Library> {
-        Ok(library(self.core.create_library(draft(body)?).await.map_err(problem)?).into())
+        let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
+        self.scan_after_change(made.id).await;
+        Ok(library(made).into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
@@ -42,7 +47,10 @@ impl LibrariesApi for App {
 
     async fn update_library(&self, _: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
-        Ok(library(changed.map_err(problem)?).into())
+        let changed = changed.map_err(problem)?;
+        // Folders may have been added.
+        self.scan_after_change(changed.id).await;
+        Ok(library(changed).into())
     }
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {
@@ -56,6 +64,241 @@ impl LibrariesApi for App {
 
     async fn get_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
         Ok(self.scan_of(&caller, &library_id).await?.into())
+    }
+
+    async fn get_match_rules(&self, _: Caller, query: GetMatchRulesQuery) -> Outcome<MatchRules> {
+        Ok(self.match_rules_of(&query.library).await?.into())
+    }
+
+    async fn set_match_rules(&self, _: Caller, body: MatchRulesInput) -> Outcome<MatchRules> {
+        Ok(self.save_match_rules(body).await?.into())
+    }
+
+    async fn try_match_rules(&self, _: Caller, body: MatchRulesInput) -> Outcome<MatchRulesTried> {
+        Ok(self.try_rules(body).await?.into())
+    }
+
+    async fn get_listings(&self, caller: Caller) -> Outcome<ListingStatus> {
+        let admin = caller.viewer()?.is_admin();
+        Ok(self.listing_status(admin).await?.into())
+    }
+
+    async fn set_listings(&self, _: Caller, body: ListingChoice) -> Outcome<ListingStatus> {
+        Ok(self.choose_listings(body).await?.into())
+    }
+
+    async fn refresh_listings(&self, _: Caller) -> Outcome<ListingStatus> {
+        Ok(self.recheck_listings().await?.into())
+    }
+
+    async fn refresh_networks(&self, _: Caller) -> Outcome<NetworkFacts> {
+        Ok(self.fill_networks().await?.into())
+    }
+
+    async fn get_networks_refresh(&self, _: Caller) -> Outcome<NetworkFacts> {
+        Ok(self.network_progress().into())
+    }
+
+    async fn detect_intros(&self, _: Caller, show_id: String, body: IntroRequest) -> Outcome<IntroStarted> {
+        Ok(self.listen_to_show(&show_id, body).await?.into())
+    }
+
+    async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {
+        Ok(self.meta_folder()?.into())
+    }
+
+    async fn export_metadata_folder(&self, _: Caller, body: MetaExportRequest) -> Outcome<MetaJob> {
+        Ok(self.meta_export(body).await?.into())
+    }
+
+    async fn preview_metadata_folder(&self, _: Caller) -> Outcome<MetaPreview> {
+        Ok(self.meta_preview().await?.into())
+    }
+
+    async fn apply_metadata_folder(&self, caller: Caller) -> Outcome<MetaApplied> {
+        Ok(self.meta_apply(&caller).await?.into())
+    }
+
+    async fn list_music_videos(&self, caller: Caller, query: ListMusicVideosQuery) -> Outcome<MusicVideoList> {
+        Ok(self.music_videos_for(&caller, query).await?.into())
+    }
+
+    async fn get_music_links(&self, caller: Caller, item_id: String) -> Outcome<MusicLinks> {
+        Ok(self.music_links_for(&caller, &item_id).await?.into())
+    }
+
+    async fn get_music_suggestions(&self, caller: Caller, query: GetMusicSuggestionsQuery) -> Outcome<MusicLinkList> {
+        Ok(MusicLinkList { links: self.music_suggestions_for(&caller, query.limit).await? }.into())
+    }
+
+    async fn tie_music(&self, caller: Caller, body: MusicTie) -> Outcome<MusicLinkView> {
+        Ok(self.tie_music_pair(&caller, body).await?.into())
+    }
+
+    async fn untie_music(&self, caller: Caller, query: UntieMusicQuery) -> Outcome<()> {
+        self.untie_music_pair(&caller, &query.song, &query.video).await?;
+        Ok(().into())
+    }
+
+    async fn match_music(&self, _: Caller) -> Outcome<MusicMatched> {
+        Ok(self.match_music_now().await?.into())
+    }
+
+    async fn get_music_candidates(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: GetMusicCandidatesQuery,
+    ) -> Outcome<MusicSideList> {
+        Ok(MusicSideList { candidates: self.music_candidates_for(&caller, &item_id, query.q, query.limit).await? }
+            .into())
+    }
+
+    async fn get_wittyinfo(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        query: GetWittyinfoQuery,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_get(&target, &id, query.season).await?.into())
+    }
+
+    async fn put_wittyinfo(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        query: PutWittyinfoQuery,
+        body: WittyInfoEdit,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_put(&caller, (&target, &id, query.season), body.info).await?.into())
+    }
+
+    async fn delete_wittyinfo(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        query: DeleteWittyinfoQuery,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_delete((&target, &id, query.season), query.file.unwrap_or(false)).await?.into())
+    }
+
+    async fn export_wittyinfo(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        query: ExportWittyinfoQuery,
+    ) -> Outcome<Response> {
+        Ok(self.wittyinfo_export(&target, &id, query.season).await?.into())
+    }
+
+    async fn import_wittyinfo(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        query: ImportWittyinfoQuery,
+        body: Upload,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.bytes).await?.into())
+    }
+
+    async fn use_wittyinfo_anyway(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        query: UseWittyinfoAnywayQuery,
+        body: WittyInfoForce,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_force((&target, &id, query.season), body.r#use).await?.into())
+    }
+
+    async fn put_wittyinfo_image(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        role: String,
+        query: PutWittyinfoImageQuery,
+        body: Upload,
+    ) -> Outcome<WittyInfo> {
+        let change = wittyinfo::picture_change(&body.content_type, &body.bytes, query.add.unwrap_or(false));
+        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, change).await?.into())
+    }
+
+    async fn delete_wittyinfo_image(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        role: String,
+        query: DeleteWittyinfoImageQuery,
+    ) -> Outcome<WittyInfo> {
+        let change = ImageChange { remove: true, name: query.name.unwrap_or_default(), ..ImageChange::default() };
+        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
+    }
+
+    async fn show_wittyinfo_image_first(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        role: String,
+        query: ShowWittyinfoImageFirstQuery,
+    ) -> Outcome<WittyInfo> {
+        let change = ImageChange { first: query.name, ..ImageChange::default() };
+        Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, Ok(change)).await?.into())
+    }
+
+    async fn put_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+        query: PutWittyinfoSubtitleQuery,
+        body: Upload,
+    ) -> Outcome<WittyInfo> {
+        let mut entry = serde_json::Map::new();
+        if let Some(language) = query.language.filter(|l| !l.is_empty()) {
+            entry.insert("language".into(), language.into());
+        }
+        if let Some(title) = query.title.filter(|t| !t.is_empty()) {
+            entry.insert("title".into(), title.into());
+        }
+        if query.forced == Some(true) {
+            entry.insert("forced".into(), true.into());
+        }
+        if query.sdh == Some(true) {
+            entry.insert("sdh".into(), true.into());
+        }
+        let put = Some((body.bytes.to_vec(), entry));
+        Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())
+    }
+
+    async fn delete_wittyinfo_subtitle(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        name: String,
+        query: DeleteWittyinfoSubtitleQuery,
+    ) -> Outcome<WittyInfo> {
+        Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, None).await?.into())
+    }
+
+    async fn get_wittyinfo_file(
+        &self,
+        caller: Caller,
+        target: String,
+        id: String,
+        query: GetWittyinfoFileQuery,
+    ) -> Outcome<Response> {
+        Ok(self.wittyinfo_file(&caller, (&target, &id, query.season), &query.name).await?.into())
     }
 
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {

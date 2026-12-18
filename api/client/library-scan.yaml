@@ -183,6 +183,59 @@ paths:
       responses:
         '204': { description: Done. }
         default: { $ref: '#/components/responses/Problem' }
+  /match/rules:
+    get:
+      operationId: getMatchRules
+      tags: [libraries]
+      summary: 'The naming rules of a library, in the order they run.'
+      description: 'For folders with a naming of their own, such as a pattern that says how to read a path.'
+      x-witty-auth: admin
+      parameters:
+        - { name: library, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRules' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMatchRules
+      tags: [libraries]
+      summary: 'Replace the naming rules of a library.'
+      description: 'The rules are checked first: every pattern must be readable, at most 100 rules. They apply from the next scan.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchRulesInput' }
+      responses:
+        '200':
+          description: The rules as kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRules' }
+        default: { $ref: '#/components/responses/Problem' }
+  /match/rules/try:
+    post:
+      operationId: tryMatchRules
+      tags: [libraries]
+      summary: 'What some rules would do to the files of a library, changing nothing.'
+      description: 'Tries the rules on up to 200 of the library''s files, so a pattern can be got right before it is saved.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchRulesInput' }
+      responses:
+        '200':
+          description: The files a rule fitted, and what it read from each.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRulesTried' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     ScanMode:
@@ -237,6 +290,53 @@ components:
         progress: { $ref: '#/components/schemas/ScanProgress' }
         problems: { type: array, items: { $ref: '#/components/schemas/ScanProblem' } }
         result: { type: string, description: 'How the last scan went, in a sentence.' }
+    MatchRule:
+      type: object
+      required: [pattern]
+      properties:
+        id: { type: integer, format: int64 }
+        position: { type: integer, format: int32 }
+        pattern: { type: string, description: 'Plain words with {title}, {year}, {edition}, {tmdb}, {imdb}, {tvdb}, {any}, and * for anything within a folder name.' }
+        lookup: { type: string, description: 'auto, none, tmdb, tvdb, tvmaze, wikidata or anilist.' }
+        tags: { type: array, items: { type: string } }
+        extra: { type: string, description: 'Empty, or the kind of bonus feature everything it fits is: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.' }
+        enabled: { type: boolean }
+    MatchRules:
+      type: object
+      required: [rules]
+      properties:
+        rules: { type: array, items: { $ref: '#/components/schemas/MatchRule' } }
+    MatchRulesInput:
+      type: object
+      required: [library, rules]
+      properties:
+        library: { type: string }
+        rules: { type: array, items: { $ref: '#/components/schemas/MatchRule' } }
+    MatchRuleResult:
+      type: object
+      required: [matched]
+      properties:
+        matched: { type: boolean }
+        rule: { type: integer, format: int64 }
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        edition: { type: array, items: { type: string } }
+        source: { type: string }
+        id: { type: string }
+        lookup: { type: string }
+        tags: { type: array, items: { type: string } }
+        extra: { type: string }
+    MatchRuleTry:
+      type: object
+      required: [file, result]
+      properties:
+        file: { type: string }
+        result: { $ref: '#/components/schemas/MatchRuleResult' }
+    MatchRulesTried:
+      type: object
+      required: [matches]
+      properties:
+        matches: { type: array, items: { $ref: '#/components/schemas/MatchRuleTry' } }
     NfoChoice:
       type: object
       required: [use]

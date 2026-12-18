@@ -131,7 +131,7 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
-    let commands::Prepared { started, recorder, updating, config, db, _log } = *prepared;
+    let commands::Prepared { started, recorder, updating, config, db, _log: kept } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -142,7 +142,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder, kept.pace.clone()));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -159,6 +159,7 @@ async fn start(
     updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    pace: wms_diag::pace::Pace,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
@@ -233,6 +234,8 @@ async fn start(
     };
     let counted = core.clone();
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
+    // On a small machine a scan gives way to a stream being converted.
+    scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home);
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until

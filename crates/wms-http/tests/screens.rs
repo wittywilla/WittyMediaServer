@@ -28,6 +28,11 @@ async fn the_home_page_is_rendered_for_the_person_and_kept_by_its_tag() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let page: Value = serde_json::from_str(&body).unwrap();
     assert!(page.is_object(), "{body}");
+    if std::env::var_os("SHOW_PAGES").is_some() {
+        println!("HOME {body}");
+        let (_, _, menu) = server.json("/api/v2/menu", &auth, WEB).await;
+        println!("MENU {menu}");
+    }
     let etag = headers["etag"].to_str().unwrap().to_owned();
     assert_eq!(headers["cache-control"], "private, no-cache");
     let again = [("authorization", token.as_str()), ("if-none-match", etag.as_str())];

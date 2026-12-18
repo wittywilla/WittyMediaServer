@@ -8,7 +8,8 @@ import { useLocation } from 'react-router-dom'
 import { resolve } from '../../sdui/routes'
 import { Spinner } from '../ui/parts'
 
-const ScreenPage = lazy(() => import('./ScreenPage'))
+// Only built in when the server draws pages, like ServerFrame (Frame.tsx).
+const ScreenPage = __SERVER_SCREENS__ ? lazy(() => import('./ScreenPage')) : null
 
 // The page at this address, or `fallback` where the address is no server page. It is drawn inside ServerFrame, whose
 // host has set the wire. __SERVER_SCREENS__ is set where the app
@@ -17,6 +18,6 @@ const ScreenPage = lazy(() => import('./ScreenPage'))
 export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   const loc = useLocation()
   const at = resolve(loc.pathname, loc.search)
-  if (!__SERVER_SCREENS__ || !at || at.kind !== 'page' || !at.page) return <>{fallback}</>
+  if (!ScreenPage || !at || at.kind !== 'page' || !at.page) return <>{fallback}</>
   return <Suspense fallback={<Spinner />}><ScreenPage page={at.page} params={at.params} /></Suspense>
 }

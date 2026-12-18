@@ -97,10 +97,11 @@ fn unavailable() -> Problem {
 }
 
 fn pace(p: wms_play::hls::Pace) -> PlaybackPace {
+    let percent = |x: f64| (x * 100.0).round().clamp(0.0, 1_000_000.0) as i32;
     PlaybackPace {
-        speed: p.speed,
-        rate: p.rate,
-        lead_seconds: p.lead_sec,
+        speed_percent: percent(p.speed),
+        rate_percent: percent(p.rate),
+        lead_seconds: p.lead_sec.round().clamp(0.0, 1_000_000.0) as i32,
         keeping_up: p.keeping_up,
         fastest: p.fastest,
     }
@@ -534,14 +535,8 @@ impl PlaybackApi for App {
     }
 
     async fn set_playback_rate(&self, _: Caller, playback_id: String, body: PlaybackRate) -> Outcome<PlaybackPace> {
-        if !(body.rate > 0.0 && body.rate <= 100.0) {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
-                .detail("The rate has to be above 0 and up to 100.")
-                .field("/rate")
-                .into());
-        }
         let (_, session) = self.hls(&playback_id)?;
-        session.set_rate(body.rate);
+        session.set_rate(f64::from(body.rate_percent) / 100.0);
         Ok(pace(session.pace()).into())
     }
 

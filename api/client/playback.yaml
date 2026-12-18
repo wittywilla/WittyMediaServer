@@ -344,16 +344,16 @@ components:
     PlaybackRate:
       type: object
       additionalProperties: false
-      required: [rate]
+      required: [ratePercent]
       properties:
-        rate: { type: number, format: double, minimum: 0, maximum: 100, description: 1 is normal speed. }
+        ratePercent: { type: integer, format: int32, minimum: 1, maximum: 10000, description: 'How fast it plays, 100 being normal speed.' }
     PlaybackPace:
       type: object
-      required: [speed, rate, leadSeconds, keepingUp, fastest]
+      required: [speedPercent, ratePercent, leadSeconds, keepingUp, fastest]
       properties:
-        speed: { type: number, format: double, description: 'Seconds of the title made for each second that passes. 0 means not measured yet.' }
-        rate: { type: number, format: double }
-        leadSeconds: { type: number, format: double, description: How far ahead of the player the conversion is. }
+        speedPercent: { type: integer, format: int32, description: 'How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet.' }
+        ratePercent: { type: integer, format: int32, description: 'How fast the player plays, 100 being normal speed.' }
+        leadSeconds: { type: integer, format: int32, description: How many seconds ahead of the player the conversion is. }
         keepingUp: { type: boolean }
         fastest: { type: boolean, description: 'The fastest setting is already in use, so only a lower quality would help.' }
     PlaybackEncoder:

@@ -320,11 +320,11 @@ async fn a_converted_film_plays_in_pieces_and_stops() {
     assert_eq!(status, 200, "{work}");
     assert!(serde_json::from_str::<Value>(&work).unwrap()["work"]["encoder"].is_string());
     let (status, _, pace) =
-        server.raw("PUT", &format!("{base}rate"), None, Some(("application/json", "{\"rate\":2}"))).await;
+        server.raw("PUT", &format!("{base}rate"), None, Some(("application/json", "{\"ratePercent\":200}"))).await;
     assert_eq!(status, 200, "{pace}");
-    assert_eq!(serde_json::from_str::<Value>(&pace).unwrap()["rate"], 2.0);
+    assert_eq!(serde_json::from_str::<Value>(&pace).unwrap()["ratePercent"], 200);
     let (status, ..) =
-        server.raw("PUT", &format!("{base}rate"), None, Some(("application/json", "{\"rate\":0}"))).await;
+        server.raw("PUT", &format!("{base}rate"), None, Some(("application/json", "{\"ratePercent\":0}"))).await;
     assert_eq!(status, 400);
 
     // Only whoever started it may stop it, and then its addresses are gone.

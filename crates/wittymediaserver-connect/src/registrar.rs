@@ -34,7 +34,9 @@ pub fn parse_relay_addr(text: &str) -> Result<(Multiaddr, PeerId), &'static str>
     if text.len() > 300 {
         return Err("that is too long to be a relay's address");
     }
-    let addr: Multiaddr = text.parse().map_err(|_| "that isn't a relay's address: it looks like /dns4/relay.example.com/udp/4001/quic-v1/p2p/12D3KooW...")?;
+    let addr: Multiaddr = text.parse().map_err(
+        |_| "that isn't a relay's address: it looks like /dns4/relay.example.com/udp/4001/quic-v1/p2p/12D3KooW...",
+    )?;
     let mut id = None;
     let mut rest = Multiaddr::empty();
     for p in addr.iter() {
@@ -86,7 +88,14 @@ fn stuck(reason: &str) -> bool {
 }
 
 /// Registers with one relay once.
-async fn register_once(shared: &Shared, handle: &Handle, index: usize, addr: &Multiaddr, relay: PeerId, key: &str) -> Pass {
+async fn register_once(
+    shared: &Shared,
+    handle: &Handle,
+    index: usize,
+    addr: &Multiaddr,
+    relay: PeerId,
+    key: &str,
+) -> Pass {
     let set = |state: &str, error: &str| {
         shared.live(|l| {
             if let Some(own) = l.own.get_mut(index) {
@@ -132,7 +141,11 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, addr: &Mu
     };
     if !response.ok {
         shared.count(|c| c.registrations_failed += 1);
-        let why = if response.reason.is_empty() || response.reason == "unreachable" { "bad".to_owned() } else { response.reason.clone() };
+        let why = if response.reason.is_empty() || response.reason == "unreachable" {
+            "bad".to_owned()
+        } else {
+            response.reason.clone()
+        };
         let words =
             if response.error.is_empty() { format!("The relay said no ({why}).") } else { response.error.clone() };
         set("fail", &words);
@@ -159,7 +172,13 @@ async fn register_once(shared: &Shared, handle: &Handle, index: usize, addr: &Mu
 }
 
 /// Keeps one relay registered, until the task is stopped.
-pub async fn keep_registered(shared: std::sync::Arc<Shared>, handle: Handle, index: usize, addr_text: String, key: String) {
+pub async fn keep_registered(
+    shared: std::sync::Arc<Shared>,
+    handle: Handle,
+    index: usize,
+    addr_text: String,
+    key: String,
+) {
     let (addr, relay) = match parse_relay_addr(&addr_text) {
         Ok(found) => found,
         Err(words) => {
@@ -222,7 +241,11 @@ mod tests {
 
     #[test]
     fn the_next_try_waits_as_the_relay_asks() {
-        let pass = |reason: &str, after: u64| Pass { ok: reason.is_empty(), reason: reason.into(), retry_after: Duration::from_secs(after) };
+        let pass = |reason: &str, after: u64| Pass {
+            ok: reason.is_empty(),
+            reason: reason.into(),
+            retry_after: Duration::from_secs(after),
+        };
         assert_eq!(next_wait(&pass("", 0), None), RENEW);
         assert_eq!(next_wait(&pass("busy", 0), None), RETRY);
         assert_eq!(next_wait(&pass("busy", 1), None), Duration::from_secs(5));

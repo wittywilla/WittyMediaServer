@@ -105,16 +105,24 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
     let windows = shared.live(|l| l.windows.clone());
     if !windows.allow(&id, &from) {
         shared.count(|c| c.enrols_refused += 1);
-        let _ = write_message(stream, &EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again."), SMALL)
-            .await;
+        let _ = write_message(
+            stream,
+            &EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again."),
+            SMALL,
+        )
+        .await;
         return;
     }
     shared.count(|c| c.enrols += 1);
     let request: EnrolRequest = match read_message(stream, SMALL).await {
         Ok(r) if r.v == 1 => r,
         _ => {
-            let _ = write_message(stream, &EnrolResponse::no("wrong", "That isn't an invite this server understands."), SMALL)
-                .await;
+            let _ = write_message(
+                stream,
+                &EnrolResponse::no("wrong", "That isn't an invite this server understands."),
+                SMALL,
+            )
+            .await;
             return;
         }
     };
@@ -150,7 +158,8 @@ async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
     // The same counts as invites: a stranger gets no more tries by asking another way.
     let windows = shared.live(|l| l.windows.clone());
     if !windows.allow(&id, &from) {
-        let _ = write_message(stream, &refuse("too-many-tries", "Too many tries. Wait a minute and try again."), SMALL).await;
+        let _ = write_message(stream, &refuse("too-many-tries", "Too many tries. Wait a minute and try again."), SMALL)
+            .await;
         return;
     }
     let not_a_code = refuse("wrong", "That isn't a code this server understands.");

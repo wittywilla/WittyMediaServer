@@ -158,7 +158,9 @@ pub fn spoken(a: &Multiaddr) -> bool {
     let mut quic_or_tcp = false;
     for p in a.iter() {
         match p {
-            Protocol::Ws(_) | Protocol::Wss(_) | Protocol::Tls | Protocol::WebTransport | Protocol::Quic => return false,
+            Protocol::Ws(_) | Protocol::Wss(_) | Protocol::Tls | Protocol::WebTransport | Protocol::Quic => {
+                return false;
+            }
             Protocol::QuicV1 | Protocol::Tcp(_) => quic_or_tcp = true,
             Protocol::Ip4(ip) if ip.is_unspecified() => return false,
             Protocol::Ip6(ip) if ip.is_unspecified() => return false,
@@ -625,7 +627,8 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
             me.status.write(|s| {
                 s.reserved.insert(relay_peer_id);
             });
-            let ids: Vec<_> = me.reserving.iter().filter(|(_, (r, _))| *r == relay_peer_id).map(|(id, _)| *id).collect();
+            let ids: Vec<_> =
+                me.reserving.iter().filter(|(_, (r, _))| *r == relay_peer_id).map(|(id, _)| *id).collect();
             for id in ids {
                 if let Some((_, reply)) = me.reserving.remove(&id) {
                     let _ = reply.send(Ok(()));

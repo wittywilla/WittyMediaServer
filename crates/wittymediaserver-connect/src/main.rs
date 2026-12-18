@@ -16,7 +16,9 @@ use tokio::io::BufReader;
 use wms_connect::{VERSION, client, joiner, server};
 
 fn usage() -> ExitCode {
-    eprintln!("Usage: wittymediaserver-connect server | client | keygen | join [--name NAME] [--platform PLATFORM] | version");
+    eprintln!(
+        "Usage: wittymediaserver-connect server | client | keygen | join [--name NAME] [--platform PLATFORM] | version"
+    );
     ExitCode::from(2)
 }
 
@@ -59,8 +61,12 @@ fn main() -> ExitCode {
     let output = tokio::io::stdout();
     let done = runtime.block_on(async {
         match mode {
-            "server" => server::run(input, output, server::Options { version: VERSION.to_owned(), ..Default::default() }).await,
-            "client" => client::run(input, output, client::ClientOptions { version: VERSION.to_owned(), local: false }).await,
+            "server" => {
+                server::run(input, output, server::Options { version: VERSION.to_owned(), ..Default::default() }).await
+            }
+            "client" => {
+                client::run(input, output, client::ClientOptions { version: VERSION.to_owned(), local: false }).await
+            }
             _ => {
                 let name = option(&args, "--name").unwrap_or_else(|| "This device".to_owned());
                 let platform = option(&args, "--platform").unwrap_or_else(|| "desktop".to_owned());

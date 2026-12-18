@@ -145,7 +145,8 @@ pub async fn join_with(
         };
         if let Some(seed) = as_device {
             hello.device = seed.id();
-            hello.device_sig = STANDARD.encode(seed.sign(&identity::enrol_binding(&server.to_string(), &me.to_string())));
+            hello.device_sig =
+                STANDARD.encode(seed.sign(&identity::enrol_binding(&server.to_string(), &me.to_string())));
         }
         if write_message(&mut stream, &hello, SMALL).await.is_err() {
             return Joined::Later;
@@ -316,12 +317,11 @@ where
         return Ok(());
     }
     let started = async {
-        let hello: Hello = serde_json::from_str(first.trim()).map_err(|_| "The first line wasn't what client mode needs.")?;
+        let hello: Hello =
+            serde_json::from_str(first.trim()).map_err(|_| "The first line wasn't what client mode needs.")?;
         let seed = Seed::parse(&hello.key).map_err(|_| "The device key can't be read.")?;
-        let server: PeerId = identity::check_id(&hello.server)
-            .ok()
-            .and_then(|id| id.parse().ok())
-            .ok_or("That isn't a server's ID.")?;
+        let server: PeerId =
+            identity::check_id(&hello.server).ok().and_then(|id| id.parse().ok()).ok_or("That isn't a server's ID.")?;
         let keypair = Keypair::ed25519_from_bytes(*seed.bytes()).map_err(|_| "The device key can't be used.")?;
         let layers = hello.layers.unwrap_or_default();
         let node = device_node(keypair, layers, parse_addrs(&hello.relays), opts.local)?;
@@ -369,8 +369,14 @@ where
                 let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints) });
             }
             ClientCommand::Enrol { secret, name, platform } => {
-                let (out, handle, hints, relays, seed, local) =
-                    (out.clone(), handle.clone(), hints.clone(), parse_addrs(&hello.relays), Seed::parse(&hello.key), opts.local);
+                let (out, handle, hints, relays, seed, local) = (
+                    out.clone(),
+                    handle.clone(),
+                    hints.clone(),
+                    parse_addrs(&hello.relays),
+                    Seed::parse(&hello.key),
+                    opts.local,
+                );
                 tokio::spawn(async move {
                     let Ok(seed) = seed else { return };
                     let request = EnrolRequest { v: 1, secret, name, platform, ..EnrolRequest::default() };
@@ -460,7 +466,13 @@ fn known_addrs(handle: &Handle, server: PeerId, hints: &[Multiaddr]) -> Vec<Stri
 }
 
 /// Keeps the connection to the server, and says how it is.
-async fn keep(handle: Handle, server: PeerId, hints: Vec<Multiaddr>, out: mpsc::UnboundedSender<ClientEvent>, kick: Arc<Notify>) {
+async fn keep(
+    handle: Handle,
+    server: PeerId,
+    hints: Vec<Multiaddr>,
+    out: mpsc::UnboundedSender<ClientEvent>,
+    kick: Arc<Notify>,
+) {
     let mut wait = Duration::from_secs(1);
     let mut last = String::new();
     let say = |path: &str, error: &str, last: &mut String| {

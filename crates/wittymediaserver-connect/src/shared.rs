@@ -359,7 +359,8 @@ mod tests {
 
     #[test]
     fn tries_are_held_to_the_limits() {
-        let limits = Limits { enrol_tries_per_key: 2, enrol_tries_per_address: 3, enrol_tries_all: 100, ..Limits::STANDARD };
+        let limits =
+            Limits { enrol_tries_per_key: 2, enrol_tries_per_address: 3, enrol_tries_all: 100, ..Limits::STANDARD };
         let w = Windows::new(&limits);
         assert!(w.allow("a", "203.0.113.1") && w.allow("a", "203.0.113.1"));
         assert!(!w.allow("a", "203.0.113.1"), "a third from one key");

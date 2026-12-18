@@ -76,7 +76,8 @@ pub async fn connection_test(ctx: Option<Ctx>, reference: u64) -> Tested {
     }
     let mut control = handle.control.clone();
     let asked = async {
-        let mut stream = control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await.map_err(|e| e.to_string())?;
+        let mut stream =
+            control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await.map_err(|e| e.to_string())?;
         probe(&mut stream, "/api/v2/health").await.map_err(|e| e.to_string())
     };
     match timeout(Duration::from_secs(30), asked).await {
@@ -125,7 +126,9 @@ pub async fn relay_check(text: &str, reference: u64, local: bool) -> RelayChecke
         read_message::<_, Offer>(&mut stream, SMALL).await.ok()
     };
     let Some(offer) = timeout(Duration::from_secs(15), asked).await.ok().flatten() else {
-        return no("Something answered at that address, but it isn't a WittyRelay (it didn't say what it allows).".into());
+        return no(
+            "Something answered at that address, but it isn't a WittyRelay (it didn't say what it allows).".into()
+        );
     };
     // Whether it takes registrations is learnt from the program that answers: given a moment to say.
     for _ in 0..30 {

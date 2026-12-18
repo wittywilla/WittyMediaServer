@@ -352,14 +352,28 @@ mod tests {
 
     #[test]
     fn an_offer_is_held_to_sane_values_and_put_in_words() {
-        let offer = Offer { kbps: 4000, total_kbps: 8000, max_height: 720, data_mib: 2048, minutes: 120, access: "x".into(), ..Offer::default() }
-            .cleaned();
+        let offer = Offer {
+            kbps: 4000,
+            total_kbps: 8000,
+            max_height: 720,
+            data_mib: 2048,
+            minutes: 120,
+            access: "x".into(),
+            ..Offer::default()
+        }
+        .cleaned();
         assert_eq!(offer.access, "open");
         assert_eq!(
             offer.words(),
             "Up to 4 Mbit/s per connection, 8 Mbit/s for everyone together, pictures up to 720p, 2 GiB and 2 hours per connection before it starts a new one."
         );
-        let wild = Offer { kbps: 5, max_height: 99_999, health: Some(Health { state: "weird".into(), load: 3 }), ..Offer::default() }.cleaned();
+        let wild = Offer {
+            kbps: 5,
+            max_height: 99_999,
+            health: Some(Health { state: "weird".into(), load: 3 }),
+            ..Offer::default()
+        }
+        .cleaned();
         assert_eq!((wild.kbps, wild.max_height, wild.health), (100, 4320, None));
         assert_eq!(Offer::default().cleaned().words(), "No speed limit per connection.");
     }

@@ -17,8 +17,7 @@ use tokio::{
 use wms_p2p::{
     Seed,
     control::{
-        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, Ready, RelayState,
-        State,
+        Addrs, Command, Connected, Counters, Event, HelperSettings, OwnRelayState, PROTOCOL, Ready, RelayState, State,
     },
 };
 
@@ -120,19 +119,11 @@ impl Server {
             }
         }
         let listen = self.opts.listen.clone().unwrap_or_else(|| listen_addrs(s.port));
-        let node = Node::start(NodeConfig {
-            keypair,
-            listen,
-            layers: s.layers,
-            static_relays,
-            local: self.opts.local,
-        })?;
+        let node =
+            Node::start(NodeConfig { keypair, listen, layers: s.layers, static_relays, local: self.opts.local })?;
         let handle = node.handle();
-        let port = if s.port != 0 {
-            s.port
-        } else {
-            handle.status.read(|st| st.listen.iter().find_map(port_of)).unwrap_or(0)
-        };
+        let port =
+            if s.port != 0 { s.port } else { handle.status.read(|st| st.listen.iter().find_map(port_of)).unwrap_or(0) };
         self.shared.live(|l| {
             l.own = s
                 .own_relays

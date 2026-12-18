@@ -66,7 +66,13 @@ async fn say<W: AsyncWrite + Unpin>(out: &mut W, event: &JoinEvent) -> io::Resul
 
 /// Looks for the server that waits for this code, once: who the address book says is under it, tried one by one.
 /// A node that announced itself under the code's key and couldn't prove it knows the code is not asked twice.
-async fn look(handle: &Handle, keys: &codes::Keys, name: &str, platform: &str, liars: &mut Vec<PeerId>) -> Option<(PeerId, EnrolResponse)> {
+async fn look(
+    handle: &Handle,
+    keys: &codes::Keys,
+    name: &str,
+    platform: &str,
+    liars: &mut Vec<PeerId>,
+) -> Option<(PeerId, EnrolResponse)> {
     let find = codes::unhex(&keys.find)?;
     for found in handle.providers(join_key(&find), Duration::from_secs(30)).await {
         if found == handle.peer_id || liars.contains(&found) {

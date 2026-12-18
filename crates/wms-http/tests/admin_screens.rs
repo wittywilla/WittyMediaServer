@@ -11,9 +11,14 @@ mod support;
 
 use http::StatusCode;
 use serde_json::{Value, json};
+use std::sync::Arc;
+
 use support::{PASSWORD, Server};
 use witty_client_api::types::{NewAccount, Role};
-use witty_screens::{ModuleSet, Page, has_errors, validate_module, validate_page};
+use witty_screens::{ModuleSet, has_errors, validate_module, validate_page};
+use wms_admin_screens::Admin;
+use wms_http::App;
+use wms_screens::{Ask, Pages};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -60,6 +65,24 @@ async fn command(
     (status, text)
 }
 
+/// The page as the screens author it, before it is filled in, for the page checker.
+async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<witty_screens::Page> {
+    let viewer = server.core.viewer(token.trim_start_matches("Bearer ")).await.unwrap().unwrap();
+    let ask = Ask {
+        viewer,
+        platform: "web".into(),
+        form_factor: "web".into(),
+        width: 1280,
+        height: 800,
+        scale_percent: 100,
+        locale: "en-GB".into(),
+        capabilities: Vec::new(),
+        native_views: Vec::new(),
+        params: Default::default(),
+    };
+    Admin::new(Arc::new(app.clone())).page(&ask, id).await.unwrap()
+}
+
 fn modules() -> ModuleSet {
     ModuleSet::new(vec![wms_admin_screens::declaration()])
 }
@@ -72,21 +95,21 @@ fn the_declaration_passes_the_module_checker() {
 
 #[tokio::test]
 async fn every_page_renders_for_an_administrator_and_passes_the_page_checker() {
-    let server = Server::start_admin(true, true).await;
+    let (server, app) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
     for id in PAGES {
         let (status, body) = page(&server, &token, id).await;
         assert_eq!(status, StatusCode::OK, "{id}: {body}");
-        let page: Page = serde_json::from_str(&body).unwrap_or_else(|e| panic!("{id} is not a page: {e}: {body}"));
+        assert!(!body.contains("/api/v1/"), "{id}: no old routes");
+        let page = authored(&server, &app, &token, id).await.unwrap_or_else(|| panic!("{id} has no page"));
         let issues = validate_page(&page, &modules());
         assert!(!has_errors(&issues), "{id}: {issues:?}");
-        assert!(!body.contains("/api/v1/"), "{id}: no old routes");
     }
 }
 
 #[tokio::test]
 async fn nobody_but_an_administrator_has_these_pages() {
-    let server = Server::start_admin(true, true).await;
+    let (server, _) = Server::start_admin(true, true).await;
     let owner = server.owner().await;
     owner
         .create_account(&NewAccount {
@@ -112,25 +135,37 @@ async fn nobody_but_an_administrator_has_these_pages() {
 
 #[tokio::test]
 async fn a_server_without_an_area_says_so() {
-    let server = Server::start_admin(false, false).await;
+    let (server, app) = Server::start_admin(false, false).await;
     let token = owner_token(&server).await;
     for id in ["admin/logs", "admin/health", "admin/update", "admin/connect", "admin/notifications"] {
         let (status, body) = page(&server, &token, id).await;
         assert_eq!(status, StatusCode::OK, "{id}: {body}");
-        assert!(body.contains("available"), "{id} says it isn't on this server: {body}");
-        let page: Page = serde_json::from_str(&body).unwrap();
+        assert!(body.contains("isn't available"), "{id} says it isn't on this server: {body}");
+        let page = authored(&server, &app, &token, id).await.unwrap();
         assert!(!has_errors(&validate_page(&page, &modules())), "{id}");
     }
 }
 
 #[tokio::test]
 async fn a_command_runs_only_from_a_page_that_offered_it() {
-    let server = Server::start_admin(true, true).await;
+    let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
     let (status, body) = command(&server, &token, "admin.p2p.check", "admin/connect", None, json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(body.contains(r#""code":"not_offered""#), "{body}");
     let (status, _) = page(&server, &token, "admin/connect").await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = command(&server, &token, "admin.p2p.check", "admin/connect", None, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains(r#""code":"not_offered""#), "{body}");
+    // Only the tab that is open offers its buttons: the private connections are the second.
+    let (status, _, _) = server
+        .json(
+            &route("admin/connect"),
+            &[("authorization", token.as_str())],
+            r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB","params":{"tab":"private"}}"#,
+        )
+        .await;
     assert_eq!(status, StatusCode::OK);
     let (status, body) = command(&server, &token, "admin.p2p.check", "admin/connect", None, json!({})).await;
     assert_ne!(status, StatusCode::FORBIDDEN, "{body}");
@@ -143,7 +178,7 @@ async fn a_command_runs_only_from_a_page_that_offered_it() {
 
 #[tokio::test]
 async fn settings_are_saved_through_the_same_handler_as_the_api() {
-    let server = Server::start_admin(true, true).await;
+    let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
     page(&server, &token, "admin/settings/general").await;
     let (status, body) = command(
@@ -175,11 +210,12 @@ async fn settings_are_saved_through_the_same_handler_as_the_api() {
 
 #[tokio::test]
 async fn the_areas_commands_reach_their_handlers() {
-    let server = Server::start_admin(true, true).await;
+    let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
-    for screen in ["admin/backup", "admin/connect", "admin/notifications", "admin/logs"] {
+    for screen in ["admin/backup", "admin/notifications", "admin/logs"] {
         assert_eq!(page(&server, &token, screen).await.0, StatusCode::OK, "{screen}");
     }
+    assert_eq!(page(&server, &token, "admin/connect").await.0, StatusCode::OK);
     // Sensitive things ask for the password again first.
     let (status, body) =
         command(&server, &token, "admin.backup.folder", "admin/backup", None, json!({"folder": "/nowhere/at/all"}))

@@ -102,12 +102,14 @@ pub(crate) fn form(id: &str, title: &str, op: &str, item: &str, submit: &str, ch
     holding(id, "Form", p, children)
 }
 
-/// Tabs: each is (id, label, what's in it).
-pub(crate) fn tabs(id: &str, tabs: Vec<(&str, &str, Vec<Section>)>) -> Section {
-    let first = tabs.first().map(|t| t.0.to_owned()).unwrap_or_default();
-    let children =
-        tabs.into_iter().map(|(id, label, inside)| holding(id, "Tab", json!({"label": label}), inside)).collect();
-    holding(id, "Tabs", json!({"style": "tabs", "default": first}), children)
+/// Parts of a page one after the other, each under a heading: (id, heading, what's in it).
+// SDUI 9: Tabs would hold these, but the page request has no way to say which tab is open, so only the first would ever
+// be drawn and the buttons of the others never offered. Until a request can carry the open tab they are stacked.
+pub(crate) fn stacked(parts: Vec<(&str, &str, Vec<Section>)>) -> Vec<Section> {
+    parts
+        .into_iter()
+        .flat_map(|(id, label, inside)| std::iter::once(heading(&format!("{id}-heading"), label)).chain(inside))
+        .collect()
 }
 
 /// One place to go, in a list of them.

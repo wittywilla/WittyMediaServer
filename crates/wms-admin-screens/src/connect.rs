@@ -35,7 +35,7 @@ const HTTPS: [(&str, &str); 3] = [
     ("cert", "A certificate you already have"),
 ];
 
-/// The connect page: remote access, and private connections.
+/// The connect page: remote access, then private connections.
 pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     let remote: Result<RemoteView, Fault> = get(backend, &ask.viewer, Read::Remote).await;
     let private: Result<P2pSettingsView, Fault> = get(backend, &ask.viewer, Read::P2pSettings).await;
@@ -49,24 +49,24 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "Use the server away from home: through the internet, or privately between the server and your own devices.",
     )];
     s.extend(confirm_form(ask, "Making an invitation for an administrator, turning off lockouts and getting a new key ask for your password first."));
-    let mut tabs_list = Vec::new();
+    let mut parts_list = Vec::new();
     match &remote {
-        Ok(r) => tabs_list.push(("remote", "Remote access", remote_tab(r))),
-        Err(f) => tabs_list.push((
+        Ok(r) => parts_list.push(("remote", "Remote access", remote_tab(r))),
+        Err(f) => parts_list.push((
             "remote",
             "Remote access",
             vec![notice("remote-off", "warning", "Not available on this server", f.words())],
         )),
     }
     match &private {
-        Ok(p) => tabs_list.push(("private", "Private connections", private_tab(p))),
-        Err(f) => tabs_list.push((
+        Ok(p) => parts_list.push(("private", "Private connections", private_tab(p))),
+        Err(f) => parts_list.push((
             "private",
             "Private connections",
             vec![notice("private-off", "warning", "Not available on this server", f.words())],
         )),
     }
-    s.push(tabs("ways", tabs_list));
+    s.extend(stacked(parts_list));
     document(ID, TITLE, "globe", s)
 }
 

@@ -154,9 +154,18 @@ impl Server {
     }
 
     /// With the administrator's screens, over the areas this server has: `with_diag` adds the logs and system facts,
-    /// `areas` the notifications, remote access and private connections.
-    pub async fn start_admin(with_diag: bool, areas: bool) -> Server {
-        Server::start_app(false, None, with_diag, areas, |app| app.admin_screens()).await
+    /// `areas` the notifications, remote access and private connections. The app comes back too, as the screens read
+    /// the server's areas through it.
+    pub async fn start_admin(with_diag: bool, areas: bool) -> (Server, App) {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let keep = kept.clone();
+        let server = Server::start_app(false, None, with_diag, areas, move |app| {
+            *keep.lock().unwrap() = Some(app.clone());
+            app.admin_screens()
+        })
+        .await;
+        let app = kept.lock().unwrap().take().unwrap();
+        (server, app)
     }
 
     async fn start_app(

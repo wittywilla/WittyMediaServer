@@ -42,44 +42,24 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(notice("health", "danger", "The log can't be written properly", problem));
     }
     s.push(list("summary", "Now", "admin.logSummary", json!({}), ""));
-    s.push(tabs(
-        "lines",
-        vec![
-            (
-                "all",
-                "Everything",
-                vec![list(
-                    "all-lines",
-                    "",
-                    "admin.logLines",
-                    json!({"level": "debug"}),
-                    "Nothing has been logged yet.",
-                )],
-            ),
-            (
-                "problems",
-                "Problems",
-                vec![list(
-                    "problem-lines",
-                    "",
-                    "admin.logLines",
-                    json!({"level": "warn"}),
-                    "No problems have been logged.",
-                )],
-            ),
-            (
-                "errors",
-                "Errors",
-                vec![list(
-                    "error-lines",
-                    "",
-                    "admin.logLines",
-                    json!({"level": "error"}),
-                    "No errors have been logged.",
-                )],
-            ),
-        ],
-    ));
+    s.extend(stacked(vec![
+        (
+            "all",
+            "Everything",
+            vec![list("all-lines", "", "admin.logLines", json!({"level": "debug"}), "Nothing has been logged yet.")],
+        ),
+        (
+            "problems",
+            "Problems",
+            vec![list(
+                "problem-lines",
+                "",
+                "admin.logLines",
+                json!({"level": "warn"}),
+                "No problems have been logged.",
+            )],
+        ),
+    ]));
     s.push(row(
         "tools",
         vec![
@@ -105,7 +85,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "Save",
         vec![list("settings-rows", "", "admin.logSettings", json!({}), "")],
     ));
-    // SDUI 9: a LogView with a live tail and a download action for the log bundle. Until they exist the tabs above are
+    // SDUI 9: a LogView with a live tail and a download action for the log bundle. Until they exist the lists above are
     // the newest lines when the page was made, and the bundle is only the API's.
     s.push(text(
         "bundle-note",

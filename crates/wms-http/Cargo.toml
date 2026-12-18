@@ -30,6 +30,7 @@ witty-client-api.workspace = true
 wms-api.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-p2p.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

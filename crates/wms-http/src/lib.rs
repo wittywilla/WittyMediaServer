@@ -8,6 +8,7 @@ mod events;
 mod network;
 mod pages;
 mod serve;
+mod trust;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -35,6 +36,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Private connections away from home. Without it their operations answer 503.
+    p2p: Option<wms_p2p::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -65,7 +68,7 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+        App { core, instance, network, setup_from_home: false, p2p: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -73,8 +76,14 @@ impl App {
         App { setup_from_home: on, ..self }
     }
 
+    /// Adds private connections away from home. The service stays idle until the owner turns them on.
+    pub fn p2p(self, service: wms_p2p::Service) -> App {
+        App { p2p: Some(service), ..self }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
+        let p2p = self.p2p.clone();
         let api =
             wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
@@ -82,6 +91,8 @@ impl App {
         Router::new()
             .nest(BASE_PATH, api)
             .fallback(pages::answer)
+            // Inside the answer headers, so a refusal gets them too.
+            .layer(middleware::from_fn_with_state(p2p, trust::device_key))
             .layer(middleware::from_fn(every_answer))
             .layer(CompressionLayer::new())
     }
@@ -96,8 +107,14 @@ impl Host for App {
             return Err(Problem::internal(&"a request came without the address it's from"));
         };
         let address = peer.ip().to_canonical();
-        let here = is_here(address, &request.headers);
-        let origin = Origin { address, here, home: here || is_home(address, &request.headers) };
+        // A request that came through the connection helper comes from this computer's own port, whichever route the
+        // device took. Where it is from is never read off that: it is from away, always.
+        let origin = if request.extensions.get::<trust::DeviceKey>().is_some() {
+            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false }
+        } else {
+            let here = is_here(address, &request.headers);
+            Origin { address, here, home: here || is_home(address, &request.headers) }
+        };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {

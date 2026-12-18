@@ -23,7 +23,7 @@ split, where the code goes, and every decision taken on the way, with its reason
 
 **Next three:**
 1. The HTTP wave: `system`, `backup`, `remote`, `update` and `logs` yaml in the contract, and handlers in `wms-http/src/api/<area>.rs`. Wire notify, together and remote into the server. Wire the settings store for `updateCheck`, the log settings and the backup schedule.
-2. Peer to peer on iroh (SYS-142..156; only the trait exists).
+2. Peer to peer (SYS-142..156): the server side is `wms-p2p` and its routes (decision 8); the `wittymediaserver-connect` helper program is next.
 3. Windows checks of `wms-net`: system certificates, and CONNECT through a proxy (net.md, Windows handoff).
 
 **Size budget:** binaryMB is 16 (core, b6236cd5), with a line per area in RUST-SERVER.md (Budgets). The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).
@@ -79,10 +79,11 @@ are edited here, and owner changes go to the rust-server session.
 | 1 | Variables are `WITTY_*`, not 0.9's `WMS_*`; the config file is `config.toml`, not `wms.json` and `settings.ini` | The owner's rule: no backwards compatibility. RS0 already uses `WITTY_*` and owner decision 5 chose one TOML file. Every 0.9 key keeps its meaning under its new name, so nothing is missing |
 | 2 | Go-only tuning (`GOGC`, `GOMEMLIMIT`, `WMS_PPROF`) becomes the Rust equivalent: a memory ceiling setting and a developer profiling port in debug builds | The feature (tuning on a small machine, profiling) is kept; the Go knobs mean nothing to a Rust program |
 | 3 | A backup is one ZIP file holding a copy of the database made with SQLite's online backup API, plus the chosen folders; a protected backup is encrypted as a whole with a key from the password | ZIP is what 0.9 wrote; the online backup lets the server keep running while it copies |
-| 4 | Peer to peer uses iroh behind a trait and a Cargo feature, off by default in the build until the trial | RUST-SERVER.md's proposal; the budgets stay met when it's off |
+| 4 | (Replaced by decision 8: there is no iroh.) | |
 | 5 | HTTPS certificates come from ACME with `instant-acme` on rustls | Small, async, rustls only |
 | 6 | Port mapping speaks UPnP IGD, NAT-PMP and PCP with our own small code | The Go code did the same; the crates on offer pull in large trees |
 | 7 | One outgoing HTTP(S) client for the program, `wms-net`: hyper's HTTP/1.1 client, tokio-rustls with ring, the system's certificates (platform verifier), the system proxy; no client-side HTTP/2. The updater, notifications, ACME, the module store, metadata fetchers and module egress all use it | Agreed with the core on 2026-12-17. hyper is already linked for the server, so this adds the least; reqwest cost 0.96 MB more. The binary budget is 16 MB with a line per area in RUST-SERVER.md (Budgets) |
+| 8 | Peer to peer is libp2p 0.57 with circuit-relay v2, in a separate helper program, `wittymediaserver-connect`, not in the server binary. The server starts the helper only while the owner has peer to peer on, over JSON lines on the helper's standard input and output. The helper forwards each device's stream to the server's loopback HTTP port and adds the device's verified key in a header, with a secret made fresh at each start and given to the helper only on its standard input. The server side is the area crate `wms-p2p` (decision and design in rust-system/p2p.md) | Agreed with the architecture owner on 2026-12-18. The relay (WittyRelay) and the apps already speak libp2p peer IDs and circuit relay v2, so they need no change; the server binary stays inside its size budget and idle at zero while peer to peer is off; the node's size and crashes stay out of the server's process |
 
 ## Windows handoff
 

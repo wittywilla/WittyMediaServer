@@ -396,7 +396,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        state: { type: string, enum: [ok, warn, fail, off] }
+        state: { type: string, enum: ['ok', 'warn', 'fail', 'off'] }
         detail: { type: string }
         next: { type: string, description: What to do about it. }
     P2pVerdict:

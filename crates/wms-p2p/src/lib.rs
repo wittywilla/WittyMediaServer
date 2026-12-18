@@ -32,6 +32,7 @@ mod tries;
 use std::time::Duration;
 
 pub use helper::{DEVICE_HEADER, FakeHelper, Helper, NoHelper, PATH_HEADER, Run, SECRET_HEADER, Seen};
+pub use identity::Seed;
 pub use invites::{Invite, invite_addrs};
 pub use service::{
     Admit, Changed, Counts, DEVICES_ALL, DEVICES_EACH, DeviceView, Info, Offer, OwnRelayChange, STREAMS_PER_DEVICE,

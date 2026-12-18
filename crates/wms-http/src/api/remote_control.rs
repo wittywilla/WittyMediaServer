@@ -184,13 +184,13 @@ fn words(list: &[&str]) -> Vec<String> {
 }
 
 impl App {
-    fn remote(&self) -> Result<&Service, Problem> {
+    fn together_service(&self) -> Result<&Service, Problem> {
         self.together.as_ref().ok_or_else(|| unavailable("Remote control isn't available on this server."))
     }
 
     /// The start of every operation that isn't the administrator's: the feature is on, and who is asking.
     async fn remote_gate<'a>(&'a self, caller: &'a Caller) -> Result<(&'a Service, Controller, &'a Viewer), Problem> {
-        let service = self.remote()?;
+        let service = self.together_service()?;
         let viewer = caller.viewer()?;
         if !service.settings().await.remote_control {
             return Err(disabled());
@@ -227,7 +227,7 @@ fn limits(service: &Service) -> RemoteLimits {
 
 impl RemoteControlApi for App {
     async fn get_remote_control(&self, caller: Caller) -> Outcome<RemoteControlInfo> {
-        let service = self.remote()?;
+        let service = self.together_service()?;
         let viewer = caller.viewer()?;
         let on = service.settings().await.remote_control;
         let controls_others = self.core.controls_others(&viewer.account).await.map_err(problem)?;
@@ -248,7 +248,7 @@ impl RemoteControlApi for App {
     }
 
     async fn list_remote_control_accounts(&self, caller: Caller) -> Outcome<RemoteAccountList> {
-        let service = self.remote()?;
+        let service = self.together_service()?;
         let rows = self.core.who_controls_others(caller.viewer()?).await.map_err(problem)?;
         let accounts = rows
             .into_iter()
@@ -269,7 +269,7 @@ impl RemoteControlApi for App {
         account_id: String,
         body: RemoteAccountChange,
     ) -> Outcome<RemoteAccount> {
-        let service = self.remote()?;
+        let service = self.together_service()?;
         let id: i64 = account_id.parse().map_err(|_| {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't an account id").field("/accountId")
         })?;

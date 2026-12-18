@@ -213,9 +213,10 @@ pub fn trim_dir(root: &Path, prefix: &str, limit: u64) -> TrimReport {
                 .map(|d| d.flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum())
                 .unwrap_or(0);
         }
-        // Reading a folder to size it must not count as using it, so a folder goes by its write date alone.
-        let accessed = if meta.is_dir() { None } else { meta.accessed().ok() };
-        let used = [meta.modified().ok(), accessed].into_iter().flatten().max().unwrap_or(SystemTime::UNIX_EPOCH);
+        // Use is the write date: a read moves it forward (`touch_if_old`), and adding to a folder moves the folder's.
+        // The file system's access time isn't used: Windows sets it at creation and updates it lazily, and Linux
+        // mounts usually keep it only roughly (relatime), so it would let unread pictures outlive read ones.
+        let used = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
         items.push((e.path(), size, used));
         total += size;
     }

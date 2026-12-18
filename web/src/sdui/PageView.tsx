@@ -12,7 +12,7 @@ import { type Device } from './device'
 import { focusMap, next as nextFocus, type Dir } from './focus'
 import { buildPage, cardGap, moreOf, sectionGap } from './model'
 import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
-import { Sections } from './render/components'
+import { scopeStyle, Sections } from './render/components'
 import { setPageMove } from '../tv'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
@@ -69,7 +69,7 @@ export function carryOver(fresh: Document, drawn: Document | null): Document {
 
 // ---------------------------------------------------------------- drawing a document
 
-type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQuery' | 'menu'>
+export type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQuery' | 'menu'>
 
 const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, setQuery: () => {}, menu: () => {} }
 

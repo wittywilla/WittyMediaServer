@@ -28,7 +28,7 @@ import type { Action, Document } from './screens'
 import { useDevice } from './useSdui'
 import { ask } from '../ui/Overlay'
 import { date, t, tx } from '../i18n'
-import { findNode, PageView, replaceNode, carryOver } from './PageView'
+import { findNode, PageView, replaceNode, carryOver, type Handlers } from './PageView'
 
 // Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
 export { findNode, PageView } from './PageView'

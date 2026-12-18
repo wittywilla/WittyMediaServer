@@ -201,7 +201,7 @@ components:
       required: [mainId]
       properties:
         mainId: { type: string, description: The title this becomes another copy of. }
-        label: { type: string, maxLength: 80, description: What tells it from the main one, such as 4K. }
+        label: { type: string, maxLength: 80, description: 'What tells it from the main one, such as 4K.' }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

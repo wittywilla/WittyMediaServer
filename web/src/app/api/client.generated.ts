@@ -548,6 +548,17 @@ export interface Track {
   url?: string
 }
 
+export interface CommandRequest {
+  /** The id of the page the button was pressed on (home for the menu's own buttons). */
+  screen: string
+  /** The section of that page the button is in. */
+  section?: string
+  /** The item the button is about. */
+  item?: string
+  /** The command's parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload. */
+  params?: Record<string, unknown>
+}
+
 export interface PersonalChange {
   /** WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate. */
   personal: Record<string, unknown>
@@ -892,6 +903,11 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  CommandRequest: {
+    screen: { minLength: 1, maxLength: 200 },
+    section: { minLength: 1, maxLength: 100 },
+    item: { minLength: 1, maxLength: 40 },
+  },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },
     show: { minLength: 1, maxLength: 40 },
@@ -1083,7 +1099,7 @@ export const resetPassword = (http: Http, accountId: string, body: PasswordReset
 /** Let a kids' or guest account sign in with a tap at home, without a password. */
 export const removePassword = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/password`, undefined, options)
 
-/** What an account is limited to. */
+/** What an account is limited to. Anyone may see their own; an adult sees the accounts they look after. */
 export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${segment(accountId)}/limits`, undefined, options)
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
@@ -1263,6 +1279,13 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  * Not built yet.
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
+
+/**
+ * Run a button's command from a page, and answer with what the app should do next.
+ *
+ * Not built yet.
+ */
+export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)

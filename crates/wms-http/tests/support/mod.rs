@@ -116,8 +116,12 @@ impl Server {
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
         let app = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
-            .setup_from_home(setup_from_home)
-            .router();
+            .setup_from_home(setup_from_home);
+        let router = match fake {
+            Some(answer) => app.with_fake_internet(answer),
+            None => app,
+        }
+        .router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, db, network, _folder: folder }
     }

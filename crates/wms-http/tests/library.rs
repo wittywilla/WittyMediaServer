@@ -380,7 +380,7 @@ async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
         let body = if asked.url.ends_with("/page.html") {
             b"<html>not a picture</html>".to_vec()
         } else if asked.url.ends_with("/missing.png") {
-            return Ok(wms_pictures::logos::HttpReply { status: 404, body: vec![] });
+            return Ok(wms_pictures::logos::HttpReply { status: 404, body: Vec::new() });
         } else {
             // A picture with something hidden after it.
             let mut bytes = png().to_vec();

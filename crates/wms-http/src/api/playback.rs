@@ -922,7 +922,6 @@ impl App {
             server_stream_mode: rules.stream_mode,
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),
-            ..PlanRequest::default()
         };
         let chosen = plan::plan(&info, &device, &request);
 

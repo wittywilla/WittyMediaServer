@@ -425,7 +425,7 @@ async fn continue_next_up_and_recommendations() {
     let place = |ms: i64| ProgressInput { position_ms: ms, watched: None };
     // Part way into a film, and into the first episode of a show.
     owner.save_progress(&s.films[0].to_string(), &place(600_000)).await.unwrap();
-    owner.mark_watched(&s.episodes[0].to_string(), &WatchedInput { watched: true }).await.unwrap();
+    owner.set_watched(&s.episodes[0].to_string()).await.unwrap();
     let limit = ListContinueWatchingQuery { limit: None };
     let cont = owner.list_continue_watching(&limit).await.unwrap();
     assert_eq!(names(&cont.items), vec!["Lantern A"]);
@@ -433,7 +433,7 @@ async fn continue_next_up_and_recommendations() {
     let next = owner.list_next_up(&ListNextUpQuery { limit: None }).await.unwrap();
     assert_eq!(names(&next.items), vec!["Second"], "the episode after the one watched");
     // Comedy is what was watched, so the other comedy is recommended and what was started isn't.
-    owner.mark_watched(&s.films[1].to_string(), &WatchedInput { watched: true }).await.unwrap();
+    owner.set_watched(&s.films[1].to_string()).await.unwrap();
     let picked = owner.list_recommended(&ListRecommendedQuery { limit: None }).await.unwrap();
     assert!(picked.because.contains("Comedy"), "{}", picked.because);
     assert!(!names(&picked.items).contains(&"Lantern A") && !names(&picked.items).contains(&"Lantern B"));

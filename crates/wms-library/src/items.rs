@@ -247,8 +247,12 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
     item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
-    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') THEN 'tv' \
-           WHEN i.kind IN ('artist', 'album', 'track') THEN 'music' ELSE 'film' END",
+    // As MediaKind::of has it; an extra is of the kind of what holds it.
+    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') \
+             OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
+           WHEN i.kind IN ('artist', 'album', 'track') \
+             OR (i.kind = 'extra' AND p.kind IN ('artist', 'album', 'track')) THEN 'music' \
+           WHEN i.kind IN ('book', 'comic') THEN 'book' WHEN i.kind = 'photo' THEN 'other' ELSE 'film' END",
     age: "nullif(max(coalesce(i.min_age, -1), coalesce(p.min_age, -1), coalesce(g.min_age, -1)), -1)",
     genres: "concat_ws('|', (SELECT group_concat(value, '|') FROM json_each(i.genres)), \
              (SELECT group_concat(value, '|') FROM json_each(p.genres)), \
@@ -548,5 +552,37 @@ impl Library {
                 }))
             })
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wms_core::MediaKind;
+
+    /// The kind a list's limits look at is the one the core checks a single title by, for every kind of title; an
+    /// extra takes the kind of what holds it.
+    #[test]
+    fn the_kind_a_limit_looks_at_is_the_cores() {
+        let c = Connection::open_in_memory().expect("a database");
+        c.execute_batch("CREATE TABLE items (id INTEGER PRIMARY KEY, parent_id INTEGER, kind TEXT NOT NULL);")
+            .expect("a table");
+        let kind_of = |id: i64| -> String {
+            let sql = format!("SELECT {} FROM {FROM} WHERE i.id = ?1", LIMIT_COLUMNS.kind);
+            c.query_row(&sql, [id], |r| r.get(0)).expect("a kind")
+        };
+        for kind in ItemKind::ALL {
+            c.execute("INSERT INTO items (parent_id, kind) VALUES (NULL, ?1)", [kind.word()]).expect("a row");
+            let id = c.last_insert_rowid();
+            assert_eq!(kind_of(id), MediaKind::of(kind.word()).as_str(), "{}", kind.word());
+            // An extra held by it.
+            c.execute("INSERT INTO items (parent_id, kind) VALUES (?1, 'extra')", [id]).expect("a row");
+            let held = match MediaKind::of(kind.word()) {
+                MediaKind::Tv => MediaKind::Tv,
+                MediaKind::Music => MediaKind::Music,
+                _ => MediaKind::Film,
+            };
+            assert_eq!(kind_of(c.last_insert_rowid()), held.as_str(), "an extra of a {}", kind.word());
+        }
     }
 }

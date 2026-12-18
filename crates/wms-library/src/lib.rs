@@ -5,19 +5,25 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod credits;
 mod describe;
 mod items;
 mod links;
 mod logos;
 mod matching;
 mod modules;
+mod music_links;
 mod options;
 mod progress;
+mod rules;
 mod scan;
 mod search;
+mod wittyinfo;
 
 use std::time::SystemTime;
 
+pub use credits::{Heard, Listening};
+pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};
@@ -34,8 +40,10 @@ pub use matching::{
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
 pub use modules::ItemModules;
+pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use rules::TRY_FILES;
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
     Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
@@ -43,6 +51,7 @@ pub use scan::{
     rescan_due,
 };
 pub use search::fts_query;
+pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 use wms_core::Core;
 use wms_db::Db;
 
@@ -111,6 +120,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0011_music_links.sql"),
+    include_str!("../migrations/0012_wittyinfo.sql"),
 ];
 
 /// Seconds since 1970.

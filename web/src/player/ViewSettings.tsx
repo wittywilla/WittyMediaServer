@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import type { Scope, ViewPrefs } from './viewPrefs'
-import type { DeviceStreaming } from './streaming'
+import { driveSoundsOn, type Scope, type ViewPrefs } from './viewPrefs'
 import { useRef } from 'react'
 import { num, t } from '../i18n'
 import { useOutsidePress } from './pictureTaps'
 
 type Change = (p: Partial<ViewPrefs>) => void
+// The same three words as the device's streaming choice (streaming.ts); named here so the panel stays free of the old API.
+type DeviceStreaming = 'auto' | 'standard' | 'robust'
 
 // Row, Toggle and Seg live at module level so re-renders keep the same DOM
 // (focus and controller navigation stay put while the video plays).
@@ -14,9 +15,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return <div className="vs-row"><span>{label}</span><div className="vs-ctl">{children}</div></div>
 }
 
-function Toggle({ k, label, prefs, onChange }: { k: 'seekBar' | 'chapterMarks' | 'remote' | 'forcedSubs' | 'discLocks'; label: string; prefs: ViewPrefs; onChange: Change }) {
+function Toggle({ k, label, prefs, onChange, disabled }: { k: 'seekBar' | 'chapterMarks' | 'remote' | 'forcedSubs' | 'discLocks' | 'insertAnimation' | 'driveSounds'; label: string; prefs: ViewPrefs; onChange: Change; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={prefs[k]} aria-label={label} className={'switch' + (prefs[k] ? ' on' : '')}
+    <button type="button" role="switch" aria-checked={prefs[k]} aria-label={label} disabled={disabled} className={'switch' + (prefs[k] ? ' on' : '')}
       onClick={() => onChange({ [k]: !prefs[k] })}><i /></button>
   )
 }
@@ -61,7 +62,7 @@ export default function ViewSettings({ prefs, scope, onChange, onScope, onClose,
       <Row label={t('Seek bar')}><Toggle k="seekBar" label={t('Seek bar')} {...p} /></Row>
       <Row label={t('Chapter marks')}><Toggle k="chapterMarks" label={t('Chapter marks')} {...p} /></Row>
       <Row label={isDisc ? t('Disc remote') : t('Remote')}><Toggle k="remote" label={t('Remote')} {...p} /></Row>
-      <Row label={t('Remote style')}><Seg k="remoteStyle" label={t('Remote style')} opts={[['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]]} {...p} /></Row>
+      <Row label={t('Remote style')}><Seg k="remoteStyle" label={t('Remote style')} opts={[['sheet', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]]} {...p} /></Row>
       <Row label={t('Pause for scenes')}><Seg k="scenesPause" label={t('Pause the film while the scenes are open')} opts={[['touch', t('Phones and TVs')], ['always', t('Every screen')]]} {...p} /></Row>
       <Row label={t('Hide controls after')}><Seg k="hideAfter" label={t('Hide controls after')} opts={[[2, t('{n} s', { n: num(2) })], [3.5, t('{n} s', { n: num(3.5) })], [6, t('{n} s', { n: num(6) })], [0, t('Never')]]} {...p} /></Row>
       <h5 className="vs-sub">{t('Picture')}</h5>
@@ -69,6 +70,12 @@ export default function ViewSettings({ prefs, scope, onChange, onScope, onClose,
       {isDisc && <Row label={t('Forced captions')}><Toggle k="forcedSubs" label={t('Forced captions: signs and foreign-language lines the disc shows even with subtitles off')} {...p} /></Row>}
       {isDisc && <Row label={t('Disc restrictions')}><Toggle k="discLocks" label={t('Disc restrictions: obey a disc’s bans on seeking and skipping, as a disc player does')} {...p} /></Row>}
       {isDisc && <Row label={t('Subtitle size')}><Seg k="subtitleSize" label={t('Subtitle size')} opts={[[0.8, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']]} {...p} /></Row>}
+      {isDisc && <>
+        <h5 className="vs-sub">{t('When a disc is inserted')}</h5>
+        <Row label={t('Start')}><Seg k="discStart" label={t('When a disc is inserted')} opts={[['menu', t('Start with the disc menu')], ['film', t('Skip menus, play the movie')]]} {...p} /></Row>
+        <Row label={t('Disc insert animation')}><Toggle k="insertAnimation" label={t('Disc insert animation')} {...p} /></Row>
+        <Row label={t('Drive sounds')}><Toggle k="driveSounds" label={t('Drive sounds')} disabled={!prefs.insertAnimation} prefs={{ ...prefs, driveSounds: driveSoundsOn(prefs) }} onChange={onChange} /></Row>
+      </>}
       {show3D && <>
         <h5 className="vs-sub">{isDisc ? t('3D (this disc only)') : t('3D (this video only)')}</h5>
         <p className="vs-note">{isDisc ? t('3D settings never apply to other discs. Use them only for a 3D picture: on a 2D one they show half of it, stretched.') : t('3D settings never apply to other videos. Use them only for a 3D picture: on a 2D one they show half of it, stretched.')}</p>

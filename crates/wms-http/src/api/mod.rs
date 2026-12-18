@@ -15,9 +15,11 @@ mod libraries;
 mod logos;
 mod name;
 mod playback;
+mod ranged;
 mod screens;
 mod server;
 mod settings;
+mod stream;
 mod tasks;
 
 /// An error from the rules, as the contract says it.

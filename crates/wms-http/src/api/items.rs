@@ -4,6 +4,7 @@
 //! Titles: lists, one title, search, and where an account got to. Everything goes through the caller's limits, so a
 //! title they may not see isn't there for them.
 
+use axum::response::Response;
 use wms_api::{Outcome, Problem, server::ItemsApi};
 use wms_core::Change;
 use wms_library as lib;
@@ -143,5 +144,9 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
+    }
+
+    async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        Ok(self.stream_audio(caller, item_id).await?.into())
     }
 }

@@ -58,6 +58,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The Range header, when a player asks for a piece of a file.
+    range: Option<String>,
 }
 
 impl Caller {
@@ -65,6 +67,11 @@ impl Caller {
     /// that's open to anyone.
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
+    }
+
+    /// What the request's Range header says, if it has one.
+    fn range(&self) -> Option<&str> {
+        self.range.as_deref()
     }
 }
 
@@ -132,7 +139,10 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
+        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, range })
     }
 }
 

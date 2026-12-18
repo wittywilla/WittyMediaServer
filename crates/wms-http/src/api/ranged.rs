@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A file as an answer, in pieces when the player asks for them. Nothing is read whole: a piece goes out in chunks as the
+//! connection takes them, so a stream holds one chunk of memory however big the file is.
+
+use std::{io::SeekFrom, path::Path};
+
+use axum::{
+    body::Body,
+    response::{IntoResponse, Response},
+};
+use bytes::Bytes;
+use http::{HeaderValue, StatusCode, header};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use wms_api::Problem;
+use wms_core::Playing;
+
+/// What a Range header asks for, of a file this long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// All of it: no Range, one that isn't about bytes, or several (which a player needn't be given as a multipart).
+    All,
+    /// These bytes, both ends included.
+    Piece { start: u64, end: u64 },
+    /// Nothing of the file lies there.
+    Nothing,
+}
+
+/// Reads a Range header (RFC 9110, section 14.2) against a file of `length` bytes.
+pub(crate) fn wanted(range: Option<&str>, length: u64) -> Wanted {
+    let Some(spec) = range.and_then(|r| r.trim().strip_prefix("bytes=")) else { return Wanted::All };
+    if spec.contains(',') {
+        return Wanted::All;
+    }
+    let Some((from, to)) = spec.trim().split_once('-') else { return Wanted::All };
+    let (from, to) = (from.trim(), to.trim());
+    let last = length.saturating_sub(1);
+    let piece = match (from.parse::<u64>(), to.parse::<u64>()) {
+        // The last n bytes.
+        (Err(_), Ok(n)) if from.is_empty() => {
+            if n == 0 || length == 0 {
+                return Wanted::Nothing;
+            }
+            (length.saturating_sub(n), last)
+        }
+        (Ok(start), Ok(end)) if start <= end => (start, end.min(last)),
+        (Ok(start), Err(_)) if to.is_empty() => (start, last),
+        // Not a range at all: a player that sends nonsense gets the file.
+        _ => return Wanted::All,
+    };
+    if length == 0 || piece.0 >= length { Wanted::Nothing } else { Wanted::Piece { start: piece.0, end: piece.1 } }
+}
+
+/// How much goes out at a time.
+const CHUNK: usize = 64 * 1024;
+
+/// A file, or the piece of it asked for, as an answer. `playing` counts the sending against the account's screen time,
+/// and ends the answer when that time is up.
+pub(crate) async fn serve(
+    path: &Path,
+    mime: &'static str,
+    range: Option<&str>,
+    playing: Option<Playing>,
+) -> Result<Response, Problem> {
+    let gone = || Problem::not_found();
+    let mut file = tokio::fs::File::open(path).await.map_err(|_| gone())?;
+    let length = file.metadata().await.map_err(|_| gone())?.len();
+    let (status, start, count) = match wanted(range, length) {
+        Wanted::All => (StatusCode::OK, 0, length),
+        Wanted::Piece { start, end } => (StatusCode::PARTIAL_CONTENT, start, end - start + 1),
+        Wanted::Nothing => {
+            let mut response =
+                Problem::new(StatusCode::RANGE_NOT_SATISFIABLE, "bad_range", "That part isn't in the file")
+                    .into_response();
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes */{length}")) {
+                response.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+            return Ok(response);
+        }
+    };
+    if start > 0 {
+        file.seek(SeekFrom::Start(start)).await.map_err(|_| gone())?;
+    }
+    let state = Sending { file, left: count, playing };
+    let body = futures_util::stream::unfold(Some(state), |state| async move {
+        let mut s = state?;
+        if s.left == 0 {
+            return None;
+        }
+        let mut chunk = vec![0u8; CHUNK.min(usize::try_from(s.left).unwrap_or(CHUNK))];
+        // A pause in the reading is where time runs out: the answer ends there.
+        let read = match &s.playing {
+            Some(p) => {
+                tokio::select! {
+                    read = s.file.read(&mut chunk) => read,
+                    () = p.ended() => return None,
+                }
+            }
+            None => s.file.read(&mut chunk).await,
+        };
+        match read {
+            Ok(0) => None,
+            Ok(n) => {
+                chunk.truncate(n);
+                s.left -= n as u64;
+                if s.playing.as_ref().is_some_and(|p| !p.sent()) {
+                    return None;
+                }
+                Some((Ok::<_, std::io::Error>(Bytes::from(chunk)), Some(s)))
+            }
+            Err(e) => Some((Err(e), None)),
+        }
+    });
+    let mut response = Response::new(Body::from_stream(body));
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    // Pieces are counted in the file's own bytes, so nothing may recode them on the way.
+    headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    if status == StatusCode::PARTIAL_CONTENT
+        && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{}/{length}", start + count - 1))
+    {
+        headers.insert(header::CONTENT_RANGE, v);
+    }
+    Ok(response)
+}
+
+struct Sending {
+    file: tokio::fs::File,
+    left: u64,
+    playing: Option<Playing>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_is_read_as_the_standard_says() {
+        let w = |r: &str| wanted(Some(r), 1000);
+        assert_eq!(wanted(None, 1000), Wanted::All);
+        assert_eq!(w("bytes=0-99"), Wanted::Piece { start: 0, end: 99 });
+        assert_eq!(w("bytes=900-"), Wanted::Piece { start: 900, end: 999 });
+        assert_eq!(w("bytes=-100"), Wanted::Piece { start: 900, end: 999 });
+        assert_eq!(w("bytes=-5000"), Wanted::Piece { start: 0, end: 999 }, "more than there is: all of it");
+        assert_eq!(w("bytes=990-5000"), Wanted::Piece { start: 990, end: 999 }, "an end past the file is cut");
+        assert_eq!(w("bytes=1000-"), Wanted::Nothing);
+        assert_eq!(w("bytes=-0"), Wanted::Nothing);
+        assert_eq!(w("bytes=0-1,5-6"), Wanted::All, "several pieces: the whole file");
+        assert_eq!(w("bytes=9-3"), Wanted::All, "an end before the start isn't a range");
+        assert_eq!(w("lines=0-1"), Wanted::All);
+        assert_eq!(wanted(Some("bytes=0-"), 0), Wanted::Nothing, "an empty file has no pieces");
+    }
+}

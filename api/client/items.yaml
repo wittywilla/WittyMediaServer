@@ -68,6 +68,33 @@ paths:
       responses:
         '204': { description: Kept. }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/stream:
+    get:
+      operationId: streamItemAudio
+      tags: [items]
+      summary: The sound of a song, as the file holds it, for a player that asks for pieces.
+      description: >-
+        For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked
+        for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time,
+        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The whole file.
+          content:
+            audio/mpeg: {}
+            audio/flac: {}
+            audio/mp4: {}
+            audio/aac: {}
+            audio/ogg: {}
+            audio/wav: {}
+            application/octet-stream: {}
+        '206': { description: The piece the Range header asked for. }
+        '416': { description: The Range lies outside the file. The Content-Range header says how long it is. }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/watched:
     put:
       operationId: markWatched

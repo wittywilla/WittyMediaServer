@@ -335,7 +335,8 @@ pub fn contract() -> Value {
 pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process::Output {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let readers = std::thread::spawn(move || {
         let (mut o, mut e) = (Vec::new(), Vec::new());

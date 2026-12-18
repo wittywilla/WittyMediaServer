@@ -1211,7 +1211,9 @@ async fn the_describe_futures_stay_small() {
 /// waits for it fails and doesn't hang.
 fn timed(mut command: std::process::Command, secs: u64) -> bool {
     use std::process::Stdio;
-    let Ok(mut child) = command.stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        return false;
+    };
     let started = std::time::Instant::now();
     loop {
         match child.try_wait() {

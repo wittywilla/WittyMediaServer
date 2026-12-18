@@ -1196,11 +1196,14 @@ fn listed_secs(text: &str) -> f64 {
 
 /// A module's stream for the tests: the bytes it was given, then nothing more (`hold`) or the end. It says when it is
 /// let go, which is when a tuner would release its slot.
+/// What was asked for: the feature, the route and the ticket.
+type Seen = (String, String, Option<String>);
+
 #[derive(Debug, Clone)]
 struct FakeModules {
     bytes: Arc<Vec<u8>>,
     hold: bool,
-    seen: Arc<std::sync::Mutex<Vec<(String, String, Option<String>)>>>,
+    seen: Arc<std::sync::Mutex<Vec<Seen>>>,
     released: Arc<std::sync::atomic::AtomicUsize>,
 }
 

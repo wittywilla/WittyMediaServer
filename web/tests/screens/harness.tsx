@@ -279,7 +279,9 @@ function DirectFrame({ menu }: { menu: Menu }) {
   const f = useFrame(menu, undefined, { pathname: '/', search: '' }, BRAND)
   return <div className="app app-framed">{f.scene && <FrameView scene={f.scene} rightToLeft={f.rightToLeft} hrefOf={(s) => hrefFor(s.action as Action | undefined)} onPick={() => {}} />}</div>
 }
-const frameMarkup = () => (document.querySelector('.sdui-frame')?.outerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#')
+// The status bar's clock is read when each frame is drawn, and the two drawings can fall either side of a minute:
+// the time it says is left out of the comparison (where it stands and how it is styled still count).
+const frameMarkup = () => (document.querySelector('.sdui-frame')?.outerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#').replace(/>\d{1,2}:\d{2}(?:\s?[AP]M)?</g, '>#:##<')
 async function sduiAppMenu(shell: Shell, formFactor: string) {
   ready ||= Promise.all([golden.default(), lettersReady()])
   await ready

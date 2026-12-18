@@ -480,10 +480,10 @@ impl Library {
         mut a: Archive,
         o: &ConvertOptions,
     ) -> Result<(), Error> {
-        if let (InfoTarget::Item(id), false) = (t, a.manifest.contains_key("identity")) {
-            if let Some(Value::Object(identity)) = self.info_identity(id).await? {
-                a.manifest.insert("identity".into(), Value::Object(identity));
-            }
+        if let (InfoTarget::Item(id), false) = (t, a.manifest.contains_key("identity"))
+            && let Some(Value::Object(identity)) = self.info_identity(id).await?
+        {
+            a.manifest.insert("identity".into(), Value::Object(identity));
         }
         let _ = loaded;
         self.info_save(t, a, &o.author, &o.tool_version, &o.at, o.beside).await?;

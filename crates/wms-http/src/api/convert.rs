@@ -140,8 +140,12 @@ impl App {
             None | Some("") => None,
             Some(f @ ("wittyinfo" | "wittyaudio")) => Some(f.to_owned()),
             Some(_) => {
-                return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_format", "Say wittyinfo or wittyaudio")
-                    .field("/format"));
+                return Err(Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "bad_format",
+                    "Say wittyinfo or wittyaudio",
+                )
+                .field("/format"));
             }
         };
         let settings = self.core.settings().await.map_err(problem)?;

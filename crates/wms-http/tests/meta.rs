@@ -438,7 +438,7 @@ async fn the_sources_are_searched_previewed_and_suggested() {
 
 #[tokio::test]
 async fn a_shows_episodes_are_listed_and_renumbered() {
-    let (server, owner) = started().await;
+    let (_server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let show_dir = root.path().join("shows").join("Moon Garden");
     std::fs::create_dir_all(show_dir.join("Season 1")).unwrap();

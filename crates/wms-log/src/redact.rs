@@ -54,6 +54,9 @@ const EXACT: &[&str] = &[
     "tmdbkey",
     "tvdbkey",
     "tvdbpin",
+    "tvdb_pin",
+    "tvdb-pin",
+    "guidekey",
     "tdarrkey",
     "rawgkey",
     "tgdbkey",
@@ -95,7 +98,7 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         pattern(
             "=",
             &[],
-            r##"(?i)(\b(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|key)|auth|pwd|pass|pin|st|sig|signature|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code|otp|totp)=)[^&\s"'<>]+"##,
+            r##"(?i)(\b(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|key)|auth|pwd|pass|pin|tvdb[_-]?pin|st|sig|signature|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code|otp|totp)=)[^&\s"'<>]+"##,
             "${1}[hidden]",
         ),
         pattern(
@@ -123,7 +126,7 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         pattern(
             "\":",
             &[],
-            r##"(?i)("(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|api[_-]?key|apikey|private[_-]?key|secret[_-]?key|access[_-]?key|signing[_-]?key)|key|auth|credentials?|cookie|rawgkey|tgdbkey|tmdbkey|tvdbkey|tdarrkey|pin|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code)"\s*:\s*)"(?:[^"\\]|\\.)*""##,
+            r##"(?i)("(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|api[_-]?key|apikey|private[_-]?key|secret[_-]?key|access[_-]?key|signing[_-]?key)|key|auth|credentials?|cookie|rawgkey|tgdbkey|tmdb[_-]?key|tvdb[_-]?key|tvdb[_-]?pin|guide[_-]?key|tdarrkey|pin|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code)"\s*:\s*)"(?:[^"\\]|\\.)*""##,
             "${1}\"[hidden]\"",
         ),
         pattern("\":", &["\"code\""], r##"(?i)("code"\s*:\s*)"[0-9]{4,10}""##, "${1}\"[hidden]\""),
@@ -253,7 +256,21 @@ mod tests {
 
     #[test]
     fn keys_that_hold_secrets() {
-        for k in ["password", "apiKey", "tmdbKey", "x.userToken", "pin", "Authorization", "recovery_codes"] {
+        for k in [
+            "password",
+            "apiKey",
+            "tmdbKey",
+            "x.userToken",
+            "pin",
+            "Authorization",
+            "recovery_codes",
+            "guideKey",
+            "tvdbPin",
+            "tmdb-key",
+            "tvdb-key",
+            "tvdb-pin",
+            "guide-key",
+        ] {
             assert!(secret_key(k), "{k}");
         }
         for k in ["title", "path", "monkey_business", "keyboard"] {
@@ -271,6 +288,10 @@ mod tests {
             ("http://h/live/joe/secretpw/1.ts", "http://h/live/[hidden]/1.ts"),
             ("password: swordfish now", "password: [hidden] now"),
             ("cookie wms_token=abcdef", "cookie wms_token=[hidden]"),
+            (r#"{"guideKey": "g-123", "a": 1}"#, r#"{"guideKey": "[hidden]", "a": 1}"#),
+            (r#"{"tvdbPin": "9876", "tmdbKey": "k1"}"#, r#"{"tvdbPin": "[hidden]", "tmdbKey": "[hidden]"}"#),
+            (r#"{"tvdb-pin": "9876", "guide-key": "k2"}"#, r#"{"tvdb-pin": "[hidden]", "guide-key": "[hidden]"}"#),
+            ("GET /x?guideKey=g-123&tvdbPin=9876&a=1", "GET /x?guideKey=[hidden]&tvdbPin=[hidden]&a=1"),
         ];
         for (from, to) in cases {
             assert_eq!(redact(from), to);

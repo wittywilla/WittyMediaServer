@@ -5474,6 +5474,7 @@ dependencies = [
  "bytes",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "http",
  "http-body-util",
  "hyper",
@@ -5489,18 +5490,23 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-subscriber",
  "witty-client-api",
+ "witty-screens",
  "wms-api",
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-guard",
  "wms-library",
+ "wms-library-screens",
  "wms-media",
  "wms-metadata",
  "wms-modules",
  "wms-pictures",
  "wms-play",
  "wms-scan",
+ "wms-screens",
  "wms-web",
 ]
 
@@ -5528,6 +5534,7 @@ name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
  "image",
+ "jiff",
  "regex-lite",
  "rusqlite",
  "serde",
@@ -5546,6 +5553,19 @@ dependencies = [
  "wms-play",
  "wms-scan",
  "zip",
+]
+
+[[package]]
+name = "wms-library-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "tracing",
+ "witty-screens",
+ "wms-core",
+ "wms-library",
+ "wms-screens",
 ]
 
 [[package]]
@@ -5743,6 +5763,19 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "wms-media",
+]
+
+[[package]]
+name = "wms-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "witty-screens",
+ "wms-core",
 ]
 
 [[package]]

@@ -3348,6 +3348,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "bytes",
+ "ed25519-dalek",
  "flate2",
  "futures-util",
  "http",
@@ -3368,6 +3369,7 @@ dependencies = [
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-update",
  "wms-web",
 ]
 

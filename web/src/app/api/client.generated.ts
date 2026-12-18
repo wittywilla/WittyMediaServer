@@ -646,10 +646,24 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
+  updateCheck: boolean
+  /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
+  hwEncoders: string
+  /** Whether this server may play on and steer other devices. */
+  remoteControl: boolean
+  remoteStreaming: RemoteStreaming
+  syncplayCreate: SyncplayCreate
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
+
+/** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
+export type RemoteStreaming = 'standard' | 'robust' | (string & {})
+
+/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
+export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
@@ -664,6 +678,12 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  updateCheck?: boolean
+  /** auto, empty, or up to 16 encoder names with commas between them. */
+  hwEncoders?: string
+  remoteControl?: boolean
+  remoteStreaming?: RemoteStreaming
+  syncplayCreate?: SyncplayCreate
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -726,6 +746,96 @@ export interface Task {
 
 export interface TaskList {
   tasks: Task[]
+}
+
+/** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
+export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
+
+/** How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container. */
+export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
+
+export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
+
+export interface UpdateRelease {
+  version: string
+  title: string
+  /** The release notes, in Markdown. */
+  notes: string
+  /** The release's page. */
+  url: string
+  publishedAt?: string
+  prerelease: boolean
+  /** It carries a signed checksum list. Only a signed release is installed. */
+  signed: boolean
+  /** The package's size in bytes. */
+  size: number
+}
+
+export interface UpdateInstaller {
+  /** The release file's name. */
+  name: string
+  size: number
+  phase: InstallerPhase
+  /** Bytes downloaded. */
+  done: number
+  /** Why it failed. */
+  error?: string
+  /** For packages a package manager installs: the command that installs it. The server never runs it. */
+  command?: string
+}
+
+export interface UpdateImpact {
+  id: string
+  name: string
+  /** The version in use now. */
+  from: string
+  /** The newest version made for the next server, when one is known. */
+  to?: string
+  /** A version made for the next server is ready. */
+  ready: boolean
+  /** One line for a list. */
+  line: string
+}
+
+/** The modules the new server would turn off until they are updated, in the words people see. */
+export interface BeforeUpdate {
+  next: string
+  title: string
+  message: string
+  modules: UpdateImpact[]
+  allReady: boolean
+  button: string
+  notNow: string
+}
+
+export interface UpdateStatus {
+  /** The running version. */
+  current: string
+  latest?: UpdateRelease
+  /** Why the running version was taken back by the project's signed list. */
+  withdrawn?: string
+  /** When the last check ended. */
+  checkedAt?: string
+  /** Why the last check failed. */
+  checkError?: string
+  phase: UpdatePhase
+  /** Bytes downloaded. */
+  done: number
+  /** Bytes to download. */
+  total: number
+  /** Why the last install failed. */
+  error?: string
+  /** This copy can replace its own files. */
+  canApply: boolean
+  /** Why it can't. */
+  reason?: string
+  /** The releases page. */
+  page: string
+  method?: UpdateMethod
+  installer?: UpdateInstaller
+  /** For docker: the image to pull. */
+  image?: string
+  beforeUpdate?: BeforeUpdate
 }
 
 export const LIMITS = {
@@ -899,6 +1009,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    hwEncoders: { maxLength: 700 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -1279,3 +1390,25 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
+export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)
+
+/** Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub. */
+export const checkForUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/check', undefined, options)
+
+/** Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't. */
+export const applyUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/apply', undefined, options)
+
+/** Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't. */
+export const fetchUpdateInstaller = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/installer', undefined, options)
+
+/**
+ * The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getUpdateInstallerPath = (): string => '/update/installer'
+
+/** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
+export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)

@@ -41,9 +41,7 @@ async fn github() -> String {
     let version = "0.10.0";
     let installer = installer_name(version, LINUX, wms_update::layout::Kind::Deb).unwrap();
     let sums = format!("{}  {installer}\n", sha256_hex(INSTALLER)).into_bytes();
-    let asset = |name: &str, size: usize| {
-        serde_json::json!({"name": name, "size": size, "browser_download_url": format!("{base}/dl/{name}")})
-    };
+    let asset = |name: &str, size: usize| serde_json::json!({"name": name, "size": size, "browser_download_url": format!("{base}/dl/{name}")});
     let archive = wms_update::release::archive_name(version, LINUX);
     let feed = serde_json::json!([{
         "tag_name": format!("v{version}"), "name": "Version 0.10.0", "body": "notes", "html_url": format!("{base}/r"),
@@ -72,7 +70,8 @@ async fn github() -> String {
                 } else {
                     files.get(&path).map_or((404, Vec::new()), |b| (200, b.clone()))
                 };
-                let head = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+                let head =
+                    format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
                 let _ = socket.write_all(head.as_bytes()).await;
                 let _ = socket.write_all(&body).await;
                 let _ = socket.shutdown().await;
@@ -172,7 +171,9 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     let (status, headers, body) = server.raw("GET", "/api/v2/update/installer", Some(token.expose()), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body.as_bytes(), INSTALLER);
-    assert!(headers["content-disposition"].to_str().unwrap().starts_with("attachment; filename=\"wittymediaserver-0.10.0-"));
+    assert!(
+        headers["content-disposition"].to_str().unwrap().starts_with("attachment; filename=\"wittymediaserver-0.10.0-")
+    );
     assert_eq!(headers["content-type"], "application/octet-stream");
     assert_eq!(headers["content-length"], INSTALLER.len().to_string().as_str());
 }

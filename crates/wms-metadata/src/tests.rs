@@ -501,7 +501,10 @@ fn a_new_show_is_looked_up_by_anilist_then_thetvdb_then_tvmaze() {
     let mut c = cfg();
     c.tvdb = Some((Secret::new("tvdbsecret"), Secret::new("")));
     let (s, f) = sources(c, tvdb_fixture());
-    assert_eq!(run(s.lookup_series(LibType::Shows, "Harbour Nights", Some(2019))).expect("tvdb").title, "Harbour Nights");
+    assert_eq!(
+        run(s.lookup_series(LibType::Shows, "Harbour Nights", Some(2019))).expect("tvdb").title,
+        "Harbour Nights"
+    );
     assert_eq!(f.count("tvmaze"), 0, "with a TheTVDB key TVmaze is not asked");
 
     let mut c = cfg();

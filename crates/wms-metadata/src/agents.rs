@@ -117,7 +117,7 @@ impl Agent {
             r = r.header(k.trim(), v.trim());
         }
         r.timeout = std::time::Duration::from_secs(15);
-        r.max_bytes = 2 << 20;
+        r = r.limits(crate::limits::AGENT);
         r.trusted_host = true;
         r
     }

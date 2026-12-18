@@ -93,7 +93,7 @@ impl App {
         self.logos.by_id(id_of(id)?).await.map_err(problem)
     }
 
-    async fn service(&self, counts: bool) -> Result<LogoService, Problem> {
+    async fn logo_service(&self, counts: bool) -> Result<LogoService, Problem> {
         let consent = self.logos.consent().await.map_err(problem)?;
         let counts = if counts {
             let mut found = LogoCounts { pending: 0, found: 0, none: 0, text: 0 };
@@ -125,13 +125,13 @@ impl App {
 
 impl LogosApi for App {
     async fn get_logo_service(&self, caller: Caller) -> Outcome<LogoService> {
-        Ok(self.service(caller.viewer()?.is_admin()).await?.into())
+        Ok(self.logo_service(caller.viewer()?.is_admin()).await?.into())
     }
 
     async fn set_logo_consent(&self, _: Caller, body: LogoConsentInput) -> Outcome<LogoService> {
         let remove = body.remove_downloaded.unwrap_or(false);
         self.logos.set_consent(body.accepted, remove).await.map_err(problem)?;
-        Ok(self.service(true).await?.into())
+        Ok(self.logo_service(true).await?.into())
     }
 
     async fn lookup_logos(&self, caller: Caller, body: LogoLookup) -> Outcome<LogoList> {

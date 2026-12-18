@@ -57,7 +57,7 @@ const EXACT: &[&str] = &[
     "tvdb_pin",
     "tvdb-pin",
     "guidekey",
-    "tdarrkey",
+    "transcodemanagerkey",
     "rawgkey",
     "tgdbkey",
     "accesskey",
@@ -126,7 +126,7 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         pattern(
             "\":",
             &[],
-            r##"(?i)("(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|api[_-]?key|apikey|private[_-]?key|secret[_-]?key|access[_-]?key|signing[_-]?key)|key|auth|credentials?|cookie|rawgkey|tgdbkey|tmdb[_-]?key|tvdb[_-]?key|tvdb[_-]?pin|guide[_-]?key|tdarrkey|pin|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code)"\s*:\s*)"(?:[^"\\]|\\.)*""##,
+            r##"(?i)("(?:[a-z0-9_-]*(?:token|password|passwd|passphrase|secret|api[_-]?key|apikey|private[_-]?key|secret[_-]?key|access[_-]?key|signing[_-]?key)|key|auth|credentials?|cookie|rawgkey|tgdbkey|tmdb[_-]?key|tvdb[_-]?key|tvdb[_-]?pin|guide[_-]?key|transcodemanagerkey|pin|setup[_-]?code|recovery[_-]?code|pair(?:ing)?[_-]?code)"\s*:\s*)"(?:[^"\\]|\\.)*""##,
             "${1}\"[hidden]\"",
         ),
         pattern("\":", &["\"code\""], r##"(?i)("code"\s*:\s*)"[0-9]{4,10}""##, "${1}\"[hidden]\""),

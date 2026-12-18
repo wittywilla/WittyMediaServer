@@ -169,13 +169,73 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("accounts", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // The libraries' titles and what is known about them.
+    ("library_options", LIBRARY),
+    ("items", LIBRARY),
+    ("media_files", LIBRARY),
+    ("side_files", LIBRARY),
+    ("item_pictures", LIBRARY),
+    ("item_history", LIBRARY),
+    ("item_meta", LIBRARY),
+    ("item_links", LIBRARY),
+    ("item_listings", LIBRARY),
+    ("match_suggestions", LIBRARY),
+    ("library_rules", LIBRARY),
+    ("people", LIBRARY),
+    ("credits", LIBRARY),
+    ("markers", LIBRARY),
+    ("logos", LIBRARY),
+    ("logo_state", LIBRARY),
+    ("playlist_files", LIBRARY),
+    ("playlist_songs", LIBRARY),
+    ("music_links", LIBRARY),
+    ("written_files", LIBRARY),
+    ("health_aside", LIBRARY),
+    ("describe_kv", LIBRARY),
+    ("wittyinfo", LIBRARY),
+    ("title_removals", LIBRARY),
+    ("library_moves", LIBRARY),
+    ("creators", LIBRARY),
+    ("creator_items", LIBRARY),
+    // What each account watched and looked for.
+    ("progress", HISTORY),
+    ("play_log", HISTORY),
+    ("item_stats", HISTORY),
+    ("recent_searches", HISTORY),
+    // What each account made: its lists, likes, comments and the creators it follows.
+    ("collections", USERS),
+    ("collection_items", USERS),
+    ("item_reactions", USERS),
+    ("item_comments", USERS),
+    ("creator_subs", USERS),
+    // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
+    ("modules", MODULES),
+    ("log_settings", SETTINGS),
+    // What each account turned off being told.
+    ("notify_muted", USERS),
 ];
 
 /// Tables that stay out of every backup, for a reason:
 /// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.
 /// - tasks: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
-pub const NEVER_TABLES: &[&str] = &["sessions", "tasks", "migrations", "sqlite_sequence"];
+/// - queues: each belongs to a sign-in, and sign-ins never come back.
+/// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - notifications: what this machine had to say about itself, then.
+/// - notification channels: an administrator's own, which can hold the keys of the services they go through.
+pub const NEVER_TABLES: &[&str] = &[
+    "sessions",
+    "tasks",
+    "migrations",
+    "sqlite_sequence",
+    "queues",
+    "queue_entries",
+    "library_scans",
+    "watch_answers",
+    "listing_checks",
+    "notifications",
+    "notify_channels",
+];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
     TABLE_PARTS.iter().find(|(t, _)| *t == table).map(|(_, p)| *p)
@@ -547,8 +607,21 @@ pub fn list(f: &Folders) -> Vec<Info> {
             out.push(info);
         }
     }
-    out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| b.name.cmp(&a.name)));
+    out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| copy_number(&b.name).cmp(&copy_number(&a.name))));
     out
+}
+
+/// Which of the archives made in one second a name is: 1 for the first, `n` for the one named `…-n.zip`. Newer
+/// archives of one second have higher numbers, which their names alone don't sort right (`-2.zip` is before `.zip`).
+fn copy_number(name: &str) -> (String, u32) {
+    let stem = name.strip_suffix(NAME_SUFFIX).unwrap_or(name);
+    if let Some((head, tail)) = stem.rsplit_once('-')
+        && tail.len() < 6
+        && let Ok(n) = tail.parse::<u32>()
+    {
+        return (head.to_owned(), n);
+    }
+    (stem.to_owned(), 1)
 }
 
 /// Removes a backup from the folder.
@@ -633,6 +706,18 @@ mod tests {
         assert_eq!(clean_parts(&["users", "library", "users"]).expect("clean"), ["library", "users"]);
         assert!(clean_parts(&["nonsense"]).is_err());
         assert!(clean_parts::<&str>(&[]).is_err());
+    }
+
+    #[test]
+    fn archives_of_one_second_list_newest_first() {
+        let mut names =
+            ["wms-backup-20260101-000000.zip", "wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip"];
+        names.sort_by_key(|n| std::cmp::Reverse(copy_number(n)));
+        assert_eq!(
+            names,
+            ["wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip", "wms-backup-20260101-000000.zip"]
+        );
+        assert_eq!(copy_number("wms-backup-20260101-000000.zip").1, 1);
     }
 
     #[test]

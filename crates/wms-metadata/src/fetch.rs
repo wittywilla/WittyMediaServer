@@ -36,15 +36,12 @@ pub struct Request {
     pub timeout: Duration,
     /// The most bytes of answer that are read; more is an error.
     pub max_bytes: usize,
+    /// Whether redirects are followed (https only, a few at most). Off unless the source needs them.
+    pub follow_redirects: bool,
     /// The address was typed by the owner (a custom agent), so a private address may be reached
     /// for the first hop. Anything it redirects to is the internet only.
     pub trusted_host: bool,
-    /// How many redirects are followed, each checked like the first address. 4 unless set.
-    pub max_redirects: usize,
 }
-
-/// The default cap on an answer: 20 MiB.
-pub const MAX_BODY: usize = 20 << 20;
 
 impl Request {
     /// A GET with the usual limits.
@@ -55,9 +52,9 @@ impl Request {
             headers: vec![],
             body: None,
             timeout: Duration::from_secs(20),
-            max_bytes: MAX_BODY,
+            max_bytes: crate::limits::DEFAULT.max_bytes,
+            follow_redirects: crate::limits::DEFAULT.follow_redirects,
             trusted_host: false,
-            max_redirects: 4,
         }
     }
     /// A POST of some JSON text.
@@ -78,9 +75,10 @@ impl Request {
         self.timeout = d;
         self
     }
-    /// Sets how many redirects are followed.
-    pub fn max_redirects(mut self, n: usize) -> Self {
-        self.max_redirects = n;
+    /// Applies a source's limits (answer size, redirects) from [`crate::limits`].
+    pub fn limits(mut self, l: crate::limits::Limits) -> Self {
+        self.max_bytes = l.max_bytes;
+        self.follow_redirects = l.follow_redirects;
         self
     }
     /// Sets the answer size cap.
@@ -139,12 +137,9 @@ impl Response {
 /// Why a request could not be made. The text never holds the address.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum FetchError {
-    /// The address is on this machine or the local network, or not http(s).
+    /// The address is on this machine or the local network, or not http(s), or a redirect was not allowed.
     #[error("refusing to connect: not an address on the internet")]
     Refused,
-    /// Too many redirects.
-    #[error("too many redirects")]
-    TooManyRedirects,
     /// The answer was bigger than allowed.
     #[error("the answer is too big")]
     TooBig,

@@ -48,7 +48,7 @@ Rows: SYS-045..072, SYS-286/287 (zip checks), SET-055, 184, 185, 249, 261, 264, 
   database opens (they need no running server, and refuse when one holds the folder).
 - At serve, `wms_backup::start` runs after the folder is claimed and before `Db::open`: an asked-for reset, restore, undo or
   repair is carried out there, and the result is logged.
-- The schedule (`schedule::serve`) and the HTTP routes come with the routes wave.
+- The schedule (`schedule::serve`) is started by `Service::serve` at the server's start; the HTTP routes are below.
 
 ## Partial / not done
 
@@ -57,10 +57,37 @@ Rows: SYS-045..072, SYS-286/287 (zip checks), SET-055, 184, 185, 249, 261, 264, 
 - Theme files are checked as ZIPs (entries, ratio), not against the theme rules (wms-web owns them). Metadata JSON files are
   checked as JSON only, not by the title-fixing parser (it doesn't exist in Rust yet).
 - Tables for libraries' items, history, channels and so on do not exist yet; they join `TABLE_PARTS` when they do.
-- SET-184, 185, 249 and SYS-061 are logic only; the routes are the next wave.
 
 ## Windows handoff
 
 Run `cargo test -p wms-backup` on Windows. Check in particular: replacing `server.db` while another handle was just closed
 (the swap waits up to 30 s), the reserved-name and trailing-dot refusals on extraction, the `CrossesDevices` copy path for a
 chosen backup folder on another drive, and `commands::server_running` (file lock on `server.lock`).
+
+## Routes
+
+`api/client/backup.yaml` (tag `backup`), `crates/wms-http/src/api/backup.rs`, `wms_backup::Service` (`service.rs`), tests in
+`crates/wms-http/tests/backup.rs`. The server builds one `Service` at start (`wms-server/src/main.rs`) and passes it with
+`App::backup`; without it every route answers 503 `unavailable` through the shared `unavailable()` helper.
+
+| Decision | Why |
+|---|---|
+| Password and code in a body become a confirmed session (`confirm_needed`, then `POST /me/confirm`) | The 0.10 contract's one way to ask for the password again; no route takes a password it doesn't need. Go asked in each body |
+| Making, checking and restoring run as core tasks (kind `backup`) and answer 202 with the `Task`; `GET /backup` also carries the job | The task stream is the live event, as for scans; the page's job view stays for a page that was closed and reopened. Go answered `{started:true}` |
+| One job at a time, held by a `Slot` taken before the task starts | A busy server answers 409 at once, not after the task is made. A dropped slot ends the job as failed, so it can't stay "running" |
+| Scheduled backups report through the same job (so `GET /backup` shows them) but are not core tasks | The schedule lives in the backup crate, which can't use the core. Its sleeper is the only timer, and only runs when a schedule is on |
+| A backup that is already due when the server starts is made after at least a minute | As Go, so a start isn't slowed |
+| Schedule, key, last time and folder are kept in the core `settings` table under `backup-*` keys, read once into memory | A restore brings the schedule back with the Settings part, and the key (it has "key" in its name) is never in a plain backup. A table of its own would be lost by a restore |
+| A checked backup is forgotten after an hour by looking at its age when next asked, not by a timer | Idle services stay idle |
+| Uploads: raw body streamed to a temporary file beside the backups, then renamed; stopped at free space less 2 GB (507); three waiting at most with no account (409) | As Go. They are served before the generated router (`upload_before_router`) because generated handlers only get JSON bodies. The operation stays in the contract for the clients and docs |
+| Downloads stream the file in 64 KiB pieces, one range, `application/zip` is never compressed | A backup can be far larger than memory; a second compression would only cost time |
+| First run (no account): the server's own computer, home network when the config says so, or the `X-Setup-Code` header | Same rule as the first account. The wrong-code limit is the core's, shared with sign-in. Go used the same header |
+| Non-administrators get 403 `admin_only` on operations open to first run | `forbidden` is for operations the router refuses by role |
+| Undo and a reset's restore ask the server to restart 0.5 s after answering | So the answer is read first. The restart is the server's own (`Network`), `canRestart` is always true |
+
+### Partial
+
+- RT3-142 (`POST /api/repair/check`) is not built here: it runs the doctor, which is `wms-diag`'s and isn't in this branch.
+- The reset restore doesn't check for folders set outside the data folder (Go listed them for every reset request); it asks for the copy only.
+- No progress event of its own: a backup, a check and a restore are core tasks, so they reach the live stream as `tasks` events.
+- The schedule's loop is covered by the unit tests of `next_due` and `save`; its sleeping and running are not run in a test (the shortest wait is a minute).

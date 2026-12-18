@@ -12,7 +12,7 @@ use wms_library as lib;
 use super::*;
 use crate::{App, Caller};
 
-fn kind(k: lib::ItemKind) -> ItemKind {
+pub(super) fn kind(k: lib::ItemKind) -> ItemKind {
     // The same words on both sides.
     same(&k.word()).unwrap_or(ItemKind::Unknown)
 }

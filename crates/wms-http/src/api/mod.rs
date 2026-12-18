@@ -21,6 +21,7 @@ mod libraries;
 mod logos;
 mod name;
 mod playback;
+mod queue;
 pub use playback::StartedDisc;
 pub(crate) use playback::{address, protected};
 mod ranged;
@@ -85,6 +86,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
 pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     match error {
         wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Stale(current) => Problem::stale_queue(queue::queue(*current)),
+        wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
+            .detail("A queue holds up to 1000 entries."),
         wms_library::Error::Conflict(words) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }

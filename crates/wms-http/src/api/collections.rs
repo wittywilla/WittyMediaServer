@@ -10,7 +10,7 @@ use super::*;
 use crate::{App, Caller};
 
 /// A title from the words of an address or a body: a number, or `show-` and a number.
-fn title(text: &str) -> Result<i64, Problem> {
+pub(super) fn title(text: &str) -> Result<i64, Problem> {
     let bad = || {
         Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
             .detail("A title is a number, or show- and a number.")

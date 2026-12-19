@@ -22,10 +22,20 @@
     },
     {
       "branch": "rs5-screens",
-      "rev": "8789b174be31c8754e37bb587327742ae372157c",
+      "rev": "cdd393ec37f1b6697094f51f982c40c1ce99e480",
       "pr": 1166,
       "owner": "core",
       "gives": "server-drawn pages, the menu and commands (renderScreen)",
+      "groups": [
+        "screens"
+      ]
+    },
+    {
+      "branch": "web-app-screens-on",
+      "rev": "db446f99b2c79a2f445506d568067c44ad1bd714",
+      "pr": 1188,
+      "owner": "client",
+      "gives": "the web app draws Home and every server page from renderScreen, in renderMenu's frame",
       "groups": [
         "screens"
       ]

@@ -441,7 +441,10 @@ impl Service {
         drop(old);
         slot.update(|job| job.file = file.to_owned());
         let (folders, hooks) = (self.folders(), slot.hooks(observer));
-        let work = tokio::task::spawn_blocking(move || crate::inspect(&path, password.as_deref(), &folders, &hooks));
+        // Every area that has started on this server's database: what the restore builds the new one from.
+        let areas = self.inner.db.areas();
+        let work =
+            tokio::task::spawn_blocking(move || crate::inspect(&path, password.as_deref(), &folders, &areas, &hooks));
         let checked =
             work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
         match checked {

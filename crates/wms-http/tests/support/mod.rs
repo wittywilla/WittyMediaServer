@@ -127,13 +127,13 @@ impl Server {
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
     pub async fn start_media() -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), true, None).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), None, false, true, None).await)
     }
 
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), true, Some(idle)).await)
+        Some(Server::start_everything(false, None, false, None, Some(tools), None, false, true, Some(idle)).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
@@ -176,7 +176,7 @@ impl Server {
         updater: Option<wms_update::Updater>,
         with_diag: bool,
     ) -> Server {
-        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, false, None).await
+        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, updater, with_diag, false, None).await
     }
 
     async fn start_everything(
@@ -185,6 +185,8 @@ impl Server {
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
         playback: bool,
         idle: Option<std::time::Duration>,
     ) -> Server {

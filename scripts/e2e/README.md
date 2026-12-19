@@ -74,7 +74,7 @@ Each report ends its summary with what the server cost during the run: its progr
 when idle after setup, the most memory it held overall and in each scenario, and its processor time. Memory is
 measured on Linux, the way `scripts/rust/budgets.py` does it. Nothing here fails the run. The owner's rule is that
 the server must run well on low-end hardware, but never at the cost of what it has to do, so only `budgets.py`'s idle
-checks fail CI. CI's base run uses the server as it ships, a release build, and passes `--release`: the report
+checks fail CI. CI's base run uses the server as it ships, a musl release build, and passes `--release`: the report
 compares its numbers with `budgets.json` and marks any measure over its budget. Those numbers come with real media
 and modules installed, so they can sit above `budgets.py`'s bare-server ones. The preview runs are debug builds,
 compared only with earlier runs.

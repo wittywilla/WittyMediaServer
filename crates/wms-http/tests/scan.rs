@@ -198,7 +198,9 @@ async fn the_health_page_lists_problems_and_fixes_them() {
     let probe = HealthFix { id: Some(kite), ..fix(HealthFixAction::Probe) };
     assert_eq!(code(owner.fix_library_health(&probe).await), "no_ffprobe");
     // The check of NFO files starts once, and can be stopped.
-    // Two askers at once: one check starts, and both are told it runs.
+    // Two askers at once: one check starts, and both are told it runs. The check is held open, so the second ask
+    // always finds the first still running, however slow the machine.
+    let _gate = server.app.hold_health_checks();
     let query = StartHealthCheckQuery::default();
     let (a, b) = tokio::join!(owner.start_health_check(&query), owner.start_health_check(&query));
     let (a, b) = (a.unwrap(), b.unwrap());

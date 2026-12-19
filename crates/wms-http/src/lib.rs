@@ -149,6 +149,17 @@ impl App {
         }
     }
 
+    /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
+    /// open while it asks again.
+    #[doc(hidden)]
+    pub fn hold_health_checks(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.check_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
     /// Carries on the scans a restart cut short, and scans every library now and then, until the returned task is
     /// aborted.
     pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {

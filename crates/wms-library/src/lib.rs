@@ -130,7 +130,7 @@ pub struct Library {
 impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
-        db.steps("library", STEPS).await?;
+        db.area(area()).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
         Ok(Library { db, core, state })
@@ -141,6 +141,11 @@ impl Library {
     pub fn watch_store(&self) -> std::sync::Arc<dyn wms_metadata::listings::WatchStore> {
         self.state.watch.clone()
     }
+}
+
+/// The library's area of the database: its tables, and how its search index is filled again after a restore.
+pub fn area() -> wms_db::Area {
+    wms_db::Area::new("library", STEPS).rebuilt_by(search::rebuild)
 }
 
 /// The library's steps from no tables to the newest. A released step never changes.

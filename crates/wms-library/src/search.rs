@@ -3,9 +3,7 @@
 
 //! Search over titles and the people in them, with FTS5. Accents are folded by the tokenizer.
 
-use wms_db::rusqlite::{Connection, params};
-
-use crate::Error;
+use wms_db::rusqlite::{self, Connection, params};
 
 /// Turns what someone typed into an FTS5 query: every word must match, the last as a prefix, so results come while
 /// typing. Quotes and operators are taken as plain words. None when there is nothing to look for.
@@ -28,7 +26,7 @@ pub fn fts_query(typed: &str) -> Option<String> {
 
 /// Puts a title into the search index again, from what the database says now.
 #[allow(dead_code, reason = "called by scans")]
-pub(crate) fn index(c: &Connection, item: i64) -> Result<(), Error> {
+pub(crate) fn index(c: &Connection, item: i64) -> Result<(), rusqlite::Error> {
     c.execute("DELETE FROM items_search WHERE rowid = ?1", [item])?;
     let row = c.query_row(
         "SELECT i.title, coalesce(i.original_title, ''),
@@ -47,9 +45,20 @@ pub(crate) fn index(c: &Connection, item: i64) -> Result<(), Error> {
             )?;
             Ok(())
         }
-        Err(wms_db::rusqlite::Error::QueryReturnedNoRows) => Ok(()),
-        Err(e) => Err(e.into()),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(()),
+        Err(e) => Err(e),
     }
+}
+
+/// Fills the whole search index again from the titles and the people credited in them. A backup doesn't carry the
+/// index (it is made of several tables, and is quick to make again), so a restore calls this once the rows are in.
+pub(crate) fn rebuild(c: &Connection) -> Result<(), rusqlite::Error> {
+    c.execute("DELETE FROM items_search", [])?;
+    let ids: Vec<i64> = c.prepare("SELECT id FROM items")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for id in ids {
+        index(c, id)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

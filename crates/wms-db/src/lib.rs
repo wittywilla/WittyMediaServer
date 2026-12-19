@@ -7,6 +7,7 @@
 //! few connections that can't write. So a write never fails because another one is under way, and nothing outside
 //! this crate has to know about locks.
 
+mod areas;
 mod logged;
 mod migrate;
 
@@ -20,6 +21,7 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+pub use areas::{Area, Rebuild, bring_up, build_at, core_area};
 pub use rusqlite;
 
 /// The database's file in the data folder.
@@ -90,6 +92,8 @@ struct Inner {
     writer: Arc<tokio::sync::Mutex<Connection>>,
     readers: Mutex<Vec<Connection>>,
     turns: tokio::sync::Semaphore,
+    /// The areas whose steps have run on this database, the core's first: what this server knows.
+    areas: Mutex<Vec<Area>>,
     /// Held for as long as the database is open, so that no other server uses the folder.
     _lock: std::fs::File,
 }
@@ -134,6 +138,7 @@ impl Db {
                 writer: Arc::new(tokio::sync::Mutex::new(writer)),
                 readers: Mutex::new(Vec::new()),
                 turns: tokio::sync::Semaphore::new(READERS),
+                areas: Mutex::new(vec![core_area()]),
                 _lock: lock,
             }),
         })
@@ -143,9 +148,28 @@ impl Db {
     /// its own steps. Each area counts its steps apart, so areas never take each other's numbers. `area` is the crate's
     /// name without `wms-`, such as `library`. A copy of the database is kept first if there's anything to run.
     pub async fn steps(&self, area: &'static str, steps: &'static [&'static str]) -> Result<(), Error> {
+        self.area(Area::new(area, steps)).await
+    }
+
+    /// The same as [`Db::steps`], for an area with more to say about itself, such as how its search index is filled
+    /// again. The area is remembered: a backup restored into this server is built from every area that has started,
+    /// see [`Db::areas`].
+    pub async fn area(&self, area: Area) -> Result<(), Error> {
         let mut writer = Arc::clone(&self.inner.writer).lock_owned().await;
         let folder = self.inner.path.parent().map(Path::to_path_buf);
-        blocking(move || migrate::run(&mut writer, area, steps, folder.as_deref())).await
+        blocking(move || migrate::run(&mut writer, area.name, area.steps, folder.as_deref())).await?;
+        let mut known = self.inner.areas.lock().unwrap_or_else(PoisonError::into_inner);
+        match known.iter_mut().find(|a| a.name == area.name) {
+            Some(same) => *same = area,
+            None => known.push(area),
+        }
+        Ok(())
+    }
+
+    /// The areas this server knows, the core's first: every one whose steps have run on this database. A backup is
+    /// only restored into a server that knows all the areas in it.
+    pub fn areas(&self) -> Vec<Area> {
+        self.inner.areas.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Reads, without waiting for writes.

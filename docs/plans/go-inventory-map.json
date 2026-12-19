@@ -298,6 +298,10 @@
     "covered-by": "WittyTV module route GET /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header",
     "differs": "also /channels/{id}/made-logo draws a logo for a channel with none"
   },
+  "route GET /api/diagnose/browse": {
+    "planned": "system: wms-diag's admin folder picker (the library folder picker's roots and path checks), handing the picked path to the disc module that declares its kind",
+    "by": "RT1-105"
+  },
   "route GET /api/dvd/{}": {
     "covered-by": "WittyDisc: GET /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: get_session_answers_the_presentation_then_delete_ends_it, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session route is mounted by each disc module under its own host path, and a session id held by someone else answers 404"

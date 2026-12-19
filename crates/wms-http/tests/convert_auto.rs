@@ -51,9 +51,9 @@ async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled() {
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=640x480:rate=25:duration=3",
+            "testsrc2=size=1280x720:rate=25:duration=4",
         ])
-        .args(["-t", "3", "-c:v", "mpeg4", "-q:v", "1", "-an"])
+        .args(["-t", "4", "-c:v", "mpeg4", "-q:v", "1", "-an"])
         .arg(&clip)
         .status()
         .unwrap();

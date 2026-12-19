@@ -256,7 +256,7 @@ impl Call {
     pub async fn upload(self, types: &[&str]) -> Result<Upload, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-        if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
+        if !types.iter().any(|t| *t == "*/*" || t.eq_ignore_ascii_case(&kind)) {
             return Err(Problem::new(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "wrong_type",
@@ -274,6 +274,7 @@ impl Call {
             body: self.body,
             limit,
             read: 0,
+            length,
             by: tokio::time::Instant::now() + self.operation.body_time(),
         })
     }
@@ -320,10 +321,19 @@ pub struct Upload {
     body: Body,
     limit: usize,
     read: usize,
+    /// What the request said it would send, if it said.
+    length: Option<u64>,
     by: tokio::time::Instant,
 }
 
 impl Upload {
+    /// Takes no more than this, when it's less than the operation's own limit.
+    pub fn at_most(&mut self, bytes: usize) -> Result<(), Problem> {
+        self.limit = self.limit.min(bytes);
+        let said = self.length.unwrap_or(0) as usize;
+        if self.read.max(said) > self.limit { Err(too_large(self.limit)) } else { Ok(()) }
+    }
+
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
         loop {

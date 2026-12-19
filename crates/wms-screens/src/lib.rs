@@ -299,6 +299,11 @@ impl Screens {
         self.0.offered.has(session, screen, op) || self.0.offered.has(session, MENU, op)
     }
 
+    /// The upload the page (or the menu) last sent to this session offered under this name.
+    pub fn upload_offered(&self, session: i64, screen: &str, name: &str) -> Option<UploadAction> {
+        self.0.offered.upload(session, screen, name).or_else(|| self.0.offered.upload(session, MENU, name))
+    }
+
     /// Forgets what a session was offered, when it ends.
     pub fn forget(&self, session: i64) {
         self.0.offered.forget(session);
@@ -351,18 +356,61 @@ fn number(s: Option<&String>) -> Result<i64, Error> {
 }
 
 /// The commands a rendered page or menu offers: every action of type command, wherever it is.
-fn commands(json: &Value, into: &mut Vec<String>) {
+fn commands(json: &Value, ops: &mut Vec<String>, uploads: &mut Vec<UploadAction>) {
     match json {
         Value::Object(m) => {
-            if m.get("type").and_then(Value::as_str) == Some("command")
-                && let Some(op) = m.get("op").and_then(Value::as_str)
-            {
-                into.push(op.to_owned());
+            let kind = m.get("type").and_then(Value::as_str);
+            let op = m.get("op").and_then(Value::as_str).filter(|op| !op.is_empty());
+            if let (Some("command" | "upload"), Some(op)) = (kind, op) {
+                ops.push(op.to_owned());
             }
-            m.values().for_each(|v| commands(v, into));
+            if let (Some("upload"), Some(op)) = (kind, op) {
+                let params = m.get("params");
+                let text = |key: &str| params.and_then(|p| p.get(key)).and_then(Value::as_str).unwrap_or_default();
+                let name = text("name");
+                if !name.is_empty() {
+                    let accept = match params.and_then(|p| p.get("accept")) {
+                        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+                        Some(Value::String(one)) => one.split(',').map(|t| t.trim().to_owned()).collect(),
+                        _ => Vec::new(),
+                    };
+                    let mb = params.and_then(|p| p.get("maxMb")).and_then(Value::as_f64).unwrap_or(8.0);
+                    let max_bytes = (mb.clamp(0.0, 256.0) * 1024.0 * 1024.0) as u64;
+                    uploads.push(UploadAction { name: name.to_owned(), op: op.to_owned(), accept, max_bytes });
+                }
+            }
+            m.values().for_each(|v| commands(v, ops, uploads));
         }
-        Value::Array(a) => a.iter().for_each(|v| commands(v, into)),
+        Value::Array(a) => a.iter().for_each(|v| commands(v, ops, uploads)),
         _ => {}
+    }
+}
+
+/// An upload a page offered: its name on the page, the command that takes the file, and what it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UploadAction {
+    /// Its name on its page.
+    pub name: String,
+    /// The command that's run with the file.
+    pub op: String,
+    /// The types it takes (`image/png`, `image/*`, `.srt`); none means any.
+    pub accept: Vec<String>,
+    /// The most it takes.
+    pub max_bytes: u64,
+}
+
+impl UploadAction {
+    /// Whether a file sent as this type is one it takes. A list of only file endings takes what isn't named better.
+    pub fn takes(&self, kind: &str) -> bool {
+        let kind = kind.to_ascii_lowercase();
+        self.accept.is_empty()
+            || self.accept.iter().any(|t| {
+                let t = t.to_ascii_lowercase();
+                t == kind
+                    || t == "*/*"
+                    || t.strip_suffix("/*").is_some_and(|major| kind.split('/').next() == Some(major))
+                    || (t.starts_with('.') && kind == "application/octet-stream")
+            })
     }
 }
 
@@ -377,8 +425,22 @@ mod tests {
             {"action": {"type": "command", "op": "watchLater.add"}},
             {"items": [{"actions": [{"type": "navigate", "to": "/x"}, {"type": "command", "op": "watched.set"}]}]}
         ]});
-        let mut found = Vec::new();
-        commands(&page, &mut found);
+        let (mut found, mut uploads) = (Vec::new(), Vec::new());
+        commands(&page, &mut found, &mut uploads);
         assert_eq!(found, ["watchLater.add", "watched.set"]);
+        assert!(uploads.is_empty());
+    }
+
+    #[test]
+    fn an_upload_is_found_with_what_it_takes() {
+        let page = json!({"action": {"type": "upload", "op": "backup.restore",
+            "params": {"name": "restore", "accept": ["application/zip", "image/*", ".srt"], "maxMb": 2}}});
+        let (mut ops, mut uploads) = (Vec::new(), Vec::new());
+        commands(&page, &mut ops, &mut uploads);
+        assert_eq!(ops, ["backup.restore"]);
+        let up = &uploads[0];
+        assert_eq!((up.name.as_str(), up.op.as_str(), up.max_bytes), ("restore", "backup.restore", 2 << 20));
+        assert!(up.takes("application/zip") && up.takes("IMAGE/png") && up.takes("application/octet-stream"));
+        assert!(!up.takes("text/html"));
     }
 }

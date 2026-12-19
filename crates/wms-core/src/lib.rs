@@ -180,6 +180,10 @@ fn now() -> i64 {
 }
 
 /// `bytes` random bytes, as text that's safe in an address.
+pub fn random_token(bytes: usize) -> Result<String, Error> {
+    token(bytes)
+}
+
 fn token(bytes: usize) -> Result<String, Error> {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     let mut random = vec![0; bytes];

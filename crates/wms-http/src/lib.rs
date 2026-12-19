@@ -9,6 +9,7 @@ mod folders;
 mod network;
 mod pages;
 mod serve;
+mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -47,6 +48,8 @@ pub struct App {
     modules: Option<wms_modules::Modules>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// Files sent for pages' upload actions, waiting for their commands.
+    uploads: uploads::Uploads,
 }
 
 /// What a handler is told about the caller.
@@ -96,6 +99,7 @@ impl App {
             backup: None,
             diag: None,
             screens,
+            uploads: uploads::Uploads::default(),
         }
     }
 

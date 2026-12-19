@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, PersonalChange, PersonalFor,
     ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
-    ScreenRequest,
+    ScreenRequest, UploadFileQuery, UploadTicket,
 };
 use wms_api::server::ScreensApi;
-use wms_api::{Outcome, Problem};
+use wms_api::{Outcome, Problem, rt};
 use wms_core::ArrangedFor;
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
 
@@ -85,6 +85,40 @@ impl ScreensApi for App {
         Ok(().into())
     }
 
+    async fn upload_file(&self, caller: Caller, query: UploadFileQuery, mut body: rt::Upload) -> Outcome<UploadTicket> {
+        use tokio::io::AsyncWriteExt;
+        let viewer = caller.viewer()?;
+        let not_offered = || {
+            Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this upload")
+                .detail("Ask for the page again: the upload has to be on the page this device was last sent.")
+        };
+        let (screen, name) = query.action.rsplit_once('/').ok_or_else(not_offered)?;
+        let action = self.screens.upload_offered(viewer.session, screen, name).ok_or_else(not_offered)?;
+        if !action.takes(&body.kind) {
+            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
+                .detail(format!("Send one of: {}.", action.accept.join(", "))));
+        }
+        body.at_most(usize::try_from(action.max_bytes).unwrap_or(usize::MAX))?;
+        let account = viewer.account.id;
+        let refused = |r: crate::uploads::Refused| match r {
+            crate::uploads::Refused::TooMany => Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many files are waiting")
+                .detail("Finish what the files sent already are for, or wait an hour."),
+            crate::uploads::Refused::Io(e) => Problem::internal(&e),
+        };
+        let file = self.uploads.file(account).map_err(refused)?;
+        let mut out = tokio::fs::File::from_std(file.reopen().map_err(|e| Problem::internal(&e))?);
+        let mut size = 0u64;
+        while let Some(piece) = body.chunk().await? {
+            size += piece.len() as u64;
+            out.write_all(&piece).await.map_err(|e| Problem::internal(&e))?;
+        }
+        out.flush().await.map_err(|e| Problem::internal(&e))?;
+        drop(out);
+        let ticket = self.uploads.keep(account, &action.op, file).map_err(refused)?;
+        let expires = jiff::Timestamp::now() + crate::uploads::KEPT;
+        Ok(UploadTicket { upload: ticket, size: size as i64, expires_at: expires.to_string() }.into())
+    }
+
     async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         if !valid_op(&op) {
@@ -95,9 +129,25 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A file sent for this command is taken now, so a wrong ticket is refused before anything runs; it's deleted
+        // when the command is done with it.
+        let upload = match body.params.as_ref().and_then(|p| p.get("upload")) {
+            None => None,
+            Some(ticket) => {
+                let ticket = ticket.as_str().unwrap_or_default();
+                let taken = self.uploads.take(viewer.account.id, &op, ticket);
+                if let Some(t) = &taken {
+                    tracing::info!(op, bytes = t.size, file = %t.path().display(), "a command takes the file sent for it");
+                }
+                Some(taken.ok_or_else(|| {
+                    Problem::new(StatusCode::GONE, "upload_gone", "The file sent for this isn't here any more")
+                        .detail("Send the file again: a file waits an hour, for the account and the command it was sent for.")
+                })?)
+            }
+        };
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(module, &op).await?,
-            None => self.server_command(&caller, &op, &body).await?,
+            None => self.server_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
         Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
@@ -115,7 +165,13 @@ impl App {
     }
 
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(
+        &self,
+        caller: &Caller,
+        op: &str,
+        _body: &CommandRequest,
+        _upload: Option<&crate::uploads::Taken>,
+    ) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
             "refresh" => Ok(json!({"refresh": true})),

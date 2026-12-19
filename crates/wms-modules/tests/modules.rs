@@ -23,7 +23,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding};
+use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -182,7 +182,7 @@ async fn until<T, F: Future<Output = Option<T>>>(what: &str, f: impl Fn() -> F) 
 
 async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) -> (u16, Value) {
     let r = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
-    match m.request("echo", person.cloned(), r).await {
+    match m.request("echo", person.cloned(), Some(1), r).await {
         Ok(a) => {
             let status = a.status().as_u16();
             let body = to_bytes(a.into_body(), 1 << 20).await.unwrap();
@@ -648,11 +648,11 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     assert!(list.contains(&format!("subfile,,start,0,end,{size},,:")) && list.contains("duration 12.000000"), "{list}");
 
     // FFmpeg makes it: the playlist, the start and the first segment.
-    let Served::Playlist(p) = m.transcode_file(&id, "index.m3u8").await.unwrap() else { panic!("a playlist") };
+    let Served::Playlist(p) = m.transcode_file(&id, "index.m3u8", Watcher::Host).await.unwrap() else { panic!("a playlist") };
     assert!(p.contains("#EXT-X-MAP:URI=\"init.mp4\"") && p.contains("seg0.m4s") && p.contains("#EXT-X-ENDLIST"), "{p}");
-    let Served::File(seg) = m.transcode_file(&id, "seg0.m4s").await.unwrap() else { panic!("a segment") };
+    let Served::File(seg) = m.transcode_file(&id, "seg0.m4s", Watcher::Host).await.unwrap() else { panic!("a segment") };
     assert!(std::fs::metadata(seg).unwrap().len() > 0);
-    assert!(matches!(m.transcode_file(&id, "init.mp4").await, Ok(Served::File(_))));
+    assert!(matches!(m.transcode_file(&id, "init.mp4", Watcher::Host).await, Ok(Served::File(_))));
     assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
 
     // A start and a length straight from the request, on the disc's main title.
@@ -699,10 +699,10 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     let id = s.session.unwrap();
     let spec = m.transcode_spec(&id).unwrap();
     assert!(spec.stretch == Some(2.0) && (spec.duration - 4.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
-    assert!(matches!(m.transcode_file(&id, "seg0.m4s").await, Ok(Served::File(_))));
+    assert!(matches!(m.transcode_file(&id, "seg0.m4s", Watcher::Host).await, Ok(Served::File(_))));
     tv.end_transcode(&id).await.unwrap();
     assert!(sessions.get(&id).is_none());
-    assert!(matches!(m.transcode_file(&id, "index.m3u8").await, Err(p) if p.code == "WM4001"));
+    assert!(matches!(m.transcode_file(&id, "index.m3u8", Watcher::Host).await, Err(p) if p.code == "WM4001"));
 
     // An item of the library, a plain file.
     let s = tv.transcode(&TranscodeRequest { item: Some("film-1".into()), ..Default::default() }).await.unwrap();
@@ -716,6 +716,54 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     assert_eq!(code(tv.transcode(&TranscodeRequest { input: Some("nope.mkv".into()), ..Default::default() }).await), "WM4001");
     m.stop().await;
     assert!(sessions.is_empty(), "every session ends with the modules");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_plays_only_for_the_session_it_was_made_for() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, tv, _) = discs(dir.path(), None).await;
+    picture(&tools, &dir.path().join("data/module-data/tv/clips/test.mkv"), 6, &[]);
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions: sessions.clone() }).unwrap();
+    let ada = Person { id: 1, name: "Ada".into(), ..Default::default() };
+    let clip = TranscodeRequest { input: Some("clips/test.mkv".into()), ..Default::default() };
+
+    // Ada's request, from her app session 7, made the module start it.
+    let s = m.host_client_in("tv", ada.clone(), 7).unwrap().transcode(&clip).await.unwrap();
+    let id = s.session.unwrap();
+    assert!(id.len() > 20, "an id nobody can guess");
+    let ada_here = Watcher::Session { account: 1, session: 7 };
+    let file = |name: &'static str, who| {
+        let (m, id) = (m.clone(), id.clone());
+        async move { m.transcode_file(&id, name, who).await }
+    };
+    assert!(matches!(file("index.m3u8", ada_here).await, Ok(Served::Playlist(_))));
+    assert!(matches!(file("seg0.m4s", ada_here).await, Ok(Served::File(_))));
+    for (who, what) in [
+        (Watcher::Session { account: 2, session: 8 }, "another person on another device"),
+        (Watcher::Session { account: 1, session: 9 }, "her own account in another session"),
+        (Watcher::Host, "the host's own use"),
+    ] {
+        for name in ["index.m3u8", "seg0.m4s", "init.mp4"] {
+            let p = file(name, who).await.unwrap_err();
+            assert_eq!((p.status, p.code.as_str()), (404, "WM4001"), "{what}: {name}");
+        }
+    }
+
+    // She signs out: it ends, and is gone for her too.
+    m.session_ended(7).await;
+    assert_eq!(file("index.m3u8", ada_here).await.unwrap_err().status, 404, "after signing out");
+    assert!(sessions.get(&id).is_none());
+
+    // One nobody's request started is the host's alone.
+    let s = tv.transcode(&clip).await.unwrap().session.unwrap();
+    assert!(matches!(m.transcode_file(&s, "index.m3u8", Watcher::Host).await, Ok(Served::Playlist(_))));
+    assert_eq!(m.transcode_file(&s, "index.m3u8", ada_here).await.unwrap_err().status, 404);
+    m.stop().await;
 }
 
 /// A command line as one string.

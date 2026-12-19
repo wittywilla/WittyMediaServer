@@ -174,7 +174,7 @@ pub(crate) async fn deliver(inner: Weak<Inner>, module: String, process: String,
             }
             let answer = async {
                 let l = p.acquire().await?;
-                let asked = crate::asked(&inner.signer, &module, &m, None, &process, EVENT_TIME);
+                let asked = crate::asked(&inner, &module, &m, None, None, &process, EVENT_TIME);
                 l.client(&asked)?.deliver_event(&e).await
             }
             .await;

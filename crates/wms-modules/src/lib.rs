@@ -49,7 +49,7 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
-pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding};
+pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
@@ -161,6 +161,9 @@ pub(crate) struct Inner {
     library: OnceLock<Arc<dyn Library>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
+    /// The app session each token made for a person's request was made in, and when, so what a module starts for
+    /// them is bound to that session.
+    tokens: Mutex<HashMap<String, (i64, std::time::Instant)>>,
     /// The disc detail of items disc modules hold, by item, until the item changes.
     discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
 }
@@ -266,11 +269,17 @@ impl Modules {
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
             transcodes: Mutex::default(),
+            tokens: Mutex::default(),
             discs: Mutex::default(),
         }));
         let l = socket::Listener::bind(&host)?;
+        let weak = Arc::downgrade(&m.0);
         let guard = move |op: &'static Operation, p: &Parts| {
-            Ok(host::Call { claims: signer.guard(op, p)?, length: p.extensions.get::<Length>().map(|l| l.0) })
+            let claims = signer.guard(op, p)?;
+            let token = p.headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+            let token = token.and_then(|v| v.strip_prefix("Bearer "));
+            let session = token.zip(weak.upgrade()).and_then(|(t, i)| i.session_of(t));
+            Ok(host::Call { claims, session, length: p.extensions.get::<Length>().map(|l| l.0) })
         };
         let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard)
             .layer(axum::middleware::from_fn(transcode_length));
@@ -595,7 +604,7 @@ impl Modules {
         let r = Run { module: id.into(), report: Arc::new(report) };
         self.0.runs.lock().unwrap_or_else(PoisonError::into_inner).insert(run.run.clone(), r);
         let l = p.acquire().await?;
-        let asked = asked(&self.0.signer, id, &m, None, process, within);
+        let asked = asked(&self.0, id, &m, None, None, process, within);
         let c = witty_api::module::ModuleClient(l.client(&asked)?.0.within(within));
         let answer = c.run_job(job, &run).await;
         drop(held);
@@ -623,9 +632,29 @@ impl Modules {
         Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
     }
 
-    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`). The path is the
-    /// route's own, as `/discs/7`, without `/api/v2/modules/<id>`.
-    pub async fn request(&self, id: &str, person: Option<Person>, r: Request<Body>) -> Result<Response<Body>, Problem> {
+    /// The same, with the person's token made for a request in their app session `session`, as a module's route
+    /// gets: for tests.
+    #[doc(hidden)]
+    pub fn host_client_in(&self, id: &str, person: Person, session: i64) -> Result<api::HostClient, Error> {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let m = m.ok_or_else(|| Error::NotFound(id.into()))?;
+        let process = m.manifest.main().unwrap_or("main").to_owned();
+        let asked = asked(&self.0, id, &m, Some(person), Some(session), &process, ROUTE_TIME);
+        let token = asked.token.unwrap_or_default();
+        let headers = witty_api::rt::bearer(&token).map_err(|p| Error::Invalid(p.detail))?;
+        Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
+    }
+
+    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`) in their app session
+    /// `session`, which streams the module starts for them are bound to. The path is the route's own, as `/discs/7`,
+    /// without `/api/v2/modules/<id>`.
+    pub async fn request(
+        &self,
+        id: &str,
+        person: Option<Person>,
+        session: Option<i64>,
+        r: Request<Body>,
+    ) -> Result<Response<Body>, Problem> {
         let off =
             || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
@@ -639,7 +668,7 @@ impl Modules {
         routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(off)?;
-        let asked = asked(&self.0.signer, id, &m, person, &main, ROUTE_TIME);
+        let asked = asked(&self.0, id, &m, person, session, &main, ROUTE_TIME);
         routes::forward(p.acquire().await?, &asked, r).await
     }
 }
@@ -665,7 +694,24 @@ async fn transcode_length(r: Request<Body>, next: Next) -> axum::response::Respo
     next.run(Request::from_parts(parts, Body::from(bytes))).await
 }
 
+/// How long the host remembers which app session a person's token was made in: longer than such a token lasts.
+const TOKEN_SESSION: Duration = Duration::from_secs(2 * 3600);
+
 impl Inner {
+    /// Remembers the app session a person's token was made in.
+    fn issued(&self, token: &str, session: Option<i64>) {
+        let Some(session) = session else { return };
+        let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, (_, at)| at.elapsed() < TOKEN_SESSION);
+        all.insert(token.to_owned(), (session, std::time::Instant::now()));
+    }
+
+    /// The app session a token was made in.
+    fn session_of(&self, token: &str) -> Option<i64> {
+        let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(token).filter(|(_, at)| at.elapsed() < TOKEN_SESSION).map(|(s, _)| *s)
+    }
+
     /// Stops a module that is going: its processes, and its transcode sessions.
     async fn halt(&self, id: &str, r: &Running) {
         r.stop().await;
@@ -686,9 +732,18 @@ impl Modules {
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
-    /// ([`PLAYLIST`]) or what the playlist names. The session's id is what lets anyone in, as a ticket does.
-    pub async fn transcode_file(&self, session: &str, name: &str) -> Result<Served, Problem> {
-        self.0.served(session, name).await
+    /// ([`PLAYLIST`]) or what the playlist names, for `who`. A stream is served only to the app session of the person
+    /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
+    /// isn't there (404), so its id alone gives nothing away and lets nobody in.
+    pub async fn transcode_file(&self, session: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
+        self.0.served(session, name, who).await
+    }
+
+    /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
+    /// their addresses stop working.
+    pub async fn session_ended(&self, session: i64) {
+        self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.end_bound(session).await;
     }
 
     /// What a module's transcode session plays: for tests.
@@ -699,7 +754,15 @@ impl Modules {
 }
 
 /// What a call for someone, or for nobody, says to the module, with a token to act for them.
-fn asked(signer: &Signer, id: &str, m: &Running, person: Option<Person>, process: &str, within: Duration) -> Asked {
+fn asked(
+    inner: &Inner,
+    id: &str,
+    m: &Running,
+    person: Option<Person>,
+    session: Option<i64>,
+    process: &str,
+    within: Duration,
+) -> Asked {
     let context = RequestContext {
         request: witty_hostkit::secret()[..12].to_owned(),
         person: person.clone(),
@@ -713,7 +776,9 @@ fn asked(signer: &Signer, id: &str, m: &Running, person: Option<Person>, process
         // What both the module and the person may do.
         capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
         let claims = Claims { module: id.into(), process: process.into(), person: Some(p), capabilities };
-        signer.mint(claims, token::DELEGATED).0
+        let token = inner.signer.mint(claims, token::DELEGATED).0;
+        inner.issued(&token, session);
+        token
     });
     Asked { context, token }
 }

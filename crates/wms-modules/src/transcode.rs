@@ -11,7 +11,7 @@
 //!
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
-use crate::{Inner, Running};
+use crate::{Inner, Running, host::Call};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -29,7 +29,6 @@ use witty_api::{
     },
     module::Person,
 };
-use witty_hostkit::token::Claims;
 use wms_guard::Range;
 use wms_play::hls::{
     Input, Session, Sessions, Spec,
@@ -100,9 +99,46 @@ pub enum Served {
     File(PathBuf),
 }
 
+/// Who asks for a file of a module's stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watcher {
+    /// A person, signed in to an app session.
+    Session {
+        /// Their account.
+        account: i64,
+        /// The app session.
+        session: i64,
+    },
+    /// The host itself, for its own use, such as a channel it plays out.
+    Host,
+}
+
+/// Whom a stream is served to: the person whose request made the module start it, in the app session they asked
+/// from; or, when nobody's did, the host alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    /// A person's: `session` is None when the host doesn't know it, and then nobody is served.
+    Person { account: i64, session: Option<i64> },
+    /// The module's own, with nobody behind it.
+    Module,
+}
+
+impl Bound {
+    fn serves(self, who: Watcher) -> bool {
+        match (self, who) {
+            (Bound::Person { account, session: Some(s) }, Watcher::Session { account: a, session }) => {
+                account == a && s == session
+            }
+            (Bound::Module, Watcher::Host) => true,
+            _ => false,
+        }
+    }
+}
+
 /// A session a module started.
 pub(crate) struct Owned {
     module: String,
+    bound: Bound,
     /// The folder of its disc lists, which goes with it.
     lists: Option<PathBuf>,
 }
@@ -184,7 +220,8 @@ fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
     Ok(path)
 }
 
-/// A new session's id: one the HLS engine's clean-up knows as its own, and that nobody can guess.
+/// A new session's id: one the HLS engine's clean-up knows as its own, and that nobody can guess (24 characters of a
+/// 256-bit random secret: more than 128 bits).
 fn session_id() -> String {
     let random: String = witty_hostkit::secret().chars().filter(char::is_ascii_alphanumeric).take(24).collect();
     format!("clip-{random}")
@@ -269,7 +306,7 @@ impl Inner {
     }
 
     /// An item the caller may see.
-    async fn found(&self, c: &Claims, id: &str) -> Result<Found, Problem> {
+    async fn found(&self, c: &Call, id: &str) -> Result<Found, Problem> {
         let library = self.library("an item")?;
         library.item(id, c.person.as_ref()).await?.ok_or_else(|| none(&format!("the item {id}")))
     }
@@ -282,18 +319,18 @@ impl Inner {
     }
 
     /// Asks a disc module one of `disc.playback`'s calls, acting for the caller's person.
-    async fn ask_disc(&self, c: &Claims, m: &Running, call: &str, body: &Value) -> Result<Value, Problem> {
+    async fn ask_disc(&self, c: &Call, m: &Running, call: &str, body: &Value) -> Result<Value, Problem> {
         let id = m.manifest.id.clone();
         let p = m.manifest.provides.iter().find(|p| p.name == DISC_PLAYBACK).ok_or_else(|| none(DISC_PLAYBACK))?;
         let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
         let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
         let l = proc.acquire().await?;
-        let asked = crate::asked(&self.signer, &id, m, c.person.clone(), process, DISC_TIME);
+        let asked = crate::asked(self, &id, m, c.person.clone(), c.session, process, DISC_TIME);
         l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
     }
 
     /// The disc detail of an item a disc module holds: what its `titles` says, kept until the item changes.
-    async fn disc_detail(&self, c: &Claims, id: &str, found: &Found) -> Option<ItemDisc> {
+    async fn disc_detail(&self, c: &Call, id: &str, found: &Found) -> Option<ItemDisc> {
         let m = self.disc_module(found)?;
         if let Some(d) = self.discs.lock().unwrap_or_else(PoisonError::into_inner).get(id) {
             return Some(d.clone());
@@ -336,7 +373,7 @@ impl Inner {
     }
 
     /// `getItem`: the item as the library has it, with the disc's titles from the module that holds it.
-    pub(crate) async fn get_item(&self, c: &Claims, id: &str, detail: bool) -> Result<Item, Problem> {
+    pub(crate) async fn get_item(&self, c: &Call, id: &str, detail: bool) -> Result<Item, Problem> {
         let found = self.found(c, id).await?;
         let disc = if detail { self.disc_detail(c, id, &found).await } else { None };
         let mut item = found.item;
@@ -387,7 +424,7 @@ impl Inner {
     /// The input of a disc's title, from the module that holds the disc: `from` and `to` are seconds into the title.
     async fn title_source(
         &self,
-        c: &Claims,
+        c: &Call,
         item: &str,
         title: i64,
         from: Option<f64>,
@@ -437,7 +474,7 @@ impl Inner {
     }
 
     /// The input of an item's file: `which` is its index or path, the first when null.
-    async fn item_source(&self, c: &Claims, item: &str, which: &Value, start: f64, length: Option<f64>) -> Result<Source, Problem> {
+    async fn item_source(&self, c: &Call, item: &str, which: &Value, start: f64, length: Option<f64>) -> Result<Source, Problem> {
         let found = self.found(c, item).await?;
         let i = match which {
             Value::Null => 0,
@@ -467,10 +504,10 @@ impl Inner {
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
     pub(crate) async fn transcode(
         &self,
-        c: &Claims,
-        length: Option<f64>,
+        c: &Call,
         b: TranscodeRequest,
     ) -> Result<TranscodeStream, Problem> {
+        let length = c.length;
         let sources =
             [b.item.is_some(), b.input.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some(), b.route.is_some()];
         if sources.iter().filter(|x| **x).count() != 1 {
@@ -528,7 +565,7 @@ impl Inner {
     }
 
     /// The source of a playout list: one entry, an item or a disc's title, from `from` to `to`.
-    async fn playout_source(&self, c: &Claims, list: &[PlayoutEntry]) -> Result<Source, Problem> {
+    async fn playout_source(&self, c: &Call, list: &[PlayoutEntry]) -> Result<Source, Problem> {
         let [e] = list else { return Err(later("a playout of more than one entry")) };
         let Some(item) = &e.item else { return Err(later("a slate")) };
         if e.slate.is_some() || e.seconds.is_some() {
@@ -552,7 +589,7 @@ impl Inner {
         }
     }
 
-    async fn start_session(&self, c: &Claims, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
+    async fn start_session(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
         let mut spec = Spec::new(id.clone(), s.input, s.length);
@@ -572,7 +609,11 @@ impl Inner {
             }
             return Err(failed("the transcode couldn't start", e));
         }
-        let owned = Owned { module: c.module.clone(), lists: s.lists };
+        let bound = match &c.person {
+            Some(p) => Bound::Person { account: p.id, session: c.session },
+            None => Bound::Module,
+        };
+        let owned = Owned { module: c.module.clone(), bound, lists: s.lists };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
@@ -589,7 +630,7 @@ impl Inner {
     }
 
     /// `endTranscode`: the module ends a session of its own, and hears that it ended.
-    pub(crate) async fn end_transcode(&self, c: &Claims, id: &str) -> Result<(), Problem> {
+    pub(crate) async fn end_transcode(&self, c: &Call, id: &str) -> Result<(), Problem> {
         let owned = {
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
             match all.get(id) {
@@ -616,17 +657,43 @@ impl Inner {
         }
     }
 
-    /// A session of a module's, while it runs.
-    fn session(&self, id: &str) -> Option<Arc<Session>> {
-        if !self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id) {
-            return None;
+    /// Ends every stream bound to an app session that ended.
+    pub(crate) async fn end_bound(&self, session: i64) {
+        let gone: Vec<(String, Owned)> = {
+            let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids: Vec<String> = all
+                .iter()
+                .filter(|(_, o)| matches!(o.bound, Bound::Person { session: Some(s), .. } if s == session))
+                .map(|(k, _)| k.clone())
+                .collect();
+            ids.into_iter().filter_map(|k| all.remove(&k).map(|o| (k, o))).collect()
+        };
+        for (id, owned) in gone {
+            self.end(&id, owned).await;
         }
-        self.transcoding.get()?.sessions.get(id)
     }
 
-    /// The playlist, init segment or a segment of a module's session.
-    pub(crate) async fn served(&self, id: &str, name: &str) -> Result<Served, Problem> {
-        let s = self.session(id).ok_or_else(|| none("the session"))?;
+    /// A session of a module's, while it runs, for `who` (anyone, when None). One the HLS engine let go of for sitting
+    /// idle is gone here too.
+    fn session(&self, id: &str, who: Option<Watcher>) -> Option<Arc<Session>> {
+        let bound = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).get(id).map(|o| o.bound)?;
+        if who.is_some_and(|w| !bound.serves(w)) {
+            return None;
+        }
+        let s = self.transcoding.get()?.sessions.get(id);
+        if s.is_none() {
+            let owned = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+            if let Some(d) = owned.and_then(|o| o.lists) {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        }
+        s
+    }
+
+    /// The playlist, init segment or a segment of a module's session, for whom it is bound to: to anyone else it
+    /// isn't there.
+    pub(crate) async fn served(&self, id: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
+        let s = self.session(id, Some(who)).ok_or_else(|| none("the stream"))?;
         let hls = |e: wms_play::hls::HlsError| match e.meaning() {
             wms_play::hls::Meaning::Retry => Problem::new(503, "WM3005", "Not ready yet", e.to_string()),
             wms_play::hls::Meaning::Over => none("the segment"),
@@ -648,6 +715,6 @@ impl Inner {
 
     /// The spec of a module's session, for tests.
     pub(crate) fn spec(&self, id: &str) -> Option<Spec> {
-        self.session(id).map(|s| s.spec().clone())
+        self.session(id, None).map(|s| s.spec().clone())
     }
 }

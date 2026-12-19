@@ -30,8 +30,18 @@ pub(crate) struct Api(pub(crate) Weak<Inner>);
 /// Who calls, by their token, and what the SDK's types can't carry yet.
 pub(crate) struct Call {
     pub(crate) claims: Claims,
+    /// The app session of the person the call acts for, when the host made the token for one of their requests.
+    pub(crate) session: Option<i64>,
     /// `length` of a `transcode` request.
     pub(crate) length: Option<f64>,
+}
+
+impl std::ops::Deref for Call {
+    type Target = Claims;
+
+    fn deref(&self) -> &Claims {
+        &self.claims
+    }
 }
 
 fn gone() -> Problem {
@@ -270,18 +280,18 @@ impl HostApi for Api {
         Ok(())
     }
 
-    async fn get_item(&self, Call { claims: c, .. }: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
+    async fn get_item(&self, c: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
         if q.watched_by.is_some() {
             return Err(Problem::not_answered("getItem with watchedBy"));
         }
         self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
     }
 
-    async fn transcode(&self, Call { claims: c, length }: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
-        self.inner()?.transcode(&c, length, b).await
+    async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
+        self.inner()?.transcode(&c, b).await
     }
 
-    async fn end_transcode(&self, Call { claims: c, .. }: Call, session: String) -> Result<(), Problem> {
+    async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
         self.inner()?.end_transcode(&c, &session).await
     }
 }

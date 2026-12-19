@@ -385,7 +385,7 @@ components:
         readOnly: { type: boolean }
     WatchState:
       type: string
-      enum: [watching, periodic, off]
+      enum: [watching, periodic, 'off']
       description: 'watching: its changes are scanned as they happen. periodic: it is scanned every few hours instead (reason says why). off: watching is turned off.'
     WatchChoice:
       type: object

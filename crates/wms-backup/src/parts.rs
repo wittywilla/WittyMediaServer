@@ -169,6 +169,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // Remote access's choices, as settings were in 0.9.5. Its last reachability check comes too; restored elsewhere
     // it only shows when it was last checked until the next check.
     ("remote_state", SETTINGS),
+    // Peer to peer: the owner's choices, and the server's peer key, so devices that know this server still know it
+    // after a restore, as its one identity does.
+    ("p2p_settings", SETTINGS),
+    ("p2p_identity", SETTINGS),
+    // The devices allowed to connect privately: each belongs to an account, as sign-in devices do.
+    ("p2p_devices", USERS),
+    // Which notifications each person turned off.
+    ("notify_muted", USERS),
     ("accounts", USERS),
     // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
     ("notify_channels", USERS),
@@ -227,6 +235,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - notifications: what this machine had to say about itself, then.
+/// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
@@ -238,6 +247,9 @@ pub const NEVER_TABLES: &[&str] = &[
     "watch_answers",
     "listing_checks",
     "notifications",
+    // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
+    "p2p_invites",
+    "p2p_joins",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {

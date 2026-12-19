@@ -103,17 +103,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 98 | 56 | 0 | 50 | 191 |
+| core | 395 | 96 | 54 | 0 | 50 | 195 |
 | library | 291 | 0 | 6 | 4 | 0 | 281 |
-| system | 530 | 0 | 151 | 0 | 4 | 375 |
+| system | 530 | 0 | 150 | 0 | 4 | 376 |
 | wittytv | 92 | 0 | 0 | 0 | 0 | 92 |
 | sdui | 84 | 0 | 0 | 0 | 0 | 84 |
 | discs | 84 | 0 | 0 | 0 | 35 | 49 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **120** | **213** | **4** | **89** | **1073** |
+| **All** | **1499** | **118** | **210** | **4** | **89** | **1078** |
 
-By kind: route 634 unmatched of 749, setting 182 unmatched of 245, flag 109 unmatched of 233, env 25 unmatched of 68, hostcall 56 unmatched of 134, job 14 unmatched of 16, event 47 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 634 unmatched of 749, setting 184 unmatched of 245, flag 111 unmatched of 233, env 26 unmatched of 68, hostcall 56 unmatched of 134, job 14 unmatched of 16, event 47 unmatched of 48, capability 6 unmatched of 6.
 
 ### Folders
 
@@ -128,7 +128,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 177 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 84 |  |
-| `cmd/wittymediaserver` | 40 | system | 34 | 17 | 64 | 0 | 95 |  |
+| `cmd/wittymediaserver` | 40 | system | 34 | 17 | 64 | 0 | 96 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 1 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 0 |  |
@@ -145,7 +145,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
-| `internal/config` | 14 | core | 6 | 0 | 54 | 0 | 0 |  |
+| `internal/config` | 14 | core | 6 | 0 | 54 | 0 | 4 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 1 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

@@ -84,9 +84,6 @@ pub struct Options {
     /// The ffprobe program. Default: the one that comes with the server, or the one on the path.
     #[arg(long, env = "WITTY_FFPROBE", value_name = "PROGRAM", global = true)]
     pub ffprobe: Option<PathBuf>,
-    /// The Java folder or program for Blu-ray menus. Default: found by itself.
-    #[arg(long = "java", env = "WITTY_JAVA", value_name = "PATH", global = true)]
-    pub java_path: Option<PathBuf>,
     /// How many transcodes run at once: 1 or more. Default 4.
     #[arg(long, env = "WITTY_MAX_TRANSCODES", value_name = "NUMBER", allow_negative_numbers = true, global = true)]
     pub max_transcodes: Option<i64>,
@@ -150,7 +147,6 @@ struct File {
     log_level: Option<String>,
     ffmpeg: Option<PathBuf>,
     ffprobe: Option<PathBuf>,
-    java_path: Option<PathBuf>,
     max_transcodes: Option<i64>,
     max_connections: Option<i64>,
     p2p_port: Option<i64>,
@@ -198,8 +194,6 @@ pub struct Config {
     pub ffmpeg: Option<PathBuf>,
     /// The ffprobe program, when one was named.
     pub ffprobe: Option<PathBuf>,
-    /// The Java folder or program for Blu-ray menus, when one was named.
-    pub java_path: Option<PathBuf>,
     /// How many transcodes run at once.
     pub max_transcodes: u32,
     /// How many connections can be open at once.
@@ -410,11 +404,6 @@ impl Config {
         };
         let ffmpeg = program(options.ffmpeg, file.ffmpeg.take());
         let ffprobe = program(options.ffprobe, file.ffprobe.take());
-        // Java is a folder or a program, so a name from the file is always taken from the file's folder.
-        let java_path = options
-            .java_path
-            .filter(|p| !p.as_os_str().is_empty())
-            .or_else(|| file.java_path.take().filter(|p| !p.as_os_str().is_empty()).map(|p| from_folder(&base, p)));
 
         // Numbers.
         let number = |name, command: Option<i64>, in_file: Option<i64>, default: u32, least: u32, message: String| {
@@ -485,7 +474,6 @@ impl Config {
             log_level: text(options.log_level, file.log_level.take()).unwrap_or_else(|| "info".into()),
             ffmpeg,
             ffprobe,
-            java_path,
             max_transcodes,
             max_connections,
             p2p_port,

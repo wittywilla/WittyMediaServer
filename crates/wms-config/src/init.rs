@@ -28,7 +28,6 @@ pub fn starter(portable: bool) -> String {
      # log-level = \"info\"\n\
      # ffmpeg = \"\"\n\
      # ffprobe = \"\"\n\
-     # java-path = \"\"\n\
      # max-transcodes = 4\n\
      # max-connections = 2048\n\
      # p2p-port = 0\n\

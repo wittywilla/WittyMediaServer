@@ -39,10 +39,6 @@
     "covered-by": "WITTY_GAMING_CUSTOM_CORES=0 (--gaming-custom-cores=false) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
     "differs": "one switch, on or off, instead of a pair"
   },
-  "env WMS_JAVA": {
-    "covered-by": "wms-config variable WITTY_JAVA (the java-path key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
-    "differs": "WITTY_ prefix"
-  },
   "env WMS_LISTEN": {
     "covered-by": "wms-config variable WITTY_LISTEN (the listen key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
     "differs": "WITTY_ prefix"
@@ -334,10 +330,6 @@
   },
   "setting config.gamingCustomCores": {
     "covered-by": "wms-config key gaming-custom-cores of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
-    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
-  },
-  "setting config.javaPath": {
-    "covered-by": "wms-config key java-path of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
     "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
   },
   "setting config.listen": {

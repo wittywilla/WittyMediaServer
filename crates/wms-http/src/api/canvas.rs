@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
+use wms_api::Outcome;
 use wms_core::{TaskSpec, Unfinished};
 use wms_library::ItemKind;
 use wms_play::canvas;

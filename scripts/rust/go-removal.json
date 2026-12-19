@@ -1,5 +1,5 @@
 {
-  "why": "Who deletes each Go file, for 0.10.0's rule that no Go is left in the server (docs/plans/GO-REMOVAL.md). Rules are tried in order; the first whose glob matches a file's path owns it. Owners are the session areas of scripts/e2e/harness/owners.py. Routes are owned by their path (routeRules, longest first): Go registers every route in one file.",
+  "why": "Who deletes each Go file, for 0.10.0's rule that no Go is left in the server (docs/plans/GO-REMOVAL.md). Rules are tried in order; the first whose glob matches a file's path owns it. Owners are the session areas of scripts/e2e/harness/owners.py. Routes are owned by their path (routeRules, longest first): Go registers every route in one file. A task kind declared in internal/tasks is owned by what it does (jobRules).",
   "owners": {
     "core": "Server core (accounts, sessions, limits, module host, logging, HTTP)",
     "library": "Library and playing (rust-library)",
@@ -904,5 +904,12 @@
       "/debug",
       "system"
     ]
-  ]
+  ],
+  "jobRules": {
+    "task-type:analysis": "library",
+    "task-type:thumbnails": "library",
+    "task-type:guide": "wittytv",
+    "task-type:games": "wittyplay",
+    "task-type:update": "system"
+  }
 }

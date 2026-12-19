@@ -43,7 +43,7 @@ OUTCOMES = ["covered", "same", "planned", "dropped", "unmatched"]
 SHAPES = {"table", "column"}
 # Likewise Go's own goroutines and loops (what a person sees of them is its task, task-type:, or its parity row), and
 # the operating system's variables, which every program reads.
-SHAPE_JOBS = ("bg:", "loop:", "periodic:")
+SHAPE_JOBS = ("bg:", "loop:", "periodic:", "task:")  # task: is a task's title; its kind (task-type:) is the ability
 OS_ENV = {"HOME", "PATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "USERPROFILE",
           "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "USER", "USERNAME", "SHELL", "LANG", "LC_ALL", "TERM",
           "DISPLAY", "WAYLAND_DISPLAY", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
@@ -110,6 +110,8 @@ def norm(kind, key):
         return key[:1].lower() + key[1:]
     if kind == "flag":
         return key.split(" ", 1)[-1]
+    if kind == "job":
+        return key.split(":", 1)[-1] if key.startswith("task-type:") else key
     if kind == "setting":
         # Go's dataDir and Rust's config file's data-dir are one setting; where Rust keeps it is no matter.
         key = key.split(":", 1)[-1] if key.startswith(("config:", "stored:")) else key
@@ -138,8 +140,10 @@ def route_owner(key, route_rules):
     return max(hits)[1] if hits else None
 
 
-def match(go, rust, rows, manual, rs, route_rules=()):
+def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None):
+    job_rules = job_rules or {}
     """What became of each ability the Go server had. Outcomes:
+    (A host call the module host declares and doesn't answer is unmatched until it answers and a test calls it.)
     covered    its owner named the Rust feature that gives the same ability or better, and the test that proves it
                (go-inventory-map.json: {"covered-by": "<feature> + <test>", "differs": "<how>"});
     same       Rust has the same route, key or name (renamed or redesigned things are covered, not same);
@@ -149,8 +153,8 @@ def match(go, rust, rows, manual, rs, route_rules=()):
     Matching never asks for Go's shape: the Rust side may merge, rename or replace it (with SDUI, say)."""
     by_kind = {}
     for e in rust["entries"]:
-        if e.get("answered") is False:  # a host call the module host declares and doesn't answer yet
-            e = {**e, "status": "planned"}
+        if e.get("answered") is False:  # declared in the Host API, not answered: unmatched until a test calls it
+            continue
         # Other names one entry answers to: a setting's stored key, a host call's route on the module host.
         aliases = [e.get("storedAs")] if e.get("storedAs") else []
         if e["kind"] == "hostcall" and e.get("method") and e.get("path"):
@@ -167,6 +171,7 @@ def match(go, rust, rows, manual, rs, route_rules=()):
         where = e["where"][0] if isinstance(e["where"], list) else e["where"]
         path = where.split(":")[0]
         got = {"kind": kind, "key": key, "where": where, "owner": route_owner(key, route_rules) if kind == "route" else None}
+        got["owner"] = got["owner"] or job_rules.get(key) if kind == "job" else got["owner"]
         got["owner"] = got["owner"] or owner_of(path, rs)
         said = manual.get(f"{kind} {key}")
         if isinstance(said, dict) and said.get("covered-by"):
@@ -284,7 +289,7 @@ def main():
     matched = []
     if INVENTORY.exists():
         matched = match(json.loads(INVENTORY.read_text()), rust_inventory(), rows, manual, rs["rules"],
-                        rs.get("routeRules", []))
+                        rs.get("routeRules", []), rs.get("jobRules", {}))
     if "--unmatched" in sys.argv:
         owner = sys.argv[sys.argv.index("--unmatched") + 1]
         for m in matched:

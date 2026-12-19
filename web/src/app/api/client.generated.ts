@@ -2211,6 +2211,22 @@ export interface Health {
   instance: string
 }
 
+export interface IdentityChallenge {
+  /** Base64 of 16 to 64 random bytes the app chose. */
+  nonce: string
+}
+
+export interface IdentityProof {
+  /** The server's ID. */
+  serverId: string
+  /** The Ed25519 key to pin, in base64. */
+  publicKey: string
+  /** The short form of the key, ABCD-EF01-2345, for people to compare by eye. */
+  fingerprint: string
+  /** The Ed25519 signature of the challenge, in base64. */
+  signature: string
+}
+
 export interface ServerInfo {
   /** Always WittyMediaServer. */
   product: string
@@ -2757,6 +2773,9 @@ export const LIMITS = {
     locale: { minLength: 2, maxLength: 35 },
     capabilities: { maxItems: 50 },
     nativeViews: { maxItems: 100 },
+  },
+  IdentityChallenge: {
+    nonce: { minLength: 22, maxLength: 88 },
   },
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
@@ -3541,6 +3560,9 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
+
+/** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
+export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)
 
 /**
  * This contract, as one OpenAPI 3.1 document.

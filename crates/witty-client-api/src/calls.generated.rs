@@ -780,6 +780,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["server"])?, None::<&()>).await
     }
 
+    /// The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in.
+    pub async fn prove_identity(&self, body: &IdentityChallenge) -> Result<IdentityProof, Error> {
+        self.send(Method::POST, path(&["identity"])?, Some(body)).await
+    }
+
     /// This contract, as one OpenAPI 3.1 document.
     ///
     /// This only makes the address, for the app to open with its own reader.

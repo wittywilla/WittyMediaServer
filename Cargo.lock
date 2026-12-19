@@ -5453,6 +5453,7 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-diag",
+ "wms-instance",
  "wms-log",
  "wms-modules",
  "wms-net",

@@ -4,6 +4,7 @@
 //! The server's HTTP side: the client API, and what applies to every request.
 
 mod api;
+mod asks;
 mod events;
 mod folders;
 mod network;
@@ -60,6 +61,8 @@ pub struct App {
     p2p: Option<wms_p2p::Service>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Who asked the server to prove who it is lately: a few a minute for each address.
+    asks: std::sync::Arc<asks::Asks>,
 }
 
 /// What a handler is told about the caller.
@@ -115,6 +118,7 @@ impl App {
             together: None,
             p2p: None,
             modules: None,
+            asks: std::sync::Arc::default(),
         }
     }
 

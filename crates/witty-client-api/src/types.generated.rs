@@ -8065,6 +8065,43 @@ impl Validate for Health {
     }
 }
 
+/// `IdentityChallenge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdentityChallenge {
+    /// Base64 of 16 to 64 random bytes the app chose.
+    pub nonce: String,
+}
+
+impl Validate for IdentityChallenge {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.nonce;
+        check::length(v, Some(22), Some(88), &format!("{at}/nonce"))?;
+
+        Ok(())
+    }
+}
+
+/// `IdentityProof`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdentityProof {
+    /// The server's ID.
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    /// The Ed25519 key to pin, in base64.
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+    /// The short form of the key, ABCD-EF01-2345, for people to compare by eye.
+    pub fingerprint: String,
+    /// The Ed25519 signature of the challenge, in base64.
+    pub signature: String,
+}
+
+impl Validate for IdentityProof {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ServerInfo`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerInfo {

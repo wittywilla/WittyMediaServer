@@ -27,6 +27,27 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ServerInfo' }
         default: { $ref: '#/components/responses/Problem' }
+  /identity:
+    post:
+      operationId: proveIdentity
+      tags: [server]
+      summary: The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in.
+      description: >-
+        The answer signs "WittyMediaServer identity v1", the server's ID and the nonce, each on its own line, with the
+        server's Ed25519 key. The key and the signature are base64. An address may ask 30 times a minute (429 past that).
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdentityChallenge' }
+      responses:
+        '200':
+          description: The proof.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityProof' }
+        default: { $ref: '#/components/responses/Problem' }
   /openapi.json:
     get:
       operationId: getContract
@@ -109,6 +130,19 @@ components:
       properties:
         ok: { type: boolean }
         instance: { type: string, description: 'Made fresh at every start. It says nothing about the server.' }
+    IdentityChallenge:
+      type: object
+      required: [nonce]
+      properties:
+        nonce: { type: string, minLength: 22, maxLength: 88, description: 'Base64 of 16 to 64 random bytes the app chose.' }
+    IdentityProof:
+      type: object
+      required: [serverId, publicKey, fingerprint, signature]
+      properties:
+        serverId: { type: string, description: The server's ID. }
+        publicKey: { type: string, description: 'The Ed25519 key to pin, in base64.' }
+        fingerprint: { type: string, description: 'The short form of the key, ABCD-EF01-2345, for people to compare by eye.' }
+        signature: { type: string, description: 'The Ed25519 signature of the challenge, in base64.' }
     ServerInfo:
       type: object
       required: [product, name, nameParts, mark, id, api, setupRequired]

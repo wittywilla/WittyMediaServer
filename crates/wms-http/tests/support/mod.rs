@@ -179,6 +179,7 @@ impl Server {
         Server::start_everything(setup_from_home, fake, scanning, fetch, tools, updater, with_diag, false, None).await
     }
 
+    #[allow(clippy::too_many_arguments, reason = "the options struct that lib/screens brings replaces these")]
     async fn start_everything(
         setup_from_home: bool,
         fake: Option<wms_http::Fake>,

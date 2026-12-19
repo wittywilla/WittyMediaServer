@@ -435,18 +435,32 @@ fn trace(mark: &Sdf) -> Path {
     }
 }
 
-/// `pts` without the points that lie on the line between their neighbours.
+/// `pts` (a closed loop) with the points dropped that stay within a hair of the line between the points kept
+/// either side of them, so a smooth arc keeps enough points to stay smooth.
 fn thin(pts: Vec<Pt>) -> Vec<Pt> {
+    const TOLERANCE: f64 = 0.02;
     let n = pts.len();
     if n < 4 {
         return pts;
     }
-    (0..n)
-        .filter(|&i| {
-            let (a, b, c) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
-            let len = hypot(c.x - a.x, c.y - a.y).max(1e-9);
-            ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)).abs() / len > 0.015
-        })
-        .map(|i| pts[i])
-        .collect()
+    let off = |a: Pt, b: Pt, q: Pt| -> f64 {
+        let len = hypot(b.x - a.x, b.y - a.y).max(1e-9);
+        ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)).abs() / len
+    };
+    let mut kept = vec![pts[0]];
+    let mut anchor = 0;
+    while anchor < n {
+        // The farthest point the anchor can reach in a straight line.
+        let mut end = anchor + 1;
+        while end <= n && (anchor + 1..end).all(|k| off(pts[anchor], pts[end % n], pts[k]) <= TOLERANCE) {
+            end += 1;
+        }
+        let end = end - 1;
+        if end >= n {
+            break;
+        }
+        kept.push(pts[end]);
+        anchor = end;
+    }
+    kept
 }

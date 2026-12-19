@@ -393,7 +393,7 @@ fn trace(mark: &Sdf) -> Path {
                 }
                 // Edge k goes outside to inside: find the next edge that goes inside to outside.
                 let mut m = (k + 1) % 4;
-                while !(inside[m] && !inside[(m + 1) % 4]) {
+                while !inside[m] || inside[(m + 1) % 4] {
                     m = (m + 1) % 4;
                 }
                 next.insert(edges[k], edges[m]);

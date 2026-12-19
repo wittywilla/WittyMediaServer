@@ -156,7 +156,7 @@ jobs:
       - uses: ./.github/actions/frame-wasm
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
-      # The base is the server as it ships: built for release, exactly as locked, so "What the server cost" is what a
+      # The base is the server as it ships: built for release (musl, as Linux gets it), exactly as locked, so "What the server cost" is what a
       # user's machine sees and is compared with scripts/rust/budgets.json on every run. The previews stay debug builds
       # (quicker, and for finding bugs), and their merged Cargo.lock may need settling.
       - name: The server
@@ -164,7 +164,10 @@ jobs:
           VARIANT: ${{ matrix.variant }}
         run: |
           if [ "$VARIANT" = base ]; then
-            cargo build --locked --release -p wms-server && mkdir -p bin && cp target/release/wittymediaserver bin/
+            # The Linux program ships as a musl build, as rust.yml's budgets measure it: its allocator matters here.
+            sudo apt-get install -y --no-install-recommends musl-tools && rustup target add x86_64-unknown-linux-musl
+            cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
+            mkdir -p bin && cp target/x86_64-unknown-linux-musl/release/wittymediaserver bin/
           else
             cargo build -p wms-server && mkdir -p bin && cp target/debug/wittymediaserver bin/
           fi

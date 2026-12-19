@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 12 | 56 | 0 | 44 | 283 |
+| core | 395 | 14 | 56 | 0 | 44 | 281 |
 | library | 291 | 3 | 6 | 4 | 0 | 278 |
-| system | 530 | 9 | 155 | 1 | 0 | 365 |
+| system | 530 | 10 | 155 | 1 | 0 | 364 |
 | wittytv | 92 | 91 | 0 | 0 | 0 | 1 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **214** | **217** | **5** | **79** | **984** |
+| **All** | **1499** | **217** | **217** | **5** | **79** | **981** |
 
-By kind: route 548 unmatched of 749, setting 194 unmatched of 245, flag 109 unmatched of 233, env 53 unmatched of 68, hostcall 19 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 548 unmatched of 749, setting 192 unmatched of 245, flag 109 unmatched of 233, env 53 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,7 +124,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 198 |  |
+| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 196 |  |
 | `internal/library` | 152 | library | 119 | 7 | 6 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
@@ -137,7 +137,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
-| `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 2 |  |
+| `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 1 |  |

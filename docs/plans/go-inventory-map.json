@@ -48,6 +48,10 @@
     "covered-by": "WittyDisc: Job::add and Finding with its severity, what, fix, details and more (crates/witty-disc-check/src/report.rs) + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
     "differs": "findings come back together in the check's answer, not as notifications one at a time"
   },
+  "hostcall diag.label": {
+    "covered-by": "WittyBluray: the disc check names the disc from its files or its metadata (crates/wittybluray/src/diagnose.rs) + WittyBluray: disc_check::a_check_names_a_disc_from_its_metadata, crates/wittybluray/src/tests.rs",
+    "differs": "The module puts the label in its check answer; no host call. Lands with WittyBluray#50; WittyDVD's label test follows."
+  },
   "hostcall diag.progress": {
     "covered-by": "WittyDisc: Job::progress says how far along the check is (crates/witty-disc-check/src/report.rs) + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
     "differs": "the engine calls the job directly, with no notification from a helper to the server"
@@ -676,9 +680,17 @@
     "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
     "differs": "it is WittyBluray's module preference, and the module needs the programs permission from the host to start Java"
   },
+  "setting blurayAge": {
+    "covered-by": "WittyBluray: the age preference, set into PSR 13 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
+    "differs": "A module preference named age, 255 when unset; lands with WittyBluray#50."
+  },
   "setting blurayLibbluray": {
     "covered-by": "WittyBluray: the blurayLibbluray preference allows a second opinion from libbluray (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: a_second_opinion_is_asked_only_when_the_setting_is_on, crates/wittybluray/src/tests.rs + WittyBluray: with_the_setting_off_libbluray_is_not_asked, crates/wittybluray/tests/libbluray_process.rs",
     "differs": "the module asks a libbluray process of its own, never for an encrypted disc, and only administrators see the answer"
+  },
+  "setting blurayRegion": {
+    "covered-by": "WittyBluray: the region preference, set into PSR 20 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
+    "differs": "A module preference named region, read per session, instead of a server setting; lands with WittyBluray#50."
   },
   "setting config.javaPath": "dropped SET-013",
   "setting discCountry": {

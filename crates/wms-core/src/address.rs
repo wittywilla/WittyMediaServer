@@ -166,6 +166,7 @@ mod tests {
         let first = Core::new(wms_db::Db::open(dir.path()).unwrap()).await.unwrap();
         let q = first.sign_address_at("/p", 9, Duration::from_secs(60), 100);
         // A restart on the same data checks what was signed before.
+        drop(first);
         let again = Core::new(wms_db::Db::open(dir.path()).unwrap()).await.unwrap();
         assert_eq!(again.check_address_at("/p", &q, 110).unwrap(), 9);
         // Another server's key does not.

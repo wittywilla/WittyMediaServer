@@ -107,12 +107,12 @@ the parity pages.
 | library | 313 | 0 | 6 | 4 | 0 | 303 |
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
 | wittytv | 92 | 0 | 0 | 0 | 0 | 92 |
-| sdui | 84 | 0 | 0 | 0 | 0 | 84 |
+| sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 78 | 0 | 0 | 0 | 0 | 78 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
-| **All** | **1493** | **0** | **217** | **4** | **42** | **1230** |
+| **All** | **1493** | **28** | **217** | **4** | **42** | **1202** |
 
-By kind: route 686 unmatched of 749, setting 226 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 92 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48.
+By kind: route 658 unmatched of 749, setting 226 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 92 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48.
 
 ### Folders
 
@@ -126,7 +126,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 58 | library | 254 | 3 | 4 | 0 | 264 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 177 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 84 |  |
+| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 34 | 17 | 64 | 0 | 95 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 1 |  |

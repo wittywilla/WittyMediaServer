@@ -1,1 +1,110 @@
-{}
+{
+  "route DELETE /api/sdui/config/navigation": {
+    "covered-by": "resetMenuPersonal ?for=everyone + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "the test resets a page for everyone; the menu is the same code under :menu"
+  },
+  "route DELETE /api/sdui/config/pages/{}": {
+    "covered-by": "resetPagePersonal ?for=everyone + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "puts everyone's arrangement back; there is no authored page to remove"
+  },
+  "route DELETE /api/sdui/navigation/personal": {
+    "covered-by": "resetMenuPersonal DELETE /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "no test resets the menu's own arrangement yet; it is the page's code under the :menu page id"
+  },
+  "route DELETE /api/sdui/pages/{}/personal": {
+    "covered-by": "resetPagePersonal DELETE /api/v2/screens/{screenId}/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route GET /api/brands": {
+    "covered-by": "the studio and network facets of a library (wms-library browse.rs facets, wms-library-screens titles.rs facets_of, PR #1176) + crates/wms-http/tests/screens_library.rs titles_say_what_their_page_is_about",
+    "differs": "drawn as a library page's filter choices; the test asserts the genre and decade facets, not studio or network"
+  },
+  "route GET /api/logos": {
+    "covered-by": "listLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/credits": {
+    "covered-by": "getLogoCredits (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs credits_name_only_the_brands_a_limited_account_can_see",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/preview": {
+    "covered-by": "getLogoPreview (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/status": {
+    "covered-by": "getLogoService (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/{}/candidates": {
+    "covered-by": "listLogoCandidates (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/{}/image": {
+    "covered-by": "getLogoImage (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/sdui/catalog": {
+    "covered-by": "witty_screens::catalogue() (WittyModule crates/witty-screens/src/catalogue.rs, data in schemas/sdui/9/catalogue) + WittyModule crates/witty-screens/tests/host.rs a_server_holds_little_of_the_catalogue",
+    "differs": "apps carry the catalogue in the witty-screens crate and schemas; no route serves it"
+  },
+  "route GET /api/sdui/config/navigation": {
+    "covered-by": "getMenuPersonal ?for=everyone + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "everyone's arrangement of the built-in menu, not an authored navigation"
+  },
+  "route GET /api/sdui/config/pages/{}": {
+    "covered-by": "getPagePersonal ?for=everyone (administrators only) + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "reads everyone's arrangement of a built-in or module page; administrators no longer author page content"
+  },
+  "route GET /api/sdui/experience": {
+    "covered-by": "renderMenu's shell: witty_screens::shell_for(the look in force) in wms-screens menu() (PR #1166) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device",
+    "differs": "the look in force is always the catalogue's first until chooseLook (PUT /looks/current, planned) lands; the test does not assert the shell"
+  },
+  "route GET /api/sdui/experiences": {
+    "covered-by": "witty_screens::catalogue().experiences (schemas/sdui/9/catalogue/experiences.json, src/experience.rs) + WittyModule crates/witty-screens/tests/frame.rs every_menu_style_has_a_golden_frame",
+    "differs": "every look is catalogue data each app has; no route lists them"
+  },
+  "route GET /api/sdui/navigation": {
+    "covered-by": "renderMenu POST /api/v2/menu (wms-screens menu(), witty_screens::render_navigation) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device"
+  },
+  "route GET /api/sdui/navigation/personal": {
+    "covered-by": "getMenuPersonal GET /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "the test reads the menu's arrangement; saving it shares the page's code path (arrangements under :menu)"
+  },
+  "route GET /api/sdui/pages/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId} (crates/wms-http/src/api/screens.rs render_screen, wms-screens, PR #1166) + crates/wms-http/tests/screens.rs the_home_page_is_rendered_for_the_person_and_kept_by_its_tag",
+    "differs": "one route draws every page; the device is described in the body, not read from headers"
+  },
+  "route GET /api/sdui/pages/{}/diff": {
+    "covered-by": "renderScreen with If-None-Match: 304 or the whole page under a new ETag (screens.rs answer), and witty_screens::diff/apply (witty-screens src/diff.rs) for the app + crates/wms-http/tests/screens.rs the_home_page_is_rendered_for_the_person_and_kept_by_its_tag",
+    "differs": "the server never sends patches; an app that wants them works them out with witty_screens::diff"
+  },
+  "route GET /api/sdui/pages/{}/personal": {
+    "covered-by": "getPagePersonal GET /api/v2/screens/{screenId}/personal?for=me (wms-core arrangements.rs) + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route POST /api/logos/lookup": {
+    "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route POST /api/sdui/validate": {
+    "covered-by": "witty_screens::validate_page/validate_navigation/validate_placements via `witty screens check` (WittyModule witty-cli) and savePagePersonal's 422 + WittyModule crates/witty-cli/tests/cli.rs screens_are_checked_with_the_module",
+    "differs": "pages are checked where they are written (the SDK); the server checks only arrangements"
+  },
+  "route PUT /api/logos/consent": {
+    "covered-by": "setLogoConsent (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/logos/{}": {
+    "covered-by": "changeLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/logos/{}/upload": {
+    "covered-by": "uploadLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/sdui/navigation/personal": {
+    "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "no test saves the menu's own arrangement yet; it is the page's code under the :menu page id"
+  },
+  "route PUT /api/sdui/pages/{}/personal": {
+    "covered-by": "savePagePersonal PUT /api/v2/screens/{screenId}/personal?for=me, checked with witty-screens + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  }
+}

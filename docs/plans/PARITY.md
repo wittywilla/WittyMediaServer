@@ -62,7 +62,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 0 | 128 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 | 24 | 37 | 167 | 1 | 0 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 | 29 | 37 | 162 | 1 | 0 |
 | [System](parity/system.md) | 306 | 181 | 20 | 105 | 0 | 1 (0 done) |
 | [Module features built into the server](parity/built-in-modules.md) | 385 | 50 | 1 | 333 | 1 | 0 |
 | [WittyPlay](parity/wittyplay.md) | 671 | 265 | 140 | 266 | 0 | 0 |

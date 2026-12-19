@@ -108,12 +108,12 @@ the parity pages.
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
 | wittytv | 92 | 0 | 0 | 0 | 0 | 92 |
 | sdui | 84 | 0 | 0 | 0 | 0 | 84 |
-| discs | 84 | 0 | 0 | 0 | 35 | 49 |
+| discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 0 | 0 | 0 | 0 | 22 |
-| **All** | **1499** | **0** | **217** | **4** | **77** | **1201** |
+| **All** | **1499** | **49** | **217** | **4** | **77** | **1152** |
 
-By kind: route 686 unmatched of 749, setting 226 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 669 unmatched of 749, setting 226 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 31 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -151,7 +151,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 2 | 13 | 0 | 0 |  |
 | `internal/auth` | 11 | core | 27 | 0 | 7 | 0 | 0 |  |
-| `internal/modules` | 11 | discs | 0 | 0 | 0 | 0 | 6 |  |
+| `internal/modules` | 11 | discs | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
 | `internal/bdsession` | 10 | discs | 0 | 0 | 12 | 0 | 0 | **yes** |
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
@@ -166,7 +166,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/archive` | 6 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `internal/ebook` | 6 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/mediatypes` | 6 | library | 5 | 1 | 0 | 0 | 0 |  |
-| `internal/server` | 6 | discs | 9 | 0 | 19 | 0 | 17 |  |
+| `internal/server` | 6 | discs | 9 | 0 | 19 | 0 | 0 |  |
 | `internal/appcontrol` | 5 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/datahome` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/instance` | 5 | system | 2 | 0 | 5 | 0 | 0 |  |
@@ -184,7 +184,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/dvd` | 3 | discs | 0 | 0 | 7 | 1 | 26 |  |
+| `internal/dvd` | 3 | discs | 0 | 0 | 7 | 1 | 0 | **yes** |
 | `internal/introdetect` | 3 | library | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/metrics` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |

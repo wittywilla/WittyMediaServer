@@ -82,24 +82,6 @@ func (b *sniffBudget) sniff(path, name string, size int64, cats ...string) *medi
 	return nil
 }
 
-// isVideoDiscImage: the file may be a DVD or Blu-ray. An .iso or .img is looked into
-// by the scan. Other image types are also used for other things, so they count only
-// when they hold a volume at the usual place: an image of plain data sectors.
-func isVideoDiscImage(path, name string) bool {
-	f := mediatypes.Find(name, mediatypes.Disc)
-	if f == nil {
-		return false
-	}
-	switch f.ID {
-	case "iso", "img":
-		return true
-	case "nrg", "mdf", "bin":
-		c := mediatypes.Sniff(readHead(path))
-		return c != nil && c.ID == "iso"
-	}
-	return false
-}
-
 // leftOut checks a new or changed file's content against what it's being indexed as.
 // A file that hasn't changed was checked when it was new.
 func (s *Scanner) leftOut(ctx context.Context, lib *Library, c candidate) bool {

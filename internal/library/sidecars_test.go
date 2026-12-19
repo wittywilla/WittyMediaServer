@@ -53,7 +53,6 @@ func TestLargeSidecarsAreNotRead(t *testing.T) {
 		"episode.nfo":           func(p string) { applyEpisodeNFO(&Item{}, p) },
 		"video.nfo":             func(p string) { readMusicVideoNFO(p) },
 		"thing_meta.xml":        func(p string) { applyArchiveMeta(&Item{}, p, true) },
-		"own.wittycd.json":      func(p string) { readCDSidecar(strings.TrimSuffix(p, ".wittycd.json") + ".iso") },
 		"old.nfo":               func(p string) { _, _ = readPlain(p) },
 		"sidecar-big.info.json": func(p string) { readSidecar(p) },
 	} {

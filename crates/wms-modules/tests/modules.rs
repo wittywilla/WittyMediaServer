@@ -242,7 +242,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
             "events":{"emit":[{"type":"said","schema":"said.json"}],"subscribe":[{"type":"settings.changed","wake":true},
                 {"type":"user.deleted","wake":true},{"type":"library.item.added","wake":true}]},
             "declares":{"notifyKinds":[{"id":"done","label":"Done"}]},
-            "extends":{"jobs":[{"id":"sync","label":"Sync","byHand":true}]}}),
+            "extends":{"jobs":[{"id":"sync","label":"Sync","process":"main","byHand":true}]}}),
     );
     let echo = package(dir.path(), &echo, &[("settings.json", settings), ("said.json", said)]);
     let ear = manifest(

@@ -79,8 +79,8 @@ window.fetch = async (input, init) => {
     if (path === '/api/v2/libraries') return json({ libraries: [] })
     if (path === '/api/v2/menu' && appMenu) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appMenu, 200, { ETag: '"menu"' }) }
     if (playing && /^\/api\/v2\/(items|playbacks)\//.test(path)) return playing(path, (init?.method || 'GET').toUpperCase(), init?.body ? JSON.parse(String(init.body)) : undefined, json)
-    if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
-    // Anything else, such as a section's further items, is still on its way when the page is read; the straight pass
+    if (/^\/api\/v2\/screens\/[^/]+$/.test(path) && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
+    // Anything else, such as a section's further items (/api/v2/screens/<page>/<section>), is still on its way when the page is read; the straight pass
     // (DirectPage) shows the same section as busy.
     return new Promise<Response>(() => {})
   }

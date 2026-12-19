@@ -1022,9 +1022,21 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   // A release on more than one disc: a heading before each disc's songs, numbered from 1 again (the server's numbers).
   const discs = discCount > 1
   const discLabel = (n: number) => t('Disc {n}', { n })
+  // Tracks with tick boxes (copying a disc's tracks, say): each box is a stop of its own before its row, and a box above them
+  // all is ticked when every one is, mixed when some are. The server says what pressing each does.
+  const ticks = songs.filter((s) => typeof s.node.props?.checked === 'boolean')
+  const tickAll = view.node.props?.tickAll
+  const ticked = ticks.filter((s) => s.node.props?.checked === true).length
+  const tick = (a: Action | undefined, at?: View) => { if (a && !page.inert) page.act(a, at) }
+  const tickName = (n: unknown, title: string) => t('Select track {n}, {title}', { n: String(n), title })
   return (
     <section className="sdui-tracks" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={view.id}>
       <StateLine view={view} />
+      {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
+        <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
+          aria-checked={ticked > 0 && ticked < ticks.length ? 'mixed' : ticked === ticks.length} disabled={page.inert} onChange={() => tick(tickAll)} />
+        <span>{tx(view.node.props?.tickAllLabel) || t('Select every track')}</span>
+      </label>}
       <ol className="track-list" aria-label={view.label} data-nav-group>
         {waiting ? Array.from({ length: 6 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : songs.map((t, i) => {
           const p = t.node.props || {}
@@ -1032,12 +1044,16 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
           const disc = discs ? p.disc || 1 : 0
           const newDisc = discs && (i === 0 || (songs[i - 1].node.props?.disc || 1) !== disc)
           return (
-            <li key={t.id} className={(on ? 'on' : '') + (newDisc ? ' new-disc' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
-              <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}>
-                <span className="tl-n">{on && playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && p.number ? p.number : ''}</span>
+            <li key={t.id} className={(on || p.playing ? 'on' : '') + (newDisc ? ' new-disc' : '') + (typeof p.checked === 'boolean' ? ' ticks' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
+              {typeof p.checked === 'boolean' && <input type="checkbox" className="sdui-tick tl-tick" checked={p.checked} disabled={page.inert} onChange={() => tick(p.toggle, t)}
+                aria-label={tx(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
+              <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on || p.playing ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}
+                onKeyDown={p.rename ? (e) => { if (e.key === 'F2') { e.preventDefault(); tick(p.rename, t) } } : undefined}>
+                <span className="tl-n">{(on && playing) || p.playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && p.number ? p.number : ''}</span>
                 <span className="tl-t"><b className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</b>{t.text.subtitle && <span className="muted" data-part="subtitle">{t.text.subtitle}</span>}
                   {t.progress !== undefined && <span className="tl-prog" data-part="progress"><i style={{ width: Math.min(100, t.progress) + '%' }} /></span>}</span>
                 {t.text.duration && <span className="tl-d muted" data-part="duration">{t.text.duration}</span>}
+                {p.note && <span className="tl-note muted" data-part="note">{tx(p.note)}</span>}
               </button>
             </li>
           )

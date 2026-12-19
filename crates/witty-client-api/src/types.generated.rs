@@ -7757,6 +7757,23 @@ impl Validate for RemoteEnded {
     }
 }
 
+/// `UploadMade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadMade {
+    /// What the command is given as params.upload.
+    pub upload: String,
+}
+
+impl Validate for UploadMade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.upload;
+        check::length(v, Some(1), Some(100), &format!("{at}/upload"))?;
+
+        Ok(())
+    }
+}
+
 /// `CommandRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -7834,6 +7851,9 @@ pub struct ScreenParams {
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
+    /// The tab that is open, by its id: what selectTab asks for. The page's first tab when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
 }
 
 impl Validate for ScreenParams {
@@ -7864,6 +7884,9 @@ impl Validate for ScreenParams {
         }
         if let Some(v) = &self.q {
             check::length(v, Some(1), Some(300), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.tab {
+            check::length(v, Some(1), Some(100), &format!("{at}/tab"))?;
         }
         Ok(())
     }
@@ -8355,6 +8378,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.
+    #[serde(rename = "lanDiscovery")]
+    pub lan_discovery: bool,
 }
 
 impl Validate for Settings {
@@ -8552,6 +8578,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `lanDiscovery`
+    #[serde(rename = "lanDiscovery")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lan_discovery: Option<bool>,
 }
 
 impl Validate for SettingsChange {
@@ -9715,6 +9745,23 @@ impl Validate for GetPictureQuery {
 
         let v = &self.height;
         check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/height"))?;
+
+        Ok(())
+    }
+}
+
+/// What `uploadForCommand` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadForCommandQuery {
+    /// `action`
+    pub action: String,
+}
+
+impl Validate for UploadForCommandQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        check::length(v, Some(3), Some(300), &format!("{at}/action"))?;
 
         Ok(())
     }

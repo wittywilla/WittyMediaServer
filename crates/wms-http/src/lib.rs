@@ -11,6 +11,7 @@ mod pages;
 mod reach;
 mod serve;
 mod trust;
+mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -44,12 +45,6 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
-    /// Looks for and installs new releases. Without it, the update operations answer 503.
-    updater: Option<wms_update::Updater>,
-    /// Backups, when the server has them.
-    backup: Option<wms_backup::Service>,
-    /// Logs, crash reports, system facts and statistics, once the server has started them.
-    diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// The pages and the menu.
@@ -68,6 +63,8 @@ pub struct App {
     together: Option<wms_together::Service>,
     /// Private connections away from home. Without it their operations answer 503.
     p2p: Option<wms_p2p::Service>,
+    /// Files sent for pages' upload actions, waiting for their commands.
+    uploads: uploads::Uploads,
 }
 
 /// What a handler is told about the caller.
@@ -127,7 +124,7 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
-            modules: None,
+            uploads: uploads::Uploads::default(),
         }
     }
 
@@ -186,8 +183,10 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
+        // reach check, and the uploads (a backup's, and a page's upload action's).
+        let (install, route) = (self.clone(), self.clone());
+        let (upload, sent) = (self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
         let reaching = self.clone();
@@ -201,6 +200,7 @@ impl App {
                 }),
             )
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
+            .layer(middleware::from_fn_with_state(sent, uploads::before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")

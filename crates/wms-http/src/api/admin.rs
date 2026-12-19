@@ -6,6 +6,9 @@
 //! Nothing is decided here. A read asks the same handler the JSON route has, and a command turns the form's values into
 //! the body the JSON route takes, checks it the way the router would, and calls the same handler. So a screen and the
 //! API can never disagree about what is allowed.
+//!
+//! A command answers WittyScreens' Answer. What someone typed that can't be kept comes back as the Answer's errors, by
+//! the name of the control it is about, and the form stays open; anything else that fails is a Problem.
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -15,6 +18,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::Validate;
 use witty_client_api::types::*;
+use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, Read};
 use wms_api::server::{
     AccountsApi, BackupApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi, SystemApi, UpdateApi,
@@ -26,13 +30,49 @@ use wms_screens::BoxFuture;
 use crate::{App, Caller};
 
 /// What a command answers when it worked and the page should be read again.
-fn done(message: &str) -> Value {
-    json!({"refresh": true, "message": message, "tone": "success"})
+fn done(message: &str) -> Answer {
+    Answer::refresh().with_message(message, "success")
 }
 
 /// What a command answers to say something and leave the page as it is.
-fn said(message: &str) -> Value {
-    json!({"message": message, "tone": "info"})
+fn said(message: &str) -> Answer {
+    Answer::message(message, "info")
+}
+
+/// The page again, with a note in `tone`.
+fn noted(message: impl Into<String>, tone: &str) -> Answer {
+    Answer::refresh().with_message(message, tone)
+}
+
+/// What a typed password that is wrong is about: the password control, so the form shows it there.
+fn on_password(p: Problem) -> Problem {
+    if p.code() == "wrong_password" { p.field("/password") } else { p }
+}
+
+/// The Answer for what someone typed that can't be kept: each wrong field's words, by the control it came from. Any
+/// other failure stays a Problem.
+fn answer_or_problem(op: &str, p: Problem) -> Result<Answer, Problem> {
+    let typed = (400..500).contains(&p.status()) && !p.errors().is_empty();
+    if !typed {
+        return Err(p);
+    }
+    let errors: Vec<(String, String)> =
+        p.errors().iter().map(|e| (control_of(op, &e.field), e.detail.clone())).collect();
+    Ok(Answer::errors(errors))
+}
+
+/// The form control a field of a body came from: the body's own name for it, unless the form calls it something else.
+fn control_of(op: &str, pointer: &str) -> String {
+    let name = pointer.rsplit('/').find(|p| !p.is_empty() && p.parse::<usize>().is_err()).unwrap_or_default();
+    let renamed = match (op, name) {
+        (_, "kind") if pointer.starts_with("/nameMark") => "markKind",
+        (_, "text") if pointer.starts_with("/nameMark") => "markText",
+        ("admin.p2p.invite", "userId") => "user",
+        ("admin.p2p.invite", "twoFactorCode") => "code",
+        ("admin.p2p.join", "code") => "joinCode",
+        _ => name,
+    };
+    renamed.to_owned()
 }
 
 /// A form's values, read leniently: a switch may arrive as a flag, a number as text.
@@ -166,7 +206,8 @@ impl App {
         }
     }
 
-    /// Runs one of the admin screens' commands. The caller is checked again here, whatever page offered it.
+    /// Runs one of the admin screens' commands, answering WittyScreens' Answer. The caller is checked again here,
+    /// whatever page offered it.
     pub(crate) async fn admin_command(
         &self,
         caller: &Caller,
@@ -176,6 +217,14 @@ impl App {
         if !caller.viewer()?.is_admin() {
             return Err(Problem::forbidden());
         }
+        let answer = match self.run_admin(caller, op, request).await {
+            Ok(answer) => answer,
+            Err(p) => answer_or_problem(op, p)?,
+        };
+        serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
+    }
+
+    async fn run_admin(&self, caller: &Caller, op: &str, request: &CommandRequest) -> Result<Answer, Problem> {
         let empty = Map::new();
         let form = Form(request.params.as_ref().unwrap_or(&empty));
         let c = caller.clone();
@@ -183,7 +232,7 @@ impl App {
             "admin.confirm" => {
                 let password = form.text("password").unwrap_or_default();
                 let confirmation: Confirmation = body(json!({"password": password, "code": form.typed("code")}))?;
-                self.confirm_me(c, confirmation).await?;
+                self.confirm_me(c, confirmation).await.map_err(on_password)?;
                 Ok(done("Thank you. You can go ahead."))
             }
             "admin.settings.save" => {
@@ -229,6 +278,7 @@ impl App {
                 }
                 put(&mut m, "ratingCountry", form.typed("ratingCountry"));
                 put(&mut m, "updateCheck", form.flag("updateCheck"));
+                put(&mut m, "lanDiscovery", form.flag("lanDiscovery"));
             }
             "people" => {
                 put(&mut m, "signInScreen", form.typed("signInScreen"));
@@ -254,7 +304,7 @@ impl App {
         op: &str,
         request: &CommandRequest,
         form: &Form<'_>,
-    ) -> Result<Value, Problem> {
+    ) -> Result<Answer, Problem> {
         match op {
             "admin.backup.run" => {
                 let create: BackupCreate =
@@ -271,13 +321,11 @@ impl App {
                 Ok(done("The backup was deleted."))
             }
             "admin.backup.download" => {
-                let link = self.link_backup(c, id_of(form, request, "name")?).await?.into_value();
-                // SDUI 9: a `download` action would start the file; until then the link is told.
-                Ok(said(&format!(
-                    "The download is ready at {}. It works for {} minutes.",
-                    link.url,
-                    link.expires_in_seconds / 60
-                )))
+                let name = id_of(form, request, "name")?;
+                let link = self.link_backup(c, name.clone()).await?.into_value();
+                let save =
+                    Action { kind: "download".into(), url: link.url, ..Action::default() }.with("filename", name);
+                Ok(Answer::go(save).with_message("The backup is downloading.", "info"))
             }
             "admin.backup.folder" => {
                 let folder: BackupFolder = body(json!({"folder": form.text("folder").unwrap_or_default()}))?;
@@ -297,8 +345,20 @@ impl App {
                 Ok(done("The schedule was saved."))
             }
             "admin.backup.check" => {
-                let inspect: BackupInspect =
-                    body(json!({"file": form.text("file").unwrap_or_default(), "password": form.typed("password")}))?;
+                // A backup just sent by the page's upload, or one of those in the folder.
+                let file = match form.typed("upload") {
+                    Some(id) => {
+                        let action =
+                            format!("{}/{}", wms_admin_screens::BACKUP_SCREEN, wms_admin_screens::BACKUP_UPLOAD);
+                        let session = c.viewer()?.session;
+                        self.uploads.take(session, &action, &id).ok_or_else(|| {
+                            Problem::new(StatusCode::GONE, "upload_gone", "That file isn't here any more")
+                                .detail("Send it again: a file waits an hour, and is used once.")
+                        })?
+                    }
+                    None => form.text("file").unwrap_or_default(),
+                };
+                let inspect: BackupInspect = body(json!({"file": file, "password": form.typed("password")}))?;
                 self.inspect_backup(c, inspect).await?;
                 Ok(done("Looking inside the backup."))
             }
@@ -327,7 +387,7 @@ impl App {
         op: &str,
         request: &CommandRequest,
         form: &Form<'_>,
-    ) -> Result<Value, Problem> {
+    ) -> Result<Answer, Problem> {
         match op {
             "admin.logs.saveSettings" => {
                 let mut m = Map::new();
@@ -371,7 +431,7 @@ impl App {
         }
     }
 
-    async fn remote_command(&self, c: Caller, op: &str, form: &Form<'_>) -> Result<Value, Problem> {
+    async fn remote_command(&self, c: Caller, op: &str, form: &Form<'_>) -> Result<Answer, Problem> {
         match op {
             "admin.remote.change" => {
                 let mut m = Map::new();
@@ -408,19 +468,19 @@ impl App {
                 let check = self.check_remote(c).await?.into_value();
                 let bad = check.steps.iter().filter(|s| word(&s.state) != "ok").count();
                 let lines: Vec<String> = check.steps.iter().map(|s| format!("{}: {}", s.name, s.detail)).collect();
-                Ok(json!({
-                    "refresh": true,
-                    "message": if bad == 0 { format!("Everything checks out. {}", lines.join(" ")) } else { lines.join(" ") },
-                    "tone": if bad == 0 { "success" } else { "warning" },
-                }))
+                Ok(if bad == 0 {
+                    noted(format!("Everything checks out. {}", lines.join(" ")), "success")
+                } else {
+                    noted(lines.join(" "), "warning")
+                })
             }
             "admin.remote.router" => {
                 let r = self.look_for_router(c).await?.into_value();
-                Ok(json!({
-                    "refresh": true,
-                    "message": if r.found { "A router that opens ports was found." } else { "No router that opens ports was found." },
-                    "tone": if r.found { "success" } else { "warning" },
-                }))
+                Ok(if r.found {
+                    noted("A router that opens ports was found.", "success")
+                } else {
+                    noted("No router that opens ports was found.", "warning")
+                })
             }
             "admin.remote.certificate" => {
                 self.obtain_certificate(c).await?;
@@ -445,7 +505,7 @@ impl App {
         op: &str,
         request: &CommandRequest,
         form: &Form<'_>,
-    ) -> Result<Value, Problem> {
+    ) -> Result<Answer, Problem> {
         match op {
             "admin.p2p.settings" => {
                 let mut m = Map::new();
@@ -478,7 +538,7 @@ impl App {
                     Some(v) => (format!("{} {}", v.title, v.detail), word(&v.state) == "ok"),
                     None => ("The check is done.".to_owned(), true),
                 };
-                Ok(json!({"refresh": true, "message": words, "tone": if good { "success" } else { "warning" }}))
+                Ok(noted(words, if good { "success" } else { "warning" }))
             }
             "admin.p2p.rotate" => {
                 // The key is only made new after the password is typed again.
@@ -486,7 +546,7 @@ impl App {
                     "password": form.text("password").unwrap_or_default(),
                     "code": form.typed("code"),
                 }))?;
-                self.rotate_p2p(c, confirmation).await?;
+                self.rotate_p2p(c, confirmation).await.map_err(on_password)?;
                 Ok(done("A new key was made. Connect your devices again."))
             }
             "admin.p2p.invite" => {
@@ -495,20 +555,22 @@ impl App {
                     "password": form.typed("password"),
                     "twoFactorCode": form.typed("code"),
                 }))?;
-                let made = self.create_p2p_invite(c, invite).await?.into_value();
-                // SDUI 9: a `copy` action and a QR in the answer would carry the link; until then it is told.
-                Ok(said(&format!(
-                    "The invitation is {} . It works once, for {} minutes.",
-                    made.link,
-                    made.expires_in_sec / 60
-                )))
+                let made = self.create_p2p_invite(c, invite).await.map_err(on_password)?.into_value();
+                // The link is a way in: it goes on the clipboard, never in a page or a message.
+                let words = format!(
+                    "The invitation was copied. Open it on the device: it works once, for {} minutes. The server's id ends in {}.",
+                    made.expires_in_sec / 60,
+                    made.id_ending
+                );
+                Ok(Answer::go(Action { kind: "copy".into(), ..Action::default() }.with("text", made.link))
+                    .with_message(words, "success"))
             }
             "admin.p2p.join" => {
                 let join: P2pJoinRequest = body(json!({
                     "code": form.text("joinCode").unwrap_or_default(),
                     "password": form.typed("password"),
                 }))?;
-                self.join_p2p(c, join).await?;
+                self.join_p2p(c, join).await.map_err(on_password)?;
                 Ok(done("The code was taken. Finish on the device."))
             }
             "admin.p2p.addDevice" => {
@@ -534,7 +596,7 @@ impl App {
         op: &str,
         request: &CommandRequest,
         form: &Form<'_>,
-    ) -> Result<Value, Problem> {
+    ) -> Result<Answer, Problem> {
         match op {
             "admin.notifications.saveChannels" => {
                 let mut smtp = Map::new();

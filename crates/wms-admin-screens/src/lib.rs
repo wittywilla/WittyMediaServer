@@ -6,9 +6,9 @@
 //!
 //! They replace the hand-built admin pages. Each is a WittyScreens page the server renders for an administrator, from
 //! what the server's areas say (through [`Backend`], which answers the way the areas' own JSON routes do), so every app
-//! draws them the same way. The pages' data sources and commands are declared here under the name `admin`
-//! ([`declaration`]), and the commands themselves run in the server's HTTP layer, which calls the same functions as the
-//! JSON routes.
+//! draws them the same way. The pages' data sources and commands are declared here as the server's own
+//! ([`declaration`], under `server`), and the commands themselves run in the server's HTTP layer, which calls the same
+//! functions as the JSON routes.
 //!
 //! Page ids: `admin/settings` (an index of every screen), `admin/settings/<section>`, `admin/backup`, `admin/logs`,
 //! `admin/health`, `admin/update`, `admin/connect` and `admin/notifications`.
@@ -31,9 +31,9 @@ use witty_screens::{Item, Page, SourceError, SourceRequest, SourceResult};
 use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 
 pub use backend::{Backend, Fault, Read};
-pub use declare::{COMMANDS, Command, declaration, is_command};
+pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
 
-use parts::{document, field, form, heading, item, list, notice, secret, text, with_control};
+use parts::{document, form, heading, item, list, notice, password, sign_in_code, text, with_control};
 
 /// The prefix of every page's id.
 pub const PREFIX: &str = "admin/";
@@ -94,19 +94,17 @@ pub(crate) fn confirm_form(ask: &Ask, why: &str) -> Vec<witty_screens::Section> 
             "admin.confirm",
             "",
             "Confirm",
-            vec![list("confirm-rows", "", "admin.confirmFields", json!({}), "")],
+            vec![list("confirm-rows", "", "server.confirmFields", json!({}), "")],
         ),
     ]
 }
 
 /// The rows of the confirm form: the password, and the sign-in code when the account has one.
 fn confirm_items(ask: &Ask) -> Vec<Item> {
-    let mut rows = vec![with_control(item("password", "Your password", ""), secret("password", ""))];
+    let mut rows =
+        vec![with_control(item("password", "Your password", ""), password("password", false, "current-password"))];
     if ask.viewer.account.two_factor {
-        rows.push(with_control(
-            item("code", "Your sign-in code", "From your authenticator"),
-            field("code", "", "text", "123456"),
-        ));
+        rows.push(with_control(item("code", "Your sign-in code", "From your authenticator"), sign_in_code("code")));
     }
     rows
 }
@@ -152,16 +150,16 @@ impl Source for Admin {
             let backend = self.backend.as_ref();
             let source = &req.source;
             let listing = match kind.as_str() {
-                "admin.confirmFields" => Ok(confirm_items(ask).into()),
-                "admin.settings" => settings::items(backend, ask, source).await,
-                k if k.starts_with("admin.backup") => backup::items(backend, ask, k, source).await,
-                k if k.starts_with("admin.log") => logs::items(backend, ask, k, source).await,
-                k if k.starts_with("admin.health") => health::items(backend, ask, k, source).await,
-                k if k.starts_with("admin.update") => update::items(backend, ask, k, source).await,
-                k if k.starts_with("admin.remote") || k.starts_with("admin.p2p") => {
+                "server.confirmFields" => Ok(confirm_items(ask).into()),
+                "server.settings" => settings::items(backend, ask, source).await,
+                k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
+                k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
+                k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,
+                k if k.starts_with("server.update") => update::items(backend, ask, k, source).await,
+                k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {
                     connect::items(backend, ask, k, source).await
                 }
-                k if k.starts_with("admin.notify") => notifications::items(backend, ask, k, source).await,
+                k if k.starts_with("server.notify") => notifications::items(backend, ask, k, source).await,
                 _ => return Err(SourceError::NotFound),
             };
             match listing {

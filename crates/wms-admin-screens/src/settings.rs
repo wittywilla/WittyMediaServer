@@ -20,7 +20,7 @@ pub(crate) const SECTIONS: [(&str, &str, &str); 3] = [
     (
         "general",
         "Name and region",
-        "The server's name and how it looks, the country whose age ratings are used, and update checks",
+        "The server's name and how it looks, the country whose age ratings are used, update checks, and whether apps at home can find it",
     ),
     (
         "people",
@@ -47,7 +47,7 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
         "admin.settings.save",
         id,
         "Save",
-        vec![list("rows", "", "admin.settings", json!({"section": id}), "")],
+        vec![list("rows", "", "server.settings", json!({"section": id}), "")],
     ));
     if *id == "people" {
         sections.push(button(
@@ -143,6 +143,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                     item("updateCheck", "Look for new releases", "Check twice a day for a new version of the server"),
                     switch("updateCheck", s.update_check),
                 ),
+                with_control(
+                    item(
+                        "lanDiscovery",
+                        "Let apps find this server",
+                        "Apps on your home network see its name and version, so nobody has to type its address",
+                    ),
+                    switch("lanDiscovery", s.lan_discovery),
+                ),
             ]
         }
         "people" => vec![
@@ -162,18 +170,17 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 item("adultsManageKids", "Adults look after kids' accounts", "Off: only administrators do"),
                 switch("adultsManageKids", s.adults_manage_kids),
             ),
-            // SDUI 9: a masked `pin` input. Until the controls have one, the PIN is typed in the open.
             with_control(
                 item(
                     "parentsPin",
                     "Parents' PIN",
                     if s.parents_pin_set {
-                        "A PIN is set. Type four to twelve digits to change it, or leave this empty."
+                        "A PIN is set. Type four to twelve digits to change it, or leave it as it is."
                     } else {
                         "No PIN is set. Type four to twelve digits to set one."
                     },
                 ),
-                secret("parentsPin", "Four to twelve digits"),
+                pin("parentsPin", s.parents_pin_set, "new-password"),
             ),
         ],
         "playback" => vec![

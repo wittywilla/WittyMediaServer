@@ -102,14 +102,12 @@ pub(crate) fn form(id: &str, title: &str, op: &str, item: &str, submit: &str, ch
     holding(id, "Form", p, children)
 }
 
-/// Parts of a page one after the other, each under a heading: (id, heading, what's in it).
-// SDUI 9: Tabs would hold these, but the page request has no way to say which tab is open, so only the first would ever
-// be drawn and the buttons of the others never offered. Until a request can carry the open tab they are stacked.
-pub(crate) fn stacked(parts: Vec<(&str, &str, Vec<Section>)>) -> Vec<Section> {
-    parts
-        .into_iter()
-        .flat_map(|(id, label, inside)| std::iter::once(heading(&format!("{id}-heading"), label)).chain(inside))
-        .collect()
+/// Parts of a page as tabs: (id, label, what's in it). Only the open one is drawn, and only its buttons are offered;
+/// the page is asked for again with `tab=<id>` when another is chosen. The first is open until then.
+pub(crate) fn tabs(id: &str, parts: Vec<(&str, &str, Vec<Section>)>) -> Section {
+    let children =
+        parts.into_iter().map(|(tab, label, inside)| holding(tab, "Tab", json!({"label": label}), inside)).collect();
+    holding(id, "Tabs", json!({}), children)
 }
 
 /// One place to go, in a list of them.
@@ -187,6 +185,18 @@ pub(crate) fn with_actions(mut it: Item, actions: Vec<(&str, &str, Action)>) -> 
     it
 }
 
+/// Saves a file of this server's, signed in: `url` is one of its routes, under `/api/v2`.
+pub(crate) fn download(url: &str, filename: &str) -> Action {
+    Action { kind: "download".into(), url: url.into(), ..Action::default() }.with("filename", filename)
+}
+
+/// Asks for a file of the kind `accept` (such as `.zip`), sends it, then runs `op` with the upload in `params.upload`.
+/// `name` is the upload's name on its page, by which the server knows its limit of `max_mb` megabytes.
+pub(crate) fn upload(op: &str, name: &str, accept: &str, max_mb: u64) -> Action {
+    let action = Action::command(op, "").with("name", name).with("accept", accept).with("maxMb", max_mb);
+    Action { kind: "upload".into(), ..action }
+}
+
 /// A command a row's button runs.
 pub(crate) fn command(op: &str, params: Value, confirm: &str) -> Action {
     let mut a = Action::command(op, "");
@@ -216,7 +226,10 @@ pub(crate) fn select(name: &str, value: &str, options: &[(&str, &str)]) -> Contr
         kind: "select".into(),
         name: name.into(),
         value: Some(value.into()),
-        options: options.iter().map(|(v, l)| EnumOption { value: (*v).into(), label: (*l).into() }).collect(),
+        options: options
+            .iter()
+            .map(|(v, l)| EnumOption { value: (*v).into(), label: (*l).into(), ..EnumOption::default() })
+            .collect(),
         ..Control::default()
     }
 }
@@ -234,11 +247,27 @@ pub(crate) fn field(name: &str, value: &str, input: &str, placeholder: &str) -> 
     }
 }
 
-/// A control for a secret typed in: a password, a PIN or a key. It shows as dots, and what is typed is never sent back.
-// SDUI 9: `password` and `pin` field inputs are the design's; the stage this server is written against draws them as
-// plain text until the apps have them.
-pub(crate) fn secret(name: &str, placeholder: &str) -> Control {
-    Control { input: "password".into(), ..field(name, "", "text", placeholder) }
+/// A password, or another secret typed like one. It is always masked, and its value never goes in a page: `stored`
+/// says one is kept, and left empty it keeps that one. `autocomplete` is the platform's hint: `current-password` for
+/// the person's own, `new-password` for one being chosen, or empty for a secret that is neither.
+pub(crate) fn password(name: &str, stored: bool, autocomplete: &str) -> Control {
+    Control {
+        kind: "secret".into(),
+        name: name.into(),
+        has_value: stored,
+        autocomplete: autocomplete.into(),
+        ..Control::default()
+    }
+}
+
+/// A PIN: digits, masked, typed on a number pad. As [`password`] otherwise.
+pub(crate) fn pin(name: &str, stored: bool, autocomplete: &str) -> Control {
+    Control { input: "pin".into(), ..password(name, stored, autocomplete) }
+}
+
+/// The six digits of a sign-in code, which the platform may fill in from a message.
+pub(crate) fn sign_in_code(name: &str) -> Control {
+    Control { autocomplete: "one-time-code".into(), max_length: 12, ..field(name, "", "text", "123456") }
 }
 
 /// A control for a whole number.
@@ -248,8 +277,8 @@ pub(crate) fn number(name: &str, value: i64, min: i64, max: i64, unit: &str) -> 
         name: name.into(),
         value: Some(value.into()),
         input: "number".into(),
-        min: min as f64,
-        max: max as f64,
+        min: Some(min as f64),
+        max: Some(max as f64),
         unit: unit.into(),
         ..Control::default()
     }

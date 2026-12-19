@@ -37,7 +37,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     if let Some(e) = &u.error {
         s.push(notice("error", "danger", "The update didn't work", e));
     }
-    s.push(list("status", "", "admin.updateStatus", json!({}), ""));
+    s.push(list("status", "", "server.updateStatus", json!({}), ""));
     let mut buttons = vec![button("check", "Look for updates", "admin.update.check", json!({}), "", "secondary")];
     if newer && u.can_apply && !working {
         buttons.push(button(
@@ -68,7 +68,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "admin.settings.save",
         "updates",
         "Save",
-        vec![list("settings-rows", "", "admin.updateSettings", json!({}), "")],
+        vec![list("settings-rows", "", "server.updateSettings", json!({}), "")],
     ));
     document(ID, TITLE, "download", s)
 }
@@ -81,7 +81,7 @@ fn l_notes(u: &UpdateStatus) -> &str {
 /// The rows of one of the updates page's lists.
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
     Ok(match kind {
-        "admin.updateStatus" => {
+        "server.updateStatus" => {
             let u: UpdateStatus = get(backend, &ask.viewer, Read::Update).await?;
             let mut rows = vec![fact("current", "This server", &u.current)];
             if let Some(l) = &u.latest {
@@ -132,7 +132,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             // While anything is going on the page asks again every couple of seconds.
             Listing { items: rows, refresh_sec: if working { 2 } else { 0 } }
         }
-        "admin.updateSettings" => {
+        "server.updateSettings" => {
             let s: Settings = get(backend, &ask.viewer, Read::Settings).await?;
             vec![with_control(
                 item("updateCheck", "Look for new releases", "Check twice a day for a new version of the server"),

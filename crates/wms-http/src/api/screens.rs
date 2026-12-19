@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
-use serde_json::{Value, json};
-use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest};
+use serde_json::Value;
+use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest, UploadForCommandQuery};
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};
 use wms_screens::{Ask, Error, Rendered};
@@ -44,6 +44,11 @@ impl ScreensApi for App {
         let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
         Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
     }
+
+    async fn upload_for_command(&self, _: Caller, _: UploadForCommandQuery) -> Outcome<Response> {
+        // `uploads::before_router` answers every one of these before it gets here.
+        Err(Problem::internal(&"an upload for a command reached the generated route"))
+    }
 }
 
 impl App {
@@ -51,15 +56,28 @@ impl App {
     async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
-            "refresh" => Ok(json!({"refresh": true})),
+            "refresh" => serde_json::to_value(witty_screens::Answer::refresh()).map_err(|e| Problem::internal(&e)),
             "session.end" => {
-                self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
-                Ok(json!({"go": "/"}))
+                // One of this person's sessions, or without one the one they are using.
+                let session = match body.params.as_ref().and_then(|p| p.get("session")) {
+                    None | Some(Value::Null) => viewer.session,
+                    Some(Value::Number(n)) => n.as_i64().ok_or_else(no_such_session)?,
+                    Some(Value::String(s)) => s.trim().parse().map_err(|_| no_such_session())?,
+                    Some(_) => return Err(no_such_session()),
+                };
+                self.core.sign_out(viewer, session).await.map_err(problem)?;
+                self.screens.forget(session);
+                let answer = if session == viewer.session {
+                    witty_screens::Answer::go(witty_screens::Action::navigate("/"))
+                } else {
+                    witty_screens::Answer::refresh().with_message("Signed out on that device.", "success")
+                };
+                serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
             }
-            // The administrator's screens; each handler checks the caller is an administrator again.
+            // The server's own areas' commands, declared with the screens; each handler checks permission again.
             op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body).await,
-            // Commands the catalogue lists that this server doesn't run yet.
-            _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
+            // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
+            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),
         }
     }
@@ -72,6 +90,12 @@ impl App {
         };
         if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
     }
+}
+
+fn no_such_session() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        .detail("`session` is the number of one of your sessions.")
+        .field("/params/session")
 }
 
 fn no_such_command() -> Problem {
@@ -115,7 +139,7 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
 
 /// What a page is about, by the routes table's names.
 fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q, tab } = p;
     [
         ("item", item),
         ("show", show),
@@ -126,6 +150,7 @@ fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("artist", artist),
         ("name", name),
         ("q", q),
+        ("tab", tab),
     ]
     .into_iter()
     .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))

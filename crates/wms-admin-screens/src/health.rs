@@ -67,14 +67,14 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         (n, _) => notice("verdict", "danger", "Needs attention", &format!("{n} thing(s) need attention.")),
     });
     s.push(button("refresh", "Check again", "refresh", json!({}), "", "secondary"));
-    s.push(list("checks", "Checks", "admin.healthChecks", json!({}), ""));
-    s.push(list("now", "Right now", "admin.healthNow", json!({}), ""));
-    s.push(list("drives", "Drives", "admin.healthDrives", json!({}), "No drives were found."));
-    s.push(list("system", "This computer", "admin.healthSystem", json!({}), ""));
+    s.push(list("checks", "Checks", "server.healthChecks", json!({}), ""));
+    s.push(list("now", "Right now", "server.healthNow", json!({}), ""));
+    s.push(list("drives", "Drives", "server.healthDrives", json!({}), "No drives were found."));
+    s.push(list("system", "This computer", "server.healthSystem", json!({}), ""));
     s.push(list(
         "encoders",
         "Hardware encoders",
-        "admin.healthEncoders",
+        "server.healthEncoders",
         json!({}),
         "No hardware encoders were found.",
     ));
@@ -159,8 +159,8 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     Ok(match kind {
-        "admin.healthChecks" => checks(backend, ask).await?.iter().map(Check::row).collect::<Vec<_>>().into(),
-        "admin.healthNow" => {
+        "server.healthChecks" => checks(backend, ask).await?.iter().map(Check::row).collect::<Vec<_>>().into(),
+        "server.healthNow" => {
             let now: MetricsNow = get(backend, v, Read::MetricsNow).await?;
             let mut rows = Vec::new();
             if let Some(c) = &now.cpu {
@@ -178,7 +178,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             Listing { items: rows, refresh_sec: 5 }
         }
-        "admin.healthDrives" => {
+        "server.healthDrives" => {
             let s: LogSummary = get(backend, v, Read::LogSummary).await?;
             s.folders
                 .iter()
@@ -192,7 +192,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 .collect::<Vec<_>>()
                 .into()
         }
-        "admin.healthSystem" => {
+        "server.healthSystem" => {
             let s: LogSummary = get(backend, v, Read::LogSummary).await?;
             let f: SystemFacts = get(backend, v, Read::System).await?;
             let mut rows = vec![
@@ -220,7 +220,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             rows.into()
         }
-        "admin.healthEncoders" => {
+        "server.healthEncoders" => {
             let f: SystemFacts = get(backend, v, Read::System).await?;
             f.hardware
                 .iter()

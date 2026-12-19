@@ -41,25 +41,34 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     if let Some(problem) = &settings.health.problem {
         s.push(notice("health", "danger", "The log can't be written properly", problem));
     }
-    s.push(list("summary", "Now", "admin.logSummary", json!({}), ""));
-    s.extend(stacked(vec![
-        (
-            "all",
-            "Everything",
-            vec![list("all-lines", "", "admin.logLines", json!({"level": "debug"}), "Nothing has been logged yet.")],
-        ),
-        (
-            "problems",
-            "Problems",
-            vec![list(
-                "problem-lines",
-                "",
-                "admin.logLines",
-                json!({"level": "warn"}),
-                "No problems have been logged.",
-            )],
-        ),
-    ]));
+    s.push(list("summary", "Now", "server.logSummary", json!({}), ""));
+    s.push(tabs(
+        "lines",
+        vec![
+            (
+                "all",
+                "Everything",
+                vec![list(
+                    "all-lines",
+                    "",
+                    "server.logLines",
+                    json!({"level": "debug"}),
+                    "Nothing has been logged yet.",
+                )],
+            ),
+            (
+                "problems",
+                "Problems",
+                vec![list(
+                    "problem-lines",
+                    "",
+                    "server.logLines",
+                    json!({"level": "warn"}),
+                    "No problems have been logged.",
+                )],
+            ),
+        ],
+    ));
     s.push(row(
         "tools",
         vec![
@@ -75,7 +84,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         .collect(),
     ));
     s.push(heading("crash-heading", "Crash reports"));
-    s.push(list("crashes", "", "admin.logCrashes", json!({}), "No crashes. Good."));
+    s.push(list("crashes", "", "server.logCrashes", json!({}), "No crashes. Good."));
     s.push(heading("settings-heading", "How the log is kept"));
     s.push(form(
         "settings",
@@ -83,14 +92,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "admin.logs.saveSettings",
         "",
         "Save",
-        vec![list("settings-rows", "", "admin.logSettings", json!({}), "")],
-    ));
-    // SDUI 9: a LogView with a live tail and a download action for the log bundle. Until they exist the lists above are
-    // the newest lines when the page was made, and the bundle is only the API's.
-    s.push(text(
-        "bundle-note",
-        "caption",
-        "A bundle of the log for a bug report is the log files in the folder named above.",
+        vec![list("settings-rows", "", "server.logSettings", json!({}), "")],
     ));
     document(ID, TITLE, "list", s)
 }
@@ -98,19 +100,31 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
 /// The rows of one of the logs page's lists.
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: &Props) -> Result<Listing, Fault> {
     Ok(match kind {
-        "admin.logSummary" => {
+        "server.logSummary" => {
             let v: LogSummary = get(backend, &ask.viewer, Read::LogSummary).await?;
             let mut rows = vec![
                 fact("version", "Server version", &v.version),
                 fact("uptime", "Running for", &span(v.uptime_sec)),
                 fact("folder", "Log folder", &v.log.dir),
+                with_actions(
+                    item(
+                        "bundle",
+                        "A bundle for a bug report",
+                        "The last three days of the log and the crash reports, with paths, addresses and names hidden",
+                    ),
+                    vec![(
+                        "download",
+                        "Download",
+                        download(&format!("{}/logs/bundle", witty_client_api::BASE_PATH), "wittymediaserver-logs.zip"),
+                    )],
+                ),
             ];
             if v.log.dropped > 0 {
                 rows.push(fact("dropped", "Lines lost when it got busy", &v.log.dropped.to_string()));
             }
             rows.into()
         }
-        "admin.logLines" => {
+        "server.logLines" => {
             let level = source.text_or("level", "info").to_owned();
             let page: LogPage = get(backend, &ask.viewer, Read::LogLines { level, limit: LINES }).await?;
             // Newest first, so the latest line is the one in view.
@@ -125,7 +139,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                 .collect::<Vec<_>>()
                 .into()
         }
-        "admin.logCrashes" => {
+        "server.logCrashes" => {
             let v: CrashList = get(backend, &ask.viewer, Read::Crashes).await?;
             v.crashes
                 .iter()
@@ -158,7 +172,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                 .collect::<Vec<_>>()
                 .into()
         }
-        "admin.logSettings" => {
+        "server.logSettings" => {
             let v: LogSettings = get(backend, &ask.viewer, Read::LogSettings).await?;
             let mut rows = vec![
                 with_control(

@@ -66,7 +66,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
             vec![notice("private-off", "warning", "Not available on this server", f.words())],
         )),
     }
-    s.extend(stacked(parts_list));
+    s.push(tabs("parts", parts_list));
     document(ID, TITLE, "globe", s)
 }
 
@@ -84,7 +84,7 @@ fn remote_tab(r: &RemoteView) -> Vec<Section> {
     if let Some(e) = &r.error {
         s.push(notice("remote-error", "danger", "Something went wrong", e));
     }
-    s.push(list("remote-status", "How it stands", "admin.remoteStatus", json!({}), ""));
+    s.push(list("remote-status", "How it stands", "server.remoteStatus", json!({}), ""));
     s.push(row(
         "remote-tools",
         vec![
@@ -116,7 +116,7 @@ fn remote_tab(r: &RemoteView) -> Vec<Section> {
         "admin.remote.change",
         "",
         "Save",
-        vec![list("remote-settings-rows", "", "admin.remoteSettings", json!({}), "")],
+        vec![list("remote-settings-rows", "", "server.remoteSettings", json!({}), "")],
     ));
     s.push(heading("remote-test-heading", "Try it from outside"));
     s.push(form(
@@ -125,7 +125,7 @@ fn remote_tab(r: &RemoteView) -> Vec<Section> {
         "admin.remote.test",
         "",
         "Make a test link",
-        vec![list("remote-test-rows", "", "admin.remoteTest", json!({}), "")],
+        vec![list("remote-test-rows", "", "server.remoteTest", json!({}), "")],
     ));
     s
 }
@@ -136,7 +136,7 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
     if let Some(e) = &p.error {
         s.push(notice("p2p-error", "danger", "Private connections have a problem", e));
     }
-    s.push(list("p2p-status", "How they stand", "admin.p2pStatus", json!({}), ""));
+    s.push(list("p2p-status", "How they stand", "server.p2pStatus", json!({}), ""));
     s.push(row(
         "p2p-tools",
         vec![
@@ -152,7 +152,7 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
         ],
     ));
     s.push(heading("p2p-devices-heading", "Devices"));
-    s.push(list("p2p-devices", "", "admin.p2pDevices", json!({}), "No device is connected privately yet."));
+    s.push(list("p2p-devices", "", "server.p2pDevices", json!({}), "No device is connected privately yet."));
     s.push(heading("p2p-invite-heading", "Connect a device"));
     s.push(form(
         "p2p-invite",
@@ -160,16 +160,15 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
         "admin.p2p.invite",
         "",
         "Make an invitation",
-        vec![list("p2p-invite-rows", "", "admin.p2pInvite", json!({}), "")],
+        vec![list("p2p-invite-rows", "", "server.p2pInvite", json!({}), "")],
     ));
-    // SDUI 9: the invitation link is answered as a message; the design's `copy` action and a result section would hold it.
     s.push(form(
         "p2p-add",
         "Add a device by its key",
         "admin.p2p.addDevice",
         "",
         "Add it",
-        vec![list("p2p-add-rows", "", "admin.p2pAddDevice", json!({}), "")],
+        vec![list("p2p-add-rows", "", "server.p2pAddDevice", json!({}), "")],
     ));
     s.push(form(
         "p2p-join",
@@ -177,7 +176,7 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
         "admin.p2p.join",
         "",
         "Use the code",
-        vec![list("p2p-join-rows", "", "admin.p2pJoin", json!({}), "")],
+        vec![list("p2p-join-rows", "", "server.p2pJoin", json!({}), "")],
     ));
     s.push(heading("p2p-settings-heading", "Settings"));
     s.push(form(
@@ -186,10 +185,10 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
         "admin.p2p.settings",
         "",
         "Save",
-        vec![list("p2p-settings-rows", "", "admin.p2pSettings", json!({}), "")],
+        vec![list("p2p-settings-rows", "", "server.p2pSettings", json!({}), "")],
     ));
     s.push(heading("p2p-attempts-heading", "Recent tries to connect"));
-    s.push(list("p2p-attempts", "", "admin.p2pAttempts", json!({}), "Nobody has tried lately."));
+    s.push(list("p2p-attempts", "", "server.p2pAttempts", json!({}), "Nobody has tried lately."));
     s
 }
 
@@ -202,7 +201,7 @@ fn setting(id: &str, title: &str, about: &str, control: witty_screens::Control) 
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     Ok(match kind {
-        "admin.remoteStatus" => {
+        "server.remoteStatus" => {
             let r: RemoteView = get(backend, v, Read::Remote).await?;
             let mut rows = Vec::new();
             if !r.public_url.is_empty() {
@@ -272,7 +271,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             rows.into()
         }
-        "admin.remoteSettings" => {
+        "server.remoteSettings" => {
             let s = get::<RemoteView>(backend, v, Read::Remote).await?.settings;
             vec![
                 setting(
@@ -381,7 +380,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             ]
             .into()
         }
-        "admin.remoteTest" => {
+        "server.remoteTest" => {
             let r: RemoteView = get(backend, v, Read::Remote).await?;
             let mut rows = vec![with_control(
                 item("address", "Address to test", "Leave empty to use the address away from home"),
@@ -398,7 +397,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             rows.into()
         }
-        "admin.p2pStatus" => {
+        "server.p2pStatus" => {
             let st: P2pStatus = get(backend, v, Read::P2pStatus).await?;
             let mut rows = vec![fact("running", "Running", yes(st.running))];
             if let Some(id) = &st.server_id {
@@ -419,7 +418,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             rows.into()
         }
-        "admin.p2pDevices" => {
+        "server.p2pDevices" => {
             let d: P2pDeviceList = get(backend, v, Read::P2pDevices).await?;
             d.devices
                 .iter()
@@ -457,7 +456,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 .collect::<Vec<_>>()
                 .into()
         }
-        "admin.p2pInvite" => {
+        "server.p2pInvite" => {
             let accounts: AccountList = get(backend, v, Read::Accounts).await?;
             let mut options: Vec<(String, String)> = vec![(String::new(), "Your own profile".into())];
             options.extend(
@@ -475,18 +474,18 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             if v.is_admin() {
                 rows.push(with_control(
                     item("password", "Your password", "Needed to make an invitation for an administrator"),
-                    secret("password", ""),
+                    password("password", false, "current-password"),
                 ));
                 if v.account.two_factor {
                     rows.push(with_control(
                         item("code", "Your sign-in code", "From your authenticator"),
-                        field("code", "", "text", "123456"),
+                        sign_in_code("code"),
                     ));
                 }
             }
             rows.into()
         }
-        "admin.p2pAddDevice" => vec![
+        "server.p2pAddDevice" => vec![
             with_control(item("id", "The device's key", "The long text its app shows"), field("id", "", "text", "")),
             with_control(item("name", "A name for it", "Optional"), field("name", "", "text", "")),
             with_control(
@@ -495,7 +494,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             ),
         ]
         .into(),
-        "admin.p2pJoin" => {
+        "server.p2pJoin" => {
             let mut rows = vec![with_control(
                 item("joinCode", "The code on the device", "Shown on the device that wants to connect"),
                 field("joinCode", "", "text", ""),
@@ -503,12 +502,12 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             if v.is_admin() {
                 rows.push(with_control(
                     item("password", "Your password", "Needed when the device signs in as an administrator"),
-                    secret("password", ""),
+                    password("password", false, "current-password"),
                 ));
             }
             rows.into()
         }
-        "admin.p2pSettings" => {
+        "server.p2pSettings" => {
             let view: P2pSettingsView = get(backend, v, Read::P2pSettings).await?;
             let s = &view.settings;
             let mut rows = vec![
@@ -579,7 +578,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             }
             rows.into()
         }
-        "admin.p2pAttempts" => {
+        "server.p2pAttempts" => {
             let a: P2pAttemptList = get(backend, v, Read::P2pAttempts).await?;
             a.attempts
                 .iter()

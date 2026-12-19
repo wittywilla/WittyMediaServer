@@ -764,6 +764,13 @@ impl<T: Transport> Client<T> {
         self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
     }
 
+    /// Send a file for a page's upload action, for its command to use.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_for_command_path(&self, query: &UploadForCommandQuery) -> Result<String, Error> {
+        with_query(path(&["uploads"])?, query)
+    }
+
     /// Whether the server is up.
     pub async fn get_health(&self) -> Result<Health, Error> {
         self.send(Method::GET, path(&["health"])?, None::<&()>).await

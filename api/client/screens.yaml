@@ -206,8 +206,36 @@ paths:
             application/json:
               schema: { type: object }
         default: { $ref: '#/components/responses/Problem' }
+  /uploads:
+    post:
+      operationId: uploadForCommand
+      tags: [screens]
+      summary: Send a file for a page's upload action, for its command to use.
+      description: >-
+        The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page
+        that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the
+        action's maxMb is the most it takes (413 above it). The answer is {"upload": id}. The action's command takes
+        the id as params.upload: once, within an hour, and from this person only. Served before the router, as the
+        generated code can't hand a handler a body that isn't JSON.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: action, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 300 } }
+      responses:
+        '201':
+          description: Kept, for the command.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadMade' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    UploadMade:
+      type: object
+      additionalProperties: false
+      required: [upload]
+      properties:
+        upload: { type: string, minLength: 1, maxLength: 100, description: 'What the command is given as params.upload.' }
     CommandRequest:
       type: object
       additionalProperties: false
@@ -237,6 +265,7 @@ components:
         artist: { type: string, minLength: 1, maxLength: 300 }
         name: { type: string, minLength: 1, maxLength: 300, description: 'The name of a studio, network or category.' }
         q: { type: string, minLength: 1, maxLength: 300, description: 'What is searched for.' }
+        tab: { type: string, minLength: 1, maxLength: 100, description: 'The tab that is open, by its id: what selectTab asks for. The page''s first tab when left out.' }
     PersonalFor:
       type: string
       enum: [me, everyone]

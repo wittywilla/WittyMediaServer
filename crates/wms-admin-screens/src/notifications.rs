@@ -53,7 +53,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "admin.notifications.saveChannels",
         "",
         "Save",
-        vec![list_of("channels-rows", "admin.notifyChannels", "")],
+        vec![list_of("channels-rows", "server.notifyChannels", "")],
     ));
     s.push(button("test", "Send a test notification", "admin.notifications.test", json!({}), "", "secondary"));
     s.push(heading("choices-heading", "What you want to hear about"));
@@ -63,10 +63,10 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "admin.notifications.saveChoices",
         "",
         "Save",
-        vec![list_of("choices-rows", "admin.notifyChoices", "")],
+        vec![list_of("choices-rows", "server.notifyChoices", "")],
     ));
     s.push(heading("recent-heading", &format!("Yours ({} unread)", list.unread)));
-    s.push(list_of("recent", "admin.notifyRecent", "You have no notifications."));
+    s.push(list_of("recent", "server.notifyRecent", "You have no notifications."));
     if !list.notifications.is_empty() {
         s.push(row(
             "recent-tools",
@@ -95,7 +95,7 @@ fn list_of(id: &str, kind: &str, empty: &str) -> witty_screens::Section {
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     Ok(match kind {
-        "admin.notifyChannels" => {
+        "server.notifyChannels" => {
             let c: NotificationChannels = get(backend, v, Read::NotificationChannels).await?;
             let (m, ch) = (&c.smtp, &c.channel);
             vec![
@@ -134,7 +134,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                             "No password is set."
                         },
                     ),
-                    secret("password", ""),
+                    password("password", m.password_set, ""),
                 ),
                 with_control(item("clearPassword", "Forget the mail password", ""), switch("clearPassword", false)),
                 with_control(
@@ -155,13 +155,13 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                             "No secret is set."
                         },
                     ),
-                    secret("webhookSecret", ""),
+                    password("webhookSecret", ch.secret_set, ""),
                 ),
                 with_control(item("clearSecret", "Forget the signing secret", ""), switch("clearSecret", false)),
             ]
             .into()
         }
-        "admin.notifyChoices" => {
+        "server.notifyChoices" => {
             let c: NotificationChoices = get(backend, v, Read::NotificationChoices).await?;
             KINDS
                 .iter()
@@ -173,7 +173,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 .collect::<Vec<_>>()
                 .into()
         }
-        "admin.notifyRecent" => {
+        "server.notifyRecent" => {
             let l: NotificationList = get(backend, v, Read::Notifications).await?;
             l.notifications
                 .iter()

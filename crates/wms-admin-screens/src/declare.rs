@@ -2,7 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The data sources and commands of the admin screens, declared the way a module's screens file declares its own, so
-//! that the pages can name them and the renderer knows to ask for them.
+//! that the pages can name them, the renderer knows to ask for them and `runCommand` knows the commands. They are the
+//! server's own: declared under [`wms_screens::SERVER`], the sources are `server.<name>` and the commands are bare
+//! (`admin.<area>.<action>`), as the catalogue's are, never `<module>:<name>`.
 
 use std::sync::LazyLock;
 
@@ -12,7 +14,7 @@ use witty_screens::{ModuleUi, VERSION};
 /// One command the admin screens offer.
 #[derive(Debug, Clone, Copy)]
 pub struct Command {
-    /// Its name, `admin.<area>.<action>`.
+    /// Its name, bare: `admin.<area>.<action>`.
     pub op: &'static str,
     /// What a button for it says.
     pub label: &'static str,
@@ -51,7 +53,11 @@ pub const COMMANDS: &[Command] = &[
         "Save the backup schedule",
         "Saves how often the server backs up by itself and how many it keeps.",
     ),
-    cmd("admin.backup.check", "Check a backup", "Looks inside a backup (params.file) before it is restored."),
+    cmd(
+        "admin.backup.check",
+        "Check a backup",
+        "Looks inside a backup (params.file, or params.upload for one just sent) before it is restored.",
+    ),
     cmd(
         "admin.backup.restore",
         "Restore",
@@ -112,6 +118,12 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.notifications.remove", "Remove one", "Removes one notification (params.id)."),
 ];
 
+/// The page the backup upload is on.
+pub const BACKUP_SCREEN: &str = "admin/backup";
+
+/// The name of the upload action that sends a backup from another computer, on [`BACKUP_SCREEN`].
+pub const BACKUP_UPLOAD: &str = "backup-file";
+
 /// Whether `op` is one of the admin commands.
 pub fn is_command(op: &str) -> bool {
     COMMANDS.iter().any(|c| c.op == op)
@@ -119,47 +131,48 @@ pub fn is_command(op: &str) -> bool {
 
 /// Every data source, with the parameters it takes.
 const SOURCES: &[(&str, &str, &[&str])] = &[
-    ("admin.confirmFields", "The password to confirm", &[]),
-    ("admin.settings", "A section of the settings", &["section"]),
-    ("admin.backupJob", "What a backup job is doing", &[]),
-    ("admin.backupParts", "What a backup holds", &[]),
-    ("admin.backupFiles", "The backups there are", &[]),
-    ("admin.backupCheck", "Which backup to check", &[]),
-    ("admin.backupRestore", "A checked backup", &[]),
-    ("admin.backupSafety", "Copies kept before a restore", &[]),
-    ("admin.backupSchedule", "The backup schedule", &[]),
-    ("admin.backupFolder", "Where backups are kept", &[]),
-    ("admin.logSummary", "The server's log at a glance", &[]),
-    ("admin.logLines", "Lines of the log", &["level"]),
-    ("admin.logCrashes", "Crash reports", &[]),
-    ("admin.logSettings", "How the log is kept", &[]),
-    ("admin.healthChecks", "Health checks", &[]),
-    ("admin.healthNow", "What the server is doing now", &[]),
-    ("admin.healthDrives", "The server's drives", &[]),
-    ("admin.healthSystem", "The computer the server runs on", &[]),
-    ("admin.healthEncoders", "Hardware encoders", &[]),
-    ("admin.updateStatus", "Where updates stand", &[]),
-    ("admin.updateSettings", "How updates are looked for", &[]),
-    ("admin.remoteStatus", "How remote access stands", &[]),
-    ("admin.remoteSettings", "The settings of remote access", &[]),
-    ("admin.remoteTest", "Testing from outside", &[]),
-    ("admin.p2pStatus", "How private connections stand", &[]),
-    ("admin.p2pDevices", "Devices connected privately", &[]),
-    ("admin.p2pInvite", "Who an invitation is for", &[]),
-    ("admin.p2pJoin", "A code from a device", &[]),
-    ("admin.p2pAddDevice", "A device to add", &[]),
-    ("admin.p2pSettings", "The settings of private connections", &[]),
-    ("admin.p2pAttempts", "Recent tries to connect", &[]),
-    ("admin.notifyChannels", "Where notifications go", &[]),
-    ("admin.notifyChoices", "What an administrator hears about", &[]),
-    ("admin.notifyRecent", "An administrator's notifications", &[]),
+    ("server.confirmFields", "The password to confirm", &[]),
+    ("server.settings", "A section of the settings", &["section"]),
+    ("server.backupJob", "What a backup job is doing", &[]),
+    ("server.backupParts", "What a backup holds", &[]),
+    ("server.backupFiles", "The backups there are", &[]),
+    ("server.backupCheck", "Which backup to check", &[]),
+    ("server.backupUpload", "Sending a backup from another computer", &[]),
+    ("server.backupRestore", "A checked backup", &[]),
+    ("server.backupSafety", "Copies kept before a restore", &[]),
+    ("server.backupSchedule", "The backup schedule", &[]),
+    ("server.backupFolder", "Where backups are kept", &[]),
+    ("server.logSummary", "The server's log at a glance", &[]),
+    ("server.logLines", "Lines of the log", &["level"]),
+    ("server.logCrashes", "Crash reports", &[]),
+    ("server.logSettings", "How the log is kept", &[]),
+    ("server.healthChecks", "Health checks", &[]),
+    ("server.healthNow", "What the server is doing now", &[]),
+    ("server.healthDrives", "The server's drives", &[]),
+    ("server.healthSystem", "The computer the server runs on", &[]),
+    ("server.healthEncoders", "Hardware encoders", &[]),
+    ("server.updateStatus", "Where updates stand", &[]),
+    ("server.updateSettings", "How updates are looked for", &[]),
+    ("server.remoteStatus", "How remote access stands", &[]),
+    ("server.remoteSettings", "The settings of remote access", &[]),
+    ("server.remoteTest", "Testing from outside", &[]),
+    ("server.p2pStatus", "How private connections stand", &[]),
+    ("server.p2pDevices", "Devices connected privately", &[]),
+    ("server.p2pInvite", "Who an invitation is for", &[]),
+    ("server.p2pJoin", "A code from a device", &[]),
+    ("server.p2pAddDevice", "A device to add", &[]),
+    ("server.p2pSettings", "The settings of private connections", &[]),
+    ("server.p2pAttempts", "Recent tries to connect", &[]),
+    ("server.notifyChannels", "Where notifications go", &[]),
+    ("server.notifyChoices", "What an administrator hears about", &[]),
+    ("server.notifyRecent", "An administrator's notifications", &[]),
 ];
 
 /// The source types, for the registry that answers them.
 pub(crate) static SOURCE_TYPES: LazyLock<Vec<&'static str>> = LazyLock::new(|| SOURCES.iter().map(|s| s.0).collect());
 
-/// The screens' data sources and commands, as a module's screens file would declare them. Register it with the
-/// screens so that pages may name them.
+/// The screens' data sources and commands, as a module's screens file would declare them, under the server's own name.
+/// Register it with the screens so that pages may name them and the commands are known.
 pub fn declaration() -> ModuleUi {
     let sources = SOURCES
         .iter()
@@ -187,12 +200,10 @@ pub fn declaration() -> ModuleUi {
             op: c.op.into(),
             label: c.label.into(),
             description: c.description.into(),
-            // The server's own handler runs it: there is no module route.
-            call: "server".into(),
             ..CommandSpec::default()
         })
         .collect();
-    ModuleUi { sdui: VERSION, module: "admin".into(), sources, commands, ..ModuleUi::default() }
+    ModuleUi { sdui: VERSION, module: wms_screens::SERVER.into(), sources, commands, ..ModuleUi::default() }
 }
 
 #[cfg(test)]
@@ -200,9 +211,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn commands_are_named_for_their_area() {
+    fn commands_are_bare_and_named_for_their_area() {
         for c in COMMANDS {
-            assert!(c.op.starts_with("admin."), "{}", c.op);
+            assert!(c.op.starts_with("admin.") && !c.op.contains(':'), "{}", c.op);
+            assert!(witty_screens::catalogue::command(c.op).is_none(), "{} is the catalogue's", c.op);
+        }
+        for (kind, _, _) in SOURCES {
+            assert!(kind.starts_with("server."), "{kind}");
         }
         let mut ops: Vec<&str> = COMMANDS.iter().map(|c| c.op).collect();
         ops.sort_unstable();

@@ -2145,6 +2145,11 @@ export interface RemoteEnded {
   ended: number
 }
 
+export interface UploadMade {
+  /** What the command is given as params.upload. */
+  upload: string
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -2174,6 +2179,8 @@ export interface ScreenParams {
   name?: string
   /** What is searched for. */
   q?: string
+  /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
+  tab?: string
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})
@@ -2292,6 +2299,8 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
+  lanDiscovery: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2322,6 +2331,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  lanDiscovery?: boolean
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -2730,6 +2740,9 @@ export const LIMITS = {
   RemoteTestStart: {
     address: { maxLength: 300 },
   },
+  UploadMade: {
+    upload: { minLength: 1, maxLength: 100 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -2745,6 +2758,7 @@ export const LIMITS = {
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
+    tab: { minLength: 1, maxLength: 100 },
   },
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },
@@ -2947,6 +2961,11 @@ export interface ResetMenuPersonalQuery {
 export interface GetPictureQuery {
   width: number
   height: number
+}
+
+/** What `uploadForCommand` can be asked. */
+export interface UploadForCommandQuery {
+  action: string
 }
 
 /** What `closeSyncRoom` can be asked. */
@@ -3523,6 +3542,9 @@ export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery
 
 /** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
+
+/** Send a file for a page's upload action, for its command to use. */
+export const uploadForCommand = (http: Http, query: UploadForCommandQuery, options?: Options): Promise<Response> => http.raw('POST', `/uploads${search(query)}`, undefined, options)
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)

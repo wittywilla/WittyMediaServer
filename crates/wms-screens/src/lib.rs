@@ -37,6 +37,10 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// The menu's own commands are recorded under this screen.
 pub const MENU: &str = "menu";
 
+/// The name the server's own areas declare their sources and commands under ([`Builder::declare`]). Their sources are
+/// `server.<name>`; their commands are bare, like the catalogue's.
+pub const SERVER: &str = "server";
+
 /// Answers some of the catalogue's data sources (its `type`s) for one person.
 pub trait Source: Send + Sync {
     /// The source types it answers.
@@ -113,8 +117,10 @@ struct Inner {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
-    /// The sources and commands areas declared, which pages may name.
+    /// The sources areas declared, which pages may name.
     declared: ws::ModuleSet,
+    /// The server's own commands areas declared, besides the catalogue's.
+    commands: HashMap<String, ws::catalogue::CommandSpec>,
     offered: Offered,
 }
 
@@ -151,8 +157,9 @@ impl Builder {
         self
     }
 
-    /// Declares the data sources and commands an area's pages name (`<area>.<name>`), the way a module's screens file
-    /// does, so that a page can use them and the renderer knows to ask for them.
+    /// Declares the data sources and commands an area's pages name, the way a module's screens file does, so that a
+    /// page can use them, the renderer knows to ask for them and `runCommand` knows the commands. The server's own
+    /// areas declare under [`SERVER`]: sources `server.<name>`, and bare commands that aren't the catalogue's.
     #[must_use]
     pub fn declare(mut self, ui: ws::ModuleUi) -> Self {
         self.declared.push(ui);
@@ -167,6 +174,7 @@ impl Builder {
             sources: self.sources,
             titles: self.titles,
             pages: self.pages,
+            commands: server_commands(&self.declared),
             declared: ws::ModuleSet::new(self.declared),
             offered: Offered::default(),
         }))
@@ -208,6 +216,10 @@ impl Screens {
                 libraries: &libraries,
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
+            // The open tab is the page's own state, which its Tabs read.
+            if let Some(tab) = vars.get("tab") {
+                ctx.params.insert("tab".into(), tab.clone());
+            }
             ctx.vars = vars;
             ctx.resolver = Some(&bridge);
             ctx.ui = Some(&inner.declared);
@@ -268,6 +280,17 @@ impl Screens {
         self.0.offered.has(session, screen, op) || self.0.offered.has(session, MENU, op)
     }
 
+    /// A command the server knows: one of the catalogue's, or one an area declared under [`SERVER`].
+    pub fn command(&self, op: &str) -> Option<&ws::catalogue::CommandSpec> {
+        ws::catalogue::command(op).or_else(|| self.0.commands.get(op))
+    }
+
+    /// The most megabytes the upload action `name` takes, when the page last sent to this session for `screen` offered
+    /// one of that name.
+    pub fn upload_limit(&self, session: i64, screen: &str, name: &str) -> Option<u64> {
+        self.0.offered.upload(session, screen, name)
+    }
+
     /// Forgets what a session was offered, when it ends.
     pub fn forget(&self, session: i64) {
         self.0.offered.forget(session);
@@ -319,18 +342,56 @@ fn number(s: Option<&String>) -> Result<i64, Error> {
     s.and_then(|s| s.parse().ok()).ok_or(Error::NotFound)
 }
 
-/// The commands a rendered page or menu offers: every action of type command, wherever it is.
+/// The server's own commands in what was declared under [`SERVER`]: bare names the catalogue doesn't have.
+fn server_commands(declared: &[ws::ModuleUi]) -> HashMap<String, ws::catalogue::CommandSpec> {
+    declared
+        .iter()
+        .filter(|ui| ui.module == SERVER)
+        .flat_map(|ui| &ui.commands)
+        .filter(|c| !c.op.is_empty() && !c.op.contains(':') && ws::catalogue::command(&c.op).is_none())
+        .map(|c| (c.op.clone(), c.clone()))
+        .collect()
+}
+
+/// What a rendered page or menu offers: the command of every action of type command, and of every upload (which runs
+/// its command once the file is sent), wherever it is.
 fn commands(json: &Value, into: &mut Vec<String>) {
+    walk(json, &mut |m| {
+        if matches!(m.get("type").and_then(Value::as_str), Some("command" | "upload"))
+            && let Some(op) = m.get("op").and_then(Value::as_str)
+        {
+            into.push(op.to_owned());
+        }
+    });
+}
+
+/// The upload actions a rendered page offers: each one's name, and the most megabytes it takes.
+fn uploads(json: &Value, into: &mut Vec<(String, u64)>) {
+    walk(json, &mut |m| {
+        if m.get("type").and_then(Value::as_str) == Some("upload")
+            && let Some(params) = m.get("params").and_then(Value::as_object)
+            && let Some(name) = params.get("name").and_then(Value::as_str).filter(|n| !n.is_empty())
+        {
+            let most = params.get("maxMb").and_then(Value::as_u64).unwrap_or(0);
+            into.push((name.to_owned(), most));
+        }
+    });
+}
+
+/// Calls `found` with every object in a document.
+fn walk(json: &Value, found: &mut impl FnMut(&serde_json::Map<String, Value>)) {
     match json {
         Value::Object(m) => {
-            if m.get("type").and_then(Value::as_str) == Some("command")
-                && let Some(op) = m.get("op").and_then(Value::as_str)
-            {
-                into.push(op.to_owned());
+            found(m);
+            for v in m.values() {
+                walk(v, &mut *found);
             }
-            m.values().for_each(|v| commands(v, into));
         }
-        Value::Array(a) => a.iter().for_each(|v| commands(v, into)),
+        Value::Array(a) => {
+            for v in a {
+                walk(v, &mut *found);
+            }
+        }
         _ => {}
     }
 }
@@ -349,5 +410,33 @@ mod tests {
         let mut found = Vec::new();
         commands(&page, &mut found);
         assert_eq!(found, ["watchLater.add", "watched.set"]);
+    }
+
+    #[test]
+    fn an_upload_offers_its_command_and_its_name() {
+        let page = json!({"items": [{"actions": [
+            {"type": "upload", "op": "backup.check", "params": {"name": "backup-file", "accept": ".zip", "maxMb": 512}},
+            {"type": "upload", "op": "x.y", "params": {"accept": ".zip"}}
+        ]}]});
+        let mut found = Vec::new();
+        commands(&page, &mut found);
+        assert_eq!(found, ["backup.check", "x.y"]);
+        let mut named = Vec::new();
+        uploads(&page, &mut named);
+        assert_eq!(named, [("backup-file".to_owned(), 512)]);
+    }
+
+    #[test]
+    fn the_server_declares_bare_commands_that_are_not_the_catalogue_s() {
+        let spec = |op: &str| ws::catalogue::CommandSpec { op: op.into(), ..Default::default() };
+        let server = ws::ModuleUi {
+            module: SERVER.into(),
+            commands: vec![spec("backup.run"), spec("refresh"), spec("other:thing")],
+            ..Default::default()
+        };
+        let module =
+            ws::ModuleUi { module: "wittyplay".into(), commands: vec![spec("loose.op")], ..Default::default() };
+        let found = server_commands(&[server, module]);
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["backup.run"]);
     }
 }

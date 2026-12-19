@@ -147,6 +147,11 @@ impl Problem {
         self.body.detail.clone().unwrap_or_else(|| self.body.title.clone())
     }
 
+    /// The fields of the request that are wrong, each with what is wrong with it; empty when it isn't about a field.
+    pub fn errors(&self) -> &[types::FieldError] {
+        self.body.errors.as_deref().unwrap_or_default()
+    }
+
     /// Adds more about it, fit to show.
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.body.detail = Some(detail.into());

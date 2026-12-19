@@ -186,7 +186,7 @@ async fn every_answer_keeps_to_the_limits() {
         .write(move |tx| {
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Books', 'books', 0)", [])?;
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (3, 'Private', 'movies', 0)", [])?;
-            let mut add = |library: i64, kind: &str, title: &str, age: i64, parent: Option<i64>| -> i64 {
+            let add = |library: i64, kind: &str, title: &str, age: i64, parent: Option<i64>| -> i64 {
                 tx.execute(
                     "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, runtime_ms,
                        added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4, lower(?4), ?5, 60000, 100, 0)",

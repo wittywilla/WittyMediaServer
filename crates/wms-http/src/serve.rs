@@ -371,7 +371,8 @@ mod tests {
     #[tokio::test]
     async fn http1_still_works_with_upgrades() {
         let port = port().await;
-        for alpn in [&[&b"http/1.1"[..]][..], &[]] {
+        let offers: [&[&[u8]]; 2] = [&[b"http/1.1"], &[]];
+        for alpn in offers {
             let (tls, chosen) = connect(&port, alpn).await;
             assert_eq!(chosen.as_deref(), alpn.first().copied());
             let (mut send, connection) = client1::handshake(TokioIo::new(tls)).await.unwrap();

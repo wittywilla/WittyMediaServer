@@ -106,14 +106,14 @@ the parity pages.
 | core | 395 | 0 | 56 | 0 | 42 | 297 |
 | library | 291 | 0 | 6 | 4 | 0 | 281 |
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
-| wittytv | 92 | 0 | 0 | 0 | 0 | 92 |
-| sdui | 84 | 0 | 0 | 0 | 0 | 84 |
+| wittytv | 92 | 91 | 0 | 0 | 0 | 1 |
+| sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 0 | 0 | 0 | 35 | 49 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **22** | **217** | **4** | **77** | **1179** |
+| **All** | **1499** | **141** | **217** | **4** | **77** | **1060** |
 
-By kind: route 666 unmatched of 749, setting 224 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 569 unmatched of 749, setting 204 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
 
 ### Folders
 
@@ -127,17 +127,17 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 244 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 177 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 84 |  |
+| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 34 | 17 | 64 | 0 | 95 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
-| `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 1 |  |
+| `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
 | `internal/ffmpeg` | 30 | library | 32 | 2 | 1 | 0 | 0 |  |
 | `internal/diagnose` | 29 | system | 0 | 4 | 11 | 0 | 9 |  |
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
-| `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 3 |  |
-| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 87 |  |
+| `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
+| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 1 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |

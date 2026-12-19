@@ -99,6 +99,8 @@ async fn tiny_http() -> (u16, mpsc::UnboundedReceiver<String>) {
 struct Run {
     input: DuplexStream,
     events: mpsc::UnboundedReceiver<Event>,
+    /// Events read while waiting for something else, looked at first by the next wait.
+    kept: std::collections::VecDeque<Event>,
     done: tokio::task::JoinHandle<std::io::Result<()>>,
 }
 
@@ -125,7 +127,7 @@ async fn start_helper_with(secret: &str, options: server::Options) -> Run {
             }
         }
     });
-    let mut run = Run { input, events, done };
+    let mut run = Run { input, events, kept: std::collections::VecDeque::new(), done };
     run.input.write_all(format!("{secret}\n").as_bytes()).await.expect("secret");
     run
 }
@@ -138,6 +140,12 @@ impl Run {
 
     async fn maybe<T>(&mut self, seconds: u64, mut pick: impl FnMut(&Event) -> Option<T>) -> Option<T> {
         let mut seen = Vec::new();
+        while let Some(event) = self.kept.pop_front() {
+            if let Some(found) = pick(&event) {
+                return Some(found);
+            }
+            seen.push(format!("{event:?}"));
+        }
         let end = Instant::now() + Duration::from_secs(seconds);
         loop {
             let left = end.saturating_duration_since(Instant::now());
@@ -170,10 +178,13 @@ impl Run {
             self.send(&Command::Addrs).await;
             tokio::time::sleep(Duration::from_millis(100)).await;
             while let Ok(event) = self.events.try_recv() {
-                if let Event::Addrs(a) = event
-                    && let Some(first) = a.addrs.iter().find(|a| a.contains("/127.0.0.1/tcp/"))
-                {
-                    return first.parse().expect("an address");
+                match event {
+                    Event::Addrs(a) => {
+                        if let Some(first) = a.addrs.iter().find(|a| a.contains("/127.0.0.1/tcp/")) {
+                            return first.parse().expect("an address");
+                        }
+                    }
+                    other => self.kept.push_back(other),
                 }
             }
         }

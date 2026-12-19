@@ -130,21 +130,23 @@ impl RelayLimits {
             max_height: i64::from(self.max_height),
             data_mib: int(self.data_mib),
             minutes: int(self.minutes),
-            servers: int(self.servers as u64),
-            circuits: int(self.circuits as u64),
+            servers: i64::try_from(self.servers).unwrap_or(i64::MAX),
+            circuits: i64::try_from(self.circuits).unwrap_or(i64::MAX),
             ..Offer::default()
         }
         .cleaned()
     }
 
     fn config(&self) -> relay::Config {
-        let mut c = relay::Config::default();
-        c.max_reservations = self.servers;
-        c.max_reservations_per_peer = 1;
-        c.max_circuits_per_peer = self.circuits;
-        c.max_circuits = self.servers.saturating_mul(self.circuits);
-        c.max_circuit_duration = Duration::from_secs(self.minutes.saturating_mul(60));
-        c.max_circuit_bytes = self.data_mib.saturating_mul(1 << 20);
+        let c = relay::Config {
+            max_reservations: self.servers,
+            max_reservations_per_peer: 1,
+            max_circuits_per_peer: self.circuits,
+            max_circuits: self.servers.saturating_mul(self.circuits),
+            max_circuit_duration: Duration::from_secs(self.minutes.saturating_mul(60)),
+            max_circuit_bytes: self.data_mib.saturating_mul(1 << 20),
+            ..relay::Config::default()
+        };
         // Go held a place for at most two servers behind one address. libp2p counts places asked for instead: two at
         // once, and one more every half hour, which is what two servers renewing their places need.
         c.reservation_rate_per_ip(NonZeroU32::MIN.saturating_add(1), Duration::from_secs(1800))

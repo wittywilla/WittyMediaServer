@@ -299,9 +299,6 @@ pub(crate) fn hex(b: &[u8]) -> String {
 
 /// Settings named like they hold a secret, and the server's identity.
 pub(crate) fn is_secret_setting(key: &str, listed: &[String]) -> bool {
-    if key.starts_with("schema.") {
-        return false;
-    }
     let k = key.to_lowercase();
     listed.iter().any(|l| l == key)
         || ["key", "secret", "token", "password", "passwd", "pin", "credential", "agents"]
@@ -547,7 +544,7 @@ fn copy_database(
         let keep = table_part(t).is_some_and(|p| parts.contains(&p)) && !parts::never(t);
         if t == "settings" {
             if !keep {
-                c.execute("DELETE FROM settings WHERE key NOT LIKE 'schema.%'", [])?;
+                c.execute("DELETE FROM settings", [])?;
             }
         } else if !keep {
             c.execute_batch(&format!("DELETE FROM \"{t}\""))?;

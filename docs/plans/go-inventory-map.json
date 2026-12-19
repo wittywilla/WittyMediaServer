@@ -1,10 +1,160 @@
 {
+  "env GOGC": "compat",
+  "env GOMEMLIMIT": {
+    "covered-by": "wms-config variable WITTY_MEMORY_LIMIT (the memory-limit key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "a limit on the server's own work, not Go's collector"
+  },
+  "env OneDrive": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveCommercial": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveConsumer": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env WMS_ALLOW_NETWORK_PATHS": {
+    "covered-by": "wms-config variable WITTY_ALLOW_NETWORK_PATHS (the allow-network-paths key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_CACHE_DIR": {
+    "covered-by": "wms-config variable WITTY_CACHE_DIR (the cache-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_DEV": {
+    "covered-by": "wms-config variable WITTY_DEV (--dev) + crates/wms-config/src/tests.rs defaults_need_no_file",
+    "differs": "serves the web app from web/dist on disk"
+  },
+  "env WMS_DOCUMENTS_DIR": {
+    "covered-by": "wms-config variable WITTY_DOCUMENTS_DIR + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop"
+  },
+  "env WMS_GAMING_CUSTOM_CORES": {
+    "covered-by": "wms-config variable WITTY_GAMING_CUSTOM_CORES (the gaming-custom-cores key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_GAMING_NO_CUSTOM_CORES": {
+    "covered-by": "WITTY_GAMING_CUSTOM_CORES=0 (--gaming-custom-cores=false) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "one switch, on or off, instead of a pair"
+  },
+  "env WMS_JAVA": {
+    "covered-by": "wms-config variable WITTY_JAVA (the java-path key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LISTEN": {
+    "covered-by": "wms-config variable WITTY_LISTEN (the listen key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG": {
+    "covered-by": "wms-config variable WITTY_LOG (the log-level key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG_DIR": {
+    "covered-by": "wms-config variable WITTY_LOG_DIR (the log-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_CONNECTIONS": {
+    "covered-by": "wms-config variable WITTY_MAX_CONNECTIONS (the max-connections key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_TRANSCODES": {
+    "covered-by": "wms-config variable WITTY_MAX_TRANSCODES (the max-transcodes key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_METADATA_DIR": {
+    "covered-by": "wms-config variable WITTY_METADATA_DIR (the metadata-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_NO_BROWSER": {
+    "covered-by": "wms-config variable WITTY_NO_BROWSER + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is"
+  },
+  "env WMS_P2P_PORT": {
+    "covered-by": "wms-config variable WITTY_P2P_PORT (the p2p-port key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_POINTER_FILE": {
+    "covered-by": "wms-config variable WITTY_POINTER_FILE + crates/wms-config/src/location.rs the_pointer_wins_and_a_missing_folder_stops_the_start"
+  },
+  "env WMS_PUBLIC_URL": {
+    "covered-by": "wms-config variable WITTY_PUBLIC_URL (the public-url key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_REMOTE_ACCESS": {
+    "covered-by": "wms-config variable WITTY_REMOTE_ACCESS (the remote-access key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_SETUP_FROM_HOME": {
+    "covered-by": "wms-config variable WITTY_SETUP_FROM_HOME (the setup-from-home key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_STEM_SEPARATOR": {
+    "covered-by": "wms-config variable WITTY_STEM_SEPARATOR (the stem-separator key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TEST_CATALOG": "compat",
+  "env WMS_TRANSCODE_DIR": {
+    "covered-by": "wms-config variable WITTY_TRANSCODE_DIR (the transcode-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TRUSTED_PROXIES": {
+    "covered-by": "wms-config variable WITTY_TRUSTED_PROXIES (the trusted-proxies key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_WATCH_STDIN": {
+    "covered-by": "wms-config variable WITTY_WATCH_STDIN, which the tray sets + crates/wittymediaserver-tray/src/launcher.rs the_server_is_told_why_and_its_end_is_reported"
+  },
+  "event update": {
+    "covered-by": "GET /events kind tasks (what a person may see of the tasks, as they change) + crates/wms-http/tests/flows.rs live_events_reach_only_those_they_are_for",
+    "differs": "every kind of change comes on the one stream"
+  },
+  "flag wittymediaserver bluray": "compat",
+  "flag wittymediaserver cd": "compat",
+  "flag wittymediaserver disc": "compat",
+  "flag wittymediaserver dvd": "compat",
+  "hostcall stream.Manager.StopAll": "compat",
+  "job task-type:module": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "a call, not a task with progress"
+  },
+  "route DELETE /api/module-uploads/{}": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "nothing is kept between upload and install, so there is nothing to discard"
+  },
   "route DELETE /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
     "differs": "downloaded files stay when a show goes"
   },
   "route DELETE /api/radio/{}": {
     "covered-by": "WittyRadio command wittyradio:station.remove + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route DELETE /api/users/{}": {
+    "covered-by": "DELETE /accounts/{accountId}; its sign-ins end with it + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "the last administrator and one's own account can't be deleted"
+  },
+  "route GET /api/auth/pair/{}": {
+    "covered-by": "POST /pairings/{pairingId}/claim (the device asks whether it was answered) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/info": {
+    "covered-by": "POST /pairings/find (an adult types the code and sees which device asks) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/pin": {
+    "covered-by": "the code POST /pairings returns, shown on the device and typed on the approving one + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/capabilities": {
+    "covered-by": "GET /server (product, name with its colours, id, API version, server version for signed-in people, setupRequired) + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge",
+    "differs": "playback profiles and the item kinds come with playback; the key to pin comes with the identity proof"
+  },
+  "route GET /api/me/limits": {
+    "covered-by": "GET /accounts/{accountId}/limits for one's own account + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "the app reads the limits and draws what is off; the server sends no feature list"
+  },
+  "route GET /api/me/screen-time": {
+    "covered-by": "GET /accounts/{accountId}/screen-time + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
+  "route GET /api/parental/pin": {
+    "covered-by": "GET /settings parentsPinSet (the PIN itself is never shown) + crates/wms-http/tests/flows.rs switching_profile"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
@@ -13,6 +163,9 @@
   "route GET /api/podcasts/search": {
     "covered-by": "WittyRadio command wittyradio:podcast.search (the podcast directory, plus the open index with an admin's keys) + podcast_search::the_open_index_is_signed_and_merged_without_duplicates",
     "differs": "adds an optional second directory, merged"
+  },
+  "route GET /api/profiles/household": {
+    "covered-by": "GET /profiles (who the sign-in screen shows) and GET /accounts (who an adult looks after) + crates/wms-http/tests/flows.rs whos_watching"
   },
   "route GET /api/radio": {
     "covered-by": "WittyRadio source of stations (GET /stations) with each person's last played + tests::what_a_person_last_played_is_theirs_alone",
@@ -38,12 +191,54 @@
     "covered-by": "WittyRadio route GET /stations/{id}/stream (relayed as sound, ICY titles taken out) + tests::a_station_is_relayed_as_sound_and_never_as_a_page",
     "differs": "records the play in the person's history"
   },
+  "route GET /api/setup/post-update": {
+    "covered-by": "wittymediaserver setup --post-update lists what waits + crates/wms-server/tests/cli.rs setup_after_an_update_says_nothing_waits_on_a_fresh_folder",
+    "differs": "a terminal, not a web page; no module host lists modules yet, so none ever waits"
+  },
+  "route GET /api/users": {
+    "covered-by": "GET /accounts (the people a viewer may see: everyone to an administrator, themselves and the kids they look after to an adult) + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "route POST /api/auth/pair": {
+    "covered-by": "POST /pairings + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route POST /api/auth/pair/{}/approve": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve true + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "approving an administrator's sign-in takes the password again"
+  },
+  "route POST /api/auth/pair/{}/deny": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve false + crates/wms-http/tests/flows.rs a_code_can_be_refused_or_taken_back"
+  },
+  "route POST /api/login": {
+    "covered-by": "POST /sessions (password, tap profile, two-factor code) + crates/wms-http/tests/flows.rs signing_in_and_out",
+    "differs": "adds two-factor sign-in and slows guessing down"
+  },
+  "route POST /api/logout": {
+    "covered-by": "DELETE /sessions/{sessionId} (current) + crates/wms-http/tests/flows.rs signing_in_and_out"
+  },
+  "route POST /api/module-uploads": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step: the package is checked and installed, nothing waits to be confirmed"
+  },
+  "route POST /api/module-uploads/{}/install": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step with the upload"
+  },
+  "route POST /api/modules/{}/disable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled false + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called"
+  },
+  "route POST /api/modules/{}/enable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled true and the capabilities agreed to + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "agreeing to what it asks for is part of turning it on"
+  },
   "route POST /api/podcasts": {
     "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
     "differs": "an SDUI command, not a REST route"
   },
   "route POST /api/podcasts/{}/refresh": {
     "covered-by": "WittyRadio command wittyradio:feed.refresh and job podcasts-refresh + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates"
+  },
+  "route POST /api/profiles/switch": {
+    "covered-by": "POST /sessions/switch + crates/wms-http/tests/flows.rs switching_profile"
   },
   "route POST /api/radio": {
     "covered-by": "WittyRadio command wittyradio:station.add + tests::stations_are_added_by_address_and_from_playlists_and_removed"
@@ -64,9 +259,174 @@
   "route POST /api/radio/{}/lookup": {
     "covered-by": "WittyRadio command wittyradio:station.lookup + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
   },
+  "route POST /api/setup": {
+    "covered-by": "POST /setup/account + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "from outside the home network the code the server shows is needed"
+  },
+  "route POST /api/setup/complete": {
+    "covered-by": "the first account ends setup: GET /server says setupRequired is false + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "no separate finishing step; the wizard's later pages use the ordinary routes"
+  },
+  "route POST /api/setup/post-update/finish": {
+    "covered-by": "wittymediaserver setup --post-update --finish + crates/wms-update/src/post_update.rs options_run_in_the_order_given_then_finish",
+    "differs": "a terminal, not a web page"
+  },
+  "route POST /api/users": {
+    "covered-by": "POST /accounts + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "an administrator account asks for the password again; kids and guests may have none"
+  },
+  "route POST /api/users/{}/screen-time/extra": {
+    "covered-by": "POST /accounts/{accountId}/screen-time/extra + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
+  "route PUT /api/parental/pin": {
+    "covered-by": "PATCH /settings parentsPin (4 to 12 digits, empty takes it away) + crates/wms-http/tests/flows.rs switching_profile",
+    "differs": "used when a kept-on-device child leaves the device"
+  },
   "route PUT /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
     "differs": "an SDUI command"
+  },
+  "route PUT /api/settings": {
+    "covered-by": "PATCH /settings (all of a change, or none) + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
+  },
+  "route PUT /api/users/{}/access": {
+    "covered-by": "PUT /accounts/{accountId}/limits + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "one Limits document: ages by kind, libraries, genres, tags, titles, time rules, features turned off"
+  },
+  "route PUT /api/users/{}/password": {
+    "covered-by": "PUT /accounts/{accountId}/password (and DELETE for a child's) + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "changing an administrator's password takes a confirmed session"
+  },
+  "route PUT /api/users/{}/profile": {
+    "covered-by": "PUT /accounts/{accountId} (name, display name, picture) + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "setting brandColouring": {
+    "covered-by": "PATCH /settings nameColouring + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandMark": {
+    "covered-by": "PATCH /settings nameMark + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandName": {
+    "covered-by": "PATCH /settings serverName + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
+  },
+  "setting brandSpans": {
+    "covered-by": "PATCH /settings nameSpans + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting config.allowNetworkPaths": {
+    "covered-by": "wms-config key allow-network-paths of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.cacheDir": {
+    "covered-by": "wms-config key cache-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.dataDir": {
+    "covered-by": "wms-config key data-dir (flag, WITTY_DATA_DIR, pointer file, the system's folder) of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_data_folder_is_chosen_in_order",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffmpeg": {
+    "covered-by": "wms-config key ffmpeg of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffprobe": {
+    "covered-by": "wms-config key ffprobe of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.gamingCustomCores": {
+    "covered-by": "wms-config key gaming-custom-cores of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.javaPath": {
+    "covered-by": "wms-config key java-path of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.listen": {
+    "covered-by": "wms-config key listen of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logDir": {
+    "covered-by": "wms-config key log-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logLevel": {
+    "covered-by": "wms-config key log-level of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxConnections": {
+    "covered-by": "wms-config key max-connections of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxTranscodes": {
+    "covered-by": "wms-config key max-transcodes of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.metadataDir": {
+    "covered-by": "wms-config key metadata-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.openBrowser": {
+    "covered-by": "wms-config key open-browser of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.p2pPort": {
+    "covered-by": "wms-config key p2p-port of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.portable": {
+    "covered-by": "wms-config key a config.toml beside the program makes the server portable of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_search_order_picks_the_first_file",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.publicUrl": {
+    "covered-by": "wms-config key public-url of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.remoteAccess": {
+    "covered-by": "wms-config key remote-access of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.setupFromHome": {
+    "covered-by": "wms-config key setup-from-home of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.stemSeparator": {
+    "covered-by": "wms-config key stem-separator of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.transcodeDir": {
+    "covered-by": "wms-config key transcode-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.trustedProxies": {
+    "covered-by": "wms-config key trusted-proxies of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting kidsManagedBy": {
+    "covered-by": "PATCH /settings adultsManageKids + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "setting lastRunVersion": {
+    "covered-by": "post_update::LAST_RUN_VERSION kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
+  },
+  "setting logFlight": {
+    "covered-by": "PUT /logs flight + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting logTrace": {
+    "covered-by": "PUT /logs trace + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting loginStyle": {
+    "covered-by": "PATCH /settings signInScreen (profiles or names) + crates/wms-http/tests/flows.rs whos_watching"
+  },
+  "setting pairRequirePin": {
+    "covered-by": "every pairing needs its code typed on an approving device + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "always on; no switch to turn it off"
+  },
+  "setting parentalPin": {
+    "covered-by": "PATCH /settings parentsPin, kept hashed as a password is + crates/wms-http/tests/flows.rs switching_profile"
+  },
+  "setting postUpdateFrom": {
+    "covered-by": "post_update::POST_UPDATE_FROM kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
+  },
+  "setting profilesRemote": {
+    "covered-by": "PATCH /settings profilesAway + crates/wms-http/tests/flows.rs whos_watching"
   },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
@@ -75,5 +435,17 @@
   "setting radioDirectory": {
     "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting schema.games": "compat",
+  "setting schema.libtranscode": "compat",
+  "setting schema.metadata": "compat",
+  "setting schema.music": "compat",
+  "setting schema.wittytv": "compat",
+  "setting settings.ini.port": {
+    "covered-by": "PUT /network and the port key of config.toml + crates/wms-http/tests/flows.rs the_port_is_chosen_for_the_next_start",
+    "differs": "config.toml replaces settings.ini"
+  },
+  "setting setupDone": {
+    "covered-by": "an account exists: GET /server setupRequired + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere"
   }
 }

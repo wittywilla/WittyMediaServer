@@ -3,8 +3,7 @@
 
 //! Content ratings as ages: what a certificate from a film, television, game or music
 //! board means in years, which countries' certificates are known, and the rating steps
-//! parents choose a limit from. Where the Go server read the country from a global, the
-//! country is passed in here.
+//! parents choose a limit from. The country is passed in, never read from a global.
 
 /// Lowest age a rating stands for, in years, or `None` when it is unknown or not decided.
 type Age = Option<u8>;

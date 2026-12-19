@@ -7,7 +7,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{Core, Error, Limits, Viewer, clean_name, events::Change, now};
 
-/// What a library holds. The words are 0.9's. What each kind scans is the library's own (wms-scan); a kind that a
+/// What a library holds. What each kind scans is the library's own (wms-scan); a kind that a
 /// module looks after still needs its word, so the module's library can be made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryKind {

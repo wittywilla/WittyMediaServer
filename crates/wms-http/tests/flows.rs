@@ -203,7 +203,7 @@ async fn libraries() {
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
-    // Every kind 0.9 had, modules' included, can be made and reads back the same.
+    // Kinds that modules look after can be made and read back the same.
     for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
         let made =
             owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();

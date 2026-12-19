@@ -142,7 +142,7 @@ pub(crate) fn copy_into_clean(
     if id != 0x5749_5459 {
         return Err(refused(
             crate::DB_ENTRY,
-            "it isn't one of WittyMediaServer's databases, or it was made before 0.10",
+            "it isn't one of WittyMediaServer's databases",
         ));
     }
     let steps = create::area_steps(&old).map_err(|_| refused(crate::DB_ENTRY, "it doesn't say which version it is"))?;
@@ -269,9 +269,6 @@ pub(crate) fn sanitize_settings(c: &Connection, protected: bool, said: &mut Said
     };
     let (mut places, mut offs, mut addrs) = (vec![], vec![], vec![]);
     for (k, v) in all {
-        if k.starts_with("schema.") {
-            continue;
-        }
         let n = create::normal(&k);
         let drop = if ALWAYS_DROPPED.contains(&n.as_str()) {
             offs.push(k.clone());

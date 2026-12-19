@@ -9172,6 +9172,68 @@ impl Validate for PlaybackKind {
     }
 }
 
+/// `Canvas`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Canvas {
+    /// `available`
+    pub available: bool,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<i64>,
+    /// `durationMs`
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// Where the clip is, for getCanvasFile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl Validate for Canvas {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `CanvasRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CanvasRequest {
+    /// Where in the video the clip starts. Left out, a quarter of the way in: past the logos and titles, before any ending.
+    #[serde(rename = "startMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<i64>,
+    /// How long the clip is. Left out, what this machine makes.
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    /// Blend the end into the start. On when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossfade: Option<bool>,
+    /// Another title whose video to cut from.
+    #[serde(rename = "fromId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_id: Option<String>,
+}
+
+impl Validate for CanvasRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.start_ms {
+            check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
+        }
+        if let Some(v) = &self.duration_ms {
+            check::range(i64::from(*v), Some(2000), Some(15000), &format!("{at}/durationMs"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `PlaybackChapter`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaybackChapter {

@@ -1063,6 +1063,28 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
     }
 
+    /// Whether a title has a canvas, the short looping clip behind its page, and what it is like.
+    pub async fn get_canvas(&self, item_id: &str) -> Result<Canvas, Error> {
+        self.send(Method::GET, path(&["items", item_id, "canvas"])?, None::<&()>).await
+    }
+
+    /// Cut a canvas from a video, as a task that can be watched and cancelled.
+    pub async fn make_canvas(&self, item_id: &str, body: &CanvasRequest) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["items", item_id, "canvas"])?, Some(body)).await
+    }
+
+    /// Remove a title's canvas.
+    pub async fn delete_canvas(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "canvas"])?, None::<&()>).await
+    }
+
+    /// The canvas clip, in pieces when a Range header asks for them.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_canvas_file_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "canvas", "file"])
+    }
+
     /// Stop. Its addresses end at once, and so does any transcoding.
     pub async fn stop_playback(&self, playback_id: &str, query: &StopPlaybackQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["playbacks", playback_id])?, query)?, None::<&()>).await

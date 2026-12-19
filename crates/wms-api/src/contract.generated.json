@@ -7079,6 +7079,145 @@
         }
       }
     },
+    "/items/{itemId}/canvas": {
+      "get": {
+        "operationId": "getCanvas",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Whether a title has a canvas, the short looping clip behind its page, and what it is like.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The canvas, or that there is none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "makeCanvas",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Cut a canvas from a video, as a task that can be watched and cancelled.",
+        "description": "A few seconds cut from the title's own video, or from the video of fromId (a song's from its music video), silent, small and joined end to start so it loops without a jump. It replaces one made before. Only songs, videos and discs have one. The task is answered at once; its progress is the task's. 503 when this server's FFmpeg has no H.264 encoder, 409 when the source isn't a video.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4096,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The task that makes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCanvas",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Remove a title's canvas.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/canvas/file": {
+      "get": {
+        "operationId": "getCanvasFile",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The canvas clip, in pieces when a Range header asks for them.",
+        "description": "An MP4 of H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is fetched again.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/playbacks/{playbackId}": {
       "delete": {
         "operationId": "stopPlayback",
@@ -16605,6 +16744,63 @@
           "live",
           "other"
         ]
+      },
+      "Canvas": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the clip is, for getCanvasFile."
+          }
+        }
+      },
+      "CanvasRequest": {
+        "type": "object",
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Where in the video the clip starts. Left out, a quarter of the way in: past the logos and titles, before any ending."
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 2000,
+            "maximum": 15000,
+            "description": "How long the clip is. Left out, what this machine makes."
+          },
+          "crossfade": {
+            "type": "boolean",
+            "description": "Blend the end into the start. On when left out."
+          },
+          "fromId": {
+            "type": "string",
+            "description": "Another title whose video to cut from."
+          }
+        }
       },
       "PlaybackChapter": {
         "type": "object",

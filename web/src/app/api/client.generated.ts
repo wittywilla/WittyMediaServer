@@ -2389,6 +2389,27 @@ export interface Playback {
 /** What is playing, so a player knows how to show it. */
 export type PlaybackKind = 'music' | 'film' | 'episode' | 'clip' | 'recording' | 'live' | 'other' | (string & {})
 
+export interface Canvas {
+  available: boolean
+  sizeBytes?: number
+  durationMs?: number
+  width?: number
+  height?: number
+  /** Where the clip is, for getCanvasFile. */
+  url?: string
+}
+
+export interface CanvasRequest {
+  /** Where in the video the clip starts. Left out, a quarter of the way in: past the logos and titles, before any ending. */
+  startMs?: number
+  /** How long the clip is. Left out, what this machine makes. */
+  durationMs?: number
+  /** Blend the end into the start. On when left out. */
+  crossfade?: boolean
+  /** Another title whose video to cut from. */
+  fromId?: string
+}
+
 export interface PlaybackChapter {
   startMs: number
   endMs: number
@@ -3275,6 +3296,10 @@ export const LIMITS = {
   NextUp: {
     countdownSec: { minimum: 0 },
     showAtMs: { minimum: 0 },
+  },
+  CanvasRequest: {
+    startMs: { minimum: 0 },
+    durationMs: { minimum: 2000, maximum: 15000 },
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },
@@ -4493,6 +4518,25 @@ export const renewOffline = (http: Http, body: RenewOffline, options?: Options):
 
 /** Say what this device can play, and get the best way to play the title on it. */
 export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${segment(itemId)}/playback`, body, options)
+
+/** Whether a title has a canvas, the short looping clip behind its page, and what it is like. */
+export const getCanvas = (http: Http, itemId: string, options?: Options): Promise<Canvas> => http.json('GET', `/items/${segment(itemId)}/canvas`, undefined, options)
+
+/** Cut a canvas from a video, as a task that can be watched and cancelled. */
+export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
+
+/** Remove a title's canvas. */
+export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
+
+/**
+ * The canvas clip, in pieces when a Range header asks for them.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCanvasFilePath = (itemId: string): string => `/items/${segment(itemId)}/canvas/file`
+
+/** The canvas clip, in pieces when a Range header asks for them. */
+export const getCanvasFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getCanvasFilePath(itemId), undefined, options)
 
 /** Stop. Its addresses end at once, and so does any transcoding. */
 export const stopPlayback = (http: Http, playbackId: string, query?: StopPlaybackQuery, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}${search(query)}`, undefined, options)

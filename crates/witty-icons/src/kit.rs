@@ -225,12 +225,6 @@ impl Kit {
         vec![back, body, front]
     }
 
-    /// The tvOS icon flattened.
-    pub(crate) fn tv_icon(&self, p: Product, w: f64, h: f64) -> Art {
-        let l = self.tv_layers(p, w, h);
-        l[2].over(&l[1].over(&l[0]))
-    }
-
     /// A 16 by 9 launcher banner (Android TV's 320 by 180): the mark and the app's name on the app's background.
     pub(crate) fn banner(&self, p: Product, w: f64, h: f64) -> Art {
         let m = self.mark(p, 0);

@@ -230,11 +230,6 @@ impl Art {
     pub(crate) fn png(&self, w: usize, h: usize) -> Vec<u8> {
         crate::image::encode_png(&self.image(w, h))
     }
-
-    /// Every layer painted in one colour: the monochrome versions.
-    pub(crate) fn recoloured(&self, c: Colour) -> Art {
-        Art { w: self.w, h: self.h, layers: self.layers.iter().map(|l| Layer { path: l.path.clone(), paint: fill(c) }).collect() }
-    }
 }
 
 // ---- Vector ----

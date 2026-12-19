@@ -225,30 +225,9 @@ pub trait Issuer: Send + Sync {
     fn issue<'a>(&'a self, req: IssueRequest<'a>) -> BoxFuture<'a, Result<Issued, String>>;
 }
 
-/// Used when this build has no Let's Encrypt client.
-#[cfg(not(feature = "acme"))]
-struct NoIssuer;
-
-#[cfg(not(feature = "acme"))]
-impl Issuer for NoIssuer {
-    fn issue<'a>(&'a self, _: IssueRequest<'a>) -> BoxFuture<'a, Result<Issued, String>> {
-        Box::pin(async {
-            Err("this build of the server can't get Let's Encrypt certificates. Use your own certificate instead."
-                .to_string())
-        })
-    }
-}
-
-/// The issuer to use when none is given: Let's Encrypt if this build has it.
+/// The issuer to use when none is given: Let's Encrypt.
 fn default_issuer() -> Arc<dyn Issuer> {
-    #[cfg(feature = "acme")]
-    {
-        Arc::new(crate::acme::LetsEncrypt::production())
-    }
-    #[cfg(not(feature = "acme"))]
-    {
-        Arc::new(NoIssuer)
-    }
+    Arc::new(crate::acme::LetsEncrypt::production())
 }
 
 // ---------------------------------------------------------------- choosing the certificate
@@ -439,7 +418,8 @@ impl Https {
 
     async fn start(&self, run: &mut Running, cfg: HttpsConfig) -> Result<(), HttpsError> {
         let resolver = Arc::new(Resolver::new(self.reload_every));
-        let mut alpn: Vec<Vec<u8>> = vec![b"http/1.1".to_vec()];
+        // HTTP/2 first for whoever speaks it, then HTTP/1.1; the HTTP layer serves both.
+        let mut alpn: Vec<Vec<u8>> = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         match cfg.mode {
             HttpsMode::Cert => {
                 let ck = certs::load_files(&cfg.cert_file, &cfg.key_file)?;

@@ -73,7 +73,7 @@ async fn a_server_without_backups_says_so() {
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, server.data.join("config.toml"));
     let app = wms_http::App::new(server.core.clone(), "bare".into(), network);
-    tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+    tokio::spawn(wms_http::serve(listener, app.router(), None, std::future::pending()));
     let token = server.token("owner").await;
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .build_http::<http_body_util::Full<Bytes>>();
@@ -373,7 +373,7 @@ async fn an_upload_bigger_than_the_room_is_refused() {
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
     let app = wms_http::App::new(core, "full".into(), network).backup(service);
-    tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+    tokio::spawn(wms_http::serve(listener, app.router(), None, std::future::pending()));
     let url = format!("http://{address}{}/backup/restore/upload", witty_client_api::BASE_PATH);
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .build_http::<http_body_util::Full<Bytes>>();

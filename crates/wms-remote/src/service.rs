@@ -19,6 +19,7 @@ use wms_db::{Db, rusqlite::OptionalExtension};
 
 use crate::{
     certs::now_unix,
+    connlimit::ConnLimit,
     https::{Accepted, Handler, Https, HttpsError, HttpsStatus},
     ifaces::{self, VpnAddr},
     portmap::{self, Holder, HolderStatus, Options, Probe, Proto, Want},
@@ -245,6 +246,8 @@ struct Inner {
     listen: SocketAddr,
     start: RemoteConfig,
     https: Https,
+    /// The limits on open connections, shared by the home port and the encrypted one.
+    conns: ConnLimit,
     holder: Holder,
     /// What the encrypted port hands its connections to; the HTTP layer sets it once its router exists.
     handler: Arc<RwLock<Option<Handler>>>,
@@ -290,12 +293,15 @@ impl Service {
         });
         let options = Options { ipv6: true, ..Options::default() };
         let state = Arc::new(NetState::build(RemoteSettings::default(), &start));
+        let conns = ConnLimit::with_total(crate::connlimit::DEFAULT_TOTAL);
+        conns.set_policy(Arc::new(state.policy.clone()));
         Service {
             inner: Arc::new(Inner {
                 db,
                 listen,
                 start,
-                https: Https::new(hand_on, data_dir),
+                https: Https::new(hand_on, data_dir).with_connections(conns.clone()),
+                conns,
                 holder: Holder::new(options),
                 handler,
                 state: RwLock::new(state),
@@ -311,6 +317,12 @@ impl Service {
     /// Says what to do with a connection the encrypted port has accepted. The HTTP layer calls this once.
     pub fn set_handler(&self, handler: Handler) {
         *self.inner.handler.write().unwrap_or_else(PoisonError::into_inner) = Some(handler);
+    }
+
+    /// The limits on open connections. The home port counts its connections here too, and the server sets the total
+    /// from its Max connections setting; the owner's trusted proxies and home networks come from the saved choices.
+    pub fn connections(&self) -> &ConnLimit {
+        &self.inner.conns
     }
 
     /// Looks for the router in another way than the usual one: asking the network. For tests.
@@ -394,6 +406,7 @@ impl Service {
     async fn apply(&self, settings: RemoteSettings) -> String {
         let state = Arc::new(NetState::build(settings, &self.inner.start));
         *self.inner.state.write().unwrap_or_else(PoisonError::into_inner) = state.clone();
+        self.inner.conns.set_policy(Arc::new(state.policy.clone()));
         let host =
             if self.inner.listen.ip().is_unspecified() { String::new() } else { self.inner.listen.ip().to_string() };
         let error = match self.inner.https.apply(state.https_config(&host)).await {

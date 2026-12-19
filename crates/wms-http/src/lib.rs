@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod files;
 mod folders;
 mod network;
 mod pages;
@@ -132,6 +133,12 @@ impl App {
     /// server's routes.
     pub fn remote(self, service: wms_remote::service::Service) -> App {
         App { remote: Some(service), ..self }
+    }
+
+    /// The limits on open connections that [`serve`] should keep to: remote access's, which the encrypted port also
+    /// counts against, or none without remote access.
+    pub fn connections(&self) -> Option<wms_remote::connlimit::ConnLimit> {
+        self.remote.as_ref().map(|remote| remote.connections().clone())
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

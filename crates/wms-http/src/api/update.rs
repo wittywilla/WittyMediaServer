@@ -5,10 +5,8 @@
 
 use std::time::Duration;
 
-use axum::{body::Body, response::Response};
-use bytes::Bytes;
+use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
-use tokio::io::AsyncReadExt;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::UpdateApi};
 use wms_update as up;
@@ -18,8 +16,6 @@ use crate::{App, Caller};
 
 /// An answer to a check is reused for this long, so the button can't be used to flood GitHub.
 const REUSE_CHECK: Duration = Duration::from_secs(60);
-/// The installer is sent in pieces this big.
-const PIECE: usize = 64 << 10;
 
 impl App {
     fn updating(&self) -> Result<&up::Updater, Problem> {
@@ -158,29 +154,18 @@ impl UpdateApi for App {
         Ok(status(updater.status()).into())
     }
 
-    async fn get_update_installer(&self, _: Caller) -> Outcome<Response> {
+    async fn get_update_installer(&self, caller: Caller) -> Outcome<Response> {
         let nothing = || Problem::not_found().detail("No installer has been downloaded and checked yet.");
         let Some((path, name)) = self.updating()?.installer_file() else { return Err(nothing()) };
-        let file = tokio::fs::File::open(&path).await.map_err(|_| nothing())?;
-        let size = file.metadata().await.map_err(|_| nothing())?.len();
-        let pieces = futures_util::stream::unfold(file, |mut file| async move {
-            let mut piece = vec![0; PIECE];
-            match file.read(&mut piece).await {
-                Ok(0) => None,
-                Ok(n) => {
-                    piece.truncate(n);
-                    Some((Ok::<Bytes, std::io::Error>(Bytes::from(piece)), file))
-                }
-                Err(error) => Some((Err(error), file)),
-            }
-        });
+        let mut response = crate::files::send(path, caller.range.as_deref(), 0).await.map_err(|_| nothing())?;
+        if !response.status().is_success() {
+            return Ok(response.into());
+        }
         let quoted = name.replace(['"', '\\', '\r', '\n'], "_");
         let disposition =
             HeaderValue::from_str(&format!("attachment; filename=\"{quoted}\"")).map_err(|_| nothing())?;
-        let mut response = Response::new(Body::from_stream(pieces));
         let headers = response.headers_mut();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
         headers.insert(header::CONTENT_DISPOSITION, disposition);
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

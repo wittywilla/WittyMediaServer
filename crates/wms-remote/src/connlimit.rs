@@ -8,14 +8,20 @@ use std::{
     collections::HashMap,
     io,
     net::{IpAddr, SocketAddr},
-    sync::{Arc, Mutex, PoisonError, RwLock},
+    sync::{
+        Arc, Mutex, PoisonError, RwLock,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use socket2::SockRef;
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::net::{Policy, Where, clean, limit_key};
+use crate::net::{Net, Policy, Where, clean};
+
+/// The total when the server doesn't say: the default of its Max connections setting.
+pub const DEFAULT_TOTAL: usize = 2048;
 
 /// How many connections one address can hold (an IPv6 /64 counts as one address).
 pub const DEFAULT_PER_ADDRESS: usize = 128;
@@ -32,13 +38,14 @@ pub struct ConnLimit {
 
 struct State {
     total: usize,
-    per_addr: HashMap<String, usize>,
+    /// Open connections by address; an IPv6 address stands for its /64. No text is made per connection.
+    per_addr: HashMap<Net, usize>,
     last_note: Option<Instant>,
     refused: usize,
 }
 
 struct Inner {
-    total: usize,
+    total: AtomicUsize,
     per_address: usize,
     policy: RwLock<Arc<Policy>>,
     state: Mutex<State>,
@@ -47,7 +54,7 @@ struct Inner {
 impl std::fmt::Debug for Inner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ConnLimit")
-            .field("total", &self.total)
+            .field("total", &self.total.load(Ordering::Relaxed))
             .field("per_address", &self.per_address)
             .finish_non_exhaustive()
     }
@@ -57,7 +64,7 @@ impl std::fmt::Debug for Inner {
 #[derive(Debug)]
 pub struct ConnGuard {
     limit: Arc<Inner>,
-    key: String,
+    key: Net,
 }
 
 impl Drop for ConnGuard {
@@ -79,8 +86,8 @@ impl ConnLimit {
     pub fn new(total: usize, per_address: usize) -> ConnLimit {
         ConnLimit {
             inner: Arc::new(Inner {
-                total,
-                per_address: per_address.min(total),
+                total: AtomicUsize::new(total),
+                per_address,
                 policy: RwLock::new(Arc::new(Policy::default())),
                 state: Mutex::new(State { total: 0, per_addr: HashMap::new(), last_note: None, refused: 0 }),
             }),
@@ -90,6 +97,17 @@ impl ConnLimit {
     /// The limits as the server uses them: the setting for the total, 128 for one address.
     pub fn with_total(total: usize) -> ConnLimit {
         ConnLimit::new(total, DEFAULT_PER_ADDRESS)
+    }
+
+    /// Changes the total, as the server's Max connections setting says. Connections already open
+    /// stay open.
+    pub fn set_total(&self, total: usize) {
+        self.inner.total.store(total, Ordering::Relaxed);
+    }
+
+    /// The most connections in all, before the room kept for the home network.
+    pub fn total(&self) -> usize {
+        self.inner.total.load(Ordering::Relaxed)
     }
 
     /// Gives the owner's current choices: a trusted reverse proxy is many visitors, so it isn't
@@ -108,14 +126,15 @@ impl ConnLimit {
         let addr = clean(addr);
         let policy = self.inner.policy.read().unwrap_or_else(PoisonError::into_inner).clone();
         let place = policy.classify(Some(addr));
-        let mut limit = self.inner.total;
+        let mut limit = self.inner.total.load(Ordering::Relaxed);
+        let per_address = self.inner.per_address.min(limit);
         if place.at_home() {
             limit += HOME_RESERVE;
         }
         let one = place != Where::Machine && !policy.trusted.iter().any(|n| n.contains(addr));
-        let key = limit_key(Some(addr));
+        let key = limit_net(addr);
         let mut st = self.inner.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if st.total >= limit || (one && st.per_addr.get(&key).copied().unwrap_or(0) >= self.inner.per_address) {
+        if st.total >= limit || (one && st.per_addr.get(&key).copied().unwrap_or(0) >= per_address) {
             st.refused += 1;
             // Logged at most once a minute: someone flooding the port shouldn't fill the log as well.
             if st.last_note.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
@@ -126,13 +145,22 @@ impl ConnLimit {
             return None;
         }
         st.total += 1;
-        *st.per_addr.entry(key.clone()).or_insert(0) += 1;
+        *st.per_addr.entry(key).or_insert(0) += 1;
         Some(ConnGuard { limit: self.inner.clone(), key })
     }
 
     /// Counts the connections a listener accepts, and closes those over the limits.
     pub fn wrap(&self, listener: TcpListener) -> LimitedListener {
         LimitedListener { listener, limit: self.clone() }
+    }
+}
+
+/// The address a connection is counted under: itself, or for IPv6 its /64, which one household or
+/// one machine usually has whole.
+fn limit_net(addr: IpAddr) -> Net {
+    match addr {
+        IpAddr::V6(_) => Net::new(addr, 64).map_or(Net::single(addr), |n| n.masked()),
+        IpAddr::V4(_) => Net::single(addr),
     }
 }
 

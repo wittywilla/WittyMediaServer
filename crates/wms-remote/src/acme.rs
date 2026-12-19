@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Getting a certificate from Let's Encrypt with `instant-acme` (feature `acme`). The domain is
+//! Getting a certificate from Let's Encrypt with `instant-acme`, in every build. The domain is
 //! proved over the HTTPS port itself (TLS-ALPN-01, RFC 8737), so no other port needs opening.
 //! The account is made once and kept in the certificates folder.
 

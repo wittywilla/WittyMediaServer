@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     https::{HttpsConfig, HttpsMode},
-    net::{Policy, parse_nets},
+    net::{Policy, Where, parse_nets},
 };
 
 /// The setting's name in the database.
@@ -353,6 +353,14 @@ impl NetState {
             String::new()
         };
         NetState { on: cfg.enabled || forced, forced, policy, public_url, public_host, cap_bits, cap_tag, cfg }
+    }
+
+    /// The most a response to someone at `place` is sent at, in bits per second, for [`crate::throttle`]; 0 is no
+    /// limit. At home there is none. Away, it is the limit plus a quarter: streams made to the limit can't go over it
+    /// anyway, players need to get ahead of what they show, and a file asked for directly still can't be fetched
+    /// faster than the owner allowed.
+    pub fn send_rate(&self, place: Where) -> u64 {
+        if place.at_home() || self.cap_bits == 0 { 0 } else { self.cap_bits.saturating_add(self.cap_bits / 4) }
     }
 
     /// What the encrypted port should be doing: off unless remote access is on and HTTPS chosen.

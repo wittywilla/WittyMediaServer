@@ -11,22 +11,18 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[features]
-default = ["acme"]
-# Getting a certificate from Let's Encrypt (uses the program's one HTTPS client and a certificate maker).
-acme = ["dep:instant-acme", "dep:rcgen", "dep:http-body-util"]
-
 [dependencies]
 bytes.workspace = true
 clap.workspace = true
 getrandom.workspace = true
 http.workspace = true
 http-body.workspace = true
-http-body-util = { workspace = true, optional = true }
+http-body-util.workspace = true
 if-addrs.workspace = true
-instant-acme = { workspace = true, optional = true }
+# Let's Encrypt, in every build: the ACME client and the certificate maker for its proof.
+instant-acme.workspace = true
 pin-project-lite.workspace = true
-rcgen = { workspace = true, optional = true }
+rcgen.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -39,10 +35,8 @@ wms-db.workspace = true
 wms-net.workspace = true
 
 [dev-dependencies]
-http-body-util.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util.workspace = true
-rcgen.workspace = true
 tempfile.workspace = true
 jiff.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

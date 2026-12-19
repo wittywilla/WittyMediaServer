@@ -5217,6 +5217,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-icons"
+version = "0.10.0-alpha"
+dependencies = [
+ "png",
+ "serde_json",
+]
+
+[[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"

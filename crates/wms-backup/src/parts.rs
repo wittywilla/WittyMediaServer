@@ -167,15 +167,75 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("library_folders", LIBRARY),
     ("settings", SETTINGS),
     ("accounts", USERS),
+    // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
+    ("notify_channels", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // The libraries' titles and what is known about them.
+    ("library_options", LIBRARY),
+    ("items", LIBRARY),
+    ("media_files", LIBRARY),
+    ("side_files", LIBRARY),
+    ("item_pictures", LIBRARY),
+    ("item_history", LIBRARY),
+    ("item_meta", LIBRARY),
+    ("item_links", LIBRARY),
+    ("item_listings", LIBRARY),
+    ("match_suggestions", LIBRARY),
+    ("library_rules", LIBRARY),
+    ("people", LIBRARY),
+    ("credits", LIBRARY),
+    ("markers", LIBRARY),
+    ("logos", LIBRARY),
+    ("logo_state", LIBRARY),
+    ("playlist_files", LIBRARY),
+    ("playlist_songs", LIBRARY),
+    ("music_links", LIBRARY),
+    ("written_files", LIBRARY),
+    ("health_aside", LIBRARY),
+    ("describe_kv", LIBRARY),
+    ("wittyinfo", LIBRARY),
+    ("title_removals", LIBRARY),
+    ("library_moves", LIBRARY),
+    ("creators", LIBRARY),
+    ("creator_items", LIBRARY),
+    // What each account watched and looked for.
+    ("progress", HISTORY),
+    ("play_log", HISTORY),
+    ("item_stats", HISTORY),
+    ("recent_searches", HISTORY),
+    // What each account made: its lists, likes, comments and the creators it follows.
+    ("collections", USERS),
+    ("collection_items", USERS),
+    ("item_reactions", USERS),
+    ("item_comments", USERS),
+    ("creator_subs", USERS),
+    // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
+    ("modules", MODULES),
+    ("log_settings", SETTINGS),
+    // What each account turned off being told.
+    ("notify_muted", USERS),
 ];
 
 /// Tables that stay out of every backup, for a reason:
 /// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.
 /// - tasks: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
-pub const NEVER_TABLES: &[&str] = &["sessions", "tasks", "migrations", "sqlite_sequence"];
+/// - queues: each belongs to a sign-in, and sign-ins never come back.
+/// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - notifications: what this machine had to say about itself, then.
+pub const NEVER_TABLES: &[&str] = &[
+    "sessions",
+    "tasks",
+    "migrations",
+    "sqlite_sequence",
+    "queues",
+    "queue_entries",
+    "library_scans",
+    "watch_answers",
+    "listing_checks",
+    "notifications",
+];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
     TABLE_PARTS.iter().find(|(t, _)| *t == table).map(|(_, p)| *p)
@@ -429,8 +489,9 @@ pub struct Manifest {
     pub server_version: String,
     /// When, in seconds since 1970.
     pub created: i64,
-    /// The database's step (see wms-db's migrations) when it was made.
-    pub schema: i64,
+    /// The step each area of the database (see wms-db's migrations) was at when it was made: the core's, the library's
+    /// and every other area's, each counting its own.
+    pub areas: std::collections::BTreeMap<String, i64>,
     /// Made with a password, and holds secrets.
     #[serde(default)]
     pub protected: bool,

@@ -333,8 +333,10 @@ impl Inspection {
             let mut q = c.prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' ORDER BY name")?;
             q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
         };
+        // A search index and what SQLite keeps in it are never carried over: they're filled again below.
+        let derived = stage_db::derived_tables(&c)?;
         for t in tables {
-            if t == "migrations" || t.starts_with("sqlite_") {
+            if t == "migrations" || t.starts_with("sqlite_") || derived.contains(&t) {
                 continue;
             }
             let part = parts::table_part(&t);
@@ -369,6 +371,8 @@ impl Inspection {
             c.execute_batch("DETACH DATABASE cur")?;
         }
         stage_db::remove_orphans(&c)?;
+        // The rows are all in place, so what is derived from them can be filled again.
+        stage_db::rebuild_derived(&c, &self.areas)?;
         // One file, so that the swap moves all of it.
         c.pragma_update(None, "journal_mode", "DELETE")?;
         drop(c);

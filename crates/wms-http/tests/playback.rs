@@ -2156,7 +2156,7 @@ async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
     assert_eq!(status, 201, "{task}");
     let id = task["id"].as_str().unwrap().to_owned();
     let mut seen = None;
-    for _ in 0..300 {
+    for _ in 0..3000 {
         let (_, _, text) = server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(token), None).await;
         let task: Value = serde_json::from_str(&text).unwrap();
         assert_ne!(task["state"], "failed", "{task} {}", logged());

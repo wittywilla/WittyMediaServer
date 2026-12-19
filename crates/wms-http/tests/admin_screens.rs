@@ -381,6 +381,28 @@ async fn an_upload_of_the_wrong_type_is_refused_and_the_answer_is_read() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
+/// A refusal of a file still arriving is read by the sender, not met with a reset (which Windows does when a server
+/// answers over a body it hasn't read).
+#[tokio::test]
+async fn a_refused_backup_upload_is_answered_whole() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let big = "x".repeat(4 << 20);
+    // Nobody is signed in, so it's refused before any of the body is read.
+    let (status, _, body) =
+        server.raw("POST", "/api/v2/backup/restore/upload", None, Some(("application/zip", big.as_str()))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    // A signed-in person's too-large JSON is refused on the way in, and the answer comes whole.
+    let token = owner_token(&server).await;
+    let bare = token.trim_start_matches("Bearer ");
+    let (status, _, body) =
+        server.raw("POST", "/api/v2/backup/restore/upload", Some(bare), Some(("application/zip", "tiny"))).await;
+    assert_ne!(status, StatusCode::UNAUTHORIZED, "{body}");
+    let huge = format!("{{\"screen\":\"{}\"}}", "x".repeat(4 << 20));
+    let (status, _, body) =
+        server.raw("POST", "/api/v2/commands/refresh", Some(bare), Some(("application/json", huge.as_str()))).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+}
+
 #[tokio::test]
 async fn only_a_few_files_wait_for_an_account() {
     let (server, _) = Server::start_admin(true, true).await;

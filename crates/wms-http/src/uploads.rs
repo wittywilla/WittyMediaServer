@@ -23,7 +23,10 @@ use axum::{
 use http::{HeaderValue, Method, StatusCode, header};
 use tempfile::{NamedTempFile, TempDir};
 use tokio::io::AsyncWriteExt;
-use wms_api::{Host, OPERATIONS, Problem, rt::Upload};
+use wms_api::{
+    Host, OPERATIONS, Problem,
+    rt::{DRAIN_MOST, Upload},
+};
 
 use crate::App;
 
@@ -35,8 +38,6 @@ const PER_ACCOUNT: usize = 4;
 const IN_ALL: usize = 64;
 /// How long a sender may go without sending anything.
 const SILENT: Duration = Duration::from_secs(60);
-/// How much of a refused file's body is read and thrown away, so the answer reaches the sender.
-const DRAIN: usize = 16 << 20;
 
 /// The files waiting, each under a ticket that only its account can take it with, for the command it was sent for.
 #[derive(Debug, Clone, Default)]
@@ -153,7 +154,7 @@ pub(crate) async fn before_router(State(app): State<App>, request: Request, next
         Ok(answer) => answer,
         Err(problem) => {
             // Whatever the reason, what is left of the body is read first, or the connection is closed after the answer.
-            let all = upload.drain(DRAIN).await;
+            let all = upload.drain(DRAIN_MOST).await;
             let mut answer = problem.into_response();
             if !all {
                 answer.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));

@@ -188,7 +188,8 @@ paths:
         A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this
         same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say);
         read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one
-        this person may not run (or a page that doesn't offer it), 413 an upload over the action's size, and 501 a
+        this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong,
+        already used, out of time, or for another account or command, answered before the command runs, and 501 a
         command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.
       x-witty-auth: user
       x-witty-raw: true
@@ -214,8 +215,14 @@ paths:
       description: >-
         The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page
         that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the
-        action's maxMb is the most it takes (413 above it). The answer is {"upload": id}. The action's command takes
-        the id as params.upload: once, within an hour, and from this person only. Served before the router, as the
+        action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body
+        as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/*
+        wildcard, */*, or a file ending, which takes application/octet-stream). At most 4 files wait for one account and
+        64 in all (429 too_many). The file is written to a temporary folder as it arrives, never held in memory, and is
+        deleted when its command is done or after an hour. The answer is {"upload": id}. The action's command takes
+        the id as params.upload: once, within an hour, and for this account and this command only; any other answers
+        410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is
+        read first (up to 16 MiB), or the connection is closed after the answer. Served before the router, as the
         generated code can't hand a handler a body that isn't JSON.
       x-witty-auth: user
       x-witty-raw: true

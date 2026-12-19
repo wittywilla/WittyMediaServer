@@ -9,7 +9,7 @@ use std::{
     future::Future,
     pin::Pin,
     str::FromStr,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     task::{Context, Poll},
     time::Duration,
 };
@@ -248,7 +248,36 @@ pub struct Call {
     operation: &'static Operation,
     path: Vec<(String, String)>,
     parts: Parts,
-    body: Body,
+    /// The request's body, until something takes it. What nothing took, or gave back, is read and thrown away when
+    /// the answer is a refusal.
+    spare: Spare,
+}
+
+/// A request's body, where the router can find what a refused request didn't read.
+type Spare = Arc<Mutex<Option<Body>>>;
+
+/// How much of a refused request's body is read and thrown away before the answer, so the answer reaches the sender.
+pub const DRAIN_MOST: usize = 16 << 20;
+
+/// Reads and throws away what is left of a body, up to `most` bytes and a few seconds. Answers whether it all went.
+async fn drain_body(body: &mut Body, most: usize) -> bool {
+    let all = async {
+        let mut left = most;
+        loop {
+            match body.frame().await {
+                None => return true,
+                Some(Err(_)) => return false,
+                Some(Ok(frame)) => {
+                    let n = frame.data_ref().map_or(0, |d| d.len());
+                    if n > left {
+                        return false;
+                    }
+                    left -= n;
+                }
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), all).await.unwrap_or(false)
 }
 
 impl Call {
@@ -278,11 +307,27 @@ impl Call {
         decode(&bytes)
     }
 
-    /// A body of bytes of one of these types, read as it comes, within the operation's limit and time.
+    /// A body of bytes of one of these types, read as it comes, within the operation's limit and time. A refusal here
+    /// leaves the body to be drained with the answer.
     pub async fn upload(self, types: &[&str]) -> Result<Upload, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-        if !types.iter().any(|t| *t == "*/*" || t.eq_ignore_ascii_case(&kind)) {
+        let limit = self.operation.body_limit();
+        let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+        let wait = self.operation.body_time();
+        let body = self.spare.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_default();
+        // From here the body goes back where the router looks when this is dropped, refused or not.
+        let upload = Upload {
+            kind,
+            body,
+            limit,
+            read: 0,
+            length,
+            wait,
+            by: tokio::time::Instant::now() + wait,
+            spare: Some(self.spare),
+        };
+        if !types.iter().any(|t| *t == "*/*" || t.eq_ignore_ascii_case(&upload.kind)) {
             return Err(Problem::new(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "wrong_type",
@@ -290,13 +335,10 @@ impl Call {
             )
             .detail(format!("Send one of: {}.", types.join(", "))));
         }
-        let limit = self.operation.body_limit();
-        let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
         if length.is_some_and(|n| n > limit as u64) {
             return Err(too_large(limit));
         }
-        let wait = self.operation.body_time();
-        Ok(Upload { kind, body: self.body, limit, read: 0, length, wait, by: tokio::time::Instant::now() + wait })
+        Ok(upload)
     }
 
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
@@ -309,8 +351,12 @@ impl Call {
                 .detail("The Content-Type must be application/json."));
         }
         let limit = self.operation.body_limit();
-        let read = Limited::new(self.body, limit).collect();
-        match tokio::time::timeout(self.operation.body_time(), read).await {
+        let mut body = self.spare.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_default();
+        let read = Limited::new(&mut body, limit).collect();
+        let result = tokio::time::timeout(self.operation.body_time(), read).await;
+        // What wasn't read goes back, for the router to drain if the answer is a refusal.
+        *self.spare.lock().unwrap_or_else(PoisonError::into_inner) = Some(body);
+        match result {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             Ok(Err(e)) if e.is::<LengthLimitError>() => Err(too_large(limit)),
             Ok(Err(_)) => Err(Problem::unreadable("It stopped part-way.".into())),
@@ -346,13 +392,32 @@ pub struct Upload {
     /// How long it may go without sending anything.
     wait: Duration,
     by: tokio::time::Instant,
+    /// Where what is left of the body goes when this is dropped, for the router to drain if the answer is a refusal.
+    spare: Option<Spare>,
+}
+
+impl Drop for Upload {
+    fn drop(&mut self) {
+        if let Some(spare) = &self.spare {
+            *spare.lock().unwrap_or_else(PoisonError::into_inner) = Some(std::mem::take(&mut self.body));
+        }
+    }
 }
 
 impl Upload {
     /// A file read from a body a router didn't hand over (one served before it), with no limit but the time it may be
     /// silent. [`Upload::at_most`] then sets the limit.
     pub fn of(kind: String, body: Body, length: Option<u64>, wait: Duration) -> Self {
-        Upload { kind, body, limit: usize::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
+        Upload {
+            kind,
+            body,
+            limit: usize::MAX,
+            read: 0,
+            length,
+            wait,
+            by: tokio::time::Instant::now() + wait,
+            spare: None,
+        }
     }
 
     /// Takes no more than this, when it's less than the limit it has. A length it was told that is already over is
@@ -368,24 +433,7 @@ impl Upload {
     /// connection and the client never reads the answer. Answers whether it all went, and so whether the connection
     /// can be used again.
     pub async fn drain(&mut self, most: usize) -> bool {
-        let body = &mut self.body;
-        let all = async {
-            let mut left = most;
-            loop {
-                match body.frame().await {
-                    None => return true,
-                    Some(Err(_)) => return false,
-                    Some(Ok(frame)) => {
-                        let n = frame.data_ref().map_or(0, |d| d.len());
-                        if n > left {
-                            return false;
-                        }
-                        left -= n;
-                    }
-                }
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(5), all).await.unwrap_or(false)
+        drain_body(&mut self.body, most).await
     }
 
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
@@ -450,14 +498,30 @@ where
         Arc::new(move |request| {
             let (host, answer) = (Arc::clone(&host), Arc::clone(&answer));
             Box::pin(async move {
-                let answered = match let_in(&*host, operation, request).await {
+                let spare: Spare = Arc::default();
+                let answered = match let_in(&*host, operation, request, &spare).await {
                     Ok((ctx, call)) => match answer(host, ctx, call) {
                         Ok(answering) => answering.await,
                         Err(refused) => Err(refused),
                     },
                     Err(refused) => Err(refused),
                 };
-                answered.unwrap_or_else(IntoResponse::into_response)
+                match answered {
+                    Ok(response) => response,
+                    Err(refused) => {
+                        // What of the request's body wasn't read is read and thrown away first, or the connection is
+                        // closed after the answer: answered over a body still arriving, Windows resets it and the
+                        // sender never reads the answer.
+                        let left = spare.lock().unwrap_or_else(PoisonError::into_inner).take();
+                        let mut response = refused.into_response();
+                        if let Some(mut body) = left
+                            && !drain_body(&mut body, DRAIN_MOST).await
+                        {
+                            response.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
+                        }
+                        response
+                    }
+                }
             })
         }),
     )
@@ -465,11 +529,17 @@ where
 
 /// Who is calling, and the call: the part every operation of one host shares.
 #[inline(never)]
-async fn let_in<S: Host>(host: &S, operation: &'static Operation, request: Request) -> Result<(S::Ctx, Call), Problem> {
+async fn let_in<S: Host>(
+    host: &S,
+    operation: &'static Operation,
+    request: Request,
+    spare: &Spare,
+) -> Result<(S::Ctx, Call), Problem> {
     let (mut parts, body) = request.into_parts();
     let path = path_of(&mut parts).await;
+    *spare.lock().unwrap_or_else(PoisonError::into_inner) = Some(body);
     let ctx = host.authorize(operation, &parts).await?;
-    Ok((ctx, Call { operation, path, parts, body }))
+    Ok((ctx, Call { operation, path, parts, spare: Arc::clone(spare) }))
 }
 
 #[inline(never)]

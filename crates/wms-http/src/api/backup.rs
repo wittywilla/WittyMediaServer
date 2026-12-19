@@ -19,7 +19,6 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use futures_util::StreamExt;
 use http::{HeaderValue, Method, StatusCode, header};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_client_api::types::*;
@@ -593,23 +592,34 @@ pub(crate) async fn upload_before_router(State(app): State<App>, request: Reques
     if request.method() != Method::POST || !request.uri().path().ends_with("/backup/restore/upload") {
         return next.run(request).await;
     }
-    app.upload(request).await.unwrap_or_else(IntoResponse::into_response)
+    let (parts, body) = request.into_parts();
+    let length = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let mut body = wms_api::rt::Upload::of(String::new(), body, length, Duration::from_secs(60));
+    match app.upload(&parts, &mut body).await {
+        Ok(answer) => answer,
+        Err(problem) => {
+            // What is left of the body is read first, or the connection is closed after the answer.
+            let all = body.drain(wms_api::rt::DRAIN_MOST).await;
+            let mut answer = problem.into_response();
+            if !all {
+                answer.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
+            }
+            answer
+        }
+    }
 }
 
 impl App {
-    async fn upload(&self, request: Request) -> Result<Response, Problem> {
-        let (parts, body) = request.into_parts();
+    async fn upload(&self, parts: &http::request::Parts, body: &mut wms_api::rt::Upload) -> Result<Response, Problem> {
         let operation =
             OPERATIONS.iter().find(|o| o.id == "uploadBackup").ok_or_else(|| Problem::internal(&"no upload"))?;
-        let caller = self.authorize(operation, &parts).await?;
+        let caller = self.authorize(operation, parts).await?;
         let service = self.backups()?;
         let viewer = self.admin_or_first_run(&caller).await?;
         let length =
             parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
         let mut upload = service.begin_upload(viewer.is_none(), length).map_err(upload_problem)?;
-        let mut stream = body.into_data_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| upload_problem(backup::UploadError::Stopped))?;
+        while let Some(chunk) = body.chunk().await? {
             upload.write(&chunk).await.map_err(upload_problem)?;
         }
         let (file, written) = upload.finish().await.map_err(upload_problem)?;

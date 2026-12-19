@@ -27,6 +27,7 @@
     "covered-by": "wittyplay-hostsandbox linux::confine restart marker + linux/tests.rs: limits_hold_on_other_threads",
     "differs": "none"
   },
+  "env WMS_JAVA": "dropped SET-036",
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -42,6 +43,22 @@
   "hostcall current": {
     "covered-by": "WittyDVD: Nav::current, answered by GET /sessions/{sid} (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall diag.finding": {
+    "covered-by": "WittyDisc: Job::add and Finding with its severity, what, fix, details and more (crates/witty-disc-check/src/report.rs) + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "findings come back together in the check's answer, not as notifications one at a time"
+  },
+  "hostcall diag.progress": {
+    "covered-by": "WittyDisc: Job::progress says how far along the check is (crates/witty-disc-check/src/report.rs) + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "the engine calls the job directly, with no notification from a helper to the server"
+  },
+  "hostcall diag.step": {
+    "covered-by": "WittyDisc: Job::step says the phase and how far along it is (crates/witty-disc-check/src/report.rs) + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "the engine calls the job directly, and the module passes the phase on to the host as a job's progress"
+  },
+  "hostcall diagnose": {
+    "covered-by": "WittyDVD: POST /discs/{item}/check runs the engine's check in the module (crates/wittydvd/src/check.rs) + WittyDVD: a_disc_is_checked_by_an_administrator, crates/wittydvd/src/tests.rs + WittyBluray: a_real_disc_is_checked_through_its_files, crates/wittybluray/src/tests.rs",
+    "differs": "the check runs in the module's own process, not in a helper the server calls, so there is no call to make"
   },
   "hostcall flac": {
     "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, FLAC made by the module + WittyCD: flac_from_a_sample, crates/wittycd/src/tests/stream.rs",
@@ -78,6 +95,10 @@
   "hostcall next": {
     "covered-by": "WittyDVD: Nav::next_chapter (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall open": {
+    "covered-by": "WittyCD: POST /cds/{id}/check opens the image in the module and checks it (crates/wittycd/src/routes.rs) + WittyCD: the_check_of_open_discs, crates/wittycd/src/tests/itemfs.rs",
+    "differs": "the module opens its own image, so there is no call to make; a CD check reads every audio sector"
   },
   "hostcall openMenu": {
     "covered-by": "WittyDVD: Nav::open_menu (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
@@ -154,6 +175,10 @@
   "hostcall tick": {
     "covered-by": "WittyDVD: Nav::tick (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall where": {
+    "covered-by": "WittyDVD: CheckOutcome::where_fn words a place in a file (crates/witty-dvd/src/diagnose.rs) and WittyBluray's (crates/witty-bluray/src/diagnose.rs) + WittyDVD: a_place_in_a_file_is_worded, crates/witty-dvd/src/diagnose/tests.rs + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs",
+    "differs": "the damage scan asks the engine in the same process, so there is no call to make"
   },
   "job task-type:guide": {
     "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
@@ -318,6 +343,10 @@
   },
   "route GET /api/guide/search": {
     "covered-by": "WittyTV module route GET /m/wittytv/guide/search + SDUI page the_search_page + crates/wittytv-guide/src/tests/api_test.rs::guide_search_is_checked"
+  },
+  "route GET /api/items/{}/disc/thumb/{}/{}": {
+    "covered-by": "WittyDisc: GET /discs/{item}/thumb/{ttn}/{n} (crates/witty-disc-routes/src/lib.rs, thumbs.rs) + WittyDisc: a_chapter_picture_is_a_cached_jpeg_and_bad_asks_are_404, crates/witty-disc-routes/tests/http.rs + WittyDVD: a_scene_picture_is_taken_past_a_fade, crates/wittydvd/src/tests.rs (branch expand-thumbs)",
+    "differs": "the module serves the picture on its own route; the Scenes shelf's pictures made in the background past a fade land with WittyDVD#44"
   },
   "route GET /api/logos": {
     "covered-by": "listLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
@@ -531,9 +560,17 @@
   "route POST /api/channels/{}/restore": {
     "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/restore + crates/wittytv-store/src/tests/channels_test.rs::restore_brings_back_exactly_that_version"
   },
+  "route POST /api/diagnose/disc": {
+    "covered-by": "WittyDVD: POST /discs/{item}/check, damage scan and menu crawl (crates/wittydvd/src/check.rs, routes.rs) + WittyDVD: a_disc_is_checked_by_an_administrator, crates/wittydvd/src/tests.rs + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyBluray: a_disc_is_checked_by_an_administrator, crates/wittybluray/src/tests.rs + WittyDisc: damage_scan_of_an_image, crates/witty-disc-check/src/damage/tests.rs",
+    "differs": "each module checks its own library discs by item id, one check at a time in a short line; a disc outside the libraries can't be named by path"
+  },
   "route POST /api/dvd/{}/action": {
     "covered-by": "WittyDisc: POST /sessions/{sid}/action (crates/witty-disc-routes/src/lib.rs) + WittyDisc: an_action_answers_the_new_presentation, crates/witty-disc-routes/tests/http.rs",
     "differs": "one action route for both disc kinds, answered by the module's own session"
+  },
+  "route POST /api/items/{}/dvd": {
+    "covered-by": "WittyDisc: POST /discs/{item}/sessions opens a disc session (crates/witty-disc-routes/src/lib.rs) + WittyDisc: open_answers_the_session_the_presentation_and_the_disc, crates/witty-disc-routes/tests/http.rs + WittyDisc: open_refuses_an_item_that_is_not_a_disc_or_does_not_exist, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the session is opened on the module that owns the disc, and the answer carries the session, the presentation, the disc's info and its stream"
   },
   "route POST /api/logos/lookup": {
     "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
@@ -631,6 +668,31 @@
   "route PUT /api/tv/settings": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
   },
+  "setting bdjEnabled": {
+    "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
+    "differs": "it is WittyBluray's module preference, and the module needs the programs permission from the host to start Java"
+  },
+  "setting blurayLibbluray": {
+    "covered-by": "WittyBluray: the blurayLibbluray preference allows a second opinion from libbluray (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: a_second_opinion_is_asked_only_when_the_setting_is_on, crates/wittybluray/src/tests.rs + WittyBluray: with_the_setting_off_libbluray_is_not_asked, crates/wittybluray/tests/libbluray_process.rs",
+    "differs": "the module asks a libbluray process of its own, never for an encrypted disc, and only administrators see the answer"
+  },
+  "setting config.javaPath": "dropped SET-013",
+  "setting discCountry": {
+    "covered-by": "WittyDVD: the discCountry preference, seeded into the player's country register for parental tables (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "each module keeps its own country preference (WittyBluray's is named country), not one server-wide setting"
+  },
+  "setting dvdParental": {
+    "covered-by": "WittyDVD: the dvdParental preference, seeded into the parental level register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "it is a WittyDVD module preference rather than a server setting, and the level a viewer sets is the module's, not the server's"
+  },
+  "setting dvdRegion": {
+    "covered-by": "WittyDVD: the dvdRegion preference, seeded into the player's region register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: region_register, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "it is a WittyDVD module preference rather than a server setting, and only DVDs read it"
+  },
+  "setting dvdStart": {
+    "covered-by": "WittyDVD: the dvdStart preference goes into every DVD's play route (crates/wittydvd/src/prefs.rs, scan.rs, routes.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyDVD: a_new_dvd_start_sets_every_dvds_route_again, crates/wittydvd/src/tests.rs",
+    "differs": "it is WittyDVD's preference; a Blu-ray starts the way the viewer's app chooses"
+  },
   "setting dvrFolder": {
     "covered-by": "WittyTV setting dvrFolder (same key, in the DVR's settings) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked"
   },
@@ -644,6 +706,18 @@
   "setting guideKeyHost": {
     "covered-by": "WittyTV keeps the key's one site in its own tv_meta + crates/wittytv-clone/tests/clone_test.rs::test_guide_key_goes_to_one_site_only",
     "differs": "the module's, not a server setting"
+  },
+  "setting insertFx": {
+    "covered-by": "WittyDVD: the insertFx preference and a disc's own insertFx in the play route (crates/wittydvd/src/prefs.rs, scan.rs; crates/witty-disc-routes/src/dialogs.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyBluray: saving_a_discs_settings_sets_its_play_route_again, crates/wittybluray/tests/disc_settings.rs",
+    "differs": "the tests prove a disc's own insert effect reaching its play route; the module-wide default is read by the same code but has no test of its own"
+  },
+  "setting insertSound": {
+    "covered-by": "WittyCD: insertSound in the disc view, saved through the module's own preferences route (crates/wittycd/src/routes.rs) + WittyCD: the_disc_for_a_player, crates/wittycd/src/tests/api.rs + WittyCD: settings_pass_through, crates/wittycd/src/tests/api.rs",
+    "differs": "it is WittyCD's preference; the tests prove the default and that a saved value reaches the server, not the disc view with it off"
+  },
+  "setting menuLanguage": {
+    "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "each disc module keeps its own menu language, so the server no longer shares one across discs; the server's own language is uiLanguage"
   },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",

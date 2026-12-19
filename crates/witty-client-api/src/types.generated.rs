@@ -4641,7 +4641,7 @@ impl Validate for ViewSignRequest {
 pub struct SignedAddress {
     /// Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it.
     pub url: Secret,
-    /// When it stops working, at most an hour away. A socket that is open stays open.
+    /// When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away.
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
 }
@@ -4684,12 +4684,12 @@ impl Validate for StorageValue {
     }
 }
 
-/// profile is this profile's own settings (x-witty-scope person in the module's settings.json); server is everyone's.
+/// person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModuleSettingsScope {
-    /// `profile`
-    #[serde(rename = "profile")]
-    Profile,
+    /// `person`
+    #[serde(rename = "person")]
+    Person,
     /// `server`
     #[serde(rename = "server")]
     Server,
@@ -4702,7 +4702,7 @@ impl ModuleSettingsScope {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Profile => "profile",
+            Self::Person => "person",
             Self::Server => "server",
             Self::Unknown => "unknown",
         }
@@ -4712,7 +4712,7 @@ impl ModuleSettingsScope {
 impl Validate for ModuleSettingsScope {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of profile, server")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of person, server")),
             _ => Ok(()),
         }
     }

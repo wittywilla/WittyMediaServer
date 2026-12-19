@@ -49,7 +49,7 @@ name its prefix.
 | `media` | server | `signViewAddress {kind: media, path}`; Range passed through |
 | `image` | server | `signViewAddress {kind: image, item, picture, width}`; WM4008 for motion with no clip |
 | `storage.get`, `.set`, `.remove`, `.keys` | server | `getModuleStorage`, `putModuleStorage`, `removeModuleStorage`, `listModuleStorage`. The value is carried as JSON text (`{json}`), as the contract can type only objects |
-| `settings.get`, `.save` | server | `getModuleSettings`, `saveModuleSettings` with `scope=profile`; the answer's `values` is what the bridge gives |
+| `settings.get`, `.save` | server | `getModuleSettings`, `saveModuleSettings` with `scope=person`; the answer's `values` is what the bridge gives |
 | `on('settings')` | app | After a save, and when the event stream says the module's settings changed (open question 1) |
 | `save` | app | A download, or the platform's save sheet. No route: the bytes are already in the app |
 | `navigate` | app | `{view}` loads another view of the module; `{page}` goes to the SDUI page |
@@ -73,7 +73,7 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
 - **Addresses:** socket and media are the module's own route under `/api/v2/modules/{id}/`, signed, not a separate
   prefix; the SDK's `/api/items/{id}/image` becomes the server's signed image address. Only `/api/kit/` stays as the
   SDK writes it.
-- **Settings scope is called `profile`** here and `person` (`x-witty-scope: person`) in the SDK.
+- **Settings scope** is `person` everywhere (agreed with the module SDK).
 - **`signViewAddress` takes a filled-in `path`**, not an operationId and maps: the app fills the route from
   `operations`, as it does for `call`.
 

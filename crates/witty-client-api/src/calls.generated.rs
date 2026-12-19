@@ -475,7 +475,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["modules", module_id, "storage", key])?, None::<&()>).await
     }
 
-    /// A module's settings: the profile's own (x-witty-scope person) or the server's, with the page to draw them on.
+    /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
     ///
     /// Planned: the server answers 501 for now.
     pub async fn get_module_settings(

@@ -363,7 +363,7 @@ impl MetaApi for App {
             return Err(invalid("/kind", "That isn't a kind of artwork."));
         }
         let s = self.scan.sources().await.map_err(problem)?;
-        let reference = self.library.stage_picture(body.bytes.to_vec(), &s).await.map_err(library_problem)?;
+        let reference = self.library.stage_picture(body.all().await?.to_vec(), &s).await.map_err(library_problem)?;
         let edit = lib::TitleEdit { fields: vec![(kind, reference)], ..lib::TitleEdit::default() };
         let batch = self.library.edit_title(item, edit, account_of(&caller)?, &s).await.map_err(library_problem)?;
         self.persist(item, &s).await;
@@ -383,7 +383,7 @@ impl MetaApi for App {
             return Err(invalid("/kind", "That isn't a kind of artwork."));
         }
         let s = self.scan.sources().await.map_err(problem)?;
-        let url = self.library.stage_picture(body.bytes.to_vec(), &s).await.map_err(library_problem)?;
+        let url = self.library.stage_picture(body.all().await?.to_vec(), &s).await.map_err(library_problem)?;
         Ok(StagedPicture { url }.into())
     }
 

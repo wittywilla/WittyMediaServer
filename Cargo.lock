@@ -5303,6 +5303,7 @@ dependencies = [
  "serde_urlencoded",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "tracing",
  "witty-client-api",
 ]
@@ -5710,7 +5711,6 @@ dependencies = [
 name = "wms-scan"
 version = "0.10.0-alpha"
 dependencies = [
- "encoding_rs",
  "flate2",
  "quick-xml",
  "regex-lite",

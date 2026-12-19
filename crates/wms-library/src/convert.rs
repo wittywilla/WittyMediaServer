@@ -369,6 +369,16 @@ fn retire(paths: &[PathBuf], roots: &[PathBuf]) -> i64 {
 
 type Told<'a> = &'a (dyn Fn(usize, usize, &str) + Send + Sync);
 
+/// What gathering shares between its parts.
+struct Gather<'a> {
+    skip: &'a [i64],
+    o: &'a ConvertOptions,
+    stop: &'a StopFlag,
+    told: Told<'a>,
+    total: usize,
+    done: usize,
+}
+
 impl Library {
     async fn convert_ids(&self, libs: &[i64], kinds: &'static str) -> Result<Vec<(i64, i64)>, Error> {
         let libs = libs.to_vec();
@@ -511,24 +521,41 @@ impl Library {
             albums = self.convert_ids(libs, "'album'").await?;
         }
         let total = items.len() + shows.len() + songs.len() + albums.len();
-        let mut done = 0;
-        for (id, lib) in items {
-            if stop.stopped() {
-                return Ok(rep);
+        let mut g = Gather { skip: &skip, o, stop, told, total, done: 0 };
+        if Box::pin(self.gather_titles(items, &mut g, &mut rep)).await?
+            || Box::pin(self.gather_shows(shows, &mut g, &mut rep)).await?
+            || Box::pin(self.gather_songs(songs, &mut g, &mut rep)).await?
+        {
+            return Ok(rep);
+        }
+        Box::pin(self.gather_albums(albums, &mut g, &mut rep)).await?;
+        Ok(rep)
+    }
+
+    #[inline(never)]
+    async fn gather_titles(
+        &self,
+        ids: Vec<(i64, i64)>,
+        g: &mut Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<bool, Error> {
+        for (id, lib) in ids {
+            if g.stop.stopped() {
+                return Ok(true);
             }
-            done += 1;
-            if skip.contains(&lib) {
+            g.done += 1;
+            if g.skip.contains(&lib) {
                 continue;
             }
             rep.titles += 1;
-            told(done, total, &format!("title {id}"));
+            (g.told)(g.done, g.total, &format!("title {id}"));
             let loaded = self.info_load(InfoTarget::Item(id)).await?;
             let Some(media) = loaded.media.clone() else {
                 rep.unchanged += 1;
                 continue;
             };
             let episode = self.is_kind(id, "episode").await?;
-            let subs = o.subtitles && !episode_or_other_disc(&media);
+            let subs = g.o.subtitles && !episode_or_other_disc(&media);
             let b = tokio::task::spawn_blocking({
                 let media = media.clone();
                 move || beside_item(&media, episode, subs)
@@ -557,27 +584,37 @@ impl Library {
                 rep.unchanged += 1;
                 continue;
             }
-            if let Err(e) = self.keep_gathered(InfoTarget::Item(id), &loaded, a, o).await {
+            if let Err(e) = self.keep_gathered(InfoTarget::Item(id), &loaded, a, g.o).await {
                 rep.fail(&format!("title {id}"), e);
                 continue;
             }
             rep.converted += 1;
             rep.titles_converted += 1;
-            if o.retire {
+            if g.o.retire {
                 rep.retired += retire(&used, &self.roots_of(lib).await?);
             }
         }
-        for (id, lib) in shows {
-            if stop.stopped() {
-                return Ok(rep);
+        Ok(false)
+    }
+
+    #[inline(never)]
+    async fn gather_shows(
+        &self,
+        ids: Vec<(i64, i64)>,
+        g: &mut Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<bool, Error> {
+        for (id, lib) in ids {
+            if g.stop.stopped() {
+                return Ok(true);
             }
-            done += 1;
-            if skip.contains(&lib) {
+            g.done += 1;
+            if g.skip.contains(&lib) {
                 continue;
             }
             rep.shows += 1;
-            told(done, total, &format!("show {id}"));
-            let changed = self.gather_show(id, lib, o, &mut rep).await?;
+            (g.told)(g.done, g.total, &format!("show {id}"));
+            let changed = self.gather_show(id, lib, g.o, rep).await?;
             if changed {
                 rep.converted += 1;
                 rep.shows_converted += 1;
@@ -585,16 +622,26 @@ impl Library {
                 rep.unchanged += 1;
             }
         }
-        for (id, lib) in songs {
-            if stop.stopped() {
-                return Ok(rep);
+        Ok(false)
+    }
+
+    #[inline(never)]
+    async fn gather_songs(
+        &self,
+        ids: Vec<(i64, i64)>,
+        g: &mut Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<bool, Error> {
+        for (id, lib) in ids {
+            if g.stop.stopped() {
+                return Ok(true);
             }
-            done += 1;
-            if skip.contains(&lib) {
+            g.done += 1;
+            if g.skip.contains(&lib) {
                 continue;
             }
             rep.songs += 1;
-            told(done, total, &format!("song {id}"));
+            (g.told)(g.done, g.total, &format!("song {id}"));
             let loaded = self.info_load(InfoTarget::Item(id)).await?;
             let Some(lrc) = loaded.media.as_ref().map(|m| m.with_extension("lrc")).filter(|p| plain(p)) else {
                 continue;
@@ -614,27 +661,37 @@ impl Library {
             if let Some(m) = audio.as_object_mut() {
                 m.insert("lyrics".into(), json!({"lines": lines}));
             }
-            match self.keep_gathered(InfoTarget::Item(id), &loaded, a, o).await {
+            match self.keep_gathered(InfoTarget::Item(id), &loaded, a, g.o).await {
                 Ok(()) => {
                     rep.converted += 1;
                     rep.songs_converted += 1;
-                    if o.retire {
+                    if g.o.retire {
                         rep.retired += retire(&[lrc], &self.roots_of(lib).await?);
                     }
                 }
                 Err(e) => rep.fail(&format!("song {id}"), e),
             }
         }
-        for (id, lib) in albums {
-            if stop.stopped() {
-                return Ok(rep);
+        Ok(false)
+    }
+
+    #[inline(never)]
+    async fn gather_albums(
+        &self,
+        ids: Vec<(i64, i64)>,
+        g: &mut Gather<'_>,
+        rep: &mut ConvertReport,
+    ) -> Result<bool, Error> {
+        for (id, lib) in ids {
+            if g.stop.stopped() {
+                return Ok(true);
             }
-            done += 1;
-            if skip.contains(&lib) {
+            g.done += 1;
+            if g.skip.contains(&lib) {
                 continue;
             }
             rep.albums += 1;
-            told(done, total, &format!("album {id}"));
+            (g.told)(g.done, g.total, &format!("album {id}"));
             let loaded = self.info_load(InfoTarget::Album(id)).await?;
             let Some(dir) = loaded.path.as_deref().and_then(Path::parent).map(Path::to_path_buf) else { continue };
             let Some(cover) = FolderPictures::read(&dir).find(Role::Poster, "").map(Path::to_path_buf) else {
@@ -645,11 +702,11 @@ impl Library {
                 None => self.info_blank(InfoTarget::Album(id)).await?,
             };
             match take_picture(&mut a, "poster", &cover) {
-                Ok(true) => match self.keep_gathered(InfoTarget::Album(id), &loaded, a, o).await {
+                Ok(true) => match self.keep_gathered(InfoTarget::Album(id), &loaded, a, g.o).await {
                     Ok(()) => {
                         rep.converted += 1;
                         rep.albums_converted += 1;
-                        if o.retire {
+                        if g.o.retire {
                             rep.retired += retire(&[cover], &self.roots_of(lib).await?);
                         }
                     }
@@ -659,7 +716,7 @@ impl Library {
                 Err(e) => rep.fail(&format!("album {id}"), e),
             }
         }
-        Ok(rep)
+        Ok(false)
     }
 
     /// A show's `tvshow.nfo` and pictures into its file, and each season's poster into the season's.

@@ -107,7 +107,7 @@ impl Library {
 
     /// The listings switch as it is.
     pub async fn listing_settings(&self) -> Result<ListingSettings, Error> {
-        self.db.read(|c| Ok::<_, Error>(read_settings(c))).await
+        Box::pin(self.db.read(|c| Ok::<_, Error>(read_settings(c)))).await
     }
 
     /// Turns listings on or off, or changes the region. Turning them on needs every statement accepted (once) and a
@@ -175,7 +175,7 @@ impl Library {
             .await?;
         let mut asked = 0;
         for id in ids {
-            let inp = self.db.read(move |c| read_inputs(c, id)).await?;
+            let inp = Box::pin(self.db.read(move |c| read_inputs(c, id))).await?;
             let t = &inp.title.state;
             let r = s
                 .meta

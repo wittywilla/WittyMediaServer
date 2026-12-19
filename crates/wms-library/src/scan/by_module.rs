@@ -82,13 +82,13 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
     let said = |e: String| Error::invalid("module", format!("{} couldn't say what the files are: {e}", m.name));
     for batch in files.chunks(BATCH) {
         r.point().await?;
-        r.raced(modules.identify(&m.id, library, batch.to_vec(), false)).await?.map_err(said)?;
+        Box::pin(r.raced(modules.identify(&m.id, library, batch.to_vec(), false))).await?.map_err(said)?;
         r.done += batch.len() as u64;
     }
-    let items = r.raced(modules.identify(&m.id, library, Vec::new(), true)).await?.map_err(said)?;
+    let items = Box::pin(r.raced(modules.identify(&m.id, library, Vec::new(), true))).await?.map_err(said)?;
     let items = {
         let roots = r.roots.clone();
-        r.blocking(move || super::modules::apply_claims(items, &roots)).await?
+        Box::pin(r.blocking(move || super::modules::apply_claims(items, &roots))).await?
     };
     let (roots, run, module) = (r.roots.clone(), r.run, m.id.clone());
     let refused = r

@@ -93,8 +93,8 @@ static COMIC: LazyLock<Regex> = LazyLock::new(|| {
 static PAREN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*[\[(][^\])]*[\])]").expect("a fixed pattern"));
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((\d{4})\)").expect("a fixed pattern"));
 
-/// A comic's series, issue or volume number and year from its file name (LIB-092): "Mashle 145 (2023) (Digital)" is
-/// series "Mashle", number "145", year 2023.
+/// A comic's series, issue or volume number and year from its file name (LIB-092): "Paper Lanterns 145 (2023) (Digital)" is
+/// series "Paper Lanterns", number "145", year 2023.
 pub fn parse_comic_name(name: &str) -> (String, Option<String>, Option<i32>) {
     let year = YEAR
         .captures(name)
@@ -355,7 +355,7 @@ pub fn protection(path: &Path) -> Option<Protection> {
 
 /// One folder of books.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
-    let cands = r.candidates(items).await?;
+    let cands = Box::pin(r.candidates(items)).await?;
     // The best format of each name in the folder.
     let mut best: BTreeMap<String, (u8, Cand, Vec<String>)> = BTreeMap::new();
     let mut others: BTreeMap<String, Vec<(u8, Cand)>> = BTreeMap::new();
@@ -390,7 +390,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             let mut picked = None;
             for (_, c) in all {
                 let p = c.path.clone();
-                match r.blocking(move || protection(&p)).await? {
+                match Box::pin(r.blocking(move || protection(&p))).await? {
                     None => {
                         picked = Some(c);
                         break;
@@ -412,10 +412,10 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     }
     let cands: Vec<Cand> = best.values().map(|(_, c, _)| c.clone()).collect();
     let formats: BTreeMap<String, Vec<String>> = best.iter().map(|(k, v)| (k.clone(), v.2.clone())).collect();
-    let known = r.known(&cands).await?;
+    let known = Box::pin(r.known(&cands)).await?;
     let (same, todo) = r.tell_apart(cands, &known);
     r.done += (same.len() + todo.len()) as u64;
-    r.commit(Vec::new(), same).await?;
+    Box::pin(r.commit(Vec::new(), same)).await?;
     let mut jobs = Vec::new();
     for c in todo {
         r.point().await?;
@@ -429,7 +429,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         let mut d_extra = serde_json::Map::new();
         if ext == "pdf" {
             let p = c.path.clone();
-            if let Some(t) = r.blocking(move || pdf_title(&p)).await? {
+            if let Some(t) = Box::pin(r.blocking(move || pdf_title(&p))).await? {
                 title = t;
             } else {
                 title = stem.clone();
@@ -461,7 +461,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         }
         jobs.push(Job::of(d));
     }
-    r.commit(jobs, Vec::new()).await?;
+    Box::pin(r.commit(jobs, Vec::new())).await?;
     Ok(())
 }
 
@@ -473,7 +473,11 @@ mod tests {
     #[test]
     fn comic_names_are_read() {
         for (name, series, number) in [
-            ("Mashle - Magic and Muscles 145 (2023) (Digital) (anadius)", "Mashle - Magic and Muscles", Some("145")),
+            (
+                "Paper Lanterns - Night Market 145 (2023) (Digital) (scanteam)",
+                "Paper Lanterns - Night Market",
+                Some("145"),
+            ),
             ("One Piece v03", "One Piece", Some("03")),
             ("Saga #12", "Saga", Some("12")),
             ("Moby Dick", "Moby Dick", None),
@@ -481,7 +485,7 @@ mod tests {
             let (s, n, _) = parse_comic_name(name);
             assert_eq!((s.as_str(), n.as_deref()), (series, number), "{name}");
         }
-        assert_eq!(parse_comic_name("Mashle 145 (2023)").2, Some(2023));
+        assert_eq!(parse_comic_name("Paper Lanterns 145 (2023)").2, Some(2023));
     }
 
     #[test]

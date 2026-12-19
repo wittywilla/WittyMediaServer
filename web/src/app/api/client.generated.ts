@@ -2395,7 +2395,7 @@ export interface PlaybackChapter {
   title?: string
   /** The moment to picture the chapter by: where a .wittyinfo says, else where it starts. */
   thumbnailMs?: number
-  /** The picture id of a still of the chapter, when there is one. */
+  /** The picture id of a still of the chapter, for getPicture. Left out when the title has no picture to take it from. */
   picture?: string
 }
 

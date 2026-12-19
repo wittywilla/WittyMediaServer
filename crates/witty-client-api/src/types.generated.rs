@@ -9188,7 +9188,7 @@ pub struct PlaybackChapter {
     #[serde(rename = "thumbnailMs")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumbnail_ms: Option<i64>,
-    /// The picture id of a still of the chapter, when there is one.
+    /// The picture id of a still of the chapter, for getPicture. Left out when the title has no picture to take it from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
 }

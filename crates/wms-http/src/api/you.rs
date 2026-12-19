@@ -125,15 +125,17 @@ impl App {
             }
             "you.names" => {
                 let picture = picture(&form);
-                if adult {
+                if adult || viewer.limits.can(wms_core::Feature::EditProfile) {
+                    // Kids and guests keep the username they were given.
+                    let name = if adult { form.text("name").unwrap_or_default() } else { viewer.account.name.clone() };
                     let input: AccountInput = body(json!({
-                        "name": form.text("name").unwrap_or_default(),
+                        "name": name,
                         "displayName": form.typed("displayName"),
                         "picture": picture,
                     }))?;
                     self.update_account(c, viewer.account.id.to_string(), input).await?;
                 } else {
-                    // Kids and guests keep the names they were given; anyone chooses their own picture.
+                    // Their limits keep their names as they are; anyone chooses their own picture.
                     let choice: PictureChoice = body(json!({"picture": picture}))?;
                     self.set_my_picture(c, choice).await?;
                 }

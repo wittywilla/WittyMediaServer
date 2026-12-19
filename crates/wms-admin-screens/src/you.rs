@@ -403,6 +403,15 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                     item("name", "Username", "What you sign in with. It has to be yours alone."),
                     name,
                 ));
+            } else if v.limits.can(wms_core::Feature::EditProfile) {
+                // Kids and guests may choose what they're called when their limits allow; the username stays.
+                let mut display = field("displayName", me.display_name.as_deref().unwrap_or(""), "text", &me.name);
+                display.max_length = 60;
+                rows.push(with_control(
+                    item("displayName", "Profile name", "What you're called around the app."),
+                    display,
+                ));
+                rows.push(fact("name", "Username", &me.name));
             } else {
                 rows.push(fact("displayName", "Profile name", shown_name(&me)));
                 rows.push(fact("name", "Username", &me.name));

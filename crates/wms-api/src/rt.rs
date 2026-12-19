@@ -289,12 +289,6 @@ impl Call {
         self.read().await
     }
 
-    /// What the request says its body is, without parameters, in lower case.
-    fn content_type(&self) -> String {
-        let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
-        kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
-    }
-
     /// The whole body, within the operation's limit and time.
     #[inline(never)]
     async fn read(self) -> Result<bytes::Bytes, Problem> {

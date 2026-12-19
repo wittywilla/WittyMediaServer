@@ -130,9 +130,16 @@ async fn copies_are_made_one_at_a_time_in_order_and_come_with_a_range() {
     let second = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
     assert!(matches!(first.state, OfflineState::Making | OfflineState::Queued), "{first:?}");
     assert_eq!((second.state, second.position), (OfflineState::Queued, Some(1)), "{second:?}");
-    // Asked for again, it is the same place in the queue, not another copy.
+    // Asked for again, it is the same copy, not another: still next in the queue, or already moved on if the first
+    // ended in between. Another copy would wait behind it, at 2.
     let again = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
-    assert_eq!(again.position, Some(1));
+    assert!(
+        match again.state {
+            OfflineState::Queued => again.position == Some(1),
+            state => matches!(state, OfflineState::Making | OfflineState::Ready),
+        },
+        "{again:?}"
+    );
     // Never two at once, until both are ready.
     for _ in 0..600 {
         let a = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();

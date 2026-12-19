@@ -192,7 +192,7 @@ pub static OPERATIONS: &[Operation] = &[
         id: "updateAccount",
         method: "PUT",
         path: "/accounts/{accountId}",
-        auth: Auth::Adult,
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1188,10 +1188,10 @@ pub trait AccountsApi: Host {
     fn set_my_picture(&self, ctx: Self::Ctx, body: PictureChoice) -> impl Future<Output = Outcome<Account>> + Send;
     /// Choose what the corner of the screen shows, for this account.
     fn set_my_corner(&self, ctx: Self::Ctx, body: CornerChoice) -> impl Future<Output = Outcome<Account>> + Send;
-    /// What the apps kept of this account's interface choices.
-    fn get_my_ui(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UiChoice>> + Send;
-    /// Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it.
-    fn set_my_ui(&self, ctx: Self::Ctx, body: UiChoice) -> impl Future<Output = Outcome<UiChoice>> + Send;
+    /// What the apps kept of this account's interface choices, as one JSON object.
+    fn get_my_ui(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UiDocument>> + Send;
+    /// Keep the apps' interface choices for this account, replacing what was kept.
+    fn set_my_ui(&self, ctx: Self::Ctx, body: UiDocument) -> impl Future<Output = Outcome<UiDocument>> + Send;
     /// What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
     fn get_security(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<SecurityReport>> + Send;
     /// Confirm it's really you, with your password (and code), before something that can't be undone.

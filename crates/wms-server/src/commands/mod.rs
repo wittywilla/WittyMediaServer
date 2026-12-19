@@ -228,6 +228,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
         )));
     }
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. })) {
+        account::data_owner_ok(&config.data_dir)?;
+    }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
         None | Some(Command::Serve) => Some(claim(&mut config)?),

@@ -216,8 +216,8 @@ impl App {
             addresses: s.addresses,
             home_port: s.home_port,
             error: some(error.to_owned()),
-            // Sessions don't record how they were made yet, and unencrypted connections from away are not served.
-            plain_sessions: 0,
+            plain_sessions: i32::try_from(self.core.plain_sessions().await.map_err(super::problem)?)
+                .unwrap_or(i32::MAX),
             ended,
         })
     }
@@ -370,10 +370,10 @@ impl RemoteApi for App {
     }
 
     async fn end_plain_sessions(&self, ctx: Caller) -> Outcome<RemoteEnded> {
-        // A session doesn't record how it was made, and the server doesn't serve unencrypted connections from away,
-        // so there are none to end.
-        tracing::info!(cat = "remote", by = %ctx.viewer()?.account.name, count = 0, "sessions made without encryption ended");
-        Ok(RemoteEnded { ended: 0 }.into())
+        let viewer = ctx.viewer()?;
+        let ended = self.core.end_plain_away(viewer).await.map_err(super::problem)?;
+        tracing::info!(cat = "remote", by = %viewer.account.name, count = ended, "sessions made without encryption ended");
+        Ok(RemoteEnded { ended: i32::try_from(ended).unwrap_or(i32::MAX) }.into())
     }
 
     async fn start_remote_test(&self, _: Caller, body: RemoteTestStart) -> Outcome<RemoteTest> {

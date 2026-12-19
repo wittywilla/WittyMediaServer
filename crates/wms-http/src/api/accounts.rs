@@ -276,13 +276,13 @@ impl AccountsApi for App {
         Ok(account(chosen.map_err(problem)?).into())
     }
 
-    async fn get_my_ui(&self, caller: Caller) -> Outcome<UiChoice> {
-        Ok(UiChoice { value: self.core.my_ui(caller.viewer()?).await.map_err(problem)? }.into())
+    async fn get_my_ui(&self, caller: Caller) -> Outcome<UiDocument> {
+        Ok(UiDocument { document: self.core.my_ui(caller.viewer()?).await.map_err(problem)? }.into())
     }
 
-    async fn set_my_ui(&self, caller: Caller, body: UiChoice) -> Outcome<UiChoice> {
-        self.core.set_my_ui(caller.viewer()?, body.value.clone()).await.map_err(problem)?;
-        Ok(body.into())
+    async fn set_my_ui(&self, caller: Caller, body: UiDocument) -> Outcome<UiDocument> {
+        let kept = self.core.set_my_ui(caller.viewer()?, body.document).await.map_err(problem)?;
+        Ok(UiDocument { document: kept }.into())
     }
 
     async fn get_security(&self, caller: Caller) -> Outcome<SecurityReport> {

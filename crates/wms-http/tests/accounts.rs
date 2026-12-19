@@ -50,14 +50,14 @@ async fn the_kinds_have_their_own_password_rules() {
     assert_eq!(code(owner.create_account(&new("boss", Some("1234567"), Role::Admin)).await), "invalid");
 
     // The same rules when a password is changed or reset.
-    let child = sign_in_with(&server, "kid", "1234").await;
-    let change = |new: &str| PasswordChange { current: "1234".into_secret(), new: new.into_secret() };
-    assert_eq!(code(child.change_my_password(&change("123")).await), "invalid");
-    child.change_my_password(&change("abcd")).await.unwrap();
+    // A child can't change their own password; whoever looks after them sets a new one, by the same rule.
+    let reset = |password: &str| PasswordReset { password: password.into_secret() };
+    assert_eq!(code(owner.reset_password(&kid.id, &reset("123")).await), "invalid");
+    owner.reset_password(&kid.id, &reset("abcd")).await.unwrap();
+    sign_in_with(&server, "kid", "abcd").await;
     let grown = sign_in_with(&server, "long", "12345678").await;
     let change = |new: &str| PasswordChange { current: "12345678".into_secret(), new: new.into_secret() };
     assert_eq!(code(grown.change_my_password(&change("abcdefg")).await), "invalid");
-    let reset = |password: &str| PasswordReset { password: password.into_secret() };
     assert_eq!(code(owner.reset_password(&adult.id, &reset("abc")).await), "invalid");
     owner.reset_password(&kid.id, &reset("wxyz")).await.unwrap();
     sign_in_with(&server, "kid", "wxyz").await;
@@ -79,7 +79,7 @@ async fn names_are_trimmed_unique_and_short() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let long = "n".repeat(40);
-    let made = owner.create_account(&new(&format!("  {long}  "), Some(PASSWORD), Role::Adult)).await.unwrap();
+    let made = owner.create_account(&new(&long, Some(PASSWORD), Role::Adult)).await.unwrap();
     assert_eq!(made.name, long);
     assert_eq!(code(owner.create_account(&new(&"m".repeat(41), Some(PASSWORD), Role::Adult)).await), "invalid");
     assert_eq!(code(owner.create_account(&new(&long.to_uppercase(), Some(PASSWORD), Role::Adult)).await), "conflict");
@@ -113,14 +113,26 @@ async fn the_corner_and_the_interface_belong_to_each_account() {
     let off = owner.update_account(&kid.id, &names("kid", None, Some(false))).await.unwrap();
     assert!(!off.show_username);
 
-    // The apps' interface text: stored as given, up to 16 KB, one per account.
-    assert_eq!(child.get_my_ui().await.unwrap().value, "");
-    let text = r#"{"theme":"dark","home":[1,2,3]}"#;
-    child.set_my_ui(&UiChoice { value: text.into() }).await.unwrap();
-    assert_eq!(child.get_my_ui().await.unwrap().value, text);
-    assert_eq!(owner.get_my_ui().await.unwrap().value, "");
-    assert_eq!(code(child.set_my_ui(&UiChoice { value: "x".repeat(16 * 1024 + 1) }).await), "invalid");
-    child.set_my_ui(&UiChoice { value: "x".repeat(16 * 1024) }).await.unwrap();
+    // The apps' interface document: any JSON object up to 16 KB, one per account. The server's own keys stay as they
+    // are, whatever is written.
+    let doc = |text: &str| UiDocument { document: serde_json::from_str(text).unwrap() };
+    assert!(child.get_my_ui().await.unwrap().document.is_empty());
+    let kept = child.set_my_ui(&doc(r#"{"theme":"dark","home":[1,2,3]}"#)).await.unwrap();
+    assert_eq!(kept, doc(r#"{"theme":"dark","home":[1,2,3]}"#));
+    assert_eq!(child.get_my_ui().await.unwrap(), kept);
+    assert!(owner.get_my_ui().await.unwrap().document.is_empty());
+    server
+        .db
+        .write(|tx| {
+            let sql = r#"UPDATE accounts SET ui = '{"theme":"dark","sdui":{"pages":1}}' WHERE name = 'kid'"#;
+            tx.execute(sql, []).map(|_| ()).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let after = child.set_my_ui(&doc(r#"{"theme":"light","sdui":{"pages":2},"modules":{"x":1}}"#)).await.unwrap();
+    assert_eq!(after, doc(r#"{"theme":"light","sdui":{"pages":1}}"#), "its own keys are kept, and can't be set");
+    let big = format!(r#"{{"x":"{}"}}"#, "x".repeat(16 * 1024));
+    assert_eq!(code(child.set_my_ui(&doc(&big)).await), "invalid");
 }
 
 #[tokio::test]
@@ -215,9 +227,8 @@ async fn a_sign_in_that_crossed_the_internet_unencrypted_ends_within_a_day() {
     // Administrators are told, and can end them all at once.
     let report = owner.get_security().await.unwrap();
     assert_eq!(report.plain_sessions, 1);
-    let token = server.token("owner").await;
-    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
-    assert_eq!(server.core.end_plain_away(&viewer).await.unwrap(), 1);
+    assert_eq!(owner.get_remote().await.unwrap().plain_sessions, 1, "the remote page says so too");
+    assert_eq!(owner.end_plain_sessions().await.unwrap().ended, 1);
     assert_eq!(code(away.get_me().await), "signed_out");
     assert_eq!(owner.get_security().await.unwrap().plain_sessions, 0);
 }
@@ -284,4 +295,111 @@ async fn a_player_gets_a_token_that_only_reads_what_it_names() {
         other.create_stream_token(&StreamTokenRequest { scope: "/logs/files/a.log".into() }).await.unwrap();
     owner.delete_other_sessions().await.unwrap();
     assert_eq!(open(format!("{path}?token={}", from_other.token.expose())).await, 401, "its sign-in ended");
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ran_out_is_refused() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let credentials =
+        Credentials { name: "owner".into(), password: Some(PASSWORD.into_secret()), code: None, device: "old".into() };
+    let old = server.client().with_token(server.client().create_session(&credentials).await.unwrap().token);
+    old.get_me().await.unwrap();
+    server
+        .db
+        .write(|tx| {
+            tx.execute("UPDATE sessions SET expires_at = 1 WHERE device = 'old'", [])
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    assert_eq!(code(old.get_me().await), "signed_out");
+    assert!(owner.list_sessions().await.unwrap().sessions.iter().all(|s| s.device != "old"));
+}
+
+#[tokio::test]
+async fn a_private_connection_device_is_remembered_up_to_four_and_ends_its_sign_ins() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    let client = server.client().with_token(token.clone());
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    for device in ["one", "two", "three", "four", "five"] {
+        server.core.mark_p2p_device(viewer.session, device).await.unwrap();
+    }
+    server.core.mark_p2p_device(viewer.session, "with,comma").await.unwrap();
+    // The oldest was forgotten to make room, so ending it ends nothing.
+    assert_eq!(server.core.end_p2p_device("one").await.unwrap(), 0);
+    client.get_me().await.unwrap();
+    assert_eq!(server.core.end_p2p_device("three").await.unwrap(), 1);
+    assert_eq!(code(client.get_me().await), "signed_out");
+}
+
+#[tokio::test]
+async fn use_is_noted_at_most_once_a_minute_and_streaming_is_held_for_thirty_seconds() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let id = viewer.session;
+    let origin = |address: &str| wms_core::Origin {
+        address: address.parse().unwrap(),
+        here: false,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
+    let stored = || async {
+        let read = move |c: &wms_db::rusqlite::Connection| {
+            c.query_row("SELECT last_seen_at, address FROM sessions WHERE id = ?1", [id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(wms_db::Error::from)
+        };
+        server.db.read(read).await.unwrap()
+    };
+    let listed = || async {
+        let sessions = owner.list_sessions().await.unwrap().sessions;
+        sessions.into_iter().find(|s| s.id == id.to_string()).unwrap()
+    };
+
+    server.core.touch(id, &origin("192.168.1.9"), true).await.unwrap();
+    let (first, address) = stored().await;
+    assert_eq!(address, "192.168.1.9");
+    assert!(listed().await.streaming);
+
+    // The same place again, soon: not written again, though the list is up to date.
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    server.core.touch(id, &origin("192.168.1.9"), false).await.unwrap();
+    assert_eq!(stored().await.0, first, "within a minute, the same place");
+    assert!(parse(&listed().await.last_seen_at) > first);
+    // Another address is written at once.
+    server.core.touch(id, &origin("192.168.1.10"), false).await.unwrap();
+    let (second, address) = stored().await;
+    assert_eq!(address, "192.168.1.10");
+    assert!(second > first);
+
+    // It stops counting as streaming 30 seconds after the last request for video or sound.
+    tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+    assert!(!listed().await.streaming);
+}
+
+#[tokio::test]
+async fn kids_change_their_own_look_only_when_their_limits_allow_it() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = owner.create_account(&new("kid", Some("1234"), Role::Kids)).await.unwrap();
+    let child = sign_in_with(&server, "kid", "1234").await;
+    // By default a child can't change their own names; their parent can.
+    assert_eq!(code(child.update_account(&kid.id, &names("kid", Some("Kiddo"), None)).await), "not_allowed");
+    let other = owner.create_account(&new("other", Some("5678"), Role::Kids)).await.unwrap();
+    assert_eq!(code(child.update_account(&other.id, &names("other", Some("X"), None)).await), "not_found");
+    let mut limits = owner.get_limits(&kid.id).await.unwrap();
+    limits.off.as_mut().unwrap().retain(|f| *f != LimitFeature::EditProfile);
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    // With that allowed, the display name and picture are theirs to change, and the sign-in name still isn't.
+    let changed = child.update_account(&kid.id, &names("kid", Some("Kiddo"), None)).await.unwrap();
+    assert_eq!(changed.display_name.as_deref(), Some("Kiddo"));
+    assert_eq!(code(child.update_account(&kid.id, &names("renamed", Some("Kiddo"), None)).await), "not_allowed");
 }

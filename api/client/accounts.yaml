@@ -209,31 +209,36 @@ paths:
     get:
       operationId: getMyUi
       tags: [accounts]
-      summary: What the apps kept of this account's interface choices.
+      summary: What the apps kept of this account's interface choices, as one JSON object.
       x-witty-auth: user
       responses:
         '200':
-          description: The text the apps stored, empty until they store something.
+          description: The object the apps stored, empty until they store something.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/UiChoice' }
+              schema: { $ref: '#/components/schemas/UiDocument' }
         default: { $ref: '#/components/responses/Problem' }
     put:
       operationId: setMyUi
       tags: [accounts]
-      summary: Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it.
+      summary: Keep the apps' interface choices for this account, replacing what was kept.
+      description: >-
+        The document is any JSON object up to 16 KB; the server doesn't read it. The keys sdui, modules and themePersonal are the
+        server's own, written through their own operations, so they are left as they are whatever is sent here: an app
+        that read the object a moment ago and writes it back can't undo what another device just saved, or set them
+        unchecked.
       x-witty-auth: user
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/UiChoice' }
+            schema: { $ref: '#/components/schemas/UiDocument' }
       responses:
         '200':
-          description: Kept.
+          description: What is kept now, the server's own keys included.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/UiChoice' }
+              schema: { $ref: '#/components/schemas/UiDocument' }
         default: { $ref: '#/components/responses/Problem' }
   /security:
     get:
@@ -395,7 +400,10 @@ paths:
       operationId: updateAccount
       tags: [accounts]
       summary: Change an account's names and picture. Kids and guests keep the names they were given.
-      x-witty-auth: adult
+      description: >-
+        Whoever looks after the account may change anything. Anyone else may change their own display name, picture and
+        corner when their limits allow it (editProfile), and the name they sign in with only when they are grown up.
+      x-witty-auth: user
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -768,12 +776,12 @@ components:
       required: [showUsername]
       properties:
         showUsername: { type: boolean }
-    UiChoice:
+    UiDocument:
       type: object
       additionalProperties: false
-      required: [value]
+      required: [document]
       properties:
-        value: { type: string, maxLength: 16384 }
+        document: { type: object, description: 'The apps'' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn''t read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write.' }
     WeakAccount:
       type: object
       required: [id, name, admin, unknown]

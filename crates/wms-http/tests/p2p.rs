@@ -441,3 +441,27 @@ async fn a_request_through_the_helper_is_never_from_home() {
     let (status, _, text) = server.send_json("POST", path, &[], body).await;
     assert_eq!(status, StatusCode::CREATED, "from this computer it is not: {text}");
 }
+
+#[tokio::test]
+async fn a_device_taken_off_the_list_ends_the_sign_ins_used_from_it() {
+    let (server, owner) = running().await;
+    let (laptop, tv) = (key(), key());
+    owner.add_p2p_device(&new_device(&laptop, "Laptop")).await.unwrap();
+    owner.add_p2p_device(&new_device(&tv, "TV")).await.unwrap();
+    let secret = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    // One sign-in is used from the laptop, another from the TV, and another only at home.
+    let (from_laptop, from_tv, at_home) =
+        (server.token("owner").await, server.token("owner").await, server.token("owner").await);
+    for (token, device) in [(&from_laptop, &laptop), (&from_tv, &tv)] {
+        let bearer = format!("Bearer {}", token.expose());
+        let headers = [(DEVICE_HEADER, device.as_str()), (SECRET_HEADER, secret.as_str()), ("authorization", &bearer)];
+        let (status, _, body) = server.send("GET", "/api/v2/me", &headers).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let signed = |token: &witty_client_api::Secret| server.client().with_token(token.clone());
+    owner.remove_p2p_device(&laptop).await.unwrap();
+    assert_eq!(code(signed(&from_laptop).get_me().await), "signed_out", "used from the device that was removed");
+    signed(&from_tv).get_me().await.unwrap();
+    signed(&at_home).get_me().await.unwrap();
+    owner.get_me().await.unwrap();
+}

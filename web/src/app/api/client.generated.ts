@@ -207,8 +207,9 @@ export interface CornerChoice {
   showUsername: boolean
 }
 
-export interface UiChoice {
-  value: string
+export interface UiDocument {
+  /** The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write. */
+  document: Record<string, unknown>
 }
 
 export interface WeakAccount {
@@ -2596,9 +2597,6 @@ export const LIMITS = {
   StreamTokenRequest: {
     scope: { minLength: 1, maxLength: 512 },
   },
-  UiChoice: {
-    value: { maxLength: 16384 },
-  },
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
@@ -3103,11 +3101,11 @@ export const setMyPicture = (http: Http, body: PictureChoice, options?: Options)
 /** Choose what the corner of the screen shows, for this account. */
 export const setMyCorner = (http: Http, body: CornerChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/corner', body, options)
 
-/** What the apps kept of this account's interface choices. */
-export const getMyUi = (http: Http, options?: Options): Promise<UiChoice> => http.json('GET', '/me/ui', undefined, options)
+/** What the apps kept of this account's interface choices, as one JSON object. */
+export const getMyUi = (http: Http, options?: Options): Promise<UiDocument> => http.json('GET', '/me/ui', undefined, options)
 
-/** Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it. */
-export const setMyUi = (http: Http, body: UiChoice, options?: Options): Promise<UiChoice> => http.json('PUT', '/me/ui', body, options)
+/** Keep the apps' interface choices for this account, replacing what was kept. */
+export const setMyUi = (http: Http, body: UiDocument, options?: Options): Promise<UiDocument> => http.json('PUT', '/me/ui', body, options)
 
 /** What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins. */
 export const getSecurity = (http: Http, options?: Options): Promise<SecurityReport> => http.json('GET', '/security', undefined, options)

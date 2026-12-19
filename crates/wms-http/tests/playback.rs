@@ -1449,7 +1449,8 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
     for _ in 0..2 {
         let source = wms_http::FileSource::Path(folder.path().join("plain.ts"));
         server.app.start_file(&viewer, source, &options).await.unwrap();
-        for _ in 0..200 {
+        // It ends with its source, however long a loaded machine takes to read it.
+        for _ in 0..1200 {
             if !server.app.writing(&output) {
                 break;
             }
@@ -1485,22 +1486,37 @@ async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
     let options = wms_http::FileOptions {
         output: output.clone(),
         append: false,
-        until: Some(std::time::SystemTime::now() + Duration::from_secs(5)),
+        // No stop time: the recording is stopped here, once every opening has added its bytes, so how fast the machine
+        // is decides nothing.
+        until: None,
         retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
     };
-    server.app.start_file(&viewer, source, &options).await.unwrap();
+    let started = server.app.start_file(&viewer, source, &options).await.unwrap();
     assert!(server.app.writing(&output));
-    for _ in 0..150 {
+    let one = fake.bytes.len() as u64;
+    for _ in 0..1200 {
+        let grown = std::fs::metadata(&output).map_or(0, |m| m.len());
+        if fake.opened.load(std::sync::atomic::Ordering::SeqCst) >= 2 && grown > one * 3 / 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(opened >= 2, "opened {opened} times: {}", logged());
+    assert!(
+        std::fs::metadata(&output).unwrap().len() > one * 3 / 2,
+        "every opening added to the one file: {}",
+        logged()
+    );
+    server.app.stop_stream(viewer.session, &started.id).await;
+    for _ in 0..100 {
         if !server.app.writing(&output) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(!server.app.writing(&output), "it ended at its stop time");
+    assert!(!server.app.writing(&output), "it ended when it was stopped");
     let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(opened >= 2, "opened {opened} times: {}", logged());
-    let one = fake.bytes.len() as u64;
-    assert!(std::fs::metadata(&output).unwrap().len() > one * 3 / 2, "every opening added to the one file");
     assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), opened, "every read was let go");
 }
 

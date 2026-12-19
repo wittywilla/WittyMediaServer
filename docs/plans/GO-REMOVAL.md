@@ -104,9 +104,9 @@ the parity pages.
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 430 | 0 | 56 | 0 | 42 | 332 |
-| library | 299 | 0 | 6 | 4 | 0 | 289 |
+| library | 313 | 0 | 6 | 4 | 0 | 303 |
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
-| wittytv | 106 | 0 | 0 | 0 | 0 | 106 |
+| wittytv | 92 | 0 | 0 | 0 | 0 | 92 |
 | sdui | 84 | 0 | 0 | 0 | 0 | 84 |
 | discs | 43 | 0 | 0 | 0 | 0 | 43 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
@@ -123,7 +123,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/library` | 168 | library | 128 | 7 | 6 | 0 | 16 |  |
 | `internal/server` | 168 | core | 530 | 48 | 63 | 0 | 204 |  |
 | `internal/modules` | 98 | core | 45 | 3 | 2 | 0 | 61 |  |
-| `internal/server` | 57 | library | 238 | 3 | 4 | 0 | 250 |  |
+| `internal/server` | 58 | library | 254 | 3 | 4 | 0 | 264 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 177 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 84 |  |
@@ -136,7 +136,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 3 |  |
-| `internal/server` | 20 | wittytv | 122 | 0 | 0 | 0 | 101 |  |
+| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 87 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |

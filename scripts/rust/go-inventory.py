@@ -1599,6 +1599,9 @@ def main(argv):
             return 1
         print("%s is up to date (%d entries)" % (OUT.relative_to(ROOT), len(doc["entries"])))
         return 0
+    if "--stdout" in argv:  # for go-removal.py's check, run on another commit's tree
+        sys.stdout.write(dump(doc))
+        return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(dump(doc), encoding="utf-8")
     print("wrote %s: %d entries, %d misses" % (OUT.relative_to(ROOT), len(doc["entries"]), len(doc["misses"])))

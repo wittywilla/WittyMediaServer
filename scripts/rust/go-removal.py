@@ -11,8 +11,8 @@
 
     python3 scripts/rust/go-removal.py           rewrites the generated part of GO-REMOVAL.md
     python3 scripts/rust/go-removal.py --check   fails if it is out of date
-    python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change deletes Go from a folder
-                                                  that still has unmatched abilities or rows todo or partial
+    python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change removes Go that gave an
+                                                  ability Rust doesn't have yet (covered or dropped is fine)
     python3 scripts/rust/go-removal.py --unmatched OWNER   lists that owner's unmatched entries
 
 A folder may be deleted only when its rows are done or dropped and it has no unmatched entries. A match that the
@@ -253,32 +253,54 @@ def generated(go_files, rows, matched, rs, owners):
     return "\n".join(L) + "\n"
 
 
-def ci(base, new, rows, matched, rs):
-    """The CI check: the numbers in the run's summary, and a failure only for Go deleted too soon."""
-    gone = [f for f in git("diff", "--name-only", "--diff-filter=D", f"{base}...HEAD", "--", "*.go").splitlines() if f]
-    blocked = {}
-    for f in gone:
-        key = (folder(f), owner_of(f, rs))
-        open_rows = sorted(rid for rid, status, paths, _ in rows
-                           if status in ("todo", "partial") and any((folder(p), owner_of(p, rs)) == key for p in paths))
-        lost = sorted(f"{m['kind']} {m['key']}" for m in matched
-                      if m["outcome"] == "unmatched" and (folder(m["where"].split(":")[0]), m["owner"]) == key)
-        if open_rows or lost:
-            blocked[key] = (open_rows, lost)
+def inventory_at(rev):
+    """The Go inventory of another commit: its Go files (and the SQL beside them) unpacked, read by this
+    go-inventory.py."""
+    import shutil
+    import tempfile
+    files = [f for f in git("ls-tree", "-r", "--name-only", rev).splitlines() if f.endswith((".go", ".sql", "go.mod"))]
+    with tempfile.TemporaryDirectory() as tmp:
+        if files:
+            archive = subprocess.run(["git", "archive", rev, "--", *files], cwd=ROOT, capture_output=True, check=True)
+            subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
+        (pathlib.Path(tmp) / "scripts/rust").mkdir(parents=True, exist_ok=True)
+        shutil.copy(HERE / "go-inventory.py", pathlib.Path(tmp) / "scripts/rust/go-inventory.py")
+        subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)  # it names the commit it was made from
+        out = subprocess.run([sys.executable, "scripts/rust/go-inventory.py", "--stdout"], cwd=tmp,
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            raise SystemExit(f"go-inventory.py failed on {rev}:\n{out.stderr[-2000:]}")
+        return json.loads(out.stdout)
+
+
+def ci(base, new, rows, manual, rs, route_rules, job_rules):
+    """The CI check: the numbers in the run's summary, and a failure only when this change removes Go that gave an
+    ability Rust doesn't have yet. Any Go may go, from any folder, so long as every ability it removes is covered or
+    dropped; deleting a whole folder is the same rule for each of its entries."""
+    before = inventory_at(base)
+    now = {(e["kind"], e["key"]) for e in inventory_at("HEAD")["entries"]}
+    removed = [e for e in before["entries"] if (e["kind"], e["key"]) not in now]
+    judged = match({"entries": removed}, rust_inventory(), rows, manual, rs, route_rules, job_rules)
+    lost = [m for m in judged if m["outcome"] == "unmatched"]
     text = DOC.read_text(encoding="utf-8")
     stale = text.split(BEGIN, 1)[1].split(END, 1)[0] != new
     report = ["## Go removal", "", new.split("### Folders")[0].strip(), ""]
+    if removed:
+        report.append(f"This change removes {len(removed)} Go inventory entries: "
+                      f"{len(removed) - len(lost) - sum(1 for e in removed if shape(e['kind'], e['key']))} abilities "
+                      f"matched in Rust, {sum(1 for e in removed if shape(e['kind'], e['key']))} for reference only, "
+                      f"{len(lost)} unmatched.")
+    if lost:
+        report.append("\n**These abilities would be lost:** give each a covered-by line (Rust feature + test) or a "
+                      "dropped row in docs/plans/go-inventory-map.json, or keep its Go until Rust has it.\n")
+        report += [f"- {m['owner']}: {m['kind']} `{m['key']}` ({m['where']})" for m in lost[:200]]
     if stale:
-        report.append("_docs/plans/GO-REMOVAL.md is behind: run `python3 scripts/rust/go-removal.py` when convenient._")
-    for (d, owner), (open_rows, lost) in sorted(blocked.items()):
-        report.append(f"\n**`{d}` ({owner}) loses Go too soon:** {len(open_rows)} rows still todo or partial "
-                      f"({', '.join(open_rows[:15])}{'…' if len(open_rows) > 15 else ''}), {len(lost)} abilities unmatched "
-                      f"({', '.join(lost[:15])}{'…' if len(lost) > 15 else ''}).")
+        report.append("\n_docs/plans/GO-REMOVAL.md is behind: run `python3 scripts/rust/go-removal.py` when convenient._")
     print("\n".join(report))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
             f.write("\n".join(report) + "\n")
-    return 1 if blocked else 0
+    return 1 if lost else 0
 
 
 def main():
@@ -298,7 +320,8 @@ def main():
         return 0
     new = generated(go_files, rows, matched, rs["rules"], list(rs["owners"]))
     if "--ci" in sys.argv:
-        return ci(sys.argv[sys.argv.index("--ci") + 1], new, rows, matched, rs["rules"])
+        return ci(sys.argv[sys.argv.index("--ci") + 1], new, rows, manual, rs["rules"], rs.get("routeRules", []),
+                  rs.get("jobRules", {}))
     text = DOC.read_text(encoding="utf-8")
     head, rest = text.split(BEGIN, 1)
     old, tail = rest.split(END, 1)

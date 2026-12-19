@@ -172,7 +172,7 @@
     ],
     [
       "internal/server/api_radio*",
-      "wittytv"
+      "library"
     ],
     [
       "internal/server/api_timeshift*",
@@ -762,7 +762,7 @@
     ],
     [
       "/api/radio",
-      "wittytv"
+      "library"
     ],
     [
       "/api/recording-rules",

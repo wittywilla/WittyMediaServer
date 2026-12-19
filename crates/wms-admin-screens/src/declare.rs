@@ -27,22 +27,14 @@ const fn cmd(op: &'static str, label: &'static str, description: &'static str) -
 }
 
 /// Every command the server's own screens offer, each only from a page that offered it: `admin.*` only for an
-/// administrator, `you.*` only about the person asking, and `profiles.*` only about a profile they look after.
+/// administrator, `you.*` only about the person asking, and `profiles.*` only about a profile they look after. The SDK
+/// catalogue's built-in commands (`settings.save`, `sessions.endOthers`, `setup.skip`, `setup.done`) are run by name
+/// and never declared here again.
 pub const COMMANDS: &[Command] = &[
     cmd(
         "admin.confirm",
         "Confirm it's you",
         "Confirms the session with the password, and the sign-in code when there is one.",
-    ),
-    cmd(
-        "settings.save",
-        "Save settings",
-        "Administrators: saves the settings a form shows. The item names the section; a field's problem comes back on its control.",
-    ),
-    cmd(
-        "setup.done",
-        "Done",
-        "Administrators: marks a module's setup step (params.module, params.step) as gone through in first-run setup.",
     ),
     cmd("admin.settings.clearPin", "Take the parents' PIN away", "Removes the parents' PIN."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
@@ -308,7 +300,7 @@ mod tests {
     #[test]
     fn commands_are_bare_and_named_for_their_area() {
         for c in COMMANDS {
-            let area = ["admin.", "you.", "profiles.", "settings.", "setup."].iter().any(|a| c.op.starts_with(a));
+            let area = ["admin.", "you.", "profiles."].iter().any(|a| c.op.starts_with(a));
             assert!(area && !c.op.contains(':'), "{}", c.op);
             assert!(witty_screens::catalogue::command(c.op).is_none(), "{} is the catalogue's", c.op);
         }

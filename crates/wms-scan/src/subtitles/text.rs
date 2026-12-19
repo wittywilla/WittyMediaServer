@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(decode_with_charset(b"x", "no-such"), None);
         // A declared charset beats the hint, and UTF-8 beats both.
         assert_eq!(normalize_as("Příšerná".as_bytes(), Some("windows-1251")), "Příšerná");
-        assert_eq!(decode_with_charset(b"\xE3\xE5\xE9\xDC", "windows-1253").as_deref(), Some("γειά"));
+        assert_eq!(decode_with_charset(b"\xE3\xE5\xE9\xE1", "windows-1253").as_deref(), Some("γειά"));
         assert_eq!(decode_with_charset(b"x", "shift_jis"), None, "multi-byte pages aren't read");
         assert_eq!(charset_for_language("ja"), None);
         assert_eq!(charset_for_language("el"), Some("windows-1253"));

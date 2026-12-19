@@ -42,11 +42,14 @@ pub enum Kind {
     Modules,
     /// A new version of the server (administrators).
     Server,
+    /// What a module has to say, of one of the kinds its manifest declares (`notifyKinds`).
+    Messages,
 }
 
 impl Kind {
     /// Every kind, in the order the choices are shown.
-    pub const ALL: [Kind; 5] = [Kind::Episodes, Kind::Recordings, Kind::Scans, Kind::Modules, Kind::Server];
+    pub const ALL: [Kind; 6] =
+        [Kind::Episodes, Kind::Recordings, Kind::Scans, Kind::Modules, Kind::Server, Kind::Messages];
 
     /// The kind's name, as it is stored and sent.
     pub fn as_str(self) -> &'static str {
@@ -56,6 +59,7 @@ impl Kind {
             Kind::Scans => "scans",
             Kind::Modules => "modules",
             Kind::Server => "server",
+            Kind::Messages => "messages",
         }
     }
 

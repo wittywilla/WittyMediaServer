@@ -5770,6 +5770,84 @@ impl Validate for ReadOnlyChoice {
     }
 }
 
+/// watching: its changes are scanned as they happen. periodic: it is scanned every few hours instead (reason says why). off: watching is turned off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WatchState {
+    /// `watching`
+    #[serde(rename = "watching")]
+    Watching,
+    /// `periodic`
+    #[serde(rename = "periodic")]
+    Periodic,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl WatchState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Watching => "watching",
+            Self::Periodic => "periodic",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for WatchState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of watching, periodic, off")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `WatchChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchChoice {
+    /// `watch`
+    pub watch: bool,
+}
+
+impl Validate for WatchChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WatchStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchStatus {
+    /// Whether watching is turned on for it.
+    pub watch: bool,
+    /// `state`
+    pub state: WatchState,
+    /// How many folders are watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folders: Option<i64>,
+    /// Why it isn't watched, in a person's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Validate for WatchStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        if let Some(v) = &self.folders {
+            check::range(*v, Some(0), None, &format!("{at}/folders"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `PurgeResult`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PurgeResult {

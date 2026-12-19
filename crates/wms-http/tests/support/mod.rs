@@ -117,38 +117,44 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None, None, false).await
+        Server::start_all(setup_from_home, None, false, None, None, None, false, None).await
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None, None, false).await
+        Server::start_all(false, Some(answer), false, None, None, None, false, None).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None, None, false).await
+        Server::start_all(false, None, true, None, None, None, false, None).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None, None, false).await
+        Server::start_all(false, None, true, Some(fetch), None, None, false, None).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools, None, false).await
+        Server::start_all(false, None, true, Some(fetch), tools, None, false, None).await
+    }
+
+    /// With the programs to make copies for devices, which look again at who may keep one this often while it is made.
+    pub async fn start_offline(tools: Option<wms_media::Tools>, look: std::time::Duration) -> Server {
+        Server::start_all(false, None, true, Some(wms_metadata::FixtureFetch::new()), tools, None, false, Some(look))
+            .await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_all(false, None, false, None, None, Some(updater), false).await
+        Server::start_all(false, None, false, None, None, Some(updater), false, None).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_all(false, None, false, None, None, None, true).await
+        Server::start_all(false, None, false, None, None, None, true, None).await
     }
 
     async fn start_all(
@@ -159,6 +165,7 @@ impl Server {
         tools: Option<wms_media::Tools>,
         updater: Option<wms_update::Updater>,
         with_diag: bool,
+        offline_look: Option<std::time::Duration>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -182,6 +189,10 @@ impl Server {
         };
         let scan =
             wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
+        let scan = match offline_look {
+            Some(every) => scan.offline_looks_every(every),
+            None => scan,
+        };
         // Uploads leave a megabyte free, so that a test drive is never "full".
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());

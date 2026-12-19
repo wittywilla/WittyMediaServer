@@ -401,6 +401,13 @@ impl Scan {
         Arc::clone(&self.pictures)
     }
 
+    /// Looks at copies being made this often, to see that somebody may still keep them; for tests.
+    #[doc(hidden)]
+    pub fn offline_looks_every(self, every: std::time::Duration) -> Scan {
+        self.offline.look_every(every);
+        self
+    }
+
     /// What makes copies for devices.
     pub(crate) fn offline(&self) -> Arc<crate::offline::Offline> {
         Arc::clone(&self.offline)

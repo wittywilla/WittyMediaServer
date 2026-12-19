@@ -13,7 +13,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime},
 };
@@ -80,12 +80,26 @@ pub struct Offline {
     library: Library,
     tools: Option<Tools>,
     state: Mutex<State>,
+    /// How often a copy being made is looked at again.
+    look_again_ms: AtomicU64,
 }
 
 impl Offline {
     /// Copies are kept in `dir`, made with `tools` when there are any.
     pub fn new(core: Core, library: Library, tools: Option<Tools>, dir: PathBuf) -> Offline {
-        Offline { dir, core, library, tools, state: Mutex::default() }
+        Offline {
+            dir,
+            core,
+            library,
+            tools,
+            state: Mutex::default(),
+            look_again_ms: AtomicU64::new(LOOK_AGAIN.as_millis() as u64),
+        }
+    }
+
+    /// Looks at a copy being made this often, in place of every 5 seconds.
+    pub fn look_every(&self, every: Duration) {
+        self.look_again_ms.store(u64::try_from(every.as_millis()).unwrap_or(u64::MAX), Ordering::Relaxed);
     }
 
     /// Whether there is anything here to make copies with.
@@ -229,7 +243,7 @@ impl Offline {
             let mut looked = std::time::Instant::now();
             while let Ok(Some(line)) = lines.next_line().await {
                 // Every few seconds: if nobody may keep it now, it is stopped, and what was made is thrown away.
-                if looked.elapsed() >= LOOK_AGAIN {
+                if looked.elapsed() >= Duration::from_millis(self.look_again_ms.load(Ordering::Relaxed)) {
                     looked = std::time::Instant::now();
                     if self.allowed(job).await.is_empty() {
                         let _ = child.kill().await;

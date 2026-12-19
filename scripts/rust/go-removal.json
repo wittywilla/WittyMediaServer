@@ -11,6 +11,14 @@
   },
   "rules": [
     [
+      "internal/modules/bdremote/*",
+      "discs"
+    ],
+    [
+      "internal/modules/dvdremote/*",
+      "discs"
+    ],
+    [
       "go.mod",
       "core"
     ],

@@ -410,6 +410,13 @@
     "covered-by": "WittyTV setting dvrLibrary (same key) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked",
     "differs": "rescan after a recording is done by the host's rescan call"
   },
+  "setting guideKey": {
+    "covered-by": "WittyTV secret setting guideKey (the guide link's {key}) + crates/wittytv-clone/tests/clone_test.rs::test_guide_key_link_rules"
+  },
+  "setting guideKeyHost": {
+    "covered-by": "WittyTV keeps the key's one site in its own tv_meta + crates/wittytv-clone/tests/clone_test.rs::test_guide_key_goes_to_one_site_only",
+    "differs": "the module's, not a server setting"
+  },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"

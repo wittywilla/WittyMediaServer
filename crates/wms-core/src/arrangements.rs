@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! How pages and the menu are arranged: a profile's own, and what an administrator set for everyone. What an
-//! arrangement holds is the page renderer's business; the core keeps it and says who may change which.
+//! How pages and the menu are arranged: a profile's own, and what an administrator set for everyone, each for one kind
+//! of device or for any. What an arrangement holds is the page renderer's business; the core keeps it and says who may
+//! change which.
 
 use wms_db::rusqlite::{OptionalExtension, params};
 
@@ -20,18 +21,30 @@ pub enum ArrangedFor {
 /// The longest arrangement kept, in bytes of JSON.
 const MOST: usize = 16 << 10;
 
+/// The kinds of device an arrangement can be for, in WittyScreens' words.
+pub const FORM_FACTORS: [&str; 6] = ["tv", "phone", "tablet", "desktop", "web", "headset"];
+
 impl Core {
-    /// The arrangement kept for `page`, as JSON, or `None` when nothing is changed.
-    pub async fn arrangement(&self, viewer: &Viewer, page: &str, whose: ArrangedFor) -> Result<Option<String>, Error> {
+    /// The arrangement kept for `page` on `form_factor` ("" for any device), as JSON, or `None` when nothing is
+    /// changed.
+    pub async fn arrangement(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        whose: ArrangedFor,
+        form_factor: &str,
+    ) -> Result<Option<String>, Error> {
         // Everyone's is read only where it can be changed: by an administrator. A person sees it on the page itself.
         if whose == ArrangedFor::Everyone {
             allowed(viewer, whose)?;
         }
+        let device = device(form_factor)?;
         let (owner, page) = (owner(viewer, whose), page.to_owned());
         let read = self.inner.db.read(move |c| {
             c.query_row(
-                "SELECT personal FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2",
-                params![owner, page],
+                "SELECT personal FROM arrangements
+                 WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2 AND form_factor = ?3",
+                params![owner, page, device],
                 |r| r.get::<_, String>(0),
             )
             .optional()
@@ -40,14 +53,21 @@ impl Core {
         read.await
     }
 
-    /// The arrangement a page is drawn with for this person: their own, or else everyone's.
-    pub async fn arrangement_in_use(&self, viewer: &Viewer, page: &str) -> Result<Option<String>, Error> {
-        let (account, page) = (viewer.account.id, page.to_owned());
+    /// The arrangement a page is drawn with for this person on this kind of device: their own for it, else their own
+    /// for any, else everyone's for it, else everyone's for any.
+    pub async fn arrangement_in_use(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        form_factor: &str,
+    ) -> Result<Option<String>, Error> {
+        let (account, page, device) = (viewer.account.id, page.to_owned(), form_factor.to_owned());
         let read = self.inner.db.read(move |c| {
             c.query_row(
-                "SELECT personal FROM arrangements WHERE (account_id = ?1 OR account_id IS NULL) AND page = ?2
-                 ORDER BY account_id IS NULL LIMIT 1",
-                params![account, page],
+                "SELECT personal FROM arrangements
+                 WHERE (account_id = ?1 OR account_id IS NULL) AND page = ?2 AND form_factor IN (?3, '')
+                 ORDER BY account_id IS NULL, form_factor = '' LIMIT 1",
+                params![account, page, device],
                 |r| r.get::<_, String>(0),
             )
             .optional()
@@ -62,21 +82,23 @@ impl Core {
         viewer: &Viewer,
         page: &str,
         whose: ArrangedFor,
+        form_factor: &str,
         personal: String,
     ) -> Result<(), Error> {
         allowed(viewer, whose)?;
         if personal.len() > MOST {
             return Err(Error::Invalid { field: "/personal".into(), message: "is too long".into() });
         }
+        let device = device(form_factor)?;
         let (owner, page) = (owner(viewer, whose), page.to_owned());
         let write = self.inner.db.write(move |tx| {
             tx.execute(
-                "DELETE FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2",
-                params![owner, page],
+                "DELETE FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2 AND form_factor = ?3",
+                params![owner, page, device],
             )?;
             tx.execute(
-                "INSERT INTO arrangements (account_id, page, personal) VALUES (?1, ?2, ?3)",
-                params![owner, page, personal],
+                "INSERT INTO arrangements (account_id, page, form_factor, personal) VALUES (?1, ?2, ?3, ?4)",
+                params![owner, page, device, personal],
             )?;
             Ok::<_, Error>(())
         });
@@ -85,14 +107,21 @@ impl Core {
         Ok(())
     }
 
-    /// Puts a page back as it was, for the person or (an administrator) for everyone.
-    pub async fn put_back(&self, viewer: &Viewer, page: &str, whose: ArrangedFor) -> Result<(), Error> {
+    /// Puts a page back as it was on `form_factor` ("" for any), for the person or (an administrator) for everyone.
+    pub async fn put_back(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        whose: ArrangedFor,
+        form_factor: &str,
+    ) -> Result<(), Error> {
         allowed(viewer, whose)?;
+        let device = device(form_factor)?;
         let (owner, page) = (owner(viewer, whose), page.to_owned());
         let write = self.inner.db.write(move |tx| {
             tx.execute(
-                "DELETE FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2",
-                params![owner, page],
+                "DELETE FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2 AND form_factor = ?3",
+                params![owner, page, device],
             )?;
             Ok::<_, Error>(())
         });
@@ -101,7 +130,7 @@ impl Core {
         Ok(())
     }
 
-    fn told(&self, viewer: &Viewer, whose: ArrangedFor) {
+    pub(crate) fn told(&self, viewer: &Viewer, whose: ArrangedFor) {
         self.tell(match whose {
             ArrangedFor::Me => Change::Me(viewer.account.id),
             ArrangedFor::Everyone => Change::Server,
@@ -109,11 +138,20 @@ impl Core {
     }
 }
 
-fn owner(viewer: &Viewer, whose: ArrangedFor) -> Option<i64> {
+/// A form factor as it's kept: one of [`FORM_FACTORS`], or "" for any.
+pub(crate) fn device(form_factor: &str) -> Result<String, Error> {
+    if form_factor.is_empty() || FORM_FACTORS.contains(&form_factor) {
+        Ok(form_factor.to_owned())
+    } else {
+        Err(Error::invalid("/formFactor", "isn't a kind of device"))
+    }
+}
+
+pub(crate) fn owner(viewer: &Viewer, whose: ArrangedFor) -> Option<i64> {
     (whose == ArrangedFor::Me).then_some(viewer.account.id)
 }
 
-fn allowed(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
+pub(crate) fn allowed(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
     if !may_arrange(viewer) {
         return Err(Error::NotAllowed("A guest can't arrange pages."));
     }

@@ -9,7 +9,9 @@ mod events;
 mod guessing;
 mod libraries;
 mod limits;
+mod looks;
 mod name;
+mod pagestore;
 mod pairing;
 mod password;
 pub mod ratings;
@@ -26,7 +28,9 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
-pub use arrangements::{ArrangedFor, may_arrange};
+pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
+pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEME};
+pub use pagestore::{MOST_PAGE, PageHead, PageVersion};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};

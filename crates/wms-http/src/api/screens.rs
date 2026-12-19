@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
+use serde::Serialize;
 use witty_client_api::types::{
-    CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, PersonalChange, PersonalFor,
-    ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
-    ScreenRequest,
+    CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetSectionItemsQuery, GetTopShelfQuery,
+    PersonalChange, PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery,
+    SavePagePersonalQuery, ScreenParams, ScreenRequest, TvSummary,
 };
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};
@@ -38,7 +39,7 @@ impl ScreensApi for App {
         screen_id: String,
         query: GetPagePersonalQuery,
     ) -> Outcome<Response> {
-        self.arrangement(&caller, &screen_id, query.r#for).await
+        self.arrangement(&caller, &screen_id, query.r#for, query.form_factor).await
     }
 
     async fn save_page_personal(
@@ -50,7 +51,8 @@ impl ScreensApi for App {
     ) -> Outcome<()> {
         let page = page_id(&screen_id)?;
         let viewer = caller.viewer()?;
-        self.screens.arrange(viewer, page, whose(query.r#for), body.personal).await.map_err(screen_problem)?;
+        let device = device(query.form_factor);
+        self.screens.arrange(viewer, page, whose(query.r#for), device, body.personal).await.map_err(screen_problem)?;
         Ok(().into())
     }
 
@@ -61,12 +63,13 @@ impl ScreensApi for App {
         query: ResetPagePersonalQuery,
     ) -> Outcome<()> {
         let page = page_id(&screen_id)?;
-        self.core.put_back(caller.viewer()?, page, whose(query.r#for)).await.map_err(problem)?;
+        let device = device(query.form_factor);
+        self.core.put_back(caller.viewer()?, page, whose(query.r#for), device).await.map_err(problem)?;
         Ok(().into())
     }
 
     async fn get_menu_personal(&self, caller: Caller, query: GetMenuPersonalQuery) -> Outcome<Response> {
-        self.arrangement(&caller, MENU_PAGE, query.r#for).await
+        self.arrangement(&caller, MENU_PAGE, query.r#for, query.form_factor).await
     }
 
     async fn save_menu_personal(
@@ -76,13 +79,115 @@ impl ScreensApi for App {
         body: PersonalChange,
     ) -> Outcome<()> {
         let viewer = caller.viewer()?;
-        self.screens.arrange(viewer, MENU_PAGE, whose(query.r#for), body.personal).await.map_err(screen_problem)?;
+        let device = device(query.form_factor);
+        self.screens
+            .arrange(viewer, MENU_PAGE, whose(query.r#for), device, body.personal)
+            .await
+            .map_err(screen_problem)?;
         Ok(().into())
     }
 
     async fn reset_menu_personal(&self, caller: Caller, query: ResetMenuPersonalQuery) -> Outcome<()> {
-        self.core.put_back(caller.viewer()?, MENU_PAGE, whose(query.r#for)).await.map_err(problem)?;
+        let device = device(query.form_factor);
+        self.core.put_back(caller.viewer()?, MENU_PAGE, whose(query.r#for), device).await.map_err(problem)?;
         Ok(().into())
+    }
+
+    async fn get_section_items(
+        &self,
+        caller: Caller,
+        screen_id: String,
+        section_id: String,
+        query: GetSectionItemsQuery,
+    ) -> Outcome<Response> {
+        let viewer = caller.viewer()?.clone();
+        let GetSectionItemsQuery {
+            cursor,
+            season,
+            item,
+            show,
+            library,
+            collection,
+            person,
+            album,
+            artist,
+            name,
+            q,
+            platform,
+            form_factor: device,
+            width,
+            height,
+            scale_percent,
+            locale,
+        } = query;
+        let params = params(ScreenParams { item, show, library, collection, person, album, artist, name, q });
+        // A device that doesn't say what it is gets a web browser's items.
+        let ask = Ask {
+            viewer,
+            platform: platform.unwrap_or_else(|| "web".into()),
+            form_factor: device.map_or("web", form_factor).into(),
+            width: width.unwrap_or(1280).into(),
+            height: height.unwrap_or(800).into(),
+            scale_percent: scale_percent.unwrap_or(100).into(),
+            locale: locale.unwrap_or_default(),
+            capabilities: Vec::new(),
+            native_views: Vec::new(),
+            params,
+        };
+        let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
+        let season = season.unwrap_or_default();
+        let items =
+            self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
+        let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        Ok(([private, json], items).into_response().into())
+    }
+
+    async fn get_top_shelf(&self, caller: Caller, query: GetTopShelfQuery) -> Outcome<Response> {
+        let class = query.device_class.unwrap_or_default();
+        if !matches!(class.as_str(), "" | "hd" | "4k") {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail("`deviceClass` is hd or 4k.")
+                .field("/deviceClass"));
+        }
+        let viewer = caller.viewer()?.clone();
+        let shelf = self.screens.top_shelf(viewer, &class).await.map_err(screen_problem)?;
+        Ok(answer(&caller, shelf).into())
+    }
+
+    async fn get_tv_summary(&self, caller: Caller, summary_id: String) -> Outcome<TvSummary> {
+        let viewer = caller.viewer()?;
+        if !summaries().any(|s| s == summary_id) {
+            return Err(Problem::not_found());
+        }
+        let mut lines = Vec::new();
+        match summary_id.as_str() {
+            "libraries" => {
+                let libraries = self.core.libraries(viewer).await.map_err(problem)?;
+                lines.push(plural(libraries.len(), "library", "libraries"));
+                let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+                for l in &libraries {
+                    *kinds.entry(l.kind.word()).or_default() += 1;
+                }
+                if !kinds.is_empty() {
+                    lines.push(kinds.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
+                }
+            }
+            "modules" if viewer.is_admin() => {
+                if let Some(modules) = self.modules.as_ref() {
+                    let all = modules.list().await.map_err(|e| Problem::internal(&e))?;
+                    let on = all.iter().filter(|m| m.enabled).count();
+                    lines.push(plural(all.len(), "module installed", "modules installed"));
+                    lines.push(format!("{on} on"));
+                }
+            }
+            "network" if viewer.is_admin() => {
+                lines.push(format!("Port {}", self.network.address().port()));
+            }
+            _ => {}
+        }
+        let addresses = if caller.origin.home { home_addresses(self.network.address().port()) } else { Vec::new() };
+        Ok(TvSummary { id: summary_id, lines, addresses }.into())
     }
 
     async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
@@ -106,10 +211,16 @@ impl ScreensApi for App {
 
 impl App {
     /// The arrangement kept for a page or the menu, as JSON: an empty object when nothing is changed.
-    async fn arrangement(&self, caller: &Caller, page: &str, whose_: PersonalFor) -> Outcome<Response> {
+    async fn arrangement(
+        &self,
+        caller: &Caller,
+        page: &str,
+        whose_: PersonalFor,
+        on: Option<FormFactor>,
+    ) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let page = if page == MENU_PAGE { page } else { page_id(page)? };
-        let kept = self.core.arrangement(viewer, page, whose(whose_)).await.map_err(problem)?;
+        let kept = self.core.arrangement(viewer, page, whose(whose_), device(on)).await.map_err(problem)?;
         let json = kept.unwrap_or_else(|| "{}".into());
         Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
     }
@@ -152,10 +263,9 @@ fn valid_op(op: &str) -> bool {
     }
 }
 
-/// Who asks, from the session, and on what, from the request.
-fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
-    let viewer = caller.viewer()?.clone();
-    let form_factor = match body.form_factor {
+/// A form factor in WittyScreens' words.
+pub(crate) fn form_factor(f: FormFactor) -> &'static str {
+    match f {
         FormFactor::Tv => "tv",
         FormFactor::Phone => "phone",
         FormFactor::Tablet => "tablet",
@@ -163,11 +273,21 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
         // A device the contract doesn't know yet gets the web's pages.
         FormFactor::Web | FormFactor::Unknown => "web",
         FormFactor::Headset => "headset",
-    };
+    }
+}
+
+/// The kind of device an arrangement is kept for: "" for any.
+fn device(f: Option<FormFactor>) -> &'static str {
+    f.map(form_factor).unwrap_or_default()
+}
+
+/// Who asks, from the session, and on what, from the request.
+pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
+    let viewer = caller.viewer()?.clone();
     Ok(Ask {
         viewer,
         platform: body.platform,
-        form_factor: form_factor.into(),
+        form_factor: form_factor(body.form_factor).into(),
         width: body.width.into(),
         height: body.height.into(),
         scale_percent: body.scale_percent.into(),
@@ -179,7 +299,7 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
 }
 
 /// What a page is about, by the routes table's names.
-fn params(p: ScreenParams) -> BTreeMap<String, String> {
+pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
     let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
     [
         ("item", item),
@@ -195,6 +315,48 @@ fn params(p: ScreenParams) -> BTreeMap<String, String> {
     .into_iter()
     .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
     .collect()
+}
+
+/// JSON as it is, never kept by a shared cache.
+pub(crate) fn json_answer(value: &impl Serialize) -> Result<Response, Problem> {
+    let json = serde_json::to_vec(value).map_err(|e| Problem::internal(&e))?;
+    let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    Ok(([private, (header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response())
+}
+
+/// JSON with an entity tag made from it, or 304 when the device already has it.
+pub(crate) fn tagged(caller: &Caller, kind: &str, json: Vec<u8>) -> Response {
+    use sha2::{Digest, Sha256};
+    let sum = Sha256::digest(&json);
+    let etag = format!("W/\"{kind}-{}\"", sum.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>());
+    answer(caller, Rendered { json, etag })
+}
+
+/// The ids of the summaries the catalogue's tvLevels name.
+fn summaries() -> impl Iterator<Item = &'static str> {
+    let screens = witty_screens::catalogue::catalogue().tv_levels["screens"].as_array();
+    screens.into_iter().flatten().filter_map(|s| s["summary"].as_str())
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
+}
+
+/// The server's addresses on the home network, for a television's QR code.
+fn home_addresses(port: u16) -> Vec<String> {
+    let Ok(interfaces) = if_addrs::get_if_addrs() else { return Vec::new() };
+    let mut out: Vec<String> = interfaces
+        .into_iter()
+        .filter(|i| !i.is_loopback())
+        .filter_map(|i| match i.ip() {
+            std::net::IpAddr::V4(v4) if v4.is_private() => Some(format!("http://{v4}:{port}")),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out.truncate(4);
+    out
 }
 
 /// The document with its entity tag, or 304 when the device already has it. Never kept by a shared cache: it's one
@@ -216,19 +378,22 @@ fn answer(caller: &Caller, rendered: Rendered) -> Response {
     response
 }
 
-fn screen_problem(error: Error) -> Problem {
+pub(crate) fn screen_problem(error: Error) -> Problem {
     match error {
         Error::NotFound => Problem::not_found(),
         Error::Core(e) => problem(e),
         Error::Failed(why) => Problem::internal(&why),
         Error::Invalid(wrong) => wrong.into_iter().fold(
-            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That arrangement isn't right"),
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right"),
             |p, (field, detail)| p.wrong(field, detail),
         ),
+        Error::Busy(wait) => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Too many at once")
+            .detail("Try again in a moment.")
+            .retry_after(wait),
     }
 }
 
-fn whose(of: PersonalFor) -> ArrangedFor {
+pub(crate) fn whose(of: PersonalFor) -> ArrangedFor {
     match of {
         PersonalFor::Everyone => ArrangedFor::Everyone,
         // The contract's check lets only the two words through.

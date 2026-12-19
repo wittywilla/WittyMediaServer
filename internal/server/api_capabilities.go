@@ -71,8 +71,6 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 // tests a name here only to hide what may be missing. A new optional area adds its name here
 // along with its routes.
 var serverFeatures = []string{
-	// Discs, with WittyDVD and WittyBluray, and audio CDs.
-	"dvd", "dvd-menus", "bluray", "bluray-menus", "disc-ranking", "audio-cd",
 	// What comes from services on the internet, which an owner can leave unset or turn off:
 	// the radio directory, streaming listings, where else a title can be watched, lyrics.
 	"radio-directory", "streaming-listings", "where-to-watch-xref", "lyrics",
@@ -151,7 +149,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 			"streamingModes":  []string{playback.StreamStandard, playback.StreamRobust},
 		},
 		"libraryTypes": []string{"movies", "discs", "shows", "anime", "videos", "music", "audiobooks", "podcasts", "books", "radio", "games", "photos"},
-		"itemKinds":    []string{"video", "dvd-iso", "dvd-folder", "bluray-iso", "bluray-folder", "cd-image", "audio", "book", "radio", "game", "photo"},
+		"itemKinds":    []string{"video", "audio", "book", "radio", "game", "photo"},
 	})
 }
 

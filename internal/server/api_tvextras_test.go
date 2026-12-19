@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 )
 
@@ -21,7 +20,6 @@ func TestTVExtrasNeedTheRightAccount(t *testing.T) {
 	h, _, kid, _ := tvServer(t)
 	adminOnly := []struct{ method, path string }{
 		{"GET", "/api/channels/bumpers"}, {"POST", "/api/channels/bumpers"}, {"POST", "/api/channels/bumpers/upload?name=a.mp4"}, {"DELETE", "/api/channels/bumpers/item/1"},
-		{"GET", "/api/channels/discs"}, {"POST", "/api/channels/clip-preview"},
 	}
 	for _, c := range adminOnly {
 		if w := tvCall(h, c.method, c.path, kid, "{}"); w.Code != 403 {
@@ -42,62 +40,25 @@ func TestTVExtrasNeedTheRightAccount(t *testing.T) {
 	}
 }
 
-// One library with a video in it and a disc, and a channel on the video.
-func tvWorld(t *testing.T, s *Server) (lib int64, video, disc int64) {
+// One library with a video in it.
+func tvWorld(t *testing.T, s *Server) (lib int64, video int64) {
 	t.Helper()
 	ctx := context.Background()
 	l, err := s.Store.CreateLibrary(ctx, "Films", "movies", []string{t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	add := func(kind, title string, discJSON any) int64 {
-		res, err := s.DB.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, disc_json, added_at, updated_at) VALUES(?, ?, ?, ?, ?, 3000, ?, 1, 1)`,
-			l.ID, kind, "/nowhere/"+title, title, title, discJSON)
-		if err != nil {
-			t.Fatal(err)
-		}
-		id, _ := res.LastInsertId()
-		return id
-	}
-	return l.ID, add("video", "A Made Up Film", nil), add("dvd-iso", "A Made Up Disc", `{"mainTitle":1,"scrambled":true,"titles":[{"number":1,"durationSec":3000}]}`)
-}
-
-func TestScenesFromEncryptedDiscsAreRefused(t *testing.T) {
-	h, admin, _, s := tvServer(t)
-	_, _, disc := tvWorld(t, s)
-	body := fmt.Sprintf(`{"name":"Scenes","definition":{"mode":"simple","rules":{"clips":[{"id":"a","item":%d}]},"order":{"mode":"sequential"},"filler":{},"alignMin":0}}`, disc)
-	w := tvCall(h, "POST", "/api/channels", admin, body)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "encrypted") {
-		t.Fatalf("a scene from an encrypted disc: %d %s", w.Code, w.Body)
-	}
-	if !strings.Contains(w.Body.String(), strings.Split(dvdsession.EncryptedRefusal, ":")[0]) {
-		t.Errorf("should be the usual refusal: %s", w.Body)
-	}
-	// The picker lists it, so as to say why it can't be used, and has the words.
-	w = tvCall(h, "GET", "/api/channels/discs", admin, "")
-	var got struct {
-		Discs []struct {
-			ID        int64 `json:"id"`
-			Scrambled bool  `json:"scrambled"`
-		} `json:"discs"`
-		Refusal string `json:"refusal"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, added_at, updated_at) VALUES(?, 'video', '/nowhere/A Made Up Film', 'A Made Up Film', 'A Made Up Film', 3000, 1, 1)`, l.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Discs) != 1 || !got.Discs[0].Scrambled || got.Refusal != dvdsession.EncryptedRefusal {
-		t.Fatalf("discs: %s", w.Body)
-	}
-	// Nor can it be tried.
-	w = tvCall(h, "POST", "/api/channels/clip-preview", admin, fmt.Sprintf(`{"item":%d}`, disc))
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "encrypted") {
-		t.Fatalf("trying a scene from an encrypted disc: %d %s", w.Code, w.Body)
-	}
+	id, _ := res.LastInsertId()
+	return l.ID, id
 }
 
 func TestFavouritesAndRemindersAreEachAccountsOwn(t *testing.T) {
 	h, admin, kid, s := tvServer(t)
-	_, video, _ := tvWorld(t, s)
+	_, video := tvWorld(t, s)
 	body := fmt.Sprintf(`{"name":"Grown Up","definition":{"mode":"simple","rules":{"items":[%d]},"order":{"mode":"sequential"},"filler":{},"alignMin":0},"visibility":{"mode":"adults"}}`, video)
 	w := tvCall(h, "POST", "/api/channels", admin, body)
 	if w.Code != 200 {
@@ -276,7 +237,7 @@ func TestBumpersFollowAMovedDataFolder(t *testing.T) {
 
 func TestGuideFiltersByCategoryAndSaysTheOwnersLook(t *testing.T) {
 	h, admin, _, s := tvServer(t)
-	_, video, _ := tvWorld(t, s)
+	_, video := tvWorld(t, s)
 	mk := func(name, cats string) {
 		body := fmt.Sprintf(`{"name":%q,"categories":%s,"definition":{"mode":"simple","rules":{"items":[%d]},"order":{"mode":"sequential"},"filler":{},"alignMin":0}}`, name, cats, video)
 		if w := tvCall(h, "POST", "/api/channels", admin, body); w.Code != 200 {

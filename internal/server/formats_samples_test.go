@@ -743,79 +743,10 @@ func vobSub(idx, sub string) error {
 	return os.WriteFile(idx, []byte(text), 0o644)
 }
 
-// cueFor writes a two-track sheet for one sound file.
-func cueFor(sheet, audio, kind string) error {
-	text := "PERFORMER \"The Made-Up Band\"\nTITLE \"Made-Up Album\"\nFILE \"" + filepath.Base(audio) + "\" " + kind + "\n  TRACK 01 AUDIO\n    TITLE \"First Song\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE \"Second Song\"\n    INDEX 01 00:00:50\n"
-	return os.WriteFile(sheet, []byte(text), 0o644)
-}
-
-// dvdFolder authors a real if tiny DVD, and returns its folder.
-func (st *sampleTools) dvdFolder(name string) (string, error) {
-	vob := filepath.Join(st.dir, name+"-src.mpg")
-	base := []string{"-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x480:rate=30000/1001:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=48000",
-		"-target", "ntsc-dvd", "-aspect", "4:3", vob}
-	if err := st.run("ffmpeg", base...); err != nil {
-		return "", err
-	}
-	out := filepath.Join(st.dir, name)
-	p, err := st.tool("dvdauthor")
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return "", err
-	}
-	spec := filepath.Join(st.dir, name+".xml")
-	xml := `<dvdauthor dest="` + out + `"><vmgm/><titleset><titles><video format="ntsc" aspect="4:3"/><pgc><vob file="` + vob + `"/></pgc></titles></titleset></dvdauthor>`
-	if err := os.WriteFile(spec, []byte(xml), 0o644); err != nil {
-		return "", err
-	}
-	cmd := exec.Command(p, "-x", spec)
-	cmd.Env = append(os.Environ(), "VIDEO_FORMAT=NTSC")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("dvdauthor: %w: %s", err, b)
-	}
-	return out, nil
-}
-
-func (st *sampleTools) dvdISO(out string) error {
-	dir, err := st.dvdFolder("dvdsrc-" + strings.ReplaceAll(filepath.Base(out), ".", "-"))
-	if err != nil {
-		return err
-	}
-	return st.run("genisoimage", "-quiet", "-dvd-video", "-V", "MADE_UP_DISC", "-o", out, dir)
-}
-
 func copyFile(dst, src string) error {
 	b, err := os.ReadFile(src)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o644)
-}
-
-// scrambleVOBs marks the video and sound of a DVD image as encrypted, as CSS does.
-// Nothing here encrypts anything: the mark is what the scan looks for.
-func scrambleVOBs(path string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	const sector = 2048
-	for off := 0; off+sector <= len(b); off += sector {
-		pack := b[off : off+sector]
-		if pack[0] != 0 || pack[1] != 0 || pack[2] != 1 || pack[3] != 0xBA {
-			continue
-		}
-		p := 14 + int(pack[13]&7)
-		for p+9 <= len(pack) && pack[p] == 0 && pack[p+1] == 0 && pack[p+2] == 1 {
-			id := pack[p+3]
-			l := int(binary.BigEndian.Uint16(pack[p+4:]))
-			if id != 0xBB && id != 0xBE && id != 0xBF {
-				pack[p+6] |= 0x30
-			}
-			p += 6 + l
-		}
-	}
-	return os.WriteFile(path, b, 0o644)
 }

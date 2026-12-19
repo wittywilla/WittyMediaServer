@@ -102,6 +102,17 @@ for (const [key, m] of shells) {
   } catch (e) { failed++; console.error(`menu ${key} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 }
 console.log(`The app's frame drew ${menus} of ${shells.size} menus the same as the renderer, through /api/v2.`)
+// The app's player, through the fake server's playback routes, with no real media and no sound.
+try {
+  const r = await page.eval('window.sduiPlay()')
+  if (r.wrong.length) { failed++; console.error(`player: ${r.wrong.join('; ')}\n  asked: ${r.calls.join(', ')}`) }
+  else console.log(`The app's player played, changed its sound track, docked and stopped, through /api/v2 (${r.calls.length} requests).`)
+} catch (e) { failed++; console.error(`player: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
+try {
+  const r = await page.eval('window.sduiQueue()')
+  if (r.wrong.length) { failed++; console.error(`queue: ${r.wrong.join('; ')}\n  asked: ${r.calls.join(', ')}`) }
+  else console.log(`The app's player played music from the session's queue and went on to its next entry, through /api/v2 (${r.calls.length} requests).`)
+} catch (e) { failed++; console.error(`queue: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 // The golden frames: each laid out by Frame's test build in the page, drawn by the app's frame painter and read back
 // (tests/screens/frame.ts) as <id>.frame.json.
 const frames = join(sdk, dirname(pin.cases), 'frames')

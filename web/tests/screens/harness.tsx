@@ -45,6 +45,9 @@ import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
 import { lettersReady, measure } from '../../src/sdui/frame/inputs'
 import { useFrame } from '../../src/sdui/frame/useFrame'
+import { Route, Routes } from 'react-router-dom'
+import { PlayerHost } from '../../src/app/player/PlayerHost'
+import PlayRoute from '../../src/app/player/PlayRoute'
 // The test build of the frame (scripts/frame-wasm.mjs --golden): Frame.golden and goldenDocument.
 import * as golden from 'frame-golden/witty_screens.js'
 
@@ -55,6 +58,8 @@ const NAME_PARTS = [{ text: 'Te', color: { kind: 'accent' as const } }, { text: 
 let appDoc: Document | null = null
 const asked: { path: string; body: { width?: number; height?: number } }[] = []
 let appMenu: Menu | null = null
+// The fake playback routes, while sduiPlay runs.
+let playing: ((path: string, method: string, body: unknown, json: (v: unknown, status?: number) => Response, url: string) => Response | Promise<Response>) | null = null
 // The page's personal changes it saved (the Dock's View keeps a grid's way of showing there), for the reader too.
 let saved = 0
 const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }, saved: () => { const n = saved; saved = 0; return n > 0 } }
@@ -73,6 +78,7 @@ window.fetch = async (input, init) => {
     if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: NAME_PARTS, mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
     if (path === '/api/v2/libraries') return json({ libraries: [] })
     if (path === '/api/v2/menu' && appMenu) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appMenu, 200, { ETag: '"menu"' }) }
+    if (playing && /^\/api\/v2\/(items|playbacks|queue)(\/|$)/.test(path)) return playing(path, (init?.method || 'GET').toUpperCase(), init?.body ? JSON.parse(String(init.body)) : undefined, json, url)
     if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
     // Anything else, such as a section's further items, is still on its way when the page is read; the straight pass
     // (DirectPage) shows the same section as busy.
@@ -273,7 +279,9 @@ function DirectFrame({ menu }: { menu: Menu }) {
   const f = useFrame(menu, undefined, { pathname: '/', search: '' }, BRAND)
   return <div className="app app-framed">{f.scene && <FrameView scene={f.scene} rightToLeft={f.rightToLeft} hrefOf={(s) => hrefFor(s.action as Action | undefined)} onPick={() => {}} />}</div>
 }
-const frameMarkup = () => (document.querySelector('.sdui-frame')?.outerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#')
+// The status bar's clock is read when each frame is drawn, and the two drawings can fall either side of a minute:
+// the time it says is left out of the comparison (where it stands and how it is styled still count).
+const frameMarkup = () => (document.querySelector('.sdui-frame')?.outerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#').replace(/>\d{1,2}:\d{2}(?:\s?[AP]M)?</g, '>#:##<')
 async function sduiAppMenu(shell: Shell, formFactor: string) {
   ready ||= Promise.all([golden.default(), lettersReady()])
   await ready
@@ -302,4 +310,150 @@ async function sduiAppMenu(shell: Shell, formFactor: string) {
   return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path), said }
 }
 
-Object.assign(window, { sduiCase, sduiAppCase, sduiAppMenu, sduiFrame, sduiAppFrame, sduiCorner })
+// A second of silence as a WAV file, made here: the player is tried with no real media, and never makes a sound
+// (every media element is muted before it plays).
+function silence(): string {
+  const rate = 8000, n = rate, b = new DataView(new ArrayBuffer(44 + n))
+  const put = (at: number, s: string) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF'); b.setUint32(4, 36 + n, true); put(8, 'WAVE'); put(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true)
+  b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true)
+  put(36, 'data'); b.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+}
+const play = HTMLMediaElement.prototype.play
+HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { this.muted = true; this.volume = 0; return play.call(this) }
+
+// sduiPlay: a play action's page, /play/:item, through the app's player and the playback routes of a fake server.
+// It plays (muted silence), changes the sound track (asked for again where it got to, the first stopped), goes back
+// to the page (the bar in the corner) and stops (the second stopped, the place kept). Answers what went wrong.
+async function sduiPlay() {
+  const wav = silence()
+  const calls: { method: string; path: string; body?: Record<string, unknown> }[] = []
+  let made = 0
+  const track = (index: number, language: string) => ({ index, codec: 'aac', language, default: index === 0, forced: false })
+  playing = (path, method, body, json) => {
+    calls.push({ method, path, body: body as Record<string, unknown> })
+    if (method === 'GET' && path === '/api/v2/items/42') return json({ id: '42', libraryId: '1', kind: 'movie', title: 'Test film', addedAt: '2026-01-01T00:00:00Z', runtimeMs: 1000 })
+    if (method === 'POST' && path === '/api/v2/items/42/playback') {
+      const b = body as { audioTrack?: number; positionMs?: number }
+      return json({ id: 'p' + ++made, method: 'direct', reasons: [], url: wav, mimeType: 'audio/wav', positionMs: b.positionMs ?? 0, runtimeMs: 1000,
+        audioTrack: b.audioTrack ?? 0, audioTracks: [track(0, 'en'), track(1, 'fr')], subtitleTracks: [] })
+    }
+    if (method === 'DELETE' || method === 'PUT') return new Response(null, { status: 204 })
+    return json({ type: 'about:blank', title: 'Not found', status: 404 }, 404)
+  }
+  const wrong: string[] = []
+  const press = (sel: string, text?: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => !text || e.textContent?.trim() === text || e.getAttribute('aria-label') === text)
+    if (!el) { wrong.push(`nothing to press: ${sel} ${text || ''}`); return false }
+    el.click(); return true
+  }
+  const until = async (what: string, check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 15)); if (!check()) wrong.push(what) }
+  const posts = () => calls.filter((c) => c.method === 'POST')
+  flushSync(() => root.render(
+    <MemoryRouter key={++n} initialEntries={['/play/42']}>
+      <SessionProvider waiting={() => <p id="waiting" />}>
+        <PlayerHost><Routes><Route path="/" element={<p id="home" />} /><Route path="play/:item" element={<PlayRoute />} /></Routes></PlayerHost>
+      </SessionProvider>
+    </MemoryRouter>,
+  ))
+  await until('the player never asked to play', () => posts().length === 1 && !!document.querySelector('.ap-full .ap-play'))
+  const first = posts()[0]?.body as { device?: { hls?: unknown; video?: unknown[] }; positionMs?: number } | undefined
+  if (first && (typeof first.device?.hls !== 'boolean' || !Array.isArray(first.device?.video))) wrong.push(`the request to play had no device: ${JSON.stringify(first)}`)
+  if (first && 'positionMs' in first) wrong.push('the request to play gave a place, where resume leaves it to the server')
+  if (!document.querySelector('.ap-full h1')?.textContent?.includes('Test film')) wrong.push('the title is not shown')
+  const media = document.querySelector<HTMLMediaElement>('.ap-video')
+  if (media && !media.muted && !media.paused) wrong.push('the player made a sound')
+  if (!document.querySelector('.ap-seek[aria-valuetext]')) wrong.push('the seek bar says nothing to a screen reader')
+  // The sound track: from the settings panel, asked for again where it got to; the first playback stopped.
+  press('.ap-top .ap-pill', 'Audio, subtitles and speed')
+  await until('the settings panel did not open', () => !!document.querySelector('.ap-sheet[role="dialog"] [role="menuitemradio"]'))
+  const tabs = [...document.querySelectorAll('.ap-tab')].map((e) => e.textContent)
+  if (tabs.join() !== 'Audio,Subtitles,Speed') wrong.push(`the panel's tabs are ${tabs.join()}`)
+  // The second sound track, whatever this browser's language calls it.
+  const second = document.querySelectorAll<HTMLElement>('.ap-sheet .ap-choice')[1]
+  if (second) second.click(); else wrong.push('the panel lists one sound track, not two')
+  await until('choosing a sound track did not ask again', () => posts().length === 2)
+  const again = posts()[1]?.body as { audioTrack?: number; positionMs?: unknown } | undefined
+  if (again && (again.audioTrack !== 1 || typeof again.positionMs !== 'number')) wrong.push(`the sound track was asked for as ${JSON.stringify(again)}`)
+  await until('the first playback was not stopped', () => calls.some((c) => c.method === 'DELETE' && c.path === '/api/v2/playbacks/p1'))
+  document.querySelector<HTMLElement>('.ap-sheet')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until('Escape did not put the panel away', () => !document.querySelector('.ap-sheet'))
+  // Back to the page: the same player, as the bar in the corner.
+  // A remote's Back on the picture, as tv.ts leaves it to the player.
+  const picture = document.querySelector<HTMLElement>('.ap-full')
+  // The panel gives the focus back to what opened it: the player keeps it, so a remote still has something to press.
+  await until('closing the panel left the focus outside the player, so a remote has nothing to press', () => !!picture && picture.contains(document.activeElement))
+  picture?.focus()
+  picture?.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true }))
+  await until('Back did not keep it playing in the corner', () => !!document.querySelector('#home') && !!document.querySelector('.ap-docked .ap-bar'))
+  if (posts().length !== 2) wrong.push('going back asked to play again: the player was drawn anew')
+  press('.ap-bar .ap-pill', 'Stop')
+  await until('Stop did not stop the playback', () => calls.some((c) => c.method === 'DELETE' && c.path === '/api/v2/playbacks/p2'))
+  await until('Stop did not keep the place', () => calls.some((c) => c.method === 'PUT' && c.path === '/api/v2/items/42/progress'))
+  if (document.querySelector('.ap')) wrong.push('the player is still there after Stop')
+  playing = null
+  URL.revokeObjectURL(wav)
+  return { wrong, calls: calls.map((c) => `${c.method} ${c.path}`) }
+}
+
+// sduiQueue: music from this session's queue, through the app's player and the queue routes of a fake server. It
+// shows the queue's entry (its second line, as music), lists what plays next, and Next asks the server to advance from
+// the current entry at the version shown, then plays what it answered in the same player, the first playback stopped.
+async function sduiQueue() {
+  const wav = silence()
+  const calls: { method: string; path: string; url: string; body?: Record<string, unknown> }[] = []
+  const entry = (n: number, title: string) => ({ entryId: 'e' + n, itemId: String(49 + n), title, subtitle: 'Test band', kind: 'track', hasVideo: false, runtimeMs: 1000, played: false })
+  const items = [entry(1, 'Song A'), entry(2, 'Song B'), entry(3, 'Song C')]
+  const queue = (version: number, current: string) => ({ version, items, current, shuffle: false, repeat: 'off' })
+  const playback = (id: string) => ({ id, method: 'direct', reasons: [], url: wav, mimeType: 'audio/wav', positionMs: 0, runtimeMs: 1000, kind: 'music', hasVideo: false, audioTracks: [], subtitleTracks: [] })
+  playing = (path, method, body, json, url) => {
+    calls.push({ method, path, url, body: body as Record<string, unknown> })
+    const song = /^\/api\/v2\/items\/(5[012])$/.exec(path)
+    if (method === 'GET' && song) return json({ id: song[1], libraryId: '2', kind: 'track', title: items[Number(song[1]) - 50].title, addedAt: '2026-01-01T00:00:00Z', runtimeMs: 1000 })
+    if (method === 'GET' && path === '/api/v2/queue') return json(queue(1, 'e1'))
+    if (method === 'POST' && path === '/api/v2/items/50/playback') return json(playback('q1'))
+    if (method === 'POST' && path === '/api/v2/queue/advance') return json({ queue: queue(2, 'e2'), playback: playback('q2') })
+    if (method === 'DELETE' || method === 'PUT') return new Response(null, { status: 204 })
+    return json({ type: 'about:blank', title: 'Not found', status: 404 }, 404)
+  }
+  const wrong: string[] = []
+  const until = async (what: string, check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 15)); if (!check()) wrong.push(what) }
+  const pill = (text: string) => [...document.querySelectorAll<HTMLElement>('.ap-full .ap-pill')].find((e) => e.textContent?.trim() === text)
+  flushSync(() => root.render(
+    <MemoryRouter key={++n} initialEntries={['/play/50']}>
+      <SessionProvider waiting={() => <p id="waiting" />}>
+        <PlayerHost><Routes><Route path="/" element={<p id="home" />} /><Route path="play/:item" element={<PlayRoute />} /></Routes></PlayerHost>
+      </SessionProvider>
+    </MemoryRouter>,
+  ))
+  await until('the player never showed the queue (no Up next)', () => !!pill('Up next') && !!pill('Next'))
+  if (!document.querySelector('.ap-full.ap-sound')) wrong.push('sound alone (hasVideo false) is not drawn as music')
+  if (!document.querySelector('.ap-title')?.textContent?.includes('Test band')) wrong.push('the entry\'s second line is not shown')
+  pill('Up next')?.click()
+  await until('Up next did not list the queue', () => document.querySelectorAll('.ap-queue-row').length === 3)
+  const names = [...document.querySelectorAll('.ap-queue-row .ap-queue-play')].map((b) => b.getAttribute('aria-label'))
+  if (names.join(' | ') !== 'Now playing: Song A, Test band | Play Song B, Test band | Play Song C, Test band') wrong.push(`the queue reads as ${names.join(' | ')}`)
+  if (document.querySelector('.ap-queue-row.now button[aria-label^="Move"]')) wrong.push('the entry playing can be moved')
+  if (!document.querySelector('.ap-queue-row button[aria-label="Move Song C, Test band down"]:disabled')) wrong.push('the last row can be moved down')
+  if (!document.querySelector('.ap-queue-modes [role="switch"][aria-checked="false"]')) wrong.push('Shuffle is not a switch, off')
+  if (![...document.querySelectorAll('.ap-queue-modes button')].some((b) => b.textContent === 'Repeat: off')) wrong.push('Repeat does not say it is off')
+  document.querySelector<HTMLElement>('.ap-sheet')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until('the panel did not close', () => !document.querySelector('.ap-sheet'))
+  pill('Next')?.click()
+  await until('Next did not ask the server to advance', () => calls.some((c) => c.path === '/api/v2/queue/advance'))
+  const advance = calls.find((c) => c.path === '/api/v2/queue/advance')
+  if (advance && (advance.body?.direction !== 'next' || advance.body?.from !== 'e1' || !advance.body?.device || !advance.url.includes('version=1'))) wrong.push(`advance was asked as ${advance.url} ${JSON.stringify(advance.body)}`)
+  await until('the next song did not play in the same player', () => !!document.querySelector('.ap-title')?.textContent?.includes('Song B'))
+  await until('the first playback was not stopped', () => calls.some((c) => c.method === 'DELETE' && c.path === '/api/v2/playbacks/q1'))
+  if (calls.some((c) => c.method === 'POST' && c.path === '/api/v2/items/51/playback')) wrong.push('the next song was asked for again, past the playback advance gave')
+  pill('Up next')?.click()
+  await until('after Next, the song played is not shown above, dimmed', () => !!document.querySelector('.ap-queue-row.played') && !!document.querySelector('.ap-queue-row.now .ap-queue-play[aria-label^="Now playing: Song B"]'))
+  playing = null
+  flushSync(() => root.render(<p />))
+  URL.revokeObjectURL(wav)
+  return { wrong, calls: calls.map((c) => `${c.method} ${c.url}`) }
+}
+
+Object.assign(window, { sduiQueue, sduiPlay, sduiCase, sduiAppCase, sduiAppMenu, sduiFrame, sduiAppFrame, sduiCorner })

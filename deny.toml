@@ -17,8 +17,6 @@ targets = [
 allow = [
   "0BSD", "AGPL-3.0-or-later", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC",
   "MIT", "MIT-0", "Unicode-3.0", "Unlicense", "Zlib",
-  # resvg and usvg, which only witty-icons' tests use to draw SVGs (WittyModule's `witty pack` uses them too).
-  "MPL-2.0",
 ]
 # Not every licence in the list is in use at any one time.
 unused-allowed-license = "allow"

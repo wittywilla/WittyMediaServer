@@ -1042,6 +1042,11 @@ mod tests {
         assert_eq!(activity(&busy), (2, 40.0, "a.mkv".into(), r"D:\films\a.mkv".into()));
         assert_eq!(phase_words(1, 1), "1 file on 1 node");
         assert_eq!(phase_words(2, 3), "2 files on 3 nodes");
+        assert_eq!(
+            (REQUEST_TIMEOUT, MISSES_BEFORE_GIVING_UP),
+            (Duration::from_secs(15), 3),
+            "the request timeout and the misses"
+        );
         let mut f = Follower::new();
         assert_eq!(f.wait(false, None), Duration::from_secs(120));
         assert_eq!(f.wait(true, None), Duration::from_secs(20));

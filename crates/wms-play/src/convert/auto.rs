@@ -166,15 +166,20 @@ impl Watch {
                     self.seen.insert(*id, Observed { sig: sig.clone(), since: now, first: now });
                     out.changing.push(*id);
                 }
+                Some(o)
+                    if now.saturating_sub(o.first) >= GIVE_UP
+                        && (o.sig != *sig || now.saturating_sub(o.since) < settle) =>
+                {
+                    // A day without settling: left alone until a nudge.
+                    self.tried.insert(*id);
+                    self.seen.remove(id);
+                }
                 Some(o) if o.sig != *sig => {
                     o.sig = sig.clone();
                     o.since = now;
                     out.changing.push(*id);
                 }
                 Some(o) if now.saturating_sub(o.since) >= settle => out.ready.push(*id),
-                Some(o) if now.saturating_sub(o.first) >= GIVE_UP => {
-                    self.tried.insert(*id);
-                }
                 Some(_) => out.changing.push(*id),
             }
         }
@@ -296,6 +301,18 @@ mod tests {
         assert!(!may_act("movies", false, &on(), &off, true));
     }
 
+    /// LIB2-108: off unless asked for, with a settle time of 120 seconds that may not be under 10.
+    #[test]
+    fn automatic_conversion_is_off_until_asked_for_and_settles_for_two_minutes() {
+        let defaults = Settings::default();
+        assert!(!defaults.enabled && defaults.settle_seconds == 120);
+        assert!(blocked("movies", false, &defaults, &rule(), true).is_some_and(|w| w.contains("off")));
+        assert!(!Rule::starting_point(1).auto, "a new rule never converts by itself");
+        assert!(Settings { settle_seconds: 9, ..on() }.validate().is_err());
+        assert!(Settings { settle_seconds: 10, ..on() }.validate().is_ok());
+        assert_eq!(tick(Duration::from_secs(120)), Duration::from_secs(15));
+    }
+
     #[test]
     fn holding_words_and_tick() {
         let mut s = on();
@@ -340,8 +357,9 @@ mod tests {
             w.look(&[(3, sig(n))], s(t), settle);
             t += 60;
         }
-        // Wait: it changed every look, so it is still "changing" and never ready.
-        assert!(w.look(&[(3, sig(n))], s(t + 1), settle).ready.is_empty());
+        // It changed at every look and never settled: given up on, not ready and not watched any more.
+        assert!(w.look(&[(3, sig(n))], s(t + 1), settle).is_idle());
+        assert!(w.look(&[(3, sig(n + 1))], s(t + 2), settle).is_idle(), "and stays given up on");
         let mut w = Watch::new();
         w.look(&[(4, sig(1))], s(0), Duration::from_secs(200_000));
         let l = w.look(&[(4, sig(1))], s(24 * 3600), Duration::from_secs(200_000));

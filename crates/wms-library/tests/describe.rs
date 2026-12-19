@@ -1251,3 +1251,33 @@ async fn the_describe_futures_stay_small() {
         assert!(size <= LIMIT, "{name} is {size} bytes as a future");
     }
 }
+
+#[tokio::test]
+async fn spreading_writes_a_wittyinfos_skips_and_pictures_beside_the_media_and_leaves_what_is_there() {
+    // RT4-162 to RT4-164: the other way round from gathering. The file the server keeps for a film gives a skip file
+    // and its picture; a skip file that is there already is never replaced.
+    use wms_library::{ConvertOptions, InfoTarget, StopFlag};
+    use wms_scan::sidecars::wittyinfo_edit::{Archive, ImageChange};
+    let w = world().await;
+    let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
+    let dir = w.media.join("Lamp (2011)");
+    let mut file = Archive::new("item");
+    file.manifest.insert("segments".into(), json!([{"type": "intro", "start": 10, "end": 40}]));
+    file.change_images("poster", ImageChange { picture: png(), ext: ".png".into(), ..ImageChange::default() }).unwrap();
+    w.library.info_save(InfoTarget::Item(id), file, "Someone", "1", "2026-12-18T10:00:00Z", false).await.unwrap();
+
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    let s = with_saving(s);
+    let options = ConvertOptions { beside: false, ..ConvertOptions::default() };
+    let told = |_: usize, _: usize, _: &str| {};
+    let rep = w.library.spread_info(&[1], &options, &s, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((rep.titles, rep.titles_converted, rep.failed), (1, 1, 0), "{rep:?}");
+    let skips = std::fs::read_to_string(dir.join("Lamp (2011).skip.json")).unwrap();
+    assert!(skips.contains("\"intro\"") && skips.contains("10"), "{skips}");
+    assert!(dir.join("Lamp (2011)-poster.png").is_file(), "the poster went beside the film");
+
+    // What is there is left as it is.
+    std::fs::write(dir.join("Lamp (2011).skip.json"), r#"{"intro":{"start":1,"end":2}}"#).unwrap();
+    w.library.spread_info(&[1], &options, &s, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("Lamp (2011).skip.json")).unwrap(), r#"{"intro":{"start":1,"end":2}}"#);
+}

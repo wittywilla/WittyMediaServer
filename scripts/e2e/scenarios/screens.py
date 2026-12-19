@@ -7,8 +7,6 @@ from harness.api import Pending
 from harness.scenario import scenario
 
 WEB = {"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": "en-GB"}
-# The names the libraries scenario gives its libraries.
-LIBRARY_NAMES = ("Films", "Shows", "Music")
 TV = {"platform": "tvos", "formFactor": "tv", "width": 1920, "height": 1080, "scalePercent": 200, "locale": "en-GB"}
 
 
@@ -111,7 +109,8 @@ def screens(t):
         m = seen.get("menus", {}).get("web")
         t.need(m, "the menu wasn't drawn")
         listed = set(texts(entries(m)))
-        missing = [name for name in LIBRARY_NAMES if name not in listed]
+        names = [lib["name"] for lib in t.wants("adult").get("/libraries").json["libraries"]]
+        missing = [name for name in names if name not in listed]
         assert not missing, f"the menu doesn't name these libraries: {missing}"
 
     @t.step(["LAY-106", "LAY-107", "LAY-109"], "each library has its page, drawn for its kind", owner="core")

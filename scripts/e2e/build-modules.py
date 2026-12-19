@@ -169,9 +169,16 @@ def main():
     tools.mkdir(parents=True, exist_ok=True)
     sdk = pins["sdk"]
     witty = pathlib.Path(a.witty) if a.witty else witty_cli(sdk["repo"], sdk["rev"], tools)
-    key = out / "e2e-key.pem"
-    if not key.exists():
-        run([str(witty), "keygen", str(key)])
+    keys = {}
+
+    def key_for(cli, rev):
+        """A key made by this CLI, so it is in the form this SDK reads (newer SDKs refuse the old PEM form, WM6007).
+        Every key is made for this run only."""
+        if rev not in keys:
+            keys[rev] = out / f"e2e-key-{rev[:12]}"
+            if not keys[rev].exists():
+                run([str(cli), "keygen", str(keys[rev])])
+        return keys[rev]
 
     result = {"built": [], "failed": [], "pending": [], "witty": pins["sdk"]["rev"]}
     logs = out / "logs"
@@ -202,6 +209,7 @@ def main():
                 rev_sdk = sdk_rev(folder) or sdk["rev"]
                 cli = witty if rev_sdk == sdk["rev"] else witty_cli(sdk["repo"], rev_sdk, tools, log, folder, env)
                 # From the module's folder, so the CLI sees the module's own toolchain.
+                key = key_for(cli, rev_sdk)
                 said = run([str(cli), "-C", str(folder), "--json", "pack", "--key", str(key)], cwd=folder, env=env,
                            log=log)
                 made = json.loads(said)["packages"]

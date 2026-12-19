@@ -3,12 +3,6 @@
 
 package brandart
 
-import (
-	"image"
-	"image/draw"
-	"math"
-)
-
 // Kit is everything needed to draw the family in one concept.
 type Kit struct {
 	Concept Concept

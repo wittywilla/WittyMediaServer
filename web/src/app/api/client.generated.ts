@@ -4,7 +4,7 @@ import type { Http, Options } from './http'
 
 export const CONTRACT_VERSION = '2.0.0-alpha'
 
-/** An error (RFC 9457). */
+/** An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now. */
 export interface Problem {
   /** What went wrong, in a few words. */
   title: string
@@ -20,6 +20,7 @@ export interface Problem {
   field?: string
   /** Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is. */
   errors?: FieldError[]
+  current?: Queue
 }
 
 /** One wrong field of a request. */

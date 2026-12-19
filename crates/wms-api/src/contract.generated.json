@@ -8812,7 +8812,7 @@
     "schemas": {
       "Problem": {
         "type": "object",
-        "description": "An error (RFC 9457).",
+        "description": "An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now.",
         "required": [
           "title",
           "status",
@@ -8850,6 +8850,9 @@
             "items": {
               "$ref": "#/components/schemas/FieldError"
             }
+          },
+          "current": {
+            "$ref": "#/components/schemas/Queue"
           }
         }
       },

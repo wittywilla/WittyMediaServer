@@ -7,7 +7,7 @@ use crate::{Invalid, Secret, Validate, check};
 /// The version of the contract.
 pub const CONTRACT_VERSION: &str = "2.0.0-alpha";
 
-/// An error (RFC 9457).
+/// An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
     /// What went wrong, in a few words.
@@ -28,6 +28,9 @@ pub struct Problem {
     /// Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errors: Option<Vec<FieldError>>,
+    /// `current`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<Queue>,
 }
 
 impl Validate for Problem {
@@ -39,6 +42,9 @@ impl Validate for Problem {
                     v.validate(&format!("{at}/{i}"))?;
                 }
             }
+        }
+        if let Some(v) = &self.current {
+            v.validate(&format!("{at}/current"))?;
         }
         Ok(())
     }

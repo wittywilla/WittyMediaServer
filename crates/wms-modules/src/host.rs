@@ -133,7 +133,7 @@ impl HostApi for Api {
     }
 
     async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
-        let Some(p) = c.person else {
+        let Some(person) = c.person.as_ref().map(|p| p.id) else {
             return Err(Problem::new(
                 403,
                 "WM4003",
@@ -146,7 +146,7 @@ impl HostApi for Api {
         let keys: Vec<String> = b.values.keys().cloned().collect();
         let (module, schema) = (c.module.clone(), m.settings.clone());
         let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), p.id, &b.values)
+            data::set_person_settings(tx, &module, schema.as_deref(), person, &b.values)
         };
         inner.db.write(write).await?;
         if !keys.is_empty() {

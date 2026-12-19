@@ -6345,6 +6345,936 @@ impl Validate for UpdateStatus {
     }
 }
 
+/// page takes the screen; dialog opens over what the person was doing, and gives its result when it closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ViewDisplay {
+    /// `page`
+    #[serde(rename = "page")]
+    Page,
+    /// `dialog`
+    #[serde(rename = "dialog")]
+    Dialog,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ViewDisplay {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Dialog => "dialog",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ViewDisplay {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of page, dialog")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ViewGives {
+    /// `folders`
+    #[serde(rename = "folders")]
+    Folders,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ViewGives {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Folders => "folders",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ViewGives {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of folders")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A frame feature the view asks for, for the frame's allow attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ViewFeature {
+    /// `fullscreen`
+    #[serde(rename = "fullscreen")]
+    Fullscreen,
+    /// `pointer-lock`
+    #[serde(rename = "pointer-lock")]
+    PointerLock,
+    /// `gamepad`
+    #[serde(rename = "gamepad")]
+    Gamepad,
+    /// `autoplay`
+    #[serde(rename = "autoplay")]
+    Autoplay,
+    /// `clipboard-write`
+    #[serde(rename = "clipboard-write")]
+    ClipboardWrite,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ViewFeature {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fullscreen => "fullscreen",
+            Self::PointerLock => "pointer-lock",
+            Self::Gamepad => "gamepad",
+            Self::Autoplay => "autoplay",
+            Self::ClipboardWrite => "clipboard-write",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ViewFeature {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of fullscreen, pointer-lock, gamepad, autoplay, clipboard-write"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ViewInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewInfo {
+    /// The module's id.
+    pub module: String,
+    /// `moduleName`
+    #[serde(rename = "moduleName")]
+    pub module_name: String,
+    /// The view's name in the module's manifest.
+    pub name: String,
+    /// What to call it, when the manifest says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `display`
+    pub display: ViewDisplay,
+    /// `gives`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives: Option<ViewGives>,
+    /// The SDUI page to show instead where the app can't run web views. Left out means the view is missing there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
+    /// `features`
+    pub features: Vec<ViewFeature>,
+}
+
+impl Validate for ViewInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.display;
+        v.validate(&format!("{at}/display"))?;
+
+        if let Some(v) = &self.gives {
+            v.validate(&format!("{at}/gives"))?;
+        }
+        let v = &self.features;
+        {
+            let at = &format!("{at}/features");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A view that opens items of some kinds, from extends.players. Play of such an item opens it as player.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewPlayer {
+    /// `module`
+    pub module: String,
+    /// `view`
+    pub view: String,
+    /// `mediaKinds`
+    #[serde(rename = "mediaKinds")]
+    pub media_kinds: Vec<String>,
+    /// Whether the app's own player plays the item (startPlayerStream), so playback goes on when the view closes.
+    pub stream: bool,
+}
+
+impl Validate for ViewPlayer {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A view that reads books of some formats, from extends.readers. Opening such a book opens it as reader.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewReader {
+    /// `module`
+    pub module: String,
+    /// `view`
+    pub view: String,
+    /// In lower case, such as epub, pdf or cbz.
+    pub formats: Vec<String>,
+}
+
+impl Validate for ViewReader {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// When two players or readers claim the same kind or format, the first in its list is the one to open.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewCatalog {
+    /// `views`
+    pub views: Vec<ViewInfo>,
+    /// `players`
+    pub players: Vec<ViewPlayer>,
+    /// `readers`
+    pub readers: Vec<ViewReader>,
+}
+
+impl Validate for ViewCatalog {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.views;
+        {
+            let at = &format!("{at}/views");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.players;
+        {
+            let at = &format!("{at}/players");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.readers;
+        {
+            let at = &format!("{at}/readers");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// reader opens a book with a view that extends.readers names; player opens an item with one that extends.players names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ViewRole {
+    /// `reader`
+    #[serde(rename = "reader")]
+    Reader,
+    /// `player`
+    #[serde(rename = "player")]
+    Player,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ViewRole {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reader => "reader",
+            Self::Player => "player",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ViewRole {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of reader, player")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ViewOpenRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ViewOpenRequest {
+    /// What the view is given in hello (witty.params): text, numbers and true or false, at most 16 KB written out. Not with role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `role`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<ViewRole>,
+    /// With role, the item. The server makes the params itself: a reader's item, format, reading, start, key and book; a player's item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+}
+
+impl Validate for ViewOpenRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.role {
+            v.validate(&format!("{at}/role"))?;
+        }
+        if let Some(v) = &self.item {
+            check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
+        }
+        Ok(())
+    }
+}
+
+/// One of the module's routes this person may call, for the bridge's call. The app calls /modules/{moduleId} followed by path, with the path parameters filled in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewOperation {
+    /// The operationId the view names.
+    pub id: String,
+    /// GET, POST, PUT, PATCH or DELETE.
+    pub method: String,
+    /// The route, with its parameters in braces, such as /rooms/{id}.
+    pub path: String,
+    /// Whether the body is bytes (application/octet-stream) rather than JSON.
+    #[serde(rename = "bytesBody")]
+    pub bytes_body: bool,
+    /// The most the body may be, in bytes.
+    #[serde(rename = "maxBody")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_body: Option<i64>,
+    /// A socket route, for openViewSocket only.
+    pub socket: bool,
+}
+
+impl Validate for ViewOperation {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ViewOpening`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewOpening {
+    /// The opening, for the routes below /openings. Good only with this sign-in.
+    pub id: String,
+    /// The frame's src, relative to the server's own address. It opens the view's files without a sign-in, so don't log or share it.
+    pub url: Secret,
+    /// When the opening and its url end.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// The bridge's version, for hello.
+    pub api: String,
+    /// `module`
+    pub module: String,
+    /// `view`
+    pub view: String,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `display`
+    pub display: ViewDisplay,
+    /// `gives`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives: Option<ViewGives>,
+    /// hello's params, as they are. An empty object when nothing was given.
+    pub params: serde_json::Map<String, serde_json::Value>,
+    /// The frame features to allow: what the view asks for and this server lets it have.
+    pub allow: Vec<ViewFeature>,
+    /// `operations`
+    pub operations: Vec<ViewOperation>,
+}
+
+impl Validate for ViewOpening {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.display;
+        v.validate(&format!("{at}/display"))?;
+
+        if let Some(v) = &self.gives {
+            v.validate(&format!("{at}/gives"))?;
+        }
+        let v = &self.allow;
+        {
+            let at = &format!("{at}/allow");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.operations;
+        {
+            let at = &format!("{at}/operations");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ViewRouteRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewRouteRequest {
+    /// One of the module's operations.
+    #[serde(rename = "operationId")]
+    pub operation_id: String,
+    /// The route's path parameters: text or whole numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The query: text, numbers or true or false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ViewRouteRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.operation_id;
+        check::length(v, Some(1), Some(64), &format!("{at}/operationId"))?;
+
+        Ok(())
+    }
+}
+
+/// `ViewAddress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViewAddress {
+    /// Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it.
+    pub url: Secret,
+    /// When it stops working (for a socket: stops letting a connection start).
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for ViewAddress {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ViewImageKind {
+    /// `poster`
+    #[serde(rename = "poster")]
+    Poster,
+    /// `backdrop`
+    #[serde(rename = "backdrop")]
+    Backdrop,
+    /// `logo`
+    #[serde(rename = "logo")]
+    Logo,
+    /// `thumbnail`
+    #[serde(rename = "thumbnail")]
+    Thumbnail,
+    /// `motion`
+    #[serde(rename = "motion")]
+    Motion,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ViewImageKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Poster => "poster",
+            Self::Backdrop => "backdrop",
+            Self::Logo => "logo",
+            Self::Thumbnail => "thumbnail",
+            Self::Motion => "motion",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ViewImageKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of poster, backdrop, logo, thumbnail, motion")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ViewImageRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewImageRequest {
+    /// `item`
+    pub item: String,
+    /// `kind`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ViewImageKind>,
+    /// In pixels. The picture is never wider than this, nor than the one kept. Ignored for motion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+}
+
+impl Validate for ViewImageRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.item;
+        check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
+
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.width {
+            check::range(i64::from(*v), Some(1), Some(4096), &format!("{at}/width"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `PlayerStreamRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayerStreamRequest {
+    /// `item`
+    pub item: String,
+}
+
+impl Validate for PlayerStreamRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.item;
+        check::length(v, Some(1), Some(200), &format!("{at}/item"))?;
+
+        Ok(())
+    }
+}
+
+/// `PersonSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonSettings {
+    /// The settings by key, at most 64 KB written out. In a change, null puts the default back.
+    pub values: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for PersonSettings {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderTocEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderTocEntry {
+    /// `title`
+    pub title: String,
+    /// `href`
+    pub href: String,
+}
+
+impl Validate for ReaderTocEntry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ReaderInfo {
+    /// A comic's or a PDF's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<i32>,
+    /// An EPUB's chapters, as the paths getReaderChapter takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine: Option<Vec<String>>,
+    /// `toc`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toc: Option<Vec<ReaderTocEntry>>,
+    /// The words in each chapter of the spine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<i32>>,
+}
+
+impl Validate for ReaderInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.toc {
+            {
+                let at = &format!("{at}/toc");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `ReaderFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderFile {
+    /// As a ViewAddress's url. It answers Range, and lets the view read it (connect-src).
+    pub url: Secret,
+    /// In bytes.
+    pub size: i64,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for ReaderFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderPageRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderPageRequest {
+    /// From 0, below the pages getReaderInfo says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<i32>,
+}
+
+impl Validate for ReaderPageRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.n {
+            check::range(i64::from(*v), Some(0), Some(100000), &format!("{at}/n"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ReaderChapterRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderChapterRequest {
+    /// One of the spine's paths.
+    pub path: String,
+}
+
+impl Validate for ReaderChapterRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, Some(1), Some(1000), &format!("{at}/path"))?;
+
+        Ok(())
+    }
+}
+
+/// `ReaderSearchRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderSearchRequest {
+    /// `q`
+    pub q: String,
+}
+
+impl Validate for ReaderSearchRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.q;
+        check::length(v, Some(1), Some(200), &format!("{at}/q"))?;
+
+        Ok(())
+    }
+}
+
+/// `ReaderSearchHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderSearchHit {
+    /// The chapter's place in the spine.
+    pub chapter: i32,
+    /// `snippet`
+    pub snippet: String,
+    /// `quote`
+    pub quote: String,
+    /// `prefix`
+    pub prefix: String,
+}
+
+impl Validate for ReaderSearchHit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderSearchResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderSearchResult {
+    /// `hits`
+    pub hits: Vec<ReaderSearchHit>,
+}
+
+impl Validate for ReaderSearchResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.hits;
+        {
+            let at = &format!("{at}/hits");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ReaderAnnotationKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReaderAnnotationKind {
+    /// `bookmark`
+    #[serde(rename = "bookmark")]
+    Bookmark,
+    /// `highlight`
+    #[serde(rename = "highlight")]
+    Highlight,
+    /// `ink`
+    #[serde(rename = "ink")]
+    Ink,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ReaderAnnotationKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Bookmark => "bookmark",
+            Self::Highlight => "highlight",
+            Self::Ink => "ink",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ReaderAnnotationKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of bookmark, highlight, ink")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A bookmark, highlight or ink stroke: WittyInk's Ann. The app gives the view createdAt as milliseconds since 1970 (created).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderAnnotation {
+    /// `id`
+    pub id: i64,
+    /// `kind`
+    pub kind: ReaderAnnotationKind,
+    /// A chapter of an EPUB, or a page of a PDF or comic.
+    pub chapter: i32,
+    /// Where in it.
+    pub pos: f64,
+    /// `quote`
+    pub quote: String,
+    /// `prefix`
+    pub prefix: String,
+    /// `suffix`
+    pub suffix: String,
+    /// `color`
+    pub color: String,
+    /// `note`
+    pub note: String,
+    /// Ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+}
+
+impl Validate for ReaderAnnotation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `ReaderAnnotationList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReaderAnnotationList {
+    /// `annotations`
+    pub annotations: Vec<ReaderAnnotation>,
+}
+
+impl Validate for ReaderAnnotationList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.annotations;
+        {
+            let at = &format!("{at}/annotations");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What is left out is empty, and chapter and pos are 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderAnnotationNew {
+    /// `kind`
+    pub kind: ReaderAnnotationKind,
+    /// `chapter`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter: Option<i32>,
+    /// `pos`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<f64>,
+    /// `quote`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    /// `prefix`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// `suffix`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// `color`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// `note`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Ink, at most 256 KB written out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+impl Validate for ReaderAnnotationNew {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.chapter {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/chapter"))?;
+        }
+        if let Some(v) = &self.quote {
+            check::length(v, None, Some(4000), &format!("{at}/quote"))?;
+        }
+        if let Some(v) = &self.prefix {
+            check::length(v, None, Some(500), &format!("{at}/prefix"))?;
+        }
+        if let Some(v) = &self.suffix {
+            check::length(v, None, Some(500), &format!("{at}/suffix"))?;
+        }
+        if let Some(v) = &self.color {
+            check::length(v, None, Some(32), &format!("{at}/color"))?;
+        }
+        if let Some(v) = &self.note {
+            check::length(v, None, Some(20000), &format!("{at}/note"))?;
+        }
+        if let Some(v) = &self.data {
+            check::length(v, None, Some(262144), &format!("{at}/data"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Only what is given changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderAnnotationChange {
+    /// `chapter`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter: Option<i32>,
+    /// `pos`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<f64>,
+    /// `quote`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    /// `prefix`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// `suffix`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// `color`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// `note`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// `data`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+impl Validate for ReaderAnnotationChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.chapter {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/chapter"))?;
+        }
+        if let Some(v) = &self.quote {
+            check::length(v, None, Some(4000), &format!("{at}/quote"))?;
+        }
+        if let Some(v) = &self.prefix {
+            check::length(v, None, Some(500), &format!("{at}/prefix"))?;
+        }
+        if let Some(v) = &self.suffix {
+            check::length(v, None, Some(500), &format!("{at}/suffix"))?;
+        }
+        if let Some(v) = &self.color {
+            check::length(v, None, Some(32), &format!("{at}/color"))?;
+        }
+        if let Some(v) = &self.note {
+            check::length(v, None, Some(20000), &format!("{at}/note"))?;
+        }
+        if let Some(v) = &self.data {
+            check::length(v, None, Some(262144), &format!("{at}/data"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ReaderProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderProgress {
+    /// The chapter or page, plus how far into it as a fraction. 0 or more.
+    pub position: f64,
+    /// How many chapters or pages there are. 0 or more.
+    pub total: f64,
+}
+
+impl Validate for ReaderProgress {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ReaderSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReaderSettings {
+    /// Whatever the readers keep, at most 16 KB written out.
+    pub values: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for ReaderSettings {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What `downloadBackup` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

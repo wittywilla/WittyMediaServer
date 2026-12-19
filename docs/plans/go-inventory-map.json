@@ -1,1 +1,79 @@
-{}
+{
+  "route DELETE /api/podcasts/{}": {
+    "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
+    "differs": "downloaded files stay when a show goes"
+  },
+  "route DELETE /api/radio/{}": {
+    "covered-by": "WittyRadio command wittyradio:station.remove + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route GET /api/podcasts": {
+    "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
+    "differs": "module route /podcasts; shows are library items"
+  },
+  "route GET /api/podcasts/search": {
+    "covered-by": "WittyRadio command wittyradio:podcast.search (the podcast directory, plus the open index with an admin's keys) + podcast_search::the_open_index_is_signed_and_merged_without_duplicates",
+    "differs": "adds an optional second directory, merged"
+  },
+  "route GET /api/radio": {
+    "covered-by": "WittyRadio source of stations (GET /stations) with each person's last played + tests::what_a_person_last_played_is_theirs_alone",
+    "differs": "favourite flag waits on an SDK reaction call"
+  },
+  "route GET /api/radio/directory/browse": {
+    "covered-by": "WittyRadio directory browse source (facets, cached for hours) + tests::the_directory_is_for_administrators_follows_its_setting_and_adds_only_what_it_says"
+  },
+  "route GET /api/radio/directory/search": {
+    "covered-by": "WittyRadio command wittyradio:directory.search + directory::the_directory_is_limited_in_size_servers_and_patience"
+  },
+  "route GET /api/radio/{}": {
+    "covered-by": "WittyRadio station item and stations source + tests::a_station_is_an_item_whose_address_stays_with_administrators",
+    "differs": "the stream address is shown to administrators only"
+  },
+  "route GET /api/radio/{}/hls": {
+    "covered-by": "WittyRadio route GET /stations/{id}/hls (rewritten, sealed parts) + tests::an_hls_station_leads_back_here_and_only_here"
+  },
+  "route GET /api/radio/{}/now": {
+    "covered-by": "WittyRadio route GET /stations/{id}/now + tests::icy_titles_leave_the_audio_and_the_station_describes_itself"
+  },
+  "route GET /api/radio/{}/stream": {
+    "covered-by": "WittyRadio route GET /stations/{id}/stream (relayed as sound, ICY titles taken out) + tests::a_station_is_relayed_as_sound_and_never_as_a_page",
+    "differs": "records the play in the person's history"
+  },
+  "route POST /api/podcasts": {
+    "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
+    "differs": "an SDUI command, not a REST route"
+  },
+  "route POST /api/podcasts/{}/refresh": {
+    "covered-by": "WittyRadio command wittyradio:feed.refresh and job podcasts-refresh + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates"
+  },
+  "route POST /api/radio": {
+    "covered-by": "WittyRadio command wittyradio:station.add + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route POST /api/radio/check": {
+    "covered-by": "WittyRadio job radio-refresh (checks when radioChecks is on) + tests::checks_do_not_blame_stations_when_this_server_is_offline",
+    "differs": "runs as a declared job"
+  },
+  "route POST /api/radio/directory/add": {
+    "covered-by": "WittyRadio command wittyradio:directory.add + directory::stations_are_found_by_id_and_by_address_and_clicked_once"
+  },
+  "route POST /api/radio/import": {
+    "covered-by": "WittyRadio command wittyradio:station.import (pls/m3u) + playlist::pls_and_m3u_give_names_and_addresses"
+  },
+  "route POST /api/radio/{}/check": {
+    "covered-by": "WittyRadio command wittyradio:station.check + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
+  },
+  "route POST /api/radio/{}/lookup": {
+    "covered-by": "WittyRadio command wittyradio:station.lookup + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
+  },
+  "route PUT /api/podcasts/{}": {
+    "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
+    "differs": "an SDUI command"
+  },
+  "setting radioChecks": {
+    "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
+    "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting radioDirectory": {
+    "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
+    "differs": "a WittyRadio setting, not the server's"
+  }
+}

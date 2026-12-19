@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { IconFilm, IconLogout, IconSettings, IconUsers } from '../icons'
@@ -10,6 +10,7 @@ import { listLibraries } from './api/client.generated'
 import { Failed } from './api/http'
 import { ProfilePicture, shownName } from './profiles'
 import { useChanges } from './events'
+import { onDialogs, openDialogs } from './views/open'
 import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
@@ -26,6 +27,8 @@ const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // A module's view (API 7): a game's player, a dialog that gives folders, a module's own page.
 const ViewRoute = lazy(() => import('./views/ViewRoute'))
+// A module's dialog views, over the page: loaded only once one opens.
+const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
 const PlayRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute')) : null
 // Built in only once the server draws pages (__SERVER_SCREENS__): until then none of the renderer or its frame code
 // is in the app the server embeds.
@@ -69,6 +72,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
@@ -97,6 +101,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
       </Routes>
     </Suspense>
+    {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
     </PlayerHost>
   )
   // Once the server draws pages, its menu is the frame (ServerFrame); until then, the app's own bar.

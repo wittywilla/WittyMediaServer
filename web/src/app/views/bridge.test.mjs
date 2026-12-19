@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import {
   answer, badResult, buildHello, BridgeError, CODES, createBridge, failure, fillRoute, findOperation, isBinaryType, pagePath,
   paramsFromSearch, parseMessage, playTarget, route, themeFrom, TOKEN_KEYS, viewPath, wholeAddress,
+  CONTROL_KEYS, controlOfKey, isPlayerView,
 } from './bridge.ts'
 
 // Handlers that write down what they were asked, and answer what a server would.
@@ -245,4 +246,47 @@ test('the bridge answers on the port, and asks back with a second to answer', as
 
 test('route refuses before calling', async () => {
   await assert.rejects(route(req('call', { operation: 'x', body: 1, extra: 2 }), fakes().h), BridgeError)
+})
+
+test('a player view is asked about the player’s keys, in the shape of controlParams', () => {
+  assert.deepEqual(controlOfKey('MediaPlayPause', true), { action: 'pause' })
+  assert.deepEqual(controlOfKey('MediaPlayPause', false), { action: 'play' })
+  assert.deepEqual(controlOfKey('MediaPlay', true), { action: 'play' })
+  assert.deepEqual(controlOfKey('MediaPause', false), { action: 'pause' })
+  assert.deepEqual(controlOfKey('MediaStop', true), { action: 'stop' })
+  assert.deepEqual(controlOfKey('MediaTrackNext', true), { action: 'next' })
+  assert.deepEqual(controlOfKey('MediaTrackPrevious', true), { action: 'previous' })
+  for (const k of ['MediaRewind', 'MediaFastForward', 'Escape', 'a', 'AudioVolumeUp']) assert.equal(controlOfKey(k, true), null, k)
+  // Every action asked fits controlParams: one of its actions, and no value where none is allowed.
+  for (const k of Object.keys(CONTROL_KEYS)) {
+    const c = controlOfKey(k, true)
+    assert.ok(['play', 'pause', 'stop', 'next', 'previous'].includes(c.action), k)
+    assert.equal('value' in c, false, k)
+  }
+  controlOfKey('MediaPlay', true).action = 'stop'
+  assert.equal(CONTROL_KEYS.MediaPlay.action, 'play', 'what is given is a copy')
+})
+
+test('the bridge asks control and hears the view’s answer', async () => {
+  const posted = []
+  const b = createBridge(fakes().h, (out) => posted.push(out), 30)
+  const asked = b.ask('control', controlOfKey('MediaPlayPause', true))
+  const m = posted.pop().message
+  assert.deepEqual({ method: m.method, params: m.params }, { method: 'control', params: { action: 'pause' } })
+  await b.receive({ jsonrpc: '2.0', id: m.id, result: false })
+  assert.equal(await asked, false)
+  assert.equal(await b.ask('control', { action: 'stop' }), false, 'no answer: the app handles it')
+})
+
+test('which views are players', () => {
+  const m = { players: [{ view: 'play', mediaKinds: ['game'] }] }
+  assert.equal(isPlayerView(m, 'play'), true)
+  assert.equal(isPlayerView(m, 'settings'), false)
+})
+
+test('play passes at and mini through to the handler', async () => {
+  const { h, asked } = fakes()
+  await answer(req('play', { item: '5', at: 12.5, mini: true }), h)
+  assert.deepEqual(asked.pop(), ['play', { item: '5', at: 12.5, mini: true }])
+  assert.equal(await codeOf('play', { item: '5', mini: 'yes' }, h), CODES.misfit)
 })

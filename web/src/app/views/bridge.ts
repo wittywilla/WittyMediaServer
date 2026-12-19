@@ -613,3 +613,35 @@ export function playTarget(list: ViewList | null | undefined, kind: string | und
 
 /** Whether any module plays anything: when none does, Play needn't learn the item's kind. */
 export const anyPlayers = (list: ViewList | null | undefined): boolean => !!list?.modules.some((m) => m.players.length > 0)
+
+// ---------------------------------------------------------------- the player's keys
+
+export type ControlParams = { action: 'play' | 'pause' | 'seek' | 'stop' | 'next' | 'previous' | 'volume'; value?: number }
+
+/**
+ * The keys a player view is asked about (`control`), as the remote, a keyboard's media keys and a headset send them.
+ * Rewind and fast-forward aren't here: the bridge's seek is to a time, which only the view knows, so those keys stay
+ * the app's (see the report on #1195 for the schema it would need). Volume keys stay the system's.
+ */
+export const CONTROL_KEYS: Record<string, ControlParams> = {
+  MediaPlayPause: { action: 'play' },
+  MediaPlay: { action: 'play' },
+  MediaPause: { action: 'pause' },
+  MediaStop: { action: 'stop' },
+  MediaTrackNext: { action: 'next' },
+  MediaTrackPrevious: { action: 'previous' },
+}
+
+/**
+ * What a key asks of a player view, or null when it is no player key. Play/pause is one key: it asks `pause` while the
+ * view is known to be playing and `play` otherwise, as the view can't be asked which.
+ */
+export function controlOfKey(key: string, playing: boolean): ControlParams | null {
+  const c = CONTROL_KEYS[key]
+  if (!c) return null
+  if (key === 'MediaPlayPause') return { action: playing ? 'pause' : 'play' }
+  return { ...c }
+}
+
+/** The player view that a module's view is, if it is one: the kinds it plays. */
+export const isPlayerView = (m: Pick<ModuleViews, 'players'>, view: string): boolean => m.players.some((p) => p.view === view)

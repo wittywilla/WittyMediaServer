@@ -28,7 +28,8 @@ const FORWARD_S = 30
 const HIDE_AFTER_MS = 3000
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-export default function MediaPlayer({ http, itemId, resume, view }: { http: Http; itemId: string; resume: boolean; view: PlayerView }) {
+/** `atMs` is where to start: undefined for where the person got to, 0 for the start. */
+export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; itemId: string; atMs: number | undefined; view: PlayerView }) {
   const video = useRef<HTMLVideoElement | null>(null)
   const hls = useRef<Hls | null>(null)
   const [item, setItem] = useState<Item | null>(null)
@@ -84,7 +85,7 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   useEffect(() => {
     let on = true
     getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
-    void start(resume ? undefined : 0)
+    void start(atMs)
     return () => {
       on = false
       const v = video.current

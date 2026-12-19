@@ -31,7 +31,7 @@ export function forgetViews(http: Http): void { kept.delete(http) }
  * listViews yet, an item that can't be read) leaves Play to the app's own player.
  */
 export async function playFor(http: Http, item: string, resume: boolean, kind?: string): Promise<string> {
-  const own = playPath(item, resume)
+  const own = playPath(item, { resume })
   try {
     const list = await loadViews(http)
     if (!anyPlayers(list)) return own

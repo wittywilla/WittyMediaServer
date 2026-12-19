@@ -21,20 +21,25 @@ import {
 } from '../api/client.generated'
 import { BASE, Failed } from '../api/http'
 import { playPath } from '../player/media'
+import { mediaSpec } from '../player/mediaSpec'
+import { usePlayerHostActions } from '../player/PlayerHost'
 import { shownName } from '../profiles'
 import { useSession } from '../session'
 import { useChanges } from '../events'
+import { openViewDialog } from './open'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, notYet, pagePath, platformOf,
-  themeFrom, viewPath, wholeAddress, type Bridge, type Handlers, type Problem, type Theme,
+  themeFrom, viewPath, wholeAddress, type Bridge, type ControlParams, type Handlers, type Problem, type Theme,
 } from './bridge'
 
 /** What the page around a frame can ask of the view. */
 export type ViewControl = {
   /** The person went back: true when the view handled it (within a second), and the page stays. */
   back: () => Promise<boolean>
+  /** A player's key (play, pause and the rest): true when the view handled it (within a second). */
+  control: (c: ControlParams) => Promise<boolean>
 }
 
 type Props = {
@@ -111,6 +116,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const { http, me } = useSession()
   const nav = useNavigate()
   const device = useDevice()
+  const player = usePlayerHostActions()
   const frame = useRef<HTMLIFrameElement | null>(null)
   const bridge = useRef<Bridge | null>(null)
   const port = useRef<MessagePort | null>(null)
@@ -128,8 +134,8 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
   })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
-  const live = useRef({ module, view, params, device, me, nav, onClose })
-  live.current = { module, view, params, device, me, nav, onClose }
+  const live = useRef({ module, view, params, device, me, nav, onClose, player })
+  live.current = { module, view, params, device, me, nav, onClose, player }
 
   const handlers = useMemo<Handlers>(() => {
     const id = () => live.current.module.module
@@ -189,17 +195,22 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       },
       navigate: (p) => {
         if ('view' in p) {
-          if (!live.current.module.views.some((v) => v.name === p.view)) throw misfit(`The module has no view ${p.view}`)
-          live.current.nav(viewPath(id(), p.view, p.params))
+          const to = live.current.module.views.find((v) => v.name === p.view)
+          if (!to) throw misfit(`The module has no view ${p.view}`)
+          // A dialog opens over what is here; a page takes its place.
+          if (to.display === 'dialog') void openViewDialog(id(), p.view, p.params ?? {})
+          else live.current.nav(viewPath(id(), p.view, p.params))
         } else {
           live.current.nav(pagePath(p.page, p.params, ROUTES))
         }
       },
-      // The app's own player (PlayRoute). It resumes where the person got to; at 0 starts over. Another start and the
-      // corner mode wait for the player to take them.
+      // The app's own player. Without at it resumes where the person got to; at is seconds in (0, the start). mini plays
+      // it in the corner and the person stays on the view; otherwise the player's own page opens.
       play: (p) => {
         if (p.stream !== undefined) throw notYet(t('The app can’t play a stream address yet. Play an item instead.'))
-        live.current.nav(playPath(p.item ?? '', p.at !== 0))
+        const item = p.item ?? ''
+        if (p.mini) live.current.player.register(mediaSpec(http, item, p.at === undefined ? undefined : Math.round(p.at * 1000)))
+        else live.current.nav(playPath(item, p.at === undefined ? {} : { at: p.at }))
       },
       notify: (p) => toast(p.text, { tone: TONE[p.tone ?? 'info'] }),
       resize: (p) => setHeight(p.height),
@@ -260,7 +271,10 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
 
   useEffect(() => {
     if (!control) return
-    control.current = { back: () => bridge.current?.ask('back') ?? Promise.resolve(false) }
+    control.current = {
+      back: () => bridge.current?.ask('back') ?? Promise.resolve(false),
+      control: (c) => bridge.current?.ask('control', c) ?? Promise.resolve(false),
+    }
     return () => { control.current = null }
   }, [control])
 
@@ -299,6 +313,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const title = t('{view}, from {module}', { view: view.title || view.name, module: module.name || module.module })
   if (unsigned) return <LoadFailed what={title} why={why(unsigned)} />
   if (!src) return <Spinner />
+  // A tab stop of its own, so a dialog's held focus can reach it (a11y.tsx counts only what has one).
   return (
     <iframe
       ref={frame}
@@ -310,6 +325,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       referrerPolicy="no-referrer"
       title={title}
       onLoad={connect}
+      tabIndex={0}
       style={!fill && height !== null ? { height } : undefined}
     />
   )

@@ -13,3 +13,7 @@
 .view-frame:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: calc(-1 * var(--focus-width, 2px)); }
 /* Back is towards the start of the line, so its arrow turns with it. */
 [dir="rtl"] .view-bar .btn svg { transform: scaleX(-1); }
+/* A player the view started in the corner (play with mini) sits over the view, as it sits over any page. */
+html:has(.view-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
+/* A dialog view: as tall as it asks to be (resize), and never nothing before it has asked. */
+.view-dialog .view-frame { min-block-size: 40vh; max-block-size: 75vh; border-radius: var(--r-md); }

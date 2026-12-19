@@ -36,5 +36,30 @@ export function clock(seconds: number): string {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(r).padStart(2, '0')
 }
 
-/** Where a play action goes in the app: /play/:item, from where the person got to unless it starts over. */
-export const playPath = (item: string, resume: boolean) => `/play/${encodeURIComponent(item)}${resume ? '' : '?from=start'}`
+/** Where playing starts: where the person got to (resume), the start, or a time in seconds. */
+export type PlayFrom = { resume?: boolean; at?: number }
+
+/** The player's own page for an item, without what the address says about where to start. */
+export const playRoute = (item: string) => `/play/${encodeURIComponent(item)}`
+
+/**
+ * Where a play action goes in the app: /play/:item, from where the person got to; `?from=start` to start over (resume
+ * false, or at 0); `?at=` seconds to start at a time. `?mini=1` opens it in the corner, over the page it came from.
+ */
+export function playPath(item: string, from: PlayFrom = {}, mini = false): string {
+  const q = new URLSearchParams()
+  const at = from.at !== undefined && Number.isFinite(from.at) && from.at > 0 ? Math.round(from.at * 1000) / 1000 : undefined
+  if (at !== undefined) q.set('at', String(at))
+  else if (from.resume === false || from.at === 0) q.set('from', 'start')
+  if (mini) q.set('mini', '1')
+  const s = q.toString()
+  return playRoute(item) + (s ? `?${s}` : '')
+}
+
+/** What the player's address asks for: the place to start in milliseconds (undefined: where the person got to), and the corner. */
+export function playFromSearch(search: string): { atMs: number | undefined; mini: boolean } {
+  const q = new URLSearchParams(search)
+  const at = Number(q.get('at'))
+  const atMs = q.get('at') !== null && Number.isFinite(at) && at >= 0 ? Math.round(at * 1000) : q.get('from') === 'start' ? 0 : undefined
+  return { atMs, mini: q.get('mini') === '1' }
+}

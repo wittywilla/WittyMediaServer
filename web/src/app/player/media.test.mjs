@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, isHls, playPath, progressOf, soundOnly } from './media.ts'
+import { clock, isHls, playFromSearch, playPath, progressOf, soundOnly } from './media.ts'
 
 test('HLS is told by its type', () => {
   assert.equal(isHls({ mimeType: 'application/vnd.apple.mpegurl' }), true)
@@ -31,6 +31,20 @@ test('times read as m:ss or h:mm:ss', () => {
 })
 
 test('a play action opens the title in the app, from the start when it says so', () => {
-  assert.equal(playPath('42', true), '/play/42')
-  assert.equal(playPath('a/b', false), '/play/a%2Fb?from=start')
+  assert.equal(playPath('42'), '/play/42')
+  assert.equal(playPath('42', { resume: true }), '/play/42')
+  assert.equal(playPath('a/b', { resume: false }), '/play/a%2Fb?from=start')
+  assert.equal(playPath('42', { at: 0 }), '/play/42?from=start')
+})
+
+test('a play can start at a time, and in the corner', () => {
+  assert.equal(playPath('42', { at: 90.5 }), '/play/42?at=90.5')
+  assert.equal(playPath('42', { at: 12 }, true), '/play/42?at=12&mini=1')
+  assert.equal(playPath('42', {}, true), '/play/42?mini=1')
+  assert.equal(playPath('42', { at: -3 }), '/play/42', 'a time before the start is no time')
+  assert.deepEqual(playFromSearch(''), { atMs: undefined, mini: false })
+  assert.deepEqual(playFromSearch('?from=start'), { atMs: 0, mini: false })
+  assert.deepEqual(playFromSearch('?at=90.5&mini=1'), { atMs: 90500, mini: true })
+  assert.deepEqual(playFromSearch('?at=nope'), { atMs: undefined, mini: false })
+  assert.deepEqual(playFromSearch(new URL('http://x' + playPath('7', { at: 3.25 }, true)).search), { atMs: 3250, mini: true })
 })

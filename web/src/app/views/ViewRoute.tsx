@@ -8,6 +8,10 @@
 // browser's Back and a phone's gesture. One history entry of its own is held while the view is open (as backEntry.ts
 // does for what is over a page); when Back takes it away, the view has a second to say it handled it, and the entry is
 // put back, or the app goes back itself.
+//
+// A player view (one that extends.players names) is asked about the player's keys: a remote's or keyboard's play,
+// pause, stop, next and previous (bridge.ts: CONTROL_KEYS) go to it as `control`. When it says it didn't handle one, or
+// says nothing within a second, the key goes on to the app as if it had never been held back.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -19,9 +23,9 @@ import { useSession } from '../session'
 import { useTitle } from '../ui/a11y'
 import { LoadFailed, NotFound, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { paramsFromSearch, problemOf } from './bridge'
+import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
 import { loadViews } from './catalog'
-import { giveResult, OPENER } from './open'
+import { giveResult, OPENER, openDialogs } from './open'
 import { ViewFrame, type ViewControl } from './ViewFrame'
 import './views.css'
 
@@ -96,6 +100,8 @@ export default function ViewRoute() {
     if (!ready) return
     const keys = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !(e.key === 'Escape' || isBackKey(e))) return
+      // A dialog over the view closes first (a11y.tsx and ViewDialogs.tsx).
+      if (openDialogs().length || (e.target as Element | null)?.closest?.('[role=dialog], [role=alertdialog]')) return
       // First, and only here: the app's own Back keys (TV mode) would go back a second time.
       e.preventDefault()
       e.stopPropagation()
@@ -104,6 +110,39 @@ export default function ViewRoute() {
     document.addEventListener('keydown', keys, true)
     return () => document.removeEventListener('keydown', keys, true)
   }, [ready])
+  // The player's keys go to a player view first.
+  const isPlayer = !!module && !!view && isPlayerView(module, view.name)
+  useEffect(() => {
+    if (!ready || !isPlayer) return
+    // Whether the view is playing, as far as its answers say: it was opened to play.
+    let playing = true
+    const ours = new WeakSet<Event>()
+    const keys = (e: KeyboardEvent) => {
+      if (ours.has(e) || e.defaultPrevented || openDialogs().length) return
+      const asked = controlOfKey(e.key, playing)
+      if (!asked) return
+      e.preventDefault()
+      e.stopPropagation()
+      const target: EventTarget = (e.target as Node | null)?.isConnected ? e.target as EventTarget : document
+      void (control.current?.control(asked) ?? Promise.resolve(false)).then((handled) => {
+        if (handled) {
+          if (asked.action === 'play') playing = true
+          else if (asked.action === 'pause' || asked.action === 'stop') playing = false
+          return
+        }
+        // Not the view's: the same key again, for the app's own handlers, which this listener lets by.
+        const again = new KeyboardEvent('keydown', {
+          key: e.key, code: e.code, location: e.location, repeat: e.repeat, bubbles: true, cancelable: true, composed: true,
+          altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey,
+        })
+        ours.add(again)
+        target.dispatchEvent(again)
+      })
+    }
+    document.addEventListener('keydown', keys, true)
+    return () => document.removeEventListener('keydown', keys, true)
+  }, [ready, isPlayer])
+
   const close = (result: unknown) => {
     giveResult(opener, result)
     leave()

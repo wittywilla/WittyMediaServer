@@ -406,6 +406,65 @@ async fn playing_is_refused_when_time_is_up() {
     assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
 }
 
+/// A stream that is running is cut at the moment the account's screen time runs out, without anyone asking for
+/// anything more (LIB-139).
+#[tokio::test]
+async fn a_running_stream_is_cut_when_the_accounts_time_runs_out() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    let (song_file, film_file) = make_media(&ffmpeg, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line of words\n").unwrap();
+    let (_, film, _) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let viewer_account = owner
+        .create_account(&NewAccount {
+            name: "Viewer".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let limits = Limits { time: Some(time), ..owner.get_limits(&viewer_account.id).await.unwrap() };
+    owner.set_limits(&viewer_account.id, &limits).await.unwrap();
+    let token = server.token("Viewer").await;
+    let token = token.expose();
+    let device = web_device(&server, token).await;
+    let (status, played) = post(
+        &server,
+        &format!("/api/v2/items/{film}/playback"),
+        token,
+        &json!({ "device": device, "forceTranscode": true }),
+    )
+    .await;
+    assert_eq!(status, 201, "{played}");
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    let playlist = format!("{base}playlist.m3u8");
+    let (status, ..) = server.send("GET", &playlist, &[]).await;
+    assert_eq!(status, 200, "time is left");
+    // The minute is used up, as the player reports where it is.
+    let viewer = server.core.viewer(token).await.unwrap().unwrap();
+    for seconds in [40, 40] {
+        server.core.turn_screen_clock(Duration::from_secs(seconds));
+        server.core.still_watching(&viewer).await;
+    }
+    // Nobody asks for anything: the stream is cut by itself.
+    let mut gone = false;
+    for _ in 0..100 {
+        let (status, ..) = server.send("GET", &playlist, &[]).await;
+        if status != 200 {
+            assert!(status == 404 || status == 410, "cut with {status}");
+            gone = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(gone, "the stream goes on after the time is up");
+}
+
 // ---- the playback address as a credential ----
 
 use std::sync::{Arc, Mutex, OnceLock};

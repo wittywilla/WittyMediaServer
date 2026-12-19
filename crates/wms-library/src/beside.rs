@@ -136,6 +136,7 @@ impl Library {
         let path = dir.join(name);
         let mine = self.wrote(&path, module).await?;
         let target = path.clone();
+        let name = name.to_owned();
         tokio::task::spawn_blocking(move || -> Result<(), Error> {
             let exists = match std::fs::symlink_metadata(&target) {
                 Ok(md) => {

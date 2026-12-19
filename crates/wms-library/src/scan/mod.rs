@@ -27,7 +27,7 @@ mod video;
 
 pub use books::{Protection, parse_comic_name, pdf_title, protection};
 pub use disc::{DiscKind, disc_source_of, image_kind};
-pub use hashes::{HashKind, Hashes, hash_file};
+pub use hashes::{HashKind, Hashes};
 pub use health::{HealthGuard, OneAtATime};
 pub use hooks::{NoHooks, ScanHooks};
 pub use job::{ScanNow, Scanner};

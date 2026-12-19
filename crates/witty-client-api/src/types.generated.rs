@@ -209,6 +209,9 @@ pub struct Account {
     /// Whether it signs in with a code from an authenticator app as well as its password.
     #[serde(rename = "twoFactor")]
     pub two_factor: bool,
+    /// Whether the corner of the screen shows the name it signs in with, and not its display name.
+    #[serde(rename = "showUsername")]
+    pub show_username: bool,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -552,7 +555,7 @@ pub struct FirstAccount {
 impl Validate for FirstAccount {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         let v = &self.password;
         check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
@@ -625,7 +628,7 @@ impl Validate for SignedIn {
 pub struct NewAccount {
     /// `name`
     pub name: String,
-    /// Left out only for kids and guests, who then sign in with a tap at home.
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
     /// `role`
@@ -638,10 +641,10 @@ pub struct NewAccount {
 impl Validate for NewAccount {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         if let Some(v) = &self.password {
-            check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+            check::length(v.expose(), Some(4), Some(256), &format!("{at}/password"))?;
         }
         let v = &self.role;
         v.validate(&format!("{at}/role"))?;
@@ -659,7 +662,7 @@ impl Validate for NewAccount {
 pub struct PasswordChange {
     /// `current`
     pub current: Secret,
-    /// `new`
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests.
     pub new: Secret,
 }
 
@@ -669,7 +672,7 @@ impl Validate for PasswordChange {
         check::length(v.expose(), Some(1), Some(256), &format!("{at}/current"))?;
 
         let v = &self.new;
-        check::length(v.expose(), Some(8), Some(256), &format!("{at}/new"))?;
+        check::length(v.expose(), Some(4), Some(256), &format!("{at}/new"))?;
 
         Ok(())
     }
@@ -680,6 +683,12 @@ impl Validate for PasswordChange {
 pub struct Session {
     /// `id`
     pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `accountName`
+    #[serde(rename = "accountName")]
+    pub account_name: String,
     /// `device`
     pub device: String,
     /// `createdAt`
@@ -688,6 +697,20 @@ pub struct Session {
     /// `lastSeenAt`
     #[serde(rename = "lastSeenAt")]
     pub last_seen_at: String,
+    /// When it ends unless it is used again.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// Where it was last used from; empty when not known.
+    pub address: String,
+    /// machine, home, vpn or internet; empty when not known.
+    pub place: String,
+    /// http, https or proxy; empty when not known.
+    pub via: String,
+    /// Whether it asked for video or sound in the last 30 seconds.
+    pub streaming: bool,
+    /// Whether its token crossed the internet without encryption, so it ends within a day.
+    #[serde(rename = "plainAway")]
+    pub plain_away: bool,
     /// Whether this is the session asking.
     pub current: bool,
 }
@@ -714,6 +737,140 @@ impl Validate for SessionList {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
+
+        Ok(())
+    }
+}
+
+/// `EndedCount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EndedCount {
+    /// `ended`
+    pub ended: i32,
+}
+
+impl Validate for EndedCount {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.ended;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/ended"))?;
+
+        Ok(())
+    }
+}
+
+/// `StreamTokenRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamTokenRequest {
+    /// The start of the addresses it opens, under the API, such as /items/12/stream.
+    pub scope: String,
+}
+
+impl Validate for StreamTokenRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.scope;
+        check::length(v, Some(1), Some(512), &format!("{at}/scope"))?;
+
+        Ok(())
+    }
+}
+
+/// `StreamToken`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamToken {
+    /// `token`
+    pub token: Secret,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for StreamToken {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `CornerChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CornerChoice {
+    /// `showUsername`
+    #[serde(rename = "showUsername")]
+    pub show_username: bool,
+}
+
+impl Validate for CornerChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `UiChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiChoice {
+    /// `value`
+    pub value: String,
+}
+
+impl Validate for UiChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.value;
+        check::length(v, None, Some(16384), &format!("{at}/value"))?;
+
+        Ok(())
+    }
+}
+
+/// `WeakAccount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeakAccount {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `admin`
+    pub admin: bool,
+    /// Nobody has set its password since passwords were judged, so it is not known whether it is weak.
+    pub unknown: bool,
+}
+
+impl Validate for WeakAccount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SecurityReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecurityReport {
+    /// `weakAccounts`
+    #[serde(rename = "weakAccounts")]
+    pub weak_accounts: Vec<WeakAccount>,
+    /// `adminsWithoutTwoFactor`
+    #[serde(rename = "adminsWithoutTwoFactor")]
+    pub admins_without_two_factor: i32,
+    /// `plainSessions`
+    #[serde(rename = "plainSessions")]
+    pub plain_sessions: i32,
+}
+
+impl Validate for SecurityReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.weak_accounts;
+        {
+            let at = &format!("{at}/weakAccounts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.admins_without_two_factor;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/adminsWithoutTwoFactor"))?;
+
+        let v = &self.plain_sessions;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/plainSessions"))?;
 
         Ok(())
     }
@@ -870,6 +1027,10 @@ pub struct AccountInput {
     #[serde(rename = "displayName")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Left out keeps what it is.
+    #[serde(rename = "showUsername")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_username: Option<bool>,
     /// Left out shows the first letter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
@@ -878,10 +1039,10 @@ pub struct AccountInput {
 impl Validate for AccountInput {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         if let Some(v) = &self.display_name {
-            check::length(v, None, Some(64), &format!("{at}/displayName"))?;
+            check::length(v, None, Some(60), &format!("{at}/displayName"))?;
         }
         if let Some(v) = &self.picture {
             v.validate(&format!("{at}/picture"))?;
@@ -894,14 +1055,14 @@ impl Validate for AccountInput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PasswordReset {
-    /// `password`
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests.
     pub password: Secret,
 }
 
 impl Validate for PasswordReset {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.password;
-        check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+        check::length(v.expose(), Some(4), Some(256), &format!("{at}/password"))?;
 
         Ok(())
     }

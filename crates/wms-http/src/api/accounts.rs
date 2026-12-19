@@ -170,7 +170,7 @@ impl AccountsApi for App {
         let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
         let code = (!trusted).then_some(code.as_str());
         let password = text(body.password);
-        let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin.address);
+        let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
 
@@ -179,9 +179,17 @@ impl AccountsApi for App {
         let sessions = self.core.sessions(viewer).await.map_err(problem)?.into_iter().map(|s| Session {
             current: s.id == viewer.session,
             id: s.id.to_string(),
+            account_id: s.account.to_string(),
+            account_name: s.account_name,
             device: s.device,
             created_at: when(s.created_at),
             last_seen_at: when(s.last_seen_at),
+            expires_at: when(s.expires_at),
+            address: s.address,
+            place: s.place,
+            via: s.via,
+            streaming: s.streaming,
+            plain_away: s.plain_away,
         });
         Ok(SessionList { sessions: sessions.collect() }.into())
     }
@@ -253,6 +261,42 @@ impl AccountsApi for App {
         Ok(().into())
     }
 
+    async fn delete_other_sessions(&self, caller: Caller) -> Outcome<EndedCount> {
+        let ended = self.core.sign_out_others(caller.viewer()?).await.map_err(problem)?;
+        Ok(EndedCount { ended: i32::try_from(ended).unwrap_or(i32::MAX) }.into())
+    }
+
+    async fn create_stream_token(&self, caller: Caller, body: StreamTokenRequest) -> Outcome<StreamToken> {
+        let (token, ends) = self.core.stream_token(caller.viewer()?, &body.scope).map_err(problem)?;
+        Ok(StreamToken { token: token.into(), expires_at: when(ends) }.into())
+    }
+
+    async fn set_my_corner(&self, caller: Caller, body: CornerChoice) -> Outcome<Account> {
+        let chosen = self.core.set_my_corner(caller.viewer()?, body.show_username).await;
+        Ok(account(chosen.map_err(problem)?).into())
+    }
+
+    async fn get_my_ui(&self, caller: Caller) -> Outcome<UiChoice> {
+        Ok(UiChoice { value: self.core.my_ui(caller.viewer()?).await.map_err(problem)? }.into())
+    }
+
+    async fn set_my_ui(&self, caller: Caller, body: UiChoice) -> Outcome<UiChoice> {
+        self.core.set_my_ui(caller.viewer()?, body.value.clone()).await.map_err(problem)?;
+        Ok(body.into())
+    }
+
+    async fn get_security(&self, caller: Caller) -> Outcome<SecurityReport> {
+        let s = self.core.security(caller.viewer()?).await.map_err(problem)?;
+        let count = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+        let weak_accounts = s
+            .weak
+            .into_iter()
+            .map(|w| WeakAccount { id: w.id.to_string(), name: w.name, admin: w.admin, unknown: w.unknown })
+            .collect();
+        let (admins, plain) = (count(s.admins_without_two_factor), count(s.plain_sessions));
+        Ok(SecurityReport { weak_accounts, admins_without_two_factor: admins, plain_sessions: plain }.into())
+    }
+
     async fn get_me(&self, caller: Caller) -> Outcome<Account> {
         Ok(account(caller.viewer()?.account.clone()).into())
     }
@@ -295,7 +339,10 @@ impl AccountsApi for App {
     async fn update_account(&self, caller: Caller, account_id: String, body: AccountInput) -> Outcome<Account> {
         let id = number(&account_id)?;
         let picture = kept_picture(body.picture)?;
-        let changed = self.core.update_account(caller.viewer()?, id, &body.name, body.display_name, picture).await;
+        let changed = self
+            .core
+            .update_account(caller.viewer()?, id, &body.name, body.display_name, picture, body.show_username)
+            .await;
         Ok(account(changed.map_err(problem)?).into())
     }
 

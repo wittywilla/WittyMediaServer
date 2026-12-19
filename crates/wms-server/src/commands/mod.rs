@@ -15,6 +15,7 @@ mod update;
 use wms_config::{Config, Options};
 use wms_core::Db;
 
+pub use account::{forget_setup_code, keep_setup_code};
 pub use config::ConfigCommand;
 pub use gone::Gone;
 pub use update::Updating;
@@ -50,6 +51,11 @@ pub enum Command {
         /// The name the account signs in with.
         name: String,
     },
+    /// A new password for an account that can't sign in, or the list of accounts' names. It works on the server's own
+    /// computer only, where its data is, and signs the account out everywhere. The password is asked for twice, or
+    /// made up (`--generate`) or read from input (`--password-stdin`), never taken from the command line.
+    #[command(name = "reset-password")]
+    ResetPassword(account::ResetPassword),
     /// After an update to a new minor version: finish the setup the web page would ask for, in a terminal, with the
     /// server stopped. Try `setup --post-update --help`.
     Setup {
@@ -99,6 +105,9 @@ pub enum Error {
     /// The server can't start: what was wrong has been said, and the program ends with this code.
     #[error("")]
     Exit(i32),
+    /// Something refused, in words to show.
+    #[error("{0}")]
+    Refused(String),
     /// A command that has gone.
     #[error("{0}")]
     Gone(String),
@@ -212,6 +221,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    // Not the usual open: that makes a new, empty database in a folder that was mistyped.
+    if matches!(command, Some(Command::ResetPassword(_))) && !config.data_dir.join(wms_db::FILE).exists() {
+        let folder = config.data_dir.display();
+        return Err(Error::Refused(format!(
+            "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
+        )));
+    }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
         None | Some(Command::Serve) => Some(claim(&mut config)?),
@@ -243,6 +259,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 .enable_all()
                 .build()?
                 .block_on(account::reset_two_factor(db, name))?;
+            Ok(Outcome::Done)
+        }
+        Some(Command::ResetPassword(args)) => {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(account::reset_password_here(db, args))?;
             Ok(Outcome::Done)
         }
         _ => {

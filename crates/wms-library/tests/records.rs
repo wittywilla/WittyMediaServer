@@ -65,7 +65,13 @@ async fn child(w: &World) -> Viewer {
     w.core.create_account(&w.admin, "Little", Role::Kids, None, None).await.unwrap();
     let signed = w
         .core
-        .sign_in("Little", None, None, "test".into(), wms_core::Origin { address: HERE, here: true, home: true })
+        .sign_in(
+            "Little",
+            None,
+            None,
+            "test".into(),
+            wms_core::Origin { address: HERE, here: true, home: true, secure: false, proxied: false },
+        )
         .await
         .unwrap();
     w.core.viewer(&signed.token).await.unwrap().unwrap()

@@ -199,7 +199,7 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
             let account = tx.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
-            sessions::issue(tx, account, &device)
+            sessions::issue(tx, account, &device, None)
         });
         let signed_in = write.await?;
         tracing::info!(account = id, "signed in with a code");

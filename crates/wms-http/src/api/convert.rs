@@ -185,10 +185,10 @@ impl App {
             .map_err(problem)?;
         let id = task.id;
         tokio::spawn(async move {
-            if let Ok(report) = receive.await {
-                if let Err(error) = keeper.convert_report_keep(id, &kept_ids, &report).await {
-                    tracing::warn!(task = id, %error, "a conversion's report couldn't be kept");
-                }
+            if let Ok(report) = receive.await
+                && let Err(error) = keeper.convert_report_keep(id, &kept_ids, &report).await
+            {
+                tracing::warn!(task = id, %error, "a conversion's report couldn't be kept");
             }
         });
         Ok(api::ConvertStarted { task: id.to_string(), libraries: ids, format: format.unwrap_or_default() })

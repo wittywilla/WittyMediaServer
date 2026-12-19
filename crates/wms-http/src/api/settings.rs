@@ -70,8 +70,11 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
-        values: s.values,
-        secrets_set: s.secrets_set,
+        values: table.values,
+        secrets_set: table.secrets_set,
+        time_zone_now,
+        time_zone_computer,
+        time_zone_restart: false,
     }
 }
 

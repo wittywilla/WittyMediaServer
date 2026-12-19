@@ -67,11 +67,7 @@ def make_bluray(t):
     if not (folder / "BDMV" / "index.bdmv").exists():
         maker = (t.ctx.packages or {}).get("blurayMaker")
         if not maker:
-            raise Pending(
-                "no synthetic Blu-ray maker was built: WittyBluray's repo ships one (witty_bluray::synth, feature "
-                "`synth`) but the end-to-end disc maker doesn't call it yet (build-modules.py builds "
-                "scripts/e2e/disc-maker; it needs e2e-bluray-maker, see the report), and a BDMV folder's binary "
-                "index, movie object, playlist and clip files aren't written by hand")
+            raise Pending("the synthetic Blu-ray maker wasn't built (scripts/e2e/disc-maker: e2e-bluray-maker)")
         subprocess.run([str(t.ctx.packages["folder"] / maker), str(folder)], check=True)
     return root
 

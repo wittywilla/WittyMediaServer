@@ -370,7 +370,8 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
             serde_json::from_str::<Value>(&body).unwrap()
         }
     };
-    let lines = |v: &Value| v["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let lines =
+        |v: &Value| v["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_owned()).collect::<Vec<_>>();
 
     // Administrators' screens: lines for the owner, none for a child.
     for id in ["network", "remote", "transcoding"] {
@@ -394,7 +395,11 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
     assert_eq!(lines(&summary(&kid, "libraries", true).await)[0], "1 library");
     let kid_id = server.sign_in("kid").await.get_me().await.unwrap().id;
     owner.set_limits(&kid_id, &Limits { library_ids: Some(vec![]), ..Limits::default() }).await.unwrap();
-    assert_eq!(lines(&summary(&kid, "libraries", true).await), ["0 libraries"], "a library they can't open isn't counted");
+    assert_eq!(
+        lines(&summary(&kid, "libraries", true).await),
+        ["0 libraries"],
+        "a library they can't open isn't counted"
+    );
     assert_eq!(lines(&summary(&admin, "libraries", true).await)[0], "1 library");
 
     // Addresses: from the home network, and never from outside it.
@@ -410,5 +415,8 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
     let away = summary(&admin, "libraries", false).await;
     assert_eq!(away["addresses"], serde_json::json!([]));
 
-    assert_eq!(server.send("GET", "/api/v2/tv-summaries/no-such", &[("authorization", admin.as_str())]).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        server.send("GET", "/api/v2/tv-summaries/no-such", &[("authorization", admin.as_str())]).await.0,
+        StatusCode::NOT_FOUND
+    );
 }

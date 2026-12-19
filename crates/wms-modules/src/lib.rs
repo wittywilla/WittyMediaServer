@@ -10,6 +10,7 @@
 //! passed on, acting for them.
 
 mod host;
+mod uploads;
 
 use axum::{
     body::Body,
@@ -34,6 +35,7 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use uploads::{ModuleUploads, UploadMeta};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::Person;
 pub use witty_hostkit::process::State;

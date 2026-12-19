@@ -181,6 +181,11 @@ impl App {
         App { p2p: Some(service), ..self }
     }
 
+    /// Where a module reads the files sent for its commands, for the host route that serves them.
+    pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::ModuleUploads> {
+        std::sync::Arc::new(self.uploads.clone())
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the

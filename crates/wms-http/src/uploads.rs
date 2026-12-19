@@ -11,7 +11,9 @@
 //! done with it, or after the hour.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -27,21 +29,31 @@ use wms_api::{
     Host, OPERATIONS, Problem,
     rt::{DRAIN_MOST, Upload},
 };
+use wms_modules::{ModuleUploads, UploadMeta};
 
 use crate::App;
 
 /// How long a file waits for its command.
 pub(crate) const KEPT: Duration = Duration::from_secs(3600);
+/// How long a file a module's command was given stays readable to the module after the command answered. Never past
+/// [`KEPT`] from when it was sent.
+const AFTER_ANSWER: Duration = Duration::from_secs(600);
 /// How many files one account can have waiting.
 const PER_ACCOUNT: usize = 4;
 /// How many files can wait in all.
 const IN_ALL: usize = 64;
 /// How long a sender may go without sending anything.
 const SILENT: Duration = Duration::from_secs(60);
+/// The longest a file's name is kept.
+const NAME_MOST: usize = 200;
 
 /// The files waiting, each under a ticket that only its account can take it with, for the command it was sent for.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Uploads(Arc<Mutex<Store>>);
+pub(crate) struct Uploads {
+    store: Arc<Mutex<Store>>,
+    /// Seconds the clock is ahead, for tests to pass time without waiting. Nothing but a test changes it.
+    skew: Arc<AtomicU64>,
+}
 
 #[derive(Debug, Default)]
 struct Store {
@@ -55,19 +67,38 @@ struct Waiting {
     account: i64,
     op: String,
     file: NamedTempFile,
+    meta: UploadMeta,
+    /// When it goes, whatever is left to do with it.
     until: Instant,
+    /// The module whose command took it, once one has: only that module can read it. A server command's file is
+    /// the command's own and isn't kept here once taken.
+    module: Option<String>,
+    taken: bool,
 }
 
-/// A file a command took: it's deleted when this is dropped.
+/// A file a command took. A server command's file is deleted when this is dropped. A module's stays for the module
+/// to read, until ten minutes after the command answered (this being dropped).
 #[derive(Debug)]
 pub(crate) struct Taken {
-    file: NamedTempFile,
+    uploads: Uploads,
+    ticket: String,
+    module: Option<String>,
+    own: Option<NamedTempFile>,
+    path: PathBuf,
     pub size: u64,
 }
 
 impl Taken {
     pub fn path(&self) -> &Path {
-        self.file.path()
+        &self.path
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        if self.module.is_some() {
+            self.uploads.answered(&self.ticket);
+        }
     }
 }
 
@@ -80,13 +111,22 @@ pub(crate) enum Refused {
 }
 
 impl Uploads {
+    fn now(&self) -> Instant {
+        Instant::now() + Duration::from_secs(self.skew.load(Ordering::Relaxed))
+    }
+
+    #[cfg(test)]
+    fn pass(&self, time: Duration) {
+        self.skew.fetch_add(time.as_secs(), Ordering::Relaxed);
+    }
+
     /// A new empty file to write an upload into, in the uploads folder. Old files go first, and an account with too
     /// many waiting (or a server with too many) is refused.
     pub fn file(&self, account: i64) -> Result<NamedTempFile, Refused> {
-        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let now = Instant::now();
+        let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.now();
         s.waiting.retain(|_, w| w.until > now);
-        if s.waiting.values().filter(|w| w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL {
+        if crowded(&s, account) {
             return Err(Refused::TooMany);
         }
         if s.dir.is_none() {
@@ -97,33 +137,116 @@ impl Uploads {
         NamedTempFile::new_in(dir).map_err(Refused::Io)
     }
 
-    /// Keeps a written file for its command, and answers its ticket.
-    pub fn keep(&self, account: i64, op: &str, file: NamedTempFile) -> Result<String, Refused> {
+    /// Keeps a written file for its command, and answers its ticket. `meta`'s length is what the file holds.
+    pub fn keep(&self, account: i64, op: &str, file: NamedTempFile, mut meta: UploadMeta) -> Result<String, Refused> {
         let mut bytes = [0u8; 24];
         getrandom::fill(&mut bytes).map_err(|e| Refused::Io(std::io::Error::other(e.to_string())))?;
         let ticket: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        s.waiting.retain(|_, w| w.until > Instant::now());
-        if s.waiting.values().filter(|w| w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL {
+        meta.length = file.as_file().metadata().map_or(0, |m| m.len());
+        let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.now();
+        s.waiting.retain(|_, w| w.until > now);
+        if crowded(&s, account) {
             return Err(Refused::TooMany);
         }
-        s.waiting.insert(ticket.clone(), Waiting { account, op: op.to_owned(), file, until: Instant::now() + KEPT });
+        let waiting = Waiting { account, op: op.to_owned(), file, meta, until: now + KEPT, module: None, taken: false };
+        s.waiting.insert(ticket.clone(), waiting);
+        drop(s);
+        self.sweep_in(KEPT);
         Ok(ticket)
     }
 
-    /// Takes a waiting file, once: only for the account that sent it, and only for the command it was sent for.
+    /// Takes a waiting file, once: only for the account that sent it, and only for the command it was sent for. A
+    /// module's command (`<module>:<op>`) leaves it where the module can read it.
     pub fn take(&self, account: i64, op: &str, ticket: &str) -> Option<Taken> {
-        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let now = Instant::now();
+        let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.now();
         s.waiting.retain(|_, w| w.until > now);
-        let fits = s.waiting.get(ticket).is_some_and(|w| w.account == account && w.op == op);
+        let fits = s.waiting.get(ticket).is_some_and(|w| !w.taken && w.account == account && w.op == op);
         if !fits {
             return None;
         }
-        let w = s.waiting.remove(ticket)?;
-        let size = w.file.as_file().metadata().map_or(0, |m| m.len());
-        Some(Taken { file: w.file, size })
+        let module = op.split_once(':').map(|(module, _)| module.to_owned());
+        let (own, path, size) = if module.is_some() {
+            let w = s.waiting.get_mut(ticket)?;
+            w.taken = true;
+            w.module.clone_from(&module);
+            (None, w.file.path().to_owned(), w.meta.length)
+        } else {
+            let w = s.waiting.remove(ticket)?;
+            (Some(w.file), PathBuf::new(), w.meta.length)
+        };
+        let path = own.as_ref().map_or(path, |f| f.path().to_owned());
+        Some(Taken { uploads: self.clone(), ticket: ticket.to_owned(), module, own, path, size })
     }
+
+    /// A module's command answered: its file is kept ten minutes more, and never past its hour.
+    fn answered(&self, ticket: &str) {
+        let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let end = self.now() + AFTER_ANSWER;
+        if let Some(w) = s.waiting.get_mut(ticket) {
+            w.until = w.until.min(end);
+        }
+        drop(s);
+        self.sweep_in(AFTER_ANSWER);
+    }
+
+    /// The file under `id`, opened for reading, for the module whose command took it, while it's kept.
+    pub fn open_for_module(&self, module: &str, id: &str) -> Option<(File, UploadMeta)> {
+        let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.now();
+        s.waiting.retain(|_, w| w.until > now);
+        let w = s.waiting.get(id).filter(|w| w.taken && w.module.as_deref() == Some(module))?;
+        Some((w.file.reopen().ok()?, w.meta.clone()))
+    }
+
+    /// Deletes what is out of time, so a file doesn't sit on the disk until the next upload comes. One short timer for
+    /// each; nothing runs while the server is idle.
+    fn sweep_in(&self, after: Duration) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (store, skew) = (Arc::downgrade(&self.store), Arc::downgrade(&self.skew));
+        runtime.spawn(async move {
+            tokio::time::sleep(after + Duration::from_secs(1)).await;
+            if let (Some(store), Some(skew)) = (store.upgrade(), skew.upgrade()) {
+                let now = Instant::now() + Duration::from_secs(skew.load(Ordering::Relaxed));
+                store.lock().unwrap_or_else(PoisonError::into_inner).waiting.retain(|_, w| w.until > now);
+            }
+        });
+    }
+}
+
+impl ModuleUploads for Uploads {
+    fn open_for_module(&self, module: &str, id: &str) -> Option<(File, UploadMeta)> {
+        Uploads::open_for_module(self, module, id)
+    }
+}
+
+/// Whether this account, or the server, has as many as it may take: files already used by a module's command don't
+/// count against the account.
+fn crowded(s: &Store, account: i64) -> bool {
+    s.waiting.values().filter(|w| !w.taken && w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL
+}
+
+/// A name a sender gave a file, as it is kept: no folders, no control characters, not long.
+pub(crate) fn clean_name(raw: &str) -> String {
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name: String = last.chars().filter(|c| !c.is_control()).take(NAME_MOST).collect();
+    name.trim().to_owned()
+}
+
+/// The file name in a `Content-Disposition` header (`filename="a.png"` or `filename*=UTF-8''a.png`), cleaned.
+fn name_in(value: &str) -> String {
+    let mut found = String::new();
+    for part in value.split(';').skip(1) {
+        let Some((key, text)) = part.trim().split_once('=') else { continue };
+        let text = text.trim().trim_matches('"');
+        match key.trim().to_ascii_lowercase().as_str() {
+            "filename*" => return clean_name(&unescape(text.rsplit('\'').next().unwrap_or_default())),
+            "filename" => found = clean_name(text),
+            _ => {}
+        }
+    }
+    found
 }
 
 /// The answer to too many files waiting.
@@ -202,7 +325,9 @@ impl App {
         }
         out.flush().await.map_err(|e| Problem::internal(&e))?;
         drop(out);
-        let ticket = self.uploads.keep(account, &offered.op, file).map_err(refused)?;
+        let name = parts.headers.get(header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).map(name_in);
+        let meta = UploadMeta { content_type: upload.kind.clone(), length: 0, file_name: name.unwrap_or_default() };
+        let ticket = self.uploads.keep(account, &offered.op, file, meta).map_err(refused)?;
         let json = serde_json::json!({ "upload": ticket });
         let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
         answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -249,7 +374,91 @@ fn unescape(text: &str) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{Read, Write};
+
+    fn meta() -> UploadMeta {
+        UploadMeta { content_type: "image/png".into(), length: 0, file_name: "a.png".into() }
+    }
+
+    /// A sent file with `text` in it, kept for `op`.
+    fn sent(uploads: &Uploads, op: &str, text: &str) -> (String, PathBuf) {
+        let mut file = uploads.file(1).unwrap();
+        file.write_all(text.as_bytes()).unwrap();
+        let path = file.path().to_owned();
+        (uploads.keep(1, op, file, meta()).unwrap(), path)
+    }
+
+    fn read(mut file: File) -> String {
+        let mut text = String::new();
+        file.read_to_string(&mut text).unwrap();
+        text
+    }
+
+    #[test]
+    fn only_the_module_whose_command_took_the_file_reads_it() {
+        let uploads = Uploads::default();
+        let (ticket, _) = sent(&uploads, "pics:add", "picture");
+        assert!(uploads.open_for_module("pics", &ticket).is_none(), "not before its command takes it");
+        let taken = uploads.take(1, "pics:add", &ticket).unwrap();
+        assert!(uploads.take(1, "pics:add", &ticket).is_none(), "still only once");
+        let (file, info) = uploads.open_for_module("pics", &ticket).unwrap();
+        assert_eq!(read(file), "picture");
+        assert_eq!(info, UploadMeta { length: 7, ..meta() });
+        assert!(uploads.open_for_module("other", &ticket).is_none(), "another module can't");
+        assert!(uploads.open_for_module("pics", "nonsense").is_none(), "an id nobody has");
+        drop(taken);
+    }
+
+    #[test]
+    fn a_module_s_file_stays_ten_minutes_after_its_command_answers() {
+        let uploads = Uploads::default();
+        let (ticket, path) = sent(&uploads, "pics:add", "x");
+        let taken = uploads.take(1, "pics:add", &ticket).unwrap();
+        uploads.pass(Duration::from_secs(1800));
+        assert!(uploads.open_for_module("pics", &ticket).is_some(), "readable while the command works");
+        drop(taken);
+        uploads.pass(AFTER_ANSWER - Duration::from_secs(1));
+        assert!(uploads.open_for_module("pics", &ticket).is_some(), "just under ten minutes");
+        uploads.pass(Duration::from_secs(2));
+        assert!(uploads.open_for_module("pics", &ticket).is_none(), "ten minutes");
+        assert!(!path.exists(), "and then the file is deleted");
+    }
+
+    #[test]
+    fn a_module_s_file_never_outlasts_its_hour() {
+        let uploads = Uploads::default();
+        let (ticket, path) = sent(&uploads, "pics:add", "x");
+        uploads.pass(Duration::from_secs(3300));
+        let taken = uploads.take(1, "pics:add", &ticket).unwrap();
+        drop(taken);
+        uploads.pass(Duration::from_secs(250));
+        assert!(uploads.open_for_module("pics", &ticket).is_some(), "inside both");
+        uploads.pass(Duration::from_secs(100));
+        assert!(uploads.open_for_module("pics", &ticket).is_none(), "ten minutes were not owed past the hour");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_server_command_s_file_is_gone_when_it_finishes() {
+        let uploads = Uploads::default();
+        let (ticket, path) = sent(&uploads, "backup.check", "x");
+        let taken = uploads.take(1, "backup.check", &ticket).unwrap();
+        assert!(path.exists());
+        assert!(uploads.open_for_module("backup", &ticket).is_none(), "a module can't read a server command's");
+        drop(taken);
+        assert!(!path.exists());
+        assert!(uploads.open_for_module("backup", &ticket).is_none());
+    }
+
+    #[test]
+    fn a_file_s_name_has_no_folders_or_control_characters() {
+        assert_eq!(clean_name("../../etc/pass\nwd"), "passwd");
+        assert_eq!(clean_name("C:\\x\\a\tb.png"), "ab.png");
+        assert_eq!(name_in("attachment; filename=\"pic one.png\""), "pic one.png");
+        assert_eq!(name_in("attachment; filename*=UTF-8''caf%C3%A9.png"), "café.png");
+        assert_eq!(name_in("inline"), "");
+        assert_eq!(clean_name(&"a".repeat(500)).len(), NAME_MOST);
+    }
 
     #[test]
     fn a_query_value_is_read_back() {
@@ -269,7 +478,7 @@ mod tests {
         let mut file = uploads.file(1).unwrap();
         file.write_all(b"hello").unwrap();
         let path = file.path().to_owned();
-        let ticket = uploads.keep(1, "backup.restore", file).unwrap();
+        let ticket = uploads.keep(1, "backup.restore", file, meta()).unwrap();
         assert!(uploads.take(2, "backup.restore", &ticket).is_none(), "another account can't");
         assert!(uploads.take(1, "other.op", &ticket).is_none(), "another command can't");
         let taken = uploads.take(1, "backup.restore", &ticket).unwrap();
@@ -284,7 +493,7 @@ mod tests {
         let uploads = Uploads::default();
         for _ in 0..PER_ACCOUNT {
             let file = uploads.file(1).unwrap();
-            uploads.keep(1, "x", file).unwrap();
+            uploads.keep(1, "x", file, meta()).unwrap();
         }
         assert!(matches!(uploads.file(1), Err(Refused::TooMany)));
         assert!(uploads.file(2).is_ok());
@@ -295,7 +504,7 @@ mod tests {
         let uploads = Uploads::default();
         for account in 0..IN_ALL as i64 {
             let file = uploads.file(account).unwrap();
-            uploads.keep(account, "x", file).unwrap();
+            uploads.keep(account, "x", file, meta()).unwrap();
         }
         assert!(matches!(uploads.file(1000), Err(Refused::TooMany)));
     }
@@ -305,10 +514,8 @@ mod tests {
         let uploads = Uploads::default();
         let file = uploads.file(1).unwrap();
         let path = file.path().to_owned();
-        let ticket = uploads.keep(1, "x", file).unwrap();
-        for w in uploads.0.lock().unwrap().waiting.values_mut() {
-            w.until = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
-        }
+        let ticket = uploads.keep(1, "x", file, meta()).unwrap();
+        uploads.pass(KEPT + Duration::from_secs(1));
         assert!(uploads.take(1, "x", &ticket).is_none(), "too late");
         assert!(!path.exists(), "an old file is deleted");
     }

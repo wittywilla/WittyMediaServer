@@ -195,13 +195,18 @@ impl App {
     }
 
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
             "refresh" => Ok(json!({"refresh": true})),
             "session.end" => {
                 self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
                 Ok(json!({"go": "/"}))
+            }
+            wms_library_screens::transcode::SAVE => self.transcode_manager_form(viewer, body.params.as_ref()).await,
+            wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
+            wms_library_screens::transcode::SEND => {
+                self.transcode_manager_send_item(viewer, body.item.as_deref()).await
             }
             // Commands the catalogue lists that this server doesn't run yet.
             _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),

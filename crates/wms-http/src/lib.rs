@@ -71,7 +71,7 @@ pub struct App {
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// How the server reaches a transcode manager.
-    manager_net: Arc<dyn wms_play::convert::manager::Transport>,
+    manager_net: ManagerNet,
     /// The pages and the menu.
     screens: wms_screens::Screens,
     /// What is playing.
@@ -82,6 +82,16 @@ pub struct App {
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
+}
+
+/// How the server reaches a transcode manager.
+#[derive(Clone)]
+pub(crate) struct ManagerNet(pub(crate) Arc<dyn wms_play::convert::manager::Transport>);
+
+impl std::fmt::Debug for ManagerNet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ManagerNet")
+    }
 }
 
 /// What a handler is told about the caller.
@@ -151,7 +161,7 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
-            manager_net: Arc::new(internet::ManagerNet::new()),
+            manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
         }
     }
 
@@ -187,7 +197,9 @@ impl App {
 
     /// Reaches the transcode manager through `transport`, so tests never leave the machine.
     pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
-        App { manager_net: transport, ..self }
+        App { manager_net: ManagerNet(transport), ..self }
+    }
+
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         App { screens, ..self }

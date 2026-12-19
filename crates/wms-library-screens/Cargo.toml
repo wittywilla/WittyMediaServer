@@ -18,4 +18,5 @@ tracing.workspace = true
 witty-screens.workspace = true
 wms-core.workspace = true
 wms-library.workspace = true
+wms-play.workspace = true
 wms-screens.workspace = true

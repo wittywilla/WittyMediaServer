@@ -206,6 +206,8 @@ impl LibrarySources {
             "recentSearches" => Box::pin(self.recent_searches(ask, req)),
             "matchQueue" => Box::pin(self.match_queue(ask, req)),
             "watchOptions" => Box::pin(self.watch_options(ask, req)),
+            "transcodeManagerSettings" => self.transcode_manager(ask, req, false),
+            "transcodeManagerActions" => self.transcode_manager(ask, req, true),
             _ => Box::pin(async { Ok(ws::SourceResult::default()) }),
         }
     }

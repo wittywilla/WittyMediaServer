@@ -56,6 +56,8 @@ struct Known {
     kinds: HashMap<i64, LibraryKind>,
     /// Their screen time is over: nothing offers to play.
     no_play: bool,
+    /// An administrator's titles can be sent to the transcode manager that is set up.
+    send: bool,
 }
 
 impl Shown<'_> {
@@ -94,6 +96,7 @@ impl Shown<'_> {
             counts: self.library.counts(viewer, &held).await?,
             kinds: self.library_kinds().await,
             no_play: false,
+            send: viewer.is_admin() && self.library.manager_link().await.is_ok_and(|l| l.enabled && !l.url.is_empty()),
         };
         if list.iter().any(|i| i.kind.playable()) {
             known.no_play = self.no_play().await;
@@ -263,6 +266,14 @@ impl Shown<'_> {
         if i.kind.playable() && !matches!(i.kind, ItemKind::Photo) {
             out.play_id = id;
             out.can = self.can(true);
+        }
+        if known.send && matches!(i.kind, ItemKind::Movie | ItemKind::Episode | ItemKind::Video) {
+            out.actions.push(ws::ItemAction {
+                id: "sendToTranscodeManager".into(),
+                label: "Send to the transcode manager".into(),
+                action: Some(ws::Action::command(crate::transcode::SEND, out.id.clone())),
+                ..ws::ItemAction::default()
+            });
         }
         out.in_watch_later = known.later.contains(&i.id);
         if known.no_play {

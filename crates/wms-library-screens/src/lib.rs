@@ -8,6 +8,7 @@
 mod shown;
 mod sources;
 mod titles;
+pub mod transcode;
 
 use std::sync::Arc;
 
@@ -72,13 +73,14 @@ impl LibrarySources {
     #[must_use]
     pub fn register(self, builder: Builder) -> Builder {
         let this = Arc::new(self);
-        builder.source(this.clone()).titles(this)
+        builder.source(this.clone()).titles(this.clone()).pages(this)
     }
 }
 
 impl Source for LibrarySources {
     fn types(&self) -> &[&'static str] {
-        sources::TYPES
+        static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+        ALL.get_or_init(|| sources::TYPES.iter().chain(transcode::TYPES).copied().collect())
     }
 
     fn items<'a>(&'a self, ask: &'a Ask, mut req: SourceRequest) -> Answer<'a> {

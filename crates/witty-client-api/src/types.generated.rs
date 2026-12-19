@@ -5153,6 +5153,19 @@ impl Validate for Health {
     }
 }
 
+/// `ServerTime`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerTime {
+    /// Milliseconds since 1970-01-01 UTC, read when the answer was made.
+    pub ms: i64,
+}
+
+impl Validate for ServerTime {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ServerInfo`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerInfo {

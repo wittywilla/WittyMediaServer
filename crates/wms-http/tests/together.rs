@@ -894,8 +894,9 @@ async fn a_kid_cant_join_a_room_playing_something_over_their_limit() {
     assert!(!refused.detail.unwrap_or_default().contains("Test video 8"), "it says what is playing");
     assert_eq!(ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap().members.len(), 1);
     // Nor does an invitation get them past it.
-    let link = ada.invite_to_sync_room(&room.id, &SyncInviteDraft { member: room.you.clone(), accounts: None });
-    let link = SyncJoin { invite: Some(link.await.unwrap().secret), ..SyncJoin::default() };
+    let draft_invite = SyncInviteDraft { member: room.you.clone(), accounts: None };
+    let secret = ada.invite_to_sync_room(&room.id, &draft_invite).await.unwrap().secret;
+    let link = SyncJoin { invite: Some(secret), ..SyncJoin::default() };
     is(kid.join_sync_room(&link).await, 403, "cant_watch");
     // Nor can they start one with it.
     is(kid.create_sync_room(&draft(&["8"])).await, 403, "cant_watch");

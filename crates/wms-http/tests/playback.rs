@@ -1928,6 +1928,19 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
     );
     // A chapter is pictured by the moment its file says, else where it starts.
     assert_eq!((chapters[0]["thumbnailMs"].as_i64(), chapters[1]["thumbnailMs"].as_i64()), (Some(400), Some(1000)));
+    // Each has a picture to ask for: one frame, small, made once and kept.
+    let address = format!("/api/v2/pictures/{}?w=160", chapters[0]["picture"].as_str().unwrap());
+    assert_eq!(chapters[0]["picture"], format!("{film}-chapter-0"));
+    let (status, headers, first) = server.bytes("GET", &address, Some(token), &[], bytes::Bytes::new()).await;
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&first));
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert!(first.starts_with(&[0xff, 0xd8]));
+    let (_, _, again) = server.bytes("GET", &address, Some(token), &[], bytes::Bytes::new()).await;
+    assert_eq!(first, again);
+    let (status, ..) = server
+        .bytes("GET", &format!("/api/v2/pictures/{film}-chapter-9?w=160"), Some(token), &[], bytes::Bytes::new())
+        .await;
+    assert_eq!(status, 404);
     assert_eq!(played["filters"][0]["action"], "mute", "{played}");
     assert_eq!(played["positionMs"], 1000, "{played}");
     // How loud it plays, and the subtitles it asks to be shown with, when nobody picked a track.

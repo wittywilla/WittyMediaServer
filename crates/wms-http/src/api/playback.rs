@@ -562,6 +562,12 @@ impl PlaybackApi for App {
                 })
                 .collect();
         }
+        // Each chapter's still, made when someone asks for it (getPicture).
+        if playback.has_video {
+            for (n, chapter) in playback.chapters.iter_mut().enumerate() {
+                chapter.picture = Some(format!("{item}-chapter-{n}"));
+            }
+        }
         // What plays after it, so a player can offer it before this one ends.
         if let Some(next) = self
             .library

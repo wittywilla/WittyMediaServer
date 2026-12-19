@@ -165,7 +165,8 @@ paths:
         widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can
         keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture
         already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures
-        gives it. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
+        gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the
+        chapter's thumbnailMs, made the first time it is asked for and kept. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
         sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title
         the person may not see, or one with no such picture.
       x-witty-auth: user

@@ -414,7 +414,7 @@ components:
         endMs: { type: integer, format: int64 }
         title: { type: string }
         thumbnailMs: { type: integer, format: int64, description: 'The moment to picture the chapter by: where a .wittyinfo says, else where it starts.' }
-        picture: { type: string, description: 'The picture id of a still of the chapter, when there is one.' }
+        picture: { type: string, description: 'The picture id of a still of the chapter, for getPicture. Left out when the title has no picture to take it from.' }
     SegmentKind:
       type: string
       description: 'commercial is an advert left in a recording, preview is a look at the next episode, postcredits a scene after the credits, and custom is anything else that was marked.'

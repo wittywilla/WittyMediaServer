@@ -802,8 +802,6 @@
   "Converting while someone watches: quality and hardware.": "視聴中の変換：画質とハードウェア。",
   "Library transcoding": "ライブラリのトランスコード",
   "Converting your files ahead of time, with what can go wrong.": "ファイルを事前に変換する方法と、起こりうる問題。",
-  "Using Tdarr": "Tdarr を使う",
-  "Connecting your own Tdarr server, and what it can and can’t do here.": "自分の Tdarr サーバーの接続方法と、ここでできること・できないこと。",
   "Looking after the server": "サーバーの管理",
   "Installing and updating": "インストールとアップデート",
   "Each system’s installer, and what each program is.": "各システムのインストーラーと、各プログラムの役割。",

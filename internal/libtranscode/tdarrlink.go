@@ -199,7 +199,7 @@ func (e *Engine) SendToTdarr(ctx context.Context, libraryID int64, items []int64
 		if err := c.ScanLibrary(ctx, m.TdarrID, folder); err != nil {
 			return "", err
 		}
-		return i18n.T("Tdarr has been asked to look through this library for files it hasn't seen."), nil
+		return i18n.T("The transcode manager has been asked to look through this library for files it hasn't seen."), nil
 	}
 	all, err := e.Store.ConversionItems(ctx, libraryID)
 	if err != nil {
@@ -225,9 +225,9 @@ func (e *Engine) SendToTdarr(ctx context.Context, libraryID int64, items []int64
 		return "", err
 	}
 	if skipped > 0 {
-		return i18n.F("Sent {len} files to Tdarr. {skipped} couldn't be named in Tdarr's terms and were left out.", "len", len(paths), "skipped", skipped), nil
+		return i18n.F("Sent {len} files to the transcode manager. {skipped} couldn't be named in the transcode manager's terms and were left out.", "len", len(paths), "skipped", skipped), nil
 	}
-	return i18n.F("Sent {len} files to Tdarr.", "len", len(paths)), nil
+	return i18n.F("Sent {len} files to the transcode manager.", "len", len(paths)), nil
 }
 
 // tdarrWatch follows what a connected Tdarr is doing, for the activity panel. There's no
@@ -289,17 +289,17 @@ func (e *Engine) followTdarr(ctx context.Context) {
 			misses++
 			// A restart of Tdarr isn't worth a word. Being gone for good is.
 			if misses == 3 && t != nil {
-				finish(i18n.T("Tdarr stopped answering, so there's no telling what it's doing now."), nil)
+				finish(i18n.T("The transcode manager stopped answering, so there's no telling what it's doing now."), nil)
 			}
 		default:
 			misses = 0
 			active, percent, item, path := tdarrActivity(nodes)
 			switch {
 			case active == 0:
-				finish(i18n.T("Tdarr finished what it was doing."), nil)
+				finish(i18n.T("The transcode manager finished what it was doing."), nil)
 			default:
 				if t == nil {
-					t = e.Tasks.Start(tasks.Spec{Type: TdarrTaskType, Title: "Tdarr is working", Unit: "percent", AdminOnly: true, Quiet: true})
+					t = e.Tasks.Start(tasks.Spec{Type: TdarrTaskType, Title: "The transcode manager is working", Unit: "percent", AdminOnly: true, Quiet: true})
 				}
 				t.Phase(tdarrPhase(active, len(nodes)))
 				t.Progress(int64(percent), 100)

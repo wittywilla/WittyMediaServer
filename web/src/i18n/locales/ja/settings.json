@@ -348,7 +348,7 @@
   "Controls only their own devices": "自分のデバイスのみ操作可能",
   "Conversion": "変換",
   "Convert": "変換",
-  "Convert files ahead of time, and connect Tdarr": "ファイルを事前に変換し、Tdarr と連携",
+  "Convert files ahead of time": "ファイルを事前に変換",
   "Convert from the ordinary layer, losing it": "通常のレイヤーから変換（それは失われます）",
   "Convert new files by themselves": "新しいファイルを自動で変換",
   "Convert to the format above": "上の形式に変換",

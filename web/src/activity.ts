@@ -214,7 +214,7 @@ export async function clearTaskHistory(id?: string) {
 
 const TYPE_NAMES: Record<string, string> = {
   scan: tk('Library scan'), analysis: tk('File analysis'), metadata: tk('Metadata'), thumbnails: tk('Thumbnails'), intros: tk('Intro detection'), games: tk('Game details'),
-  module: tk('Module'), backup: tk('Backup'), transcode: tk('Transcode'), convert: tk('Library transcoding'), tdarr: 'Tdarr', update: tk('Server update'), guide: tk('TV guide'), recording: tk('Recording'), diagnose: 'WittyDiagnoser', other: tk('Background work'),
+  module: tk('Module'), backup: tk('Backup'), transcode: tk('Transcode'), convert: tk('Library transcoding'), update: tk('Server update'), guide: tk('TV guide'), recording: tk('Recording'), diagnose: 'WittyDiagnoser', other: tk('Background work'),
 }
 export const typeName = (type: string) => tx(TYPE_NAMES[type] ?? 'Background work')
 

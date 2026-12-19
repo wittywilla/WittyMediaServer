@@ -371,6 +371,8 @@ pub(crate) struct Runner {
     pub(crate) done: u64,
     /// Items taken in so far.
     pub(crate) found: u64,
+    /// Titles this scan added, changed and took away, as told to listeners.
+    pub(crate) counted: [u64; 3],
     pub(crate) failed: u64,
     started: Instant,
     /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
@@ -397,6 +399,7 @@ impl Runner {
             permit: None,
             done: 0,
             found: 0,
+            counted: [0; 3],
             failed: 0,
             started: Instant::now(),
             told_at: std::sync::atomic::AtomicU64::new(0),
@@ -747,6 +750,9 @@ impl Runner {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
         }
         self.core().tell(Change::Items { library });
+        let [added, changed, removed] = self.counted;
+        let scan = self.run.token.to_string();
+        self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
         self.permit = None;
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
@@ -906,6 +912,7 @@ impl Runner {
             let after = self.read(move |c| store::live_items(c, library)).await?;
             let after: std::collections::HashSet<i64> = after.into_iter().collect();
             let gone: Vec<i64> = before.into_iter().filter(|id| !after.contains(id)).collect();
+            self.counted[2] += gone.len() as u64;
             self.inner.library.emit_items(library, ItemChange::Removed, gone);
         }
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {

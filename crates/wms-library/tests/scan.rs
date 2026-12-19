@@ -1960,4 +1960,24 @@ async fn a_scan_says_how_far_it_is_and_the_events_carry_the_same_scan() {
             assert_eq!(scan, run);
         }
     }
+    // Started once, first; finished once, last, with the counts of the titles told as added, changed and removed.
+    let started = told.iter().filter(|e| matches!(e, LibraryEvent::ScanStarted { .. })).count();
+    let finished: Vec<&LibraryEvent> = told.iter().filter(|e| matches!(e, LibraryEvent::ScanFinished { .. })).collect();
+    assert_eq!((started, finished.len()), (1, 1), "{told:?}");
+    assert!(matches!(told.last(), Some(LibraryEvent::ScanFinished { .. })), "{told:?}");
+    let added: u64 = told
+        .iter()
+        .map(|e| match e {
+            LibraryEvent::Items { change: wms_library::ItemChange::Added, items, .. } => items.len() as u64,
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(
+        finished[0],
+        &LibraryEvent::ScanFinished { library: id, scan: run.clone(), added, changed: 0, removed: 0 }
+    );
+    assert_eq!(added, 1);
+    // Progress is told at most once a second: a scan this short tells it at most once.
+    let progress = told.iter().filter(|e| matches!(e, LibraryEvent::ScanProgress { .. })).count();
+    assert!(progress <= 2, "{told:?}");
 }

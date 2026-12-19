@@ -303,7 +303,11 @@ impl Runner {
         self.found += saved.len() as u64;
         // What this folder's save added and changed, told in one go.
         if self.inner.library.listened_to() {
-            let lib = &self.inner.library;
+            let lib = self.inner.library.clone();
+            let added = saved.iter().filter(|s| s.is_new).count() as u64;
+            let changed = saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
+            self.counted[0] += added;
+            self.counted[1] += changed;
             lib.emit_items(library, ItemChange::Added, saved.iter().filter(|s| s.is_new).map(|s| s.id));
             lib.emit_items(library, ItemChange::Changed, saved.iter().filter(|s| !s.is_new && s.changed).map(|s| s.id));
         }

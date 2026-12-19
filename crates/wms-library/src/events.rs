@@ -45,6 +45,20 @@ pub enum LibraryEvent {
         /// How much there is to do, as far as is known.
         found: u64,
     },
+    /// A scan ended, having got to the end. The counts are the titles the scan added, changed and took away, the
+    /// same that were told as items.
+    ScanFinished {
+        /// The library.
+        library: i64,
+        /// The scan.
+        scan: String,
+        /// Titles added.
+        added: u64,
+        /// Titles changed.
+        changed: u64,
+        /// Titles taken away.
+        removed: u64,
+    },
     /// Titles were added, changed or removed. A scan tells a folder's worth at a time; a person's edit tells its own.
     Items {
         /// The library.
@@ -114,6 +128,10 @@ impl LibraryEvent {
             LibraryEvent::ScanProgress { library, scan, done, found } => vec![(
                 "library.scan.progress",
                 json!({ "library": library.to_string(), "scan": scan, "done": done, "found": found }),
+            )],
+            LibraryEvent::ScanFinished { library, scan, added, changed, removed } => vec![(
+                "library.scan.finished",
+                json!({ "library": library.to_string(), "scan": scan, "added": added, "changed": changed, "removed": removed }),
             )],
             LibraryEvent::Items { library, change, items } => {
                 let kind = match change {

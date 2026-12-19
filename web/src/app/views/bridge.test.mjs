@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import {
   answer, badResult, buildHello, BridgeError, CODES, createBridge, failure, fillRoute, findOperation, isBinaryType, pagePath,
   paramsFromSearch, parseMessage, playTarget, route, themeFrom, TOKEN_KEYS, viewPath, wholeAddress,
-  CONTROL_KEYS, controlOfKey, isPlayerView,
+  CONTROL_KEYS, controlOfKey, isPlayerView, HANDED_KEYS, isBackKeyName, SKIP_SECONDS,
 } from './bridge.ts'
 
 // Handlers that write down what they were asked, and answer what a server would.
@@ -20,7 +20,7 @@ function fakes(over = {}) {
     socket: async (p) => { asked.push(['socket', p]); return { url: 'ws://h/s' } },
     media: async (p) => { asked.push(['media', p]); return { url: 'http://h/m' } },
     image: async (p) => { asked.push(['image', p]); return { url: 'http://h/i' } },
-    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'),
+    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'), key: note('key'),
     save: async (p) => { asked.push(['save', p.name]); return { saved: true } },
     storageGet: async (k) => kept.get(k),
     storageSet: async (k, v) => { kept.set(k, v) },
@@ -256,12 +256,14 @@ test('a player view is asked about the player’s keys, in the shape of controlP
   assert.deepEqual(controlOfKey('MediaStop', true), { action: 'stop' })
   assert.deepEqual(controlOfKey('MediaTrackNext', true), { action: 'next' })
   assert.deepEqual(controlOfKey('MediaTrackPrevious', true), { action: 'previous' })
-  for (const k of ['MediaRewind', 'MediaFastForward', 'Escape', 'a', 'AudioVolumeUp']) assert.equal(controlOfKey(k, true), null, k)
+  for (const k of ['Escape', 'a', 'AudioVolumeUp']) assert.equal(controlOfKey(k, true), null, k)
   // Every action asked fits controlParams: one of its actions, and no value where none is allowed.
   for (const k of Object.keys(CONTROL_KEYS)) {
     const c = controlOfKey(k, true)
-    assert.ok(['play', 'pause', 'stop', 'next', 'previous'].includes(c.action), k)
-    assert.equal('value' in c, false, k)
+    assert.ok(['play', 'pause', 'stop', 'next', 'previous', 'skip'].includes(c.action), k)
+    // Only skip carries a value: whole seconds, within a day either way.
+    if (c.action === 'skip') assert.ok(Number.isInteger(c.value) && Math.abs(c.value) <= 86400 && c.value !== 0, k)
+    else assert.equal('value' in c, false, k)
   }
   controlOfKey('MediaPlay', true).action = 'stop'
   assert.equal(CONTROL_KEYS.MediaPlay.action, 'play', 'what is given is a copy')
@@ -289,4 +291,22 @@ test('play passes at and mini through to the handler', async () => {
   await answer(req('play', { item: '5', at: 12.5, mini: true }), h)
   assert.deepEqual(asked.pop(), ['play', { item: '5', at: 12.5, mini: true }])
   assert.equal(await codeOf('play', { item: '5', mini: 'yes' }, h), CODES.misfit)
+})
+
+test('a view hands back a key it did not use; only the keys the bridge names', async () => {
+  const { h, asked } = fakes()
+  assert.deepEqual(await route({ jsonrpc: '2.0', id: 1, method: 'key', params: { key: 'Escape' } }, h), {})
+  assert.deepEqual(asked.at(-1), ['key', 'Escape'])
+  for (const bad of [undefined, { key: 'a' }, { key: 'Escape', extra: 1 }, { key: 7 }]) {
+    await assert.rejects(route({ jsonrpc: '2.0', id: 2, method: 'key', params: bad }, h), BridgeError, JSON.stringify(bad))
+  }
+  assert.ok(HANDED_KEYS.includes('MediaFastForward'))
+  assert.deepEqual(HANDED_KEYS.filter(isBackKeyName), ['Escape', 'GoBack', 'BrowserBack'])
+})
+
+test('Rewind and FastForward ask a player view to skip, by as much as the app skips', () => {
+  assert.deepEqual(controlOfKey('MediaRewind', true), { action: 'skip', value: -SKIP_SECONDS })
+  assert.deepEqual(controlOfKey('MediaFastForward', false), { action: 'skip', value: SKIP_SECONDS })
+  assert.ok(SKIP_SECONDS > 0)
+  assert.equal(CONTROL_KEYS.MediaFastForward.action, 'skip')
 })

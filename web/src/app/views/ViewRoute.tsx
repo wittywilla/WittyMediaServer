@@ -26,7 +26,7 @@ import { why } from '../words'
 import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
 import { loadViews } from './catalog'
 import { giveResult, OPENER, openDialogs } from './open'
-import { ViewFrame, type ViewControl } from './ViewFrame'
+import { ViewFrame, type ViewControl, handedBack } from './ViewFrame'
 import './views.css'
 
 const MARK = 'wittyView'
@@ -118,7 +118,7 @@ export default function ViewRoute() {
     let playing = true
     const ours = new WeakSet<Event>()
     const keys = (e: KeyboardEvent) => {
-      if (ours.has(e) || e.defaultPrevented || openDialogs().length) return
+      if (ours.has(e) || handedBack.has(e) || e.defaultPrevented || openDialogs().length) return
       const asked = controlOfKey(e.key, playing)
       if (!asked) return
       e.preventDefault()

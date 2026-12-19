@@ -31,8 +31,14 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, notYet, pagePath, platformOf,
-  themeFrom, viewPath, wholeAddress, type Bridge, type ControlParams, type Handlers, type Problem, type Theme,
+  themeFrom, viewPath, wholeAddress, isBackKeyName, type Bridge, type ControlParams, type Handlers, type Problem, type Theme,
 } from './bridge'
+
+/**
+ * Keys a view handed back (`key`), sent again on the page for the app's own handlers. The player-key listener of a
+ * player view lets these by, so a key the view didn't want doesn't go back to it.
+ */
+export const handedBack = new WeakSet<Event>()
 
 /** What the page around a frame can ask of the view. */
 export type ViewControl = {
@@ -214,6 +220,13 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       },
       notify: (p) => toast(p.text, { tone: TONE[p.tone ?? 'info'] }),
       resize: (p) => setHeight(p.height),
+      key: (name) => {
+        // Escape and Back leave the view (or its dialog), as the app's Back would, without asking the view again.
+        if (isBackKeyName(name)) { setTimeout(() => live.current.onClose(undefined)); return }
+        const again = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+        handedBack.add(again)
+        setTimeout(() => document.dispatchEvent(again))
+      },
       close: (p) => {
         const bad = badResult(live.current.view.gives, p.result)
         if (bad) throw misfit(bad)

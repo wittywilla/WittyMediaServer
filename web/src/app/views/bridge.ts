@@ -59,7 +59,7 @@ export const CODES = {
 
 export const METHODS = [
   'hello', 'call', 'navigate', 'play', 'cast', 'notify', 'theme', 'resize', 'image', 'pickImage', 'close', 'save', 'socket', 'media',
-  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save',
+  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key',
   'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.annotations.list', 'reader.annotations.add',
   'reader.annotations.update', 'reader.annotations.remove', 'reader.progress', 'reader.define', 'reader.settings.get', 'reader.settings.save',
   'reader.report',
@@ -234,6 +234,11 @@ export function checkParams(method: string, params: Record<string, unknown> | un
       text(p.text, 'text', 0, LIMITS.notify)
       if (p.tone !== undefined && !TONES.includes(p.tone as string)) throw misfit('tone is info, success, warning or error')
       return
+    case 'key':
+      if (!params) throw misfit('key takes params')
+      only(p, ['key'], 'key')
+      if (!(HANDED_KEYS as readonly unknown[]).includes(p.key)) throw misfit('key is one the view can hand back: Escape, GoBack, BrowserBack or a media key')
+      return
     case 'resize':
       if (!params) throw misfit('resize takes params')
       only(p, ['height'], 'resize')
@@ -316,6 +321,8 @@ export interface Handlers {
   play(p: PlayParams): void | Promise<void>
   notify(p: { text: string; tone?: string }): void
   resize(p: { height: number }): void
+  /** A key the view didn't use, handed back to the app. */
+  key(name: HandedKey): void
   close(p: { result?: unknown }): void | Promise<void>
   save(p: SaveParams): Promise<{ saved: boolean }>
   storageGet(key: string): Promise<unknown>
@@ -353,6 +360,7 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
     case 'pickImage': return null
     case 'notify': h.notify(p); return {}
     case 'resize': h.resize(p); return {}
+    case 'key': h.key((p as { key: HandedKey }).key); return {}
     case 'close': await h.close(p); return {}
     case 'save': return h.save(p)
     case 'storage.get': {
@@ -616,7 +624,21 @@ export const anyPlayers = (list: ViewList | null | undefined): boolean => !!list
 
 // ---------------------------------------------------------------- the player's keys
 
-export type ControlParams = { action: 'play' | 'pause' | 'seek' | 'stop' | 'next' | 'previous' | 'volume'; value?: number }
+export type ControlParams = { action: 'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'; value?: number }
+
+/** How far Rewind and FastForward skip, in seconds: as far as the app's own player does. */
+export const SKIP_SECONDS = 10
+
+/**
+ * The keys a view hands back when it didn't use them (`key`). Escape and the Back keys are the app's own Back, without
+ * asking the view `back` again; the media keys go to the app's player.
+ */
+export const HANDED_KEYS = [
+  'Escape', 'GoBack', 'BrowserBack', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext',
+  'MediaTrackPrevious', 'MediaRewind', 'MediaFastForward',
+] as const
+export type HandedKey = (typeof HANDED_KEYS)[number]
+export const isBackKeyName = (k: HandedKey): boolean => k === 'Escape' || k === 'GoBack' || k === 'BrowserBack'
 
 /**
  * The keys a player view is asked about (`control`), as the remote, a keyboard's media keys and a headset send them.
@@ -630,6 +652,8 @@ export const CONTROL_KEYS: Record<string, ControlParams> = {
   MediaStop: { action: 'stop' },
   MediaTrackNext: { action: 'next' },
   MediaTrackPrevious: { action: 'previous' },
+  MediaRewind: { action: 'skip', value: -SKIP_SECONDS },
+  MediaFastForward: { action: 'skip', value: SKIP_SECONDS },
 }
 
 /**

@@ -6,6 +6,7 @@
 mod api;
 mod events;
 mod folders;
+mod linger;
 mod network;
 mod pages;
 mod reach;

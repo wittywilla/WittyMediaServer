@@ -166,6 +166,9 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("libraries", LIBRARY),
     ("library_folders", LIBRARY),
     ("settings", SETTINGS),
+    // Remote access's choices, as settings were in 0.9.5. Its last reachability check comes too; restored elsewhere
+    // it only shows when it was last checked until the next check.
+    ("remote_state", SETTINGS),
     ("accounts", USERS),
     // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
     ("notify_channels", USERS),

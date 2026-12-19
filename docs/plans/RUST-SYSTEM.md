@@ -23,7 +23,7 @@ split, where the code goes, and every decision taken on the way, with its reason
 
 **Next three:**
 1. The HTTP wave: `system`, `backup`, `remote`, `update` and `logs` yaml in the contract, and handlers in `wms-http/src/api/<area>.rs`. Wire notify, together and remote into the server. Wire the settings store for `updateCheck`, the log settings and the backup schedule.
-2. Peer to peer (SYS-142..156): the server side is `wms-p2p` and its routes (decision 8); the `wittymediaserver-connect` helper program is next.
+2. Peer to peer (SYS-142..156): the server side is `wms-p2p` and its routes (decision 8); the `wittymediaserver-connect` helper program holds the libp2p node (see rust-system/p2p.md).
 3. Windows checks of `wms-net`: system certificates, and CONNECT through a proxy (net.md, Windows handoff).
 
 **Size budget:** binaryMB is 16 (core, b6236cd5), with a line per area in RUST-SERVER.md (Budgets). The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).

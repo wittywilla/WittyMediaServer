@@ -84,8 +84,7 @@ Differences from the Go server: errors are the contract's problem documents (`p2
 
 ## Partial
 
-- SYS-142 and SYS-156: the helper program itself.
-- SYS-147, 148, 151: the values and state types are here; the behaviour is the helper's.
+- SYS-147, 148, 151: see the helper's own Partial list below.
 - RT3-064: a stream-token sign-in is not refused, because Rust sessions have no such kind yet.
 - RT3-066, 067: the Go answer carried a sign-in code for the device. wms-core has no invite sign-in yet, so the device is put
   on the list and the profile is chosen, but the device cannot yet sign in with it. Ending a device's sign-ins when it is
@@ -98,7 +97,7 @@ A binary (`wittymediaserver-connect`) and a small library (`wms_connect`) that h
 Noise, Yamux, identify, ping, relay client, DCUtR, Kademlia in client mode, UPnP, DNS for relays given by name, and
 `libp2p-stream` for the application protocols). The server never links it: `cargo tree -p wms-server -i libp2p` says "did not match".
 `default-members` still holds only the server. The helper runs on one thread (`current_thread`), keeps no timer while idle (reports are
-woken by changes and debounced) and logs nothing itself.
+woken by changes and debounced) and logs nothing itself. Measured on the PC (Linux, release build, 2026-12-18): 8.2 MB, 8.3 MB of memory idle in server mode, no processor time while idle (scripts/rust/budgets.py).
 
 Modes:
 
@@ -106,11 +105,20 @@ Modes:
   environment variable, never a file); then JSON lines (`wms_p2p::control`). Each `settings` is the whole truth. A change to the key, the
   port, the layers or the relay lists makes the node again; everything else (devices, invite keys, codes, limits, name, `devicesOnly`)
   is taken in while it runs. `quit` or a closed input ends it.
-- `client` (SYS-156): the first line is a JSON hello (device key, server ID, addresses, relays, layers). Commands `enrol`,
-  `networkChanged` (also spelled `network-changed`), `addrs`, `quit`; events `ready` (with the loopback port that carries HTTP to
-  the server), `state`, `addrs`, `enrol`, `error`.
-- `keygen` (the key, then the ID it makes), `join [--name N] [--platform P]` (the key is the first line on standard input; it prints
-  the code and waits), `version`.
+- No command: client mode, the desktop app's connection (SYS-156). The first line is a JSON hello (device key, server ID,
+  addresses, relays, layers, and the local port used last time). Commands `enrol`, `networkChanged` (also spelled
+  `network-changed`), `addrs`, `quit`; events `ready` (the loopback port that carries HTTP to the server and a secret new for
+  each start), `state`, `addrs`, `enrol` (with `relayReady`), `error`. Every request to the loopback port must carry the
+  secret, as the `X-Witty-Connect` header or the `wittyconnect` cookie, and a `Host` of `127.0.0.1`, `localhost` or a name
+  under `.localhost` on that port; the secret is taken out before the request goes on, anything else gets 403 (as Go's
+  connector). It reaches the server in stages: the addresses it was given and its relays, then the address book, then the
+  relays again. An invite goes with the device's own key first; when a relay is known it is shown with the invite's own key
+  as well after 3 seconds (20 when none is), and the first answer that takes is kept, as Go's `EnrolEitherWay`.
+- `keygen` prints `{"key","deviceId"}`; `version` prints `wittymediaserver-connect 2 <version>`; `join` reads a JSON request
+  (`key`, `name`, `platform`, `relays`, `layers`) on standard input, prints the code and waits: it asks a server found under
+  the code with the device's key, and when that can't reach it, with the code's own key through the server's own relay (Go's
+  `viaRelay`). It exits 0 when a server answered or the input closed, 1 when the code expired or something failed, 2 when
+  the request can't be read. Any other command exits 2 (SET-277).
 
 What the server side does for each stream (`streams.rs`, `forward.rs`):
 
@@ -133,17 +141,19 @@ registration. Other relays come after: the ones the owner chose, then community 
 | `dns` is a feature of libp2p here | Relays are given by name (`/dns4/relay.example.com/...`), and the public address book's starting points are `/dnsaddr/` names |
 | No `time` crate, and `jiff` without time zone data | The helper needs seconds since 1970 only. (libp2p's TLS pulls `time` in below it; nothing here calls it) |
 | The registration test double is in `tests/loopback.rs`, not the WittyRelay crate | Taking its crate as a development dependency would bring a second `argon2`, `sha2`, a template engine and the `time` crate into this workspace for one framing test. The double speaks the same framing and uses libp2p's own relay server for circuits |
-| Reachability is read from addresses other computers saw this one at, not from AutoNAT | AutoNAT isn't in the agreed feature list. `reachable` holds those addresses, `unreachable` is always empty and both NAT types say `unknown` |
+| AutoNAT version 2 only (`libp2p-autonat` with `v2`, as a crate of its own) | Version 1 would bring `request-response` with it. The server mode answers others' checks and asks its own; `reachable` and `unreachable` come from it, and a NAT type from the ports other computers saw this one's outgoing connections come from (one port: `open`; several: `strict`) |
+| Lending as a relay: Go's limits, as far as rust-libp2p's relay server has them | 2 hours and 2 GiB a connection, 16 servers, 4 circuits each (64 in all), 2 places per IP every half hour. The relay server in rust-libp2p can't pace what it passes on, so `shareKbps` and `shareMaxHeight` are told to its users in the offer (as Go's did too) and not enforced in the helper. The server announces itself under the relay key on the address book a minute after it starts lending |
+| IPv6 pinholes through the router's own UPnP IPv6 firewall service (`igd-next`, the same library libp2p's port mapping uses) | libp2p's port mapping asks only for IPv4 forwards. One opening per global address and protocol, an hour's lease renewed every 50 minutes, closed when the helper stops |
+| `relayReady` | The server sends the new device list before its answer (wms-p2p service), and the helper registers with the owner's relays at once and waits for them (at most 7 seconds, inside the conversation's limit) before it answers |
 | Join proofs use the raw bytes of both IDs | As the Go server did, so Go and Rust devices and servers prove each other |
 
 ### Partial (what is not done)
 
-- Lending the server as a relay for others (`relayForOthers`, `shareKbps`, `shareMaxHeight`; SYS-148) is not in the helper: it would need the relay server behaviour, the
-  per-circuit limits and the announcement as a community relay. The settings are accepted and ignored.
-- Pacing a relay's streams to `relayKbps` or the relay's own offer is not done; the relay itself paces what it passes on.
-- IPv6 pinholes and NAT-PMP/PCP: UPnP only (SYS-145 may not be marked beyond partial).
-- `relayReady` isn't sent to a device: the answer to an invite goes out at once and the relays hear the new device on the next registration, a moment later.
+- Pacing what this server passes on for others to `shareKbps` is not possible with rust-libp2p's relay server (see Decisions);
+  pacing a relay's streams to `relayKbps` or the relay's own offer is not done either; the relay itself paces what it passes on.
+- NAT-PMP and PCP: UPnP only, for IPv4 forwards and IPv6 pinholes. The pinholes are tested only as far as the router's
+  description and the SOAP requests and answers (pinholes::tests); no router is asked in a test.
+- AutoNAT and the NAT type are not tested: on loopback every address is this computer's.
 - The address book's starting points and finding community relays or a code's server on the real public network are not tested (tests never reach the internet); the
-  code path is the same as the loopback one up to the address book.
-- A device showing a code through a relay with the code's own key (Go's `viaRelay`) is not built into `join`; an invite shown that way is (client mode).
-- The Windows spawner (`CREATE_NO_WINDOW`) and the helper on Windows are untested here.
+  code path is the same as the loopback one, where a local address book in server mode stands in for the public one.
+- `join`'s way through the server's own relay with the code's own key is built and not tested; the device's own way through the address book is.

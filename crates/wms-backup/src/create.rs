@@ -5,7 +5,7 @@
 
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -356,7 +356,7 @@ pub fn create(o: Options) -> Result<(PathBuf, Manifest), Error> {
         app: "WittyMediaServer".into(),
         server_version: o.server_version.clone(),
         created: at,
-        schema: 0,
+        areas: BTreeMap::new(),
         protected: key.is_some(),
         auto: o.auto,
         parts: vec![],
@@ -369,9 +369,9 @@ pub fn create(o: Options) -> Result<(PathBuf, Manifest), Error> {
     let db_path = folders.data.join(wms_db::FILE);
     if has_db {
         o.hooks.step("Copying the database", 0, 0, "");
-        man.schema = copy_database(&o, &folders, &db_copy, &parts, key.is_some())?;
+        man.areas = copy_database(&o, &folders, &db_copy, &parts, key.is_some())?;
     } else if db_path.exists() {
-        man.schema = schema_step(&open_read_only(&db_path)?).unwrap_or(0);
+        man.areas = area_steps(&open_read_only(&db_path)?).unwrap_or_default();
     }
 
     let tmp = tempfile::Builder::new().prefix(".backup-").suffix(".tmp").tempfile_in(&dir)?;
@@ -494,15 +494,22 @@ fn finish(mut sink: Sink, man: &Manifest, hooks: &Hooks) -> Result<(), Error> {
     Ok(())
 }
 
-/// The newest step of a server's database: of its core area. Every area counts its own steps (the library's has more
-/// than the core's), so the newest of them all would make a backup from this very version look newer than it is.
-pub(crate) fn schema_step(c: &Connection) -> Result<i64, Error> {
-    Ok(c.query_row("SELECT coalesce(max(step), 0) FROM migrations WHERE area = ?1", [wms_db::CORE], |r| r.get(0))?)
+/// The newest step of each area of a server's database: the core's, the library's and every other area's. Each area
+/// counts its own steps, so they are kept apart, and a restore checks them one by one.
+pub(crate) fn area_steps(c: &Connection) -> Result<BTreeMap<String, i64>, Error> {
+    let mut q = c.prepare("SELECT area, max(step) FROM migrations GROUP BY area")?;
+    Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
 }
 
 /// Writes the working copy: only what was asked for, and no sign-ins. Without a password, nothing secret either. It
 /// finishes with a `VACUUM INTO`, so what was deleted isn't still lying in free pages.
-fn copy_database(o: &Options, f: &Folders, out: &Path, parts: &[&str], protected: bool) -> Result<i64, Error> {
+fn copy_database(
+    o: &Options,
+    f: &Folders,
+    out: &Path,
+    parts: &[&str],
+    protected: bool,
+) -> Result<BTreeMap<String, i64>, Error> {
     let raw = out.with_extension("raw");
     let live = f.data.join(wms_db::FILE);
     if !live.exists() {
@@ -510,7 +517,7 @@ fn copy_database(o: &Options, f: &Folders, out: &Path, parts: &[&str], protected
     }
     snapshot_to(&live, &raw)?;
     let c = Connection::open(&raw)?;
-    let step = schema_step(&c)?;
+    let steps = area_steps(&c)?;
     // A derived table, such as the search index, is left out: it is built again from the rest, and the tables it keeps
     // inside can't be emptied one by one without damaging it.
     let derived: Vec<String> = {
@@ -554,7 +561,7 @@ fn copy_database(o: &Options, f: &Folders, out: &Path, parts: &[&str], protected
     for ext in ["raw", "raw-wal", "raw-shm"] {
         let _ = fs::remove_file(out.with_extension(ext));
     }
-    Ok(step)
+    Ok(steps)
 }
 
 /// Leaves out what would let someone in or cost someone money.
@@ -584,6 +591,11 @@ fn strip_secrets(
     }
     if tables.iter().any(|t| t == "accounts") {
         c.execute("UPDATE accounts SET totp_secret = NULL, totp_on = 0, totp_last = 0, recovery_codes = NULL", [])?;
+    }
+    // A webhook's address is often its password (the token is in the path), and its secret signs for this server. The
+    // email address stays: it is only where the notes go.
+    if tables.iter().any(|t| t == "notify_channels") {
+        c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
     for table in ["share_links"] {
         if tables.iter().any(|t| t == table) {

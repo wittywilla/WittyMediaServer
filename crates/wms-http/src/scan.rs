@@ -360,6 +360,8 @@ pub struct Scan {
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// For tests: a check waits on this before it reads anything, so a test can hold one open.
+    pub(crate) check_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// Copies for keeping on devices.
     offline: Arc<crate::offline::Offline>,
 }
@@ -404,7 +406,7 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None), offline }
+        Scan { scanner, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.

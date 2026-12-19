@@ -35,6 +35,8 @@ struct Extra {
 
 pub struct Server {
     pub address: SocketAddr,
+    /// The app itself, for what only code in the server calls.
+    pub app: App,
     pub core: Core,
     pub network: wms_http::Network,
     /// The server's data folder.
@@ -218,9 +220,9 @@ impl Server {
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }
-        let router = app.router();
+        let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, app, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.

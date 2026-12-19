@@ -16,7 +16,7 @@ pub fn failure_level(error: &rusqlite::Error) -> Level {
         rusqlite::Error::SqliteFailure(e, _) => match e.code {
             ffi::ErrorCode::OperationInterrupted => Level::DEBUG,
             ffi::ErrorCode::DatabaseBusy | ffi::ErrorCode::DatabaseLocked => Level::WARN,
-            ffi::ErrorCode::ConstraintViolation => match e.extended_code {
+            ffi::ErrorCode::ConstraintViolation => match e.extended_code.get() {
                 ffi::SQLITE_CONSTRAINT_UNIQUE | ffi::SQLITE_CONSTRAINT_PRIMARYKEY => Level::DEBUG,
                 _ => Level::WARN,
             },

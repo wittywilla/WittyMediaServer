@@ -17,6 +17,9 @@ pub const PROTO_ENROL: &str = "/wittymedia/enrol/1.0.0";
 pub const PROTO_JOIN: &str = "/wittymedia/join/1.0.0";
 /// How a server registers with a WittyRelay.
 pub const PROTO_REGISTER: &str = "/wittyrelay/register/1.0.0";
+/// Marks a server that lends its connection as a relay: one that carries whole connections, not only introductions.
+/// Nothing is said on it; the stream is closed at once.
+pub const PROTO_RELAY: &str = "/wittymedia/relay/1.0.0";
 /// What a relay that passes on whole connections says it allows.
 pub const PROTO_RELAY_INFO: &str = "/wittymedia/relay-info/1.0.0";
 /// What community relays announce themselves under on the public address book.
@@ -62,6 +65,10 @@ pub struct EnrolResponse {
     /// Where the server can be found.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub addrs: Vec<String>,
+    /// The server's own WittyRelays have been told this device may come through them (or it has none). False: a
+    /// relay may refuse the device for a moment, until the next registration.
+    #[serde(rename = "relayReady", skip_serializing_if = "std::ops::Not::not")]
+    pub relay_ready: bool,
 }
 
 impl EnrolResponse {

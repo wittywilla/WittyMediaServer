@@ -408,6 +408,8 @@ impl P2pApi for App {
             relays: i32::try_from(s.relays.len()).unwrap_or(i32::MAX),
             connected: i32::try_from(s.devices.len()).unwrap_or(i32::MAX),
             started_at: (s.started > 0).then(|| when(s.started)),
+            relay_service: Some(s.relay_service),
+            relay_offer: Some(s.offer.clone()).filter(|o| !o.is_empty()),
         });
         Ok(P2pStatus {
             running: status.running,

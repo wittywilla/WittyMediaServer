@@ -2704,6 +2704,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "libp2p-autonat"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "651fcbe0470d52db88ace805e94fd074aa18537312d43cbb531f761fa6916b43"
+dependencies = [
+ "asynchronous-codec",
+ "either",
+ "futures",
+ "futures-bounded",
+ "futures-timer",
+ "libp2p-core",
+ "libp2p-identity",
+ "libp2p-swarm",
+ "prost",
+ "prost-codec",
+ "rand 0.10.5",
+ "rand_core 0.10.1",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "libp2p-connection-limits"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6746,12 +6768,19 @@ name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
 dependencies = [
  "base64 0.22.1",
+ "bytes",
  "futures",
  "getrandom 0.4.4",
  "hmac 0.13.0",
+ "http-body-util",
+ "hyper-util",
+ "if-addrs 0.15.0",
+ "igd-next",
  "jiff",
  "libp2p",
+ "libp2p-autonat",
  "libp2p-stream",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -6759,6 +6788,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "wms-p2p",
+ "xmltree",
 ]
 
 [[package]]

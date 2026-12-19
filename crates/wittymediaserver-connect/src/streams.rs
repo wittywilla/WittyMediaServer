@@ -10,7 +10,11 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::io::AsyncWriteExt;
 use libp2p::{PeerId, Stream};
 use subtle::ConstantTimeEq;
-use tokio::{io::AsyncWriteExt as _, net::TcpStream, time::timeout};
+use tokio::{
+    io::AsyncWriteExt as _,
+    net::TcpStream,
+    time::{Instant, timeout},
+};
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 use wms_p2p::control::{Attempt, EnrolAnswer, EnrolEvent};
 
@@ -76,7 +80,11 @@ pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
     }
 }
 
-async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>) {
+/// The most an answer waits for the owner's relays to hear of a new device: an answer the device stops waiting for is
+/// worth less than one a moment late.
+const RELAY_WAIT: Duration = Duration::from_secs(7);
+
+async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, deadline: Instant) {
     let response = match got {
         Some(a) if a.ok => {
             let addrs = if a.addrs.is_empty() {
@@ -84,7 +92,11 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>) 
             } else {
                 a.addrs
             };
-            EnrolResponse { ok: true, server_name: a.server_name, addrs, ..EnrolResponse::default() }
+            // The server sent the list with the device on it before its answer: the relays hear of it before the
+            // device does, so its next connection, with its own key, gets through them at once.
+            let left = deadline.saturating_duration_since(Instant::now()).min(RELAY_WAIT);
+            let relay_ready = ctx.shared.register_now(left).await;
+            EnrolResponse { ok: true, server_name: a.server_name, addrs, relay_ready, ..EnrolResponse::default() }
         }
         Some(a) => EnrolResponse::no(&a.reason, &a.error),
         None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),
@@ -95,11 +107,12 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>) 
 /// Takes a device's invite.
 pub async fn serve_enrol(ctx: Ctx, peer: PeerId, mut stream: Stream) {
     let wait = Duration::from_secs(ctx.shared.live(|l| l.limits.enrol_secs));
-    let _ = timeout(wait, enrol_talk(&ctx, peer, &mut stream)).await;
+    let deadline = Instant::now() + wait.saturating_sub(Duration::from_secs(1));
+    let _ = timeout(wait, enrol_talk(&ctx, peer, &mut stream, deadline)).await;
     let _ = stream.close().await;
 }
 
-async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
+async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Instant) {
     let (shared, id) = (&ctx.shared, peer.to_string());
     let from = ctx.handle.status.address_of(&peer);
     let windows = shared.live(|l| l.windows.clone());
@@ -138,13 +151,14 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
         ..EnrolEvent::default()
     };
     let got = shared.ask_server(event, Duration::from_secs(10)).await;
-    answer_enrol(stream, ctx, got).await;
+    answer_enrol(stream, ctx, got, deadline).await;
 }
 
 /// Takes a device's code.
 pub async fn serve_join(ctx: Ctx, peer: PeerId, mut stream: Stream) {
     let wait = Duration::from_secs(ctx.shared.live(|l| l.limits.join_secs));
-    let _ = timeout(wait, join_talk(&ctx, peer, &mut stream)).await;
+    let deadline = Instant::now() + wait.saturating_sub(Duration::from_secs(1));
+    let _ = timeout(wait, join_talk(&ctx, peer, &mut stream, deadline)).await;
     let _ = stream.close().await;
 }
 
@@ -152,7 +166,7 @@ fn refuse(reason: &str, words: &str) -> JoinChallenge {
     JoinChallenge { reason: reason.into(), error: words.into(), ..JoinChallenge::default() }
 }
 
-async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
+async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Instant) {
     let (shared, id) = (&ctx.shared, peer.to_string());
     let from = ctx.handle.status.address_of(&peer);
     // The same counts as invites: a stranger gets no more tries by asking another way.
@@ -215,5 +229,5 @@ async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
         ..EnrolEvent::default()
     };
     let got = shared.ask_server(event, Duration::from_secs(10)).await;
-    answer_enrol(stream, ctx, got).await;
+    answer_enrol(stream, ctx, got, deadline).await;
 }

@@ -5433,6 +5433,14 @@ pub struct P2pNode {
     #[serde(rename = "startedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<String>,
+    /// This server lends its connection to others as a relay now.
+    #[serde(rename = "relayService")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_service: Option<bool>,
+    /// What it allows others as a relay, in words, while it lends.
+    #[serde(rename = "relayOffer")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_offer: Option<String>,
 }
 
 impl Validate for P2pNode {

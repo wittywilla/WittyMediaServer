@@ -126,6 +126,8 @@ tracing = "0.1"
 # Only the pieces the helper uses; `dns` is there because relays are given by name.
 libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "quic", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
 libp2p-stream = "0.5.0-alpha"
+# Whether other computers can reach this one: AutoNAT version 2 only (version 1 would bring request-response with it).
+libp2p-autonat = { version = "0.16", default-features = false, features = ["v2"] }
 tokio-util = { version = "0.7", default-features = false, features = ["compat"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 # Reading and building web addresses with form encoding (wms-net itself uses http::Uri)

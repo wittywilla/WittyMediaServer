@@ -43,7 +43,7 @@ pub async fn connection_test(ctx: Option<Ctx>, reference: u64) -> Tested {
     let hints: Vec<Multiaddr> = ctx.handle.status.addrs();
     let keypair = Keypair::generate_ed25519();
     let layers = Layers { port_map: false, ipv6: false, dht: false, ..layers };
-    let node = match Node::start(NodeConfig { keypair, listen: Vec::new(), layers, static_relays: Vec::new(), local }) {
+    let node = match Node::start(NodeConfig { local, ..NodeConfig::new(keypair, layers) }) {
         Ok(node) => node,
         Err(e) => {
             steps.push(step("Test", "fail", format!("The test couldn't start: {e}")));
@@ -106,13 +106,7 @@ pub async fn relay_check(text: &str, reference: u64, local: bool) -> RelayChecke
         Err(words) => return no(words.into()),
     };
     let none = Layers { dht: false, relay: false, hole_punch: false, port_map: false, ipv6: false };
-    let node = match Node::start(NodeConfig {
-        keypair: Keypair::generate_ed25519(),
-        listen: Vec::new(),
-        layers: none,
-        static_relays: Vec::new(),
-        local,
-    }) {
+    let node = match Node::start(NodeConfig { local, ..NodeConfig::new(Keypair::generate_ed25519(), none) }) {
         Ok(node) => node,
         Err(e) => return no(e),
     };

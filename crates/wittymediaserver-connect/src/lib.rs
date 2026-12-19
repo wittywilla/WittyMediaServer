@@ -17,6 +17,7 @@ pub mod forward;
 pub mod frame;
 pub mod joiner;
 pub mod node;
+pub mod pinholes;
 pub mod registrar;
 pub mod selftest;
 pub mod server;
@@ -26,3 +27,7 @@ pub mod wire;
 
 /// The helper's version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The version of the line protocol the apps speak to this program (`version` prints it). 2: `join`, and `relayReady`
+/// in answers.
+pub const APP_PROTOCOL: u32 = 2;

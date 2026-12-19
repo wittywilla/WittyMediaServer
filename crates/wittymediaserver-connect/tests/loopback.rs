@@ -13,6 +13,7 @@ use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
 use libp2p::{
     Multiaddr, PeerId, StreamProtocol, SwarmBuilder, identify,
     identity::Keypair,
+    kad,
     multiaddr::Protocol,
     noise, relay,
     swarm::{NetworkBehaviour, SwarmEvent},
@@ -27,9 +28,13 @@ use tokio::{
 use wms_connect::{
     client::{self, Joined},
     frame::{REGISTER, SMALL, read_message, write_message},
+    joiner,
     node::{Handle, Node, NodeConfig},
     server,
-    wire::{EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY_INFO, RegisterRequest, RegisterResponse},
+    wire::{
+        EnrolRequest, Offer, PROTO_HTTP, PROTO_REGISTER, PROTO_RELAY, PROTO_RELAY_INFO, RegisterRequest,
+        RegisterResponse,
+    },
 };
 use wms_p2p::{
     Layers, Seed, codes,
@@ -98,13 +103,18 @@ struct Run {
 }
 
 async fn start_helper(secret: &str, listen: bool) -> Run {
-    let (input, theirs) = tokio::io::duplex(1 << 16);
-    let (ours, output) = tokio::io::duplex(1 << 16);
     let options = server::Options {
         version: "test".into(),
         listen: listen.then(|| vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")]),
         local: true,
+        bootstrap: Vec::new(),
     };
+    start_helper_with(secret, options).await
+}
+
+async fn start_helper_with(secret: &str, options: server::Options) -> Run {
+    let (input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
     let done = tokio::spawn(server::run(BufReader::new(theirs), ours, options));
     let (tx, events) = mpsc::unbounded_channel();
     tokio::spawn(async move {
@@ -174,9 +184,7 @@ impl Run {
 fn device_node(byte: u8) -> (Node, Handle, PeerId) {
     let keypair = Keypair::ed25519_from_bytes([byte; 32]).expect("key");
     let id = keypair.public().to_peer_id();
-    let node =
-        Node::start(NodeConfig { keypair, listen: Vec::new(), layers: off(), static_relays: Vec::new(), local: true })
-            .expect("a node");
+    let node = Node::start(NodeConfig { local: true, ..NodeConfig::new(keypair, off()) }).expect("a node");
     let handle = node.handle();
     (node, handle, id)
 }
@@ -594,4 +602,398 @@ async fn the_relay_check_and_the_connection_test_answer() {
     assert_eq!(tested.reference, 21);
     assert!(tested.steps.iter().all(|s| s.state == "ok"), "{tested:?}");
     assert!(tested.steps.iter().any(|s| s.name == "A request"), "{tested:?}");
+}
+
+// ---------------------------------------------------------------- relay_ready: the owner's relays hear first
+
+#[tokio::test]
+async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let server = server_seed.id().parse::<PeerId>().expect("an id");
+    let (relay_addr, _, mut registered) =
+        relay_double(RegisterResponse { ok: true, ttl_sec: 900, ..RegisterResponse::default() }).await;
+    let mut helper = start_helper("s", true).await;
+    let mut s = settings(&server_seed, http, Vec::new());
+    s.own_relays = vec![RelayKey { addr: relay_addr.to_string(), key: String::new() }];
+    let addr = helper.up(s.clone()).await;
+    timeout(Duration::from_secs(20), registered.recv()).await.expect("in time").expect("a registration");
+    helper
+        .wait_for(30, |e| {
+            if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "ok").then_some(()) } else { None }
+        })
+        .await;
+
+    let (_node, device, device_id) = device_node(30);
+    client::connect(&device, server, &[addr], Duration::from_secs(10)).await.expect("connects");
+    let request = EnrolRequest { v: 1, secret: "an-invite-secret-4567".into(), ..EnrolRequest::default() };
+    let shown = tokio::spawn({
+        let device = device.clone();
+        async move { client::enrol(&device, server, &request).await }
+    });
+    let event = helper.wait_for(10, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+    // As the server does it: the list with the device on it first, then the answer.
+    s.devices = vec![device_id.to_string()];
+    helper.send(&Command::Settings(Box::new(s))).await;
+    helper
+        .send(&Command::Enrol(EnrolAnswer {
+            reference: event.reference,
+            ok: true,
+            reason: String::new(),
+            error: String::new(),
+            server_name: "Home".into(),
+            addrs: Vec::new(),
+        }))
+        .await;
+    let again = timeout(Duration::from_secs(8), registered.recv()).await.expect("at once").expect("a registration");
+    assert!(again.devices.contains(&device_id.to_string()), "{again:?}");
+    let response = shown.await.expect("joins").expect("an answer");
+    assert!(response.ok && response.relay_ready, "{response:?}");
+}
+
+// ---------------------------------------------------------------- lending this server as a relay
+
+#[tokio::test]
+async fn a_server_that_lends_holds_places_and_says_what_it_allows() {
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let server = server_seed.id().parse::<PeerId>().expect("an id");
+    let mut helper = start_helper("s", true).await;
+    let mut s = settings(&server_seed, http, Vec::new());
+    s.layers.relay = true;
+    s.relay_for_others = true;
+    s.share_kbps = 3000;
+    s.share_max_height = 720;
+    let addr = helper.up(s).await;
+    let state =
+        helper.wait_for(20, |e| if let Event::State(s) = e { s.relay_service.then(|| s.clone()) } else { None }).await;
+    assert!(state.offer.contains("3 Mbit/s") && state.offer.contains("720"), "{state:?}");
+
+    // Another server, a stranger to this one, holds a place on it.
+    let keypair = Keypair::ed25519_from_bytes([31; 32]).expect("key");
+    let relays = Layers { relay: true, ..off() };
+    let other = Node::start(NodeConfig {
+        local: true,
+        listen: vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")],
+        ..NodeConfig::new(keypair, relays)
+    })
+    .expect("a node");
+    let other = other.handle();
+    other.reserve(addr.clone().with(Protocol::P2p(server)), server, Duration::from_secs(20)).await.expect("a place");
+
+    let mut control = other.control.clone();
+    let mut stream = control.open_stream(server, StreamProtocol::new(PROTO_RELAY_INFO)).await.expect("a stream");
+    let offer: Offer = read_message(&mut stream, SMALL).await.expect("an offer");
+    assert_eq!((offer.access.as_str(), offer.kbps, offer.total_kbps, offer.max_height), ("open", 3000, 3000, 720));
+    let marker = control.open_stream(server, StreamProtocol::new(PROTO_RELAY)).await;
+    assert!(marker.is_ok(), "the relay marker is served");
+}
+
+// ---------------------------------------------------------------- the public address book, as a test double
+
+#[derive(NetworkBehaviour)]
+struct Book {
+    kad: kad::Behaviour<kad::store::MemoryStore>,
+    identify: identify::Behaviour,
+}
+
+/// An address book in server mode on loopback, under the tests' own protocol name. Like the public one it learns the
+/// addresses of whoever it meets, though they are in client mode.
+async fn address_book() -> Multiaddr {
+    let keypair = Keypair::ed25519_from_bytes([40; 32]).expect("key");
+    let id = keypair.public().to_peer_id();
+    let public = keypair.public();
+    let mut swarm = SwarmBuilder::with_existing_identity(keypair)
+        .with_tokio()
+        .with_tcp(tcp::Config::default(), noise::Config::new, yamux::Config::default)
+        .expect("tcp")
+        .with_behaviour(|_| {
+            let config = kad::Config::new(StreamProtocol::new("/wittytest/kad/1.0.0"));
+            let mut kad = kad::Behaviour::with_config(id, kad::store::MemoryStore::new(id), config);
+            kad.set_mode(Some(kad::Mode::Server));
+            Book { kad, identify: identify::Behaviour::new(identify::Config::new("/test/1".into(), public)) }
+        })
+        .expect("behaviour")
+        .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
+        .build();
+    swarm.listen_on("/ip4/127.0.0.1/tcp/0".parse().expect("address")).expect("listens");
+    let address = loop {
+        if let SwarmEvent::NewListenAddr { address, .. } = swarm.select_next_some().await {
+            break address;
+        }
+    };
+    tokio::spawn(async move {
+        loop {
+            if let SwarmEvent::Behaviour(BookEvent::Identify(identify::Event::Received { peer_id, info, .. })) =
+                swarm.select_next_some().await
+            {
+                for addr in info.listen_addrs.into_iter().filter(|a| a.to_string().contains("/127.0.0.1/")) {
+                    swarm.behaviour_mut().kad.add_address(&peer_id, addr);
+                }
+            }
+        }
+    });
+    address.with(Protocol::P2p(id))
+}
+
+fn dht_only() -> Layers {
+    Layers { dht: true, ..off() }
+}
+
+async fn helper_in_the_book(book: &Multiaddr, s: HelperSettings) -> Run {
+    let options = server::Options {
+        version: "test".into(),
+        listen: Some(vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")]),
+        local: true,
+        bootstrap: vec![book.clone()],
+    };
+    let mut helper = start_helper_with("s", options).await;
+    helper.up(s).await;
+    helper
+}
+
+#[tokio::test]
+async fn a_server_is_found_by_its_id_alone() {
+    let book = address_book().await;
+    let (http, mut seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let server = server_seed.id().parse::<PeerId>().expect("an id");
+    let keypair = Keypair::ed25519_from_bytes([41; 32]).expect("key");
+    let device_id = keypair.public().to_peer_id();
+    let mut s = settings(&server_seed, http, vec![device_id.to_string()]);
+    s.layers = dht_only();
+    let _helper = helper_in_the_book(&book, s).await;
+    let node = Node::start(NodeConfig {
+        local: true,
+        listen: vec!["/ip4/127.0.0.1/tcp/0".parse().expect("address")],
+        bootstrap: vec![book],
+        ..NodeConfig::new(keypair, dht_only())
+    })
+    .expect("a node");
+    let device = node.handle();
+    // No address and no relay: only the address book knows where the server is.
+    let mut reached = Err(String::new());
+    for _ in 0..6 {
+        reached = client::connect_any(&device, server, &[], &[], Duration::from_secs(20)).await;
+        if reached.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    reached.expect("found and reached");
+    let answer = ask(&device, server, "GET /api/v2/me HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    assert!(String::from_utf8_lossy(&answer).ends_with("hi"));
+    assert!(seen.recv().await.expect("asked").contains("/api/v2/me"));
+}
+
+/// Reads JSON lines from a pipe into a channel.
+fn json_lines(output: DuplexStream) -> mpsc::UnboundedReceiver<serde_json::Value> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(output).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Ok(value) = serde_json::from_str(&line) {
+                let _ = tx.send(value);
+            }
+        }
+    });
+    rx
+}
+
+async fn next_of(rx: &mut mpsc::UnboundedReceiver<serde_json::Value>, kind: &str, seconds: u64) -> serde_json::Value {
+    let end = Instant::now() + Duration::from_secs(seconds);
+    let mut seen = Vec::new();
+    loop {
+        match timeout(end.saturating_duration_since(Instant::now()), rx.recv()).await {
+            Ok(Some(v)) if v["type"] == kind => return v,
+            Ok(Some(v)) => seen.push(v),
+            _ => panic!("no {kind} in time; seen: {seen:#?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_code_is_found_through_the_address_book_and_taken() {
+    let book = address_book().await;
+    let (http, _seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let mut s = settings(&server_seed, http, Vec::new());
+    s.layers = dht_only();
+    let mut helper = helper_in_the_book(&book, s.clone()).await;
+
+    let (mut input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let options = joiner::JoinOptions { local: true, bootstrap: vec![book], ttl: Some(Duration::from_secs(120)) };
+    let joining = tokio::spawn(joiner::run(BufReader::new(theirs), ours, options));
+    let device = seed_of(42);
+    let hello = serde_json::json!({ "key": device.text(), "name": "TV", "platform": "apple", "layers": dht_only() });
+    input.write_all(format!("{hello}\n").as_bytes()).await.expect("writes");
+    let shown = next_of(&mut out, "code", 20).await;
+    let code = codes::clean(shown["code"].as_str().expect("a code")).expect("a code");
+    let keys = codes::keys(&code).expect("keys");
+
+    // The owner types the code in: the server waits for it.
+    s.joins = vec![wms_p2p::control::Join {
+        find: keys.find.clone(),
+        proof: keys.proof.clone(),
+        enrol_id: wms_p2p::identity::join_enrol_id(&codes::unhex(&keys.find).expect("hex")),
+        expires_at: i64::MAX / 2,
+    }];
+    helper.send(&Command::Settings(Box::new(s))).await;
+    let event = helper.wait_for(90, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+    assert_eq!((event.kind.as_str(), event.id.as_str(), event.proved), ("code", device.id().as_str(), true));
+    helper
+        .send(&Command::Enrol(EnrolAnswer {
+            reference: event.reference,
+            ok: true,
+            reason: String::new(),
+            error: String::new(),
+            server_name: "Home".into(),
+            addrs: Vec::new(),
+        }))
+        .await;
+    let joined = next_of(&mut out, "joined", 20).await;
+    assert_eq!((joined["ok"].as_bool(), joined["serverId"].as_str()), (Some(true), Some(server_seed.id().as_str())));
+    let ended = timeout(Duration::from_secs(5), joining).await.expect("it ended").expect("joins").expect("no error");
+    assert_eq!(ended, 0);
+}
+
+#[tokio::test]
+async fn join_wants_a_request_it_can_read() {
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let ended = joiner::run(BufReader::new(&b"not json\n"[..]), ours, joiner::JoinOptions::default()).await;
+    assert_eq!(ended.expect("no error"), 2);
+    assert!(next_of(&mut out, "error", 5).await["message"].as_str().is_some_and(|m| !m.is_empty()));
+
+    // Given up when the app closes its input, and expired when nobody takes the code in time.
+    let hello = format!("{}\n", serde_json::json!({ "key": seed_of(43).text(), "layers": dht_only() }));
+    let local = || joiner::JoinOptions { local: true, ..Default::default() };
+    let ended = joiner::run(BufReader::new(hello.as_bytes()), tokio::io::sink(), local()).await;
+    assert_eq!(ended.expect("no error"), 0);
+    let (_keep_open, theirs) = tokio::io::duplex(1 << 10);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let short = joiner::JoinOptions { ttl: Some(Duration::from_secs(2)), ..local() };
+    let mut input = BufReader::new(tokio::io::AsyncReadExt::chain(hello.as_bytes(), theirs));
+    let ended = timeout(Duration::from_secs(60), joiner::run(&mut input, ours, short)).await.expect("in time");
+    assert_eq!(ended.expect("no error"), 1);
+    next_of(&mut out, "code", 5).await;
+    assert_eq!(next_of(&mut out, "error", 5).await["message"], "expired");
+}
+
+// ---------------------------------------------------------------- client mode: the desktop app's connection
+
+/// Sends one request to client mode's local port as it is written, and gives the whole answer.
+async fn local_request(port: u16, request: &str) -> String {
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.expect("connects");
+    socket.write_all(request.as_bytes()).await.expect("writes");
+    let mut got = Vec::new();
+    let _ = timeout(Duration::from_secs(15), tokio::io::AsyncReadExt::read_to_end(&mut socket, &mut got)).await;
+    String::from_utf8_lossy(&got).into_owned()
+}
+
+#[tokio::test]
+async fn client_mode_carries_the_apps_requests_and_turns_others_away() {
+    let (http, mut seen) = tiny_http().await;
+    let server_seed = seed_of(1);
+    let device = seed_of(50);
+    let mut helper = start_helper("s", true).await;
+    let addr = helper.up(settings(&server_seed, http, vec![device.id()])).await;
+
+    let (mut input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let options = client::ClientOptions { version: "test".into(), local: true, bootstrap: Vec::new() };
+    let running = tokio::spawn(client::run(BufReader::new(theirs), ours, options));
+    let hello = serde_json::json!({
+        "key": device.text(),
+        "server": server_seed.id(),
+        "addrs": [addr.to_string()],
+        "layers": off(),
+    });
+    input.write_all(format!("{hello}\n").as_bytes()).await.expect("writes");
+    let ready = next_of(&mut out, "ready", 10).await;
+    assert_eq!(ready["id"], device.id());
+    let port = u16::try_from(ready["port"].as_u64().expect("a port")).expect("a port");
+    let secret = ready["secret"].as_str().expect("a secret").to_owned();
+    assert!(secret.len() >= 32);
+    let state = next_of(&mut out, "state", 20).await;
+    let state = if state["path"] == "connecting" { next_of(&mut out, "state", 30).await } else { state };
+    assert_eq!(state["path"], "local", "{state}");
+    let addrs = next_of(&mut out, "addrs", 10).await;
+    assert!(addrs["addrs"].as_array().is_some_and(|a| !a.is_empty()), "{addrs}");
+
+    // The app's own request: the secret is taken out before the server sees it.
+    let answer = local_request(
+        port,
+        &format!("GET /api/v2/me HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Witty-Connect: {secret}\r\n\r\n"),
+    )
+    .await;
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("hi"), "{answer}");
+    let head = seen.recv().await.expect("the server was asked").to_lowercase();
+    assert!(!head.contains(&secret.to_lowercase()) && !head.contains("x-witty-connect"), "{head}");
+    assert!(head.contains(&format!("x-witty-device: {}", device.id().to_lowercase())), "{head}");
+
+    // A web view's: the secret as a cookie, the other cookies kept; a name under .localhost is this computer too.
+    let answer = local_request(
+        port,
+        &format!(
+            "GET /a HTTP/1.1\r\nHost: home.localhost:{port}\r\nCookie: theme=dark; wittyconnect={secret}; lang=en\r\n\r\n"
+        ),
+    )
+    .await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let head = seen.recv().await.expect("the server was asked");
+    assert!(head.contains("Cookie: theme=dark; lang=en\r\n") && !head.contains(&secret), "{head}");
+
+    // Anyone else on this computer, and a page that points its own name at the port, are turned away.
+    for request in [
+        format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+        format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Witty-Connect: guess\r\n\r\n"),
+        format!("GET / HTTP/1.1\r\nHost: attacker.example:{port}\r\nX-Witty-Connect: {secret}\r\n\r\n"),
+        format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:1\r\nX-Witty-Connect: {secret}\r\n\r\n"),
+    ] {
+        let answer = local_request(port, &request).await;
+        assert!(answer.starts_with("HTTP/1.1 403"), "{request}: {answer}");
+    }
+    assert!(timeout(Duration::from_millis(300), seen.recv()).await.is_err(), "the server was asked");
+
+    // An invite is shown with the device's own key, and the answer comes back.
+    input
+        .write_all(
+            b"{\"type\":\"enrol\",\"secret\":\"an-invite-secret-8901\",\"name\":\"Laptop\",\"platform\":\"desktop\"}\n",
+        )
+        .await
+        .expect("writes");
+    let event = helper.wait_for(30, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+    assert_eq!((event.id.as_str(), event.name.as_str()), (device.id().as_str(), "Laptop"));
+    helper
+        .send(&Command::Enrol(EnrolAnswer {
+            reference: event.reference,
+            ok: true,
+            reason: String::new(),
+            error: String::new(),
+            server_name: "Home".into(),
+            addrs: Vec::new(),
+        }))
+        .await;
+    let answered = next_of(&mut out, "enrol", 20).await;
+    assert_eq!((answered["ok"].as_bool(), answered["serverName"].as_str()), (Some(true), Some("Home")));
+    assert_eq!(answered["relayReady"], true);
+
+    input.write_all(b"{\"type\":\"quit\"}\n").await.expect("writes");
+    let ended = timeout(Duration::from_secs(5), running).await.expect("it ended").expect("joins").expect("no error");
+    assert_eq!(ended, 0);
+}
+
+#[tokio::test]
+async fn client_mode_wants_a_hello_it_can_read() {
+    for first in ["not json\n", "{\"key\":\"x\",\"server\":\"y\"}\n", ""] {
+        let (ours, output) = tokio::io::duplex(1 << 16);
+        let _out = json_lines(output);
+        let ended = client::run(BufReader::new(first.as_bytes()), ours, client::ClientOptions::default()).await;
+        assert_eq!(ended.expect("no error"), 2, "{first:?}");
+    }
 }

@@ -311,6 +311,10 @@ pub struct State {
     pub mapping: Mapping,
     /// The devices connected now.
     pub devices: Vec<Connected>,
+    /// This server tells others it is a relay they may use: it lends its connection, and other computers can reach it.
+    pub relay_service: bool,
+    /// What it allows others as a relay, in words, when it lends.
+    pub offer: String,
 }
 
 /// A relay holding a place.
@@ -537,6 +541,8 @@ mod tests {
             own_relays: vec![OwnRelayState { addr: "a".into(), state: "ok".into(), error: String::new() }],
             mapping: Mapping { on: true, protocol: "UPnP".into(), pinholes: 1, ..Mapping::default() },
             devices: vec![Connected { id: "d".into(), path: "direct".into(), limited: false }],
+            relay_service: true,
+            offer: "Up to 4 Mbit/s.".into(),
             ..State::default()
         })));
         round(Event::Addrs(Addrs { addrs: vec!["/ip6/2001:db8::1/udp/24000/quic-v1".into()] }));

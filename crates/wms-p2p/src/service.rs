@@ -580,8 +580,15 @@ impl Service {
             }
             Event::Enrol(e) => {
                 let answer = self.enrol(e).await;
-                self.tell(&Command::Enrol(answer));
-                self.refresh().await;
+                // The new list first: the helper tells the owner's relays about the device before it answers it
+                // (`relayReady`), and it reads its input in order.
+                if answer.ok {
+                    self.refresh().await;
+                    self.tell(&Command::Enrol(answer));
+                } else {
+                    self.tell(&Command::Enrol(answer));
+                    self.refresh().await;
+                }
             }
         }
     }

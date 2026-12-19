@@ -44,20 +44,61 @@ pub fn with_peer(addr: &Multiaddr, peer: PeerId) -> Multiaddr {
 
 /// Connects to a server at the first of these addresses that answers. `wait` is the most it takes in all.
 pub async fn connect(handle: &Handle, server: PeerId, hints: &[Multiaddr], wait: Duration) -> Result<(), String> {
+    connect_any(handle, server, hints, &[], wait).await
+}
+
+/// The server's address through each of these relays (each ending in `/p2p/` and the relay's ID).
+pub fn circuits(relays: &[Multiaddr], server: PeerId) -> Vec<Multiaddr> {
+    relays
+        .iter()
+        .filter(|r| crate::node::last_peer(r).is_some())
+        .map(|r| r.clone().with(Protocol::P2pCircuit).with(Protocol::P2p(server)))
+        .collect()
+}
+
+/// Connects to a server the way an app does, in stages: the addresses it was given and its relays, then what the
+/// public address book says (when that is on), then the relays once more, for one that was only slow the first time.
+/// `wait` is the most it takes in all.
+pub async fn connect_any(
+    handle: &Handle,
+    server: PeerId,
+    hints: &[Multiaddr],
+    relays: &[Multiaddr],
+    wait: Duration,
+) -> Result<(), String> {
     if handle.status.path_of(&server).is_some() {
         return Ok(());
     }
-    let try_all = async {
-        let mut last = "there is no address to try".to_owned();
-        for hint in hints {
-            match handle.dial(with_peer(hint, server), server, Duration::from_secs(20)).await {
-                Ok(()) => return Ok(()),
-                Err(e) => last = e,
+    let via = circuits(relays, server);
+    let try_list = async |list: &[Multiaddr], each: Duration, last: &mut String| {
+        for addr in list {
+            match handle.dial(with_peer(addr, server), server, each).await {
+                Ok(()) => return true,
+                Err(e) => *last = e,
             }
         }
-        Err(last)
+        false
     };
-    timeout(wait, try_all).await.unwrap_or_else(|_| Err("it wasn't found in time".into()))
+    let stages = async {
+        let mut last = String::new();
+        let first: Vec<Multiaddr> = hints.iter().chain(via.iter()).cloned().collect();
+        if try_list(&first, Duration::from_secs(20), &mut last).await {
+            return Ok(());
+        }
+        let found = handle.find_peer(server, Duration::from_secs(45)).await;
+        if found.is_empty() {
+            if last.is_empty() {
+                last = "it wasn't found in the public address book".into();
+            }
+        } else if try_list(&found, Duration::from_secs(30), &mut last).await {
+            return Ok(());
+        }
+        if try_list(&via, Duration::from_secs(30), &mut last).await {
+            return Ok(());
+        }
+        Err(if last.is_empty() { "no address is known for the server yet".to_owned() } else { last })
+    };
+    timeout(wait, stages).await.unwrap_or_else(|_| Err("it wasn't found in time".into()))
 }
 
 /// Sends one request to the server's HTTP and reads its status code. A way to know the whole path works.
@@ -176,6 +217,11 @@ pub async fn join_with(
 
 // ---------------------------------------------------------------- client mode
 
+/// What requests to client mode's local port must carry, as this header or as the cookie below. New for each start.
+pub const LOCAL_SECRET_HEADER: &str = "x-witty-connect";
+/// The same, as a cookie: a web view and media players send cookies by themselves with every request.
+pub const LOCAL_SECRET_COOKIE: &str = "wittyconnect";
+
 /// What the app says first.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -186,10 +232,13 @@ pub struct Hello {
     pub server: String,
     /// Where the server was last found, or came with an invite.
     pub addrs: Vec<String>,
-    /// Relays to hold a place on.
+    /// Relays to hold a place on, and to reach the server through.
     pub relays: Vec<String>,
     /// Which routes may be used. All, when not said.
     pub layers: Option<Layers>,
+    /// The local port to use, if it is free: the one used last time, so that what a web view stored for the address
+    /// is still there. Otherwise, and when 0, one is picked.
+    pub port: u16,
 }
 
 /// What the app asks of client mode.
@@ -230,6 +279,8 @@ pub enum ClientEvent {
         version: String,
         /// The loopback port.
         port: u16,
+        /// What every request to the port must carry, as the `x-witty-connect` header or the `wittyconnect` cookie.
+        secret: String,
     },
     /// How the server is reached.
     State {
@@ -259,6 +310,9 @@ pub enum ClientEvent {
         server_name: String,
         /// Where the server can be found.
         addrs: Vec<String>,
+        /// The server's own relays already let this device through.
+        #[serde(rename = "relayReady")]
+        relay_ready: bool,
     },
     /// Something went wrong.
     Error {
@@ -269,18 +323,27 @@ pub enum ClientEvent {
     },
 }
 
-fn parse_addrs(list: &[String]) -> Vec<Multiaddr> {
+/// Reads addresses, leaving out what isn't one.
+pub fn parse_addrs(list: &[String]) -> Vec<Multiaddr> {
     list.iter().filter_map(|a| a.trim().parse().ok()).collect()
 }
 
 /// A device's node: listening anywhere (a hole is punched from a port that is listened on), and never asking a router.
-fn device_node(keypair: Keypair, layers: Layers, relays: Vec<Multiaddr>, local: bool) -> Result<Node, String> {
-    let listen = ["/ip4/0.0.0.0/udp/0/quic-v1", "/ip4/0.0.0.0/tcp/0", "/ip6/::/udp/0/quic-v1", "/ip6/::/tcp/0"]
-        .iter()
-        .filter_map(|a| a.parse().ok())
-        .collect();
+fn device_node(keypair: Keypair, layers: Layers, relays: Vec<Multiaddr>, opts: &ClientOptions) -> Result<Node, String> {
+    let listen = if opts.local {
+        vec!["/ip4/127.0.0.1/tcp/0"]
+    } else {
+        vec!["/ip4/0.0.0.0/udp/0/quic-v1", "/ip4/0.0.0.0/tcp/0", "/ip6/::/udp/0/quic-v1", "/ip6/::/tcp/0"]
+    };
+    let listen = listen.iter().filter_map(|a| a.parse().ok()).collect();
     let layers = Layers { port_map: false, ipv6: false, ..layers };
-    Node::start(NodeConfig { keypair, listen, layers, static_relays: relays, local })
+    Node::start(NodeConfig {
+        listen,
+        static_relays: relays,
+        local: opts.local,
+        bootstrap: opts.bootstrap.clone(),
+        ..NodeConfig::new(keypair, layers)
+    })
 }
 
 /// Options of client mode, for tests.
@@ -290,10 +353,51 @@ pub struct ClientOptions {
     pub version: String,
     /// See [`crate::server::Options::local`].
     pub local: bool,
+    /// See [`crate::server::Options::bootstrap`].
+    pub bootstrap: Vec<Multiaddr>,
 }
 
+/// The server's addresses this device knows, shared by the tasks that use them: what it was given, and what the
+/// server's answer to an invite added.
+type Hints = Arc<std::sync::Mutex<Vec<Multiaddr>>>;
+
+fn hints_now(hints: &Hints) -> Vec<Multiaddr> {
+    hints.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+fn add_hints(hints: &Hints, more: &[String]) {
+    let mut list = hints.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for addr in parse_addrs(more) {
+        if !list.contains(&addr) {
+            list.push(addr);
+        }
+    }
+    list.truncate(24);
+}
+
+/// A new secret for the local port: 24 random bytes, base64 for web addresses.
+fn local_secret() -> Result<String, String> {
+    let mut raw = [0_u8; 24];
+    getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw))
+}
+
+/// The local port: the one asked for when it is free, else any. Only this computer can reach it.
+async fn local_port(wanted: u16) -> io::Result<TcpListener> {
+    if wanted >= 1024
+        && let Ok(listener) = TcpListener::bind(("127.0.0.1", wanted)).await
+    {
+        return Ok(listener);
+    }
+    TcpListener::bind(("127.0.0.1", 0)).await
+}
+
+/// How client mode ended, for the program's exit code: 0 when the app closed it, 1 when it couldn't start, 2 when
+/// what it was given couldn't be read.
+pub type Ended = u8;
+
 /// Runs client mode over these streams until `quit` or the end of the input.
-pub async fn run<R, W>(mut input: R, output: W, opts: ClientOptions) -> io::Result<()>
+pub async fn run<R, W>(mut input: R, output: W, opts: ClientOptions) -> io::Result<Ended>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin + Send + 'static,
@@ -309,42 +413,50 @@ where
             }
         }
     });
-    let fail = |message: &str| {
-        let _ = out.send(ClientEvent::Error { message: message.to_owned(), fatal: true });
-    };
     let mut first = String::new();
     if input.read_line(&mut first).await? == 0 {
-        return Ok(());
+        return Ok(2);
     }
     let started = async {
         let hello: Hello =
-            serde_json::from_str(first.trim()).map_err(|_| "The first line wasn't what client mode needs.")?;
-        let seed = Seed::parse(&hello.key).map_err(|_| "The device key can't be read.")?;
-        let server: PeerId =
-            identity::check_id(&hello.server).ok().and_then(|id| id.parse().ok()).ok_or("That isn't a server's ID.")?;
-        let keypair = Keypair::ed25519_from_bytes(*seed.bytes()).map_err(|_| "The device key can't be used.")?;
+            serde_json::from_str(first.trim()).map_err(|_| (2, "The first line wasn't what client mode needs."))?;
+        let seed = Seed::parse(&hello.key).map_err(|_| (2, "The device key can't be read."))?;
+        let server: PeerId = identity::check_id(&hello.server)
+            .ok()
+            .and_then(|id| id.parse().ok())
+            .ok_or((2, "That isn't a server's ID."))?;
+        let keypair = Keypair::ed25519_from_bytes(*seed.bytes()).map_err(|_| (2, "The device key can't be used."))?;
         let layers = hello.layers.unwrap_or_default();
-        let node = device_node(keypair, layers, parse_addrs(&hello.relays), opts.local)?;
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| e.to_string())?;
-        Ok::<_, String>((hello, seed, server, node, listener))
+        let relays = if layers.relay { parse_addrs(&hello.relays) } else { Vec::new() };
+        let node =
+            device_node(keypair, layers, relays.clone(), &opts).map_err(|_| (1, "The connection couldn't start."))?;
+        let listener = local_port(hello.port).await.map_err(|_| (1, "No local port could be opened."))?;
+        let secret = local_secret().map_err(|_| (1, "The system gave no random numbers."))?;
+        Ok::<_, (Ended, &str)>((hello, seed, server, node, listener, secret, relays))
     };
-    let (hello, seed, server, node, listener) = match started.await {
+    let (hello, seed, server, node, listener, secret, relays) = match started.await {
         Ok(all) => all,
-        Err(words) => {
-            fail(&words);
+        Err((code, words)) => {
+            let _ = out.send(ClientEvent::Error { message: words.to_owned(), fatal: true });
             drop(out);
             let _ = writer.await;
-            return Ok(());
+            return Ok(code);
         }
     };
     let handle = node.handle();
-    let hints = parse_addrs(&hello.addrs);
+    let hints: Hints = Arc::new(std::sync::Mutex::new(parse_addrs(&hello.addrs)));
     let port = listener.local_addr().map_or(0, |a| a.port());
-    let _ = out.send(ClientEvent::Ready { id: seed.id(), protocol: PROTOCOL, version: opts.version.clone(), port });
+    let _ = out.send(ClientEvent::Ready {
+        id: seed.id(),
+        protocol: PROTOCOL,
+        version: opts.version.clone(),
+        port,
+        secret: secret.clone(),
+    });
     let kick = Arc::new(Notify::new());
     let tasks = [
-        tokio::spawn(proxy(listener, handle.clone(), server)),
-        tokio::spawn(keep(handle.clone(), server, hints.clone(), out.clone(), kick.clone())),
+        tokio::spawn(proxy(listener, handle.clone(), server, Arc::new(secret))),
+        tokio::spawn(keep(handle.clone(), server, hints.clone(), relays.clone(), out.clone(), kick.clone())),
     ];
     let mut line = String::new();
     loop {
@@ -366,21 +478,32 @@ where
                 kick.notify_one();
             }
             ClientCommand::Addrs => {
-                let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints) });
+                let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints_now(&hints)) });
             }
             ClientCommand::Enrol { secret, name, platform } => {
-                let (out, handle, hints, relays, seed, local) = (
+                let (out, handle, hints, relays, seed, opts, kick) = (
                     out.clone(),
                     handle.clone(),
                     hints.clone(),
-                    parse_addrs(&hello.relays),
-                    Seed::parse(&hello.key),
-                    opts.local,
+                    relays.clone(),
+                    seed.clone(),
+                    opts.clone(),
+                    kick.clone(),
                 );
                 tokio::spawn(async move {
-                    let Ok(seed) = seed else { return };
                     let request = EnrolRequest { v: 1, secret, name, platform, ..EnrolRequest::default() };
-                    let answer = show_invite(&handle, &seed, server, &hints, relays, request, local).await;
+                    let way = Way { handle: &handle, device: &seed, server, hints: hints_now(&hints), relays, opts };
+                    let (answer, via_relay) = show_invite(&way, request).await;
+                    if let Ok(r) = &answer
+                        && r.ok
+                        && via_relay
+                    {
+                        // Where the server is now, from its answer, and a look at once: this device is listed with
+                        // the relay, so a try still searching is given up for one that gets through.
+                        add_hints(&hints, &r.addrs);
+                        handle.disconnect(server);
+                        kick.notify_one();
+                    }
                     let _ = out.send(match answer {
                         Ok(r) => ClientEvent::Enrol {
                             ok: r.ok,
@@ -388,6 +511,7 @@ where
                             error: r.error,
                             server_name: r.server_name,
                             addrs: r.addrs,
+                            relay_ready: r.relay_ready,
                         },
                         Err(words) => ClientEvent::Enrol {
                             ok: false,
@@ -395,6 +519,7 @@ where
                             error: words,
                             server_name: String::new(),
                             addrs: Vec::new(),
+                            relay_ready: false,
                         },
                     });
                 });
@@ -407,32 +532,85 @@ where
     drop(node);
     drop(out);
     let _ = timeout(Duration::from_secs(2), writer).await;
-    Ok(())
+    Ok(0)
 }
 
-/// Shows an invite: with the device's own key if the server can be reached with it, else from the invite's own key
-/// through whatever way in the addresses give (a relay that admits only keys the server lists), speaking for the device.
-async fn show_invite(
-    handle: &Handle,
-    device: &Seed,
+/// What showing an invite needs.
+struct Way<'a> {
+    handle: &'a Handle,
+    device: &'a Seed,
     server: PeerId,
-    hints: &[Multiaddr],
+    hints: Vec<Multiaddr>,
     relays: Vec<Multiaddr>,
-    mut request: EnrolRequest,
-    local: bool,
-) -> Result<EnrolResponse, String> {
-    if connect(handle, server, hints, Duration::from_secs(20)).await.is_ok() {
-        return enrol(handle, server, &request).await;
+    opts: ClientOptions,
+}
+
+/// How long the device's own connection is waited for before the invite is shown through a relay too, when one is
+/// known; and in all.
+const RELAY_AFTER: Duration = Duration::from_secs(3);
+const DIRECT_WAIT: Duration = Duration::from_secs(20);
+
+/// Shows an invite as an app does: with the device's own connection if that gets through, else from the invite's own
+/// key (a relay of the owner's admits only keys the server lists, and this device isn't listed yet). With a relay
+/// known, both ways go together after a few seconds, and the first answer that takes is kept: an invite shown again by
+/// the same device is answered again, not spent twice. The flag says the answer came through the invite's own key.
+async fn show_invite(way: &Way<'_>, request: EnrolRequest) -> (Result<EnrolResponse, String>, bool) {
+    let knows_relay = !way.relays.is_empty() || way.hints.iter().any(|h| crate::node::relay_of(h).is_some());
+    let first = if knows_relay { RELAY_AFTER } else { DIRECT_WAIT };
+    let own = async {
+        connect_any(way.handle, way.server, &way.hints, &way.relays, DIRECT_WAIT).await?;
+        enrol(way.handle, way.server, &request).await
+    };
+    tokio::pin!(own);
+    let mut own_done: Option<Result<EnrolResponse, String>> = None;
+    // The device's own way, alone for a moment.
+    match timeout(first, &mut own).await {
+        Ok(answer) if answer.is_ok() || !knows_relay => return (answer, false),
+        Ok(answer) => own_done = Some(answer),
+        Err(_) => {}
     }
+    let by_key = by_invite_key(way, request.clone());
+    tokio::pin!(by_key);
+    let mut key_done: Option<Result<EnrolResponse, String>> = None;
+    while own_done.is_none() || key_done.is_none() {
+        tokio::select! {
+            answer = &mut own, if own_done.is_none() => {
+                if answer.as_ref().is_ok_and(|r| r.ok) {
+                    return (answer, false);
+                }
+                own_done = Some(answer);
+            }
+            answer = &mut by_key, if key_done.is_none() => {
+                if answer.as_ref().is_ok_and(|r| r.ok) {
+                    return (answer, true);
+                }
+                key_done = Some(answer);
+            }
+        }
+    }
+    // Neither took. The server's own refusal (used, expired) says more than a connection that didn't come up.
+    match (own_done, key_done) {
+        (Some(Ok(r)), _) => (Ok(r), false),
+        (_, Some(Ok(r))) => (Ok(r), true),
+        (Some(Err(e)), _) | (_, Some(Err(e))) => (Err(e), false),
+        (None, None) => (Err("the server wasn't found".into()), false),
+    }
+}
+
+/// Shows the invite from the invite's own key, speaking for the device, through whatever way in the addresses and
+/// relays give.
+async fn by_invite_key(way: &Way<'_>, mut request: EnrolRequest) -> Result<EnrolResponse, String> {
     let invite = identity::enrol_seed(&request.secret);
     let keypair = Keypair::ed25519_from_bytes(*invite.bytes()).map_err(|e| e.to_string())?;
-    let node = device_node(keypair, Layers::default(), relays, local)?;
+    // It only goes where the device was told the server is: no address book.
+    let layers = Layers { dht: false, ..Layers::default() };
+    let node = device_node(keypair, layers, way.relays.clone(), &way.opts)?;
     let by_invite = node.handle();
-    connect(&by_invite, server, hints, Duration::from_secs(40)).await?;
-    request.device = device.id();
-    request.device_sig =
-        STANDARD.encode(device.sign(&identity::enrol_binding(&server.to_string(), &by_invite.peer_id.to_string())));
-    enrol(&by_invite, server, &request).await
+    connect_any(&by_invite, way.server, &way.hints, &way.relays, Duration::from_secs(40)).await?;
+    request.device = way.device.id();
+    request.device_sig = STANDARD
+        .encode(way.device.sign(&identity::enrol_binding(&way.server.to_string(), &by_invite.peer_id.to_string())));
+    enrol(&by_invite, way.server, &request).await
 }
 
 /// The server's addresses to keep: what was given, and where the connections to it are.
@@ -465,11 +643,12 @@ fn known_addrs(handle: &Handle, server: PeerId, hints: &[Multiaddr]) -> Vec<Stri
     out
 }
 
-/// Keeps the connection to the server, and says how it is.
+/// Keeps the connection to the server, and says how it is, and where the server is once it is reached.
 async fn keep(
     handle: Handle,
     server: PeerId,
-    hints: Vec<Multiaddr>,
+    hints: Hints,
+    relays: Vec<Multiaddr>,
     out: mpsc::UnboundedSender<ClientEvent>,
     kick: Arc<Notify>,
 ) {
@@ -477,14 +656,18 @@ async fn keep(
     let mut last = String::new();
     let say = |path: &str, error: &str, last: &mut String| {
         let key = format!("{path}|{error}");
-        if *last != key {
-            *last = key;
-            let _ = out.send(ClientEvent::State { path: path.into(), error: error.into() });
+        if *last == key {
+            return false;
         }
+        *last = key;
+        let _ = out.send(ClientEvent::State { path: path.into(), error: error.into() });
+        true
     };
     loop {
         if let Some((path, _)) = handle.status.path_of(&server) {
-            say(path, "", &mut last);
+            if say(path, "", &mut last) {
+                let _ = out.send(ClientEvent::Addrs { addrs: known_addrs(&handle, server, &hints_now(&hints)) });
+            }
             wait = Duration::from_secs(1);
             tokio::select! {
                 () = handle.status.changed.notified() => {}
@@ -494,9 +677,16 @@ async fn keep(
             continue;
         }
         say("connecting", "", &mut last);
-        match connect(&handle, server, &hints, Duration::from_secs(60)).await {
-            Ok(()) => wait = Duration::from_secs(1),
-            Err(e) => {
+        let known = hints_now(&hints);
+        let connecting = connect_any(&handle, server, &known, &relays, Duration::from_secs(90));
+        let tried = tokio::select! {
+            tried = connecting => Some(tried),
+            // A change of network ends this try wherever it is.
+            () = kick.notified() => None,
+        };
+        match tried {
+            Some(Ok(())) | None => wait = Duration::from_secs(1),
+            Some(Err(e)) => {
                 say("offline", &e, &mut last);
                 tokio::select! {
                     () = sleep(wait) => {}
@@ -508,15 +698,144 @@ async fn keep(
     }
 }
 
-/// Carries each connection to the local port to a new stream to the server.
-async fn proxy(listener: TcpListener, handle: Handle, server: PeerId) {
+const FORBIDDEN: &str = "This address is for the WittyMediaServer app on this device only.";
+
+/// Whether a request's `Host` names this computer on this port: `127.0.0.1`, `localhost`, or a name under `.localhost`
+/// (an app may use one for each server, so that each server's cookies stay its own). A page elsewhere can make a browser
+/// send requests to this port under a name of its own, but not under one of these.
+pub fn local_host(host: &str, port: u16) -> bool {
+    let Some((name, p)) = host.rsplit_once(':') else { return false };
+    if p.parse::<u16>().ok() != Some(port) {
+        return false;
+    }
+    if name == "127.0.0.1" || name == "localhost" {
+        return true;
+    }
+    let Some(label) = name.strip_suffix(".localhost") else { return false };
+    !label.is_empty()
+        && label.len() <= 63
+        && label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Checks a request's head for the local port: it is meant for this computer and carries the secret. Returns the head
+/// with the secret taken out (it is between the app and this program, and none of the server's business), or `None`.
+pub fn guard_head(head: &[u8], port: u16, secret: &str) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(head).ok()?;
+    let mut lines = text.split("\r\n");
+    let request_line = lines.next()?;
+    let mut out = String::with_capacity(head.len());
+    out.push_str(request_line);
+    out.push_str("\r\n");
+    let mut host_ok = false;
+    let mut presented: Option<String> = None;
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let (name, value) = line.split_once(':')?;
+        let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
+        match name.as_str() {
+            "host" => host_ok = local_host(value, port),
+            n if n == LOCAL_SECRET_HEADER => {
+                presented = Some(value.to_owned());
+                continue;
+            }
+            "cookie" => {
+                let mut kept = Vec::new();
+                for part in value.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+                    match part.split_once('=') {
+                        Some((k, v)) if k.trim() == LOCAL_SECRET_COOKIE => {
+                            presented.get_or_insert_with(|| v.trim().to_owned());
+                        }
+                        _ => kept.push(part),
+                    }
+                }
+                if !kept.is_empty() {
+                    out.push_str("Cookie: ");
+                    out.push_str(&kept.join("; "));
+                    out.push_str("\r\n");
+                }
+                continue;
+            }
+            _ => {}
+        }
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out.push_str("\r\n");
+    let good = presented.is_some_and(|p| bool::from(p.as_bytes().ct_eq(secret.as_bytes())));
+    (host_ok && good).then(|| out.into_bytes())
+}
+
+/// Carries each request to the local port to a new stream to the server, once it has shown it is the app's.
+async fn proxy(listener: TcpListener, handle: Handle, server: PeerId, secret: Arc<String>) {
+    let port = listener.local_addr().map_or(0, |a| a.port());
     loop {
         let Ok((mut local, _)) = listener.accept().await else { return };
-        let mut control = handle.control.clone();
+        let (mut control, secret) = (handle.control.clone(), secret.clone());
         tokio::spawn(async move {
-            let Ok(stream) = control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await else { return };
+            let Ok(Ok((head, rest))) = timeout(crate::forward::HEAD_WAIT, crate::forward::read_head(&mut local)).await
+            else {
+                return;
+            };
+            let Some(head) = guard_head(&head, port, &secret) else {
+                let answer = format!(
+                    "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FORBIDDEN}",
+                    FORBIDDEN.len()
+                );
+                let _ = local.write_all(answer.as_bytes()).await;
+                return;
+            };
+            let Ok(stream) = control.open_stream(server, StreamProtocol::new(PROTO_HTTP)).await else {
+                let words = "Can't reach your server right now. The app keeps trying.";
+                let answer = format!(
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nX-Witty-Connect-Error: 1\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{words}",
+                    words.len()
+                );
+                let _ = local.write_all(answer.as_bytes()).await;
+                return;
+            };
             let mut remote = stream.compat();
-            let _ = tokio::io::copy_bidirectional(&mut local, &mut remote).await;
+            let _ = crate::forward::pipe(&mut local, &mut remote, &head, &rest).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_this_computer_on_this_port_is_local() {
+        assert!(local_host("127.0.0.1:4000", 4000));
+        assert!(local_host("localhost:4000", 4000));
+        assert!(local_host("home-2.localhost:4000", 4000));
+        assert!(!local_host("127.0.0.1:4001", 4000));
+        assert!(!local_host("127.0.0.1", 4000));
+        assert!(!local_host("example.com:4000", 4000));
+        assert!(!local_host("localhost.example.com:4000", 4000));
+        assert!(!local_host(".localhost:4000", 4000));
+        assert!(!local_host("a.b.localhost:4000", 4000));
+        assert!(!local_host("Home.localhost:4000", 4000));
+    }
+
+    #[test]
+    fn the_secret_is_needed_and_taken_out() {
+        let ok = guard_head(
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nx-witty-connect: s3cret\r\nAccept: */*\r\n\r\n",
+            9,
+            "s3cret",
+        );
+        assert_eq!(ok.as_deref(), Some(&b"GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\nAccept: */*\r\n\r\n"[..]));
+        let cookie =
+            guard_head(b"GET / HTTP/1.1\r\nHost: localhost:9\r\nCookie: wittyconnect=s3cret\r\n\r\n", 9, "s3cret");
+        assert_eq!(cookie.as_deref(), Some(&b"GET / HTTP/1.1\r\nHost: localhost:9\r\n\r\n"[..]));
+        assert_eq!(guard_head(b"GET / HTTP/1.1\r\nHost: localhost:9\r\n\r\n", 9, "s3cret"), None);
+        assert_eq!(
+            guard_head(b"GET / HTTP/1.1\r\nHost: localhost:9\r\nX-Witty-Connect: s3cre\r\n\r\n", 9, "s3cret"),
+            None
+        );
+        assert_eq!(guard_head(b"GET / HTTP/1.1\r\nX-Witty-Connect: s3cret\r\n\r\n", 9, "s3cret"), None);
+        assert_eq!(guard_head(b"GET / HTTP/1.1\r\nbroken line\r\n\r\n", 9, "s3cret"), None);
     }
 }

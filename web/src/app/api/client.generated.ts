@@ -1491,6 +1491,10 @@ export interface P2pNode {
   /** How many devices are connected now. */
   connected: number
   startedAt?: string
+  /** This server lends its connection to others as a relay now. */
+  relayService?: boolean
+  /** What it allows others as a relay, in words, while it lends. */
+  relayOffer?: string
 }
 
 export interface P2pStatus {

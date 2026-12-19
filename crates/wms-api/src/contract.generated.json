@@ -10041,6 +10041,14 @@
           "startedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "relayService": {
+            "type": "boolean",
+            "description": "This server lends its connection to others as a relay now."
+          },
+          "relayOffer": {
+            "type": "string",
+            "description": "What it allows others as a relay, in words, while it lends."
           }
         }
       },

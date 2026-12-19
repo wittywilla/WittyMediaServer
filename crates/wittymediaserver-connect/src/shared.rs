@@ -111,6 +111,10 @@ pub struct Live {
     pub layers: Layers,
     /// A node made for tests: nothing of the public internet.
     pub local: bool,
+    /// What this server lends others as a relay, when it does.
+    pub lending: Option<crate::node::RelayLimits>,
+    /// How the router's IPv6 firewall openings stand.
+    pub pinholes: crate::pinholes::PinholeReport,
 }
 
 /// Shared by every task.
@@ -126,6 +130,20 @@ pub struct Shared {
     pub dirty: tokio::sync::Notify,
     pending: Mutex<HashMap<u64, oneshot::Sender<EnrolAnswer>>>,
     next_ref: AtomicU64,
+    /// Each of the owner's relays' registrations: passes begun, the last one ended and how it went.
+    passes: Mutex<Vec<Passes>>,
+    /// Counts up when a registration ends, for whoever waits on [`Shared::register_now`].
+    pub passed: watch::Sender<u64>,
+    /// Counts up when someone waits on [`Shared::register_now`]: the registrations go at once, without settling.
+    pub asked: watch::Sender<u64>,
+}
+
+/// How registering with one of the owner's relays has gone.
+#[derive(Debug, Clone, Copy, Default)]
+struct Passes {
+    begun: u64,
+    ended: u64,
+    ok: bool,
 }
 
 impl Shared {
@@ -156,12 +174,17 @@ impl Shared {
                 provided: HashSet::new(),
                 layers: Layers::default(),
                 local: false,
+                lending: None,
+                pinholes: crate::pinholes::PinholeReport::default(),
             }),
             counters: Mutex::new(Counters::default()),
             changed: watch::channel(0).0,
             dirty: tokio::sync::Notify::new(),
             pending: Mutex::new(HashMap::new()),
             next_ref: AtomicU64::new(1),
+            passes: Mutex::new(Vec::new()),
+            passed: watch::channel(0).0,
+            asked: watch::channel(0).0,
         })
     }
 
@@ -284,6 +307,74 @@ impl Shared {
             }
         });
         self.poke();
+    }
+
+    /// Starts the count of registrations afresh, for this many of the owner's relays.
+    pub fn reset_passes(&self, relays: usize) {
+        *self.passes.lock().unwrap_or_else(PoisonError::into_inner) = vec![Passes::default(); relays];
+    }
+
+    /// A registration with relay `index` begins. Returns its number.
+    pub fn pass_begins(&self, index: usize) -> u64 {
+        let mut passes = self.passes.lock().unwrap_or_else(PoisonError::into_inner);
+        passes.get_mut(index).map_or(0, |p| {
+            p.begun += 1;
+            p.begun
+        })
+    }
+
+    /// Registration number `pass` with relay `index` ended, and took or didn't.
+    pub fn pass_ends(&self, index: usize, pass: u64, ok: bool) {
+        if let Some(p) = self.passes.lock().unwrap_or_else(PoisonError::into_inner).get_mut(index) {
+            p.ended = p.ended.max(pass);
+            p.ok = ok;
+        }
+        self.passed.send_modify(|n| *n += 1);
+    }
+
+    /// Tells the owner's relays the list of devices as it is now, and waits until they have heard it, or `wait` is up.
+    /// Says whether every one waited for took it: yes when there are none. A relay that doesn't hold this server's
+    /// registration now isn't waited for while another one does: the device comes in through the one that works.
+    /// This is what an invite's answer says as `relayReady`.
+    pub async fn register_now(&self, wait: Duration) -> bool {
+        let working: Vec<bool> = self.live(|l| l.own.iter().map(|o| o.state == "ok").collect());
+        if working.is_empty() {
+            return true;
+        }
+        let any = working.contains(&true);
+        let need: Vec<bool> = working.iter().map(|w| *w || !any).collect();
+        let after: Vec<u64> =
+            self.passes.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|p| p.begun).collect();
+        let mut passed = self.passed.subscribe();
+        self.asked.send_modify(|n| *n += 1);
+        let settled = async {
+            loop {
+                let answer = {
+                    let passes = self.passes.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut ok = true;
+                    let mut done = true;
+                    for (i, needed) in need.iter().enumerate() {
+                        let Some(p) = passes.get(i) else { continue };
+                        if !needed {
+                            continue;
+                        }
+                        if p.ended > after.get(i).copied().unwrap_or(0) {
+                            ok &= p.ok;
+                        } else {
+                            done = false;
+                        }
+                    }
+                    done.then_some(ok)
+                };
+                if let Some(ok) = answer {
+                    return ok;
+                }
+                if passed.changed().await.is_err() {
+                    return false;
+                }
+            }
+        };
+        tokio::time::timeout(wait, settled).await.unwrap_or(false)
     }
 
     /// The IDs a registration lists: the devices, the open invites' keys and the waiting codes' keys.

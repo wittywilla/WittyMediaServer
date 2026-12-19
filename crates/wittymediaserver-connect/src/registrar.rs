@@ -188,20 +188,40 @@ pub async fn keep_registered(
                 }
             });
             handle.status.changed.notify_one();
+            // Nobody waits for a relay that can't be read.
+            shared.pass_ends(index, u64::MAX, false);
             return;
         }
     };
     let mut changes = shared.changed.subscribe();
+    let mut asked = shared.asked.subscribe();
     let mut unreachable_before: Option<Duration> = None;
     loop {
+        asked.mark_unchanged();
+        let number = shared.pass_begins(index);
         let pass = register_once(&shared, &handle, index, &addr, relay, &key).await;
+        shared.pass_ends(index, number, pass.ok);
         let wait = next_wait(&pass, unreachable_before);
         unreachable_before = (pass.reason == "unreachable").then_some(wait);
         let last_reason = pass.reason.clone();
         let due = Instant::now() + wait;
+        // Someone asked while that pass was going: the list they want heard may have come after it.
+        if asked.has_changed().unwrap_or(false) && !stuck(&last_reason) {
+            continue;
+        }
         loop {
             tokio::select! {
                 () = sleep_until(due) => break,
+                // Someone waits for the relays to hear the list: no settling.
+                changed = asked.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    if stuck(&last_reason) {
+                        continue;
+                    }
+                    break;
+                }
                 changed = changes.changed() => {
                     if changed.is_err() {
                         return;
@@ -211,7 +231,10 @@ pub async fn keep_registered(
                     if stuck(&last_reason) || last_reason == "busy" {
                         continue;
                     }
-                    sleep(SETTLE).await;
+                    tokio::select! {
+                        () = sleep(SETTLE) => {}
+                        _ = asked.changed() => {}
+                    }
                     break;
                 }
             }

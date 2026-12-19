@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest, UploadForCommandQuery};
-use wms_api::server::ScreensApi;
+use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
 use wms_screens::{Ask, Error, Rendered};
 
@@ -74,8 +74,21 @@ impl App {
                 };
                 serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
             }
+            "sessions.endOthers" => {
+                let ended = self.delete_other_sessions(caller.clone()).await?.into_value().ended;
+                let words = match ended {
+                    0 => "You weren't signed in anywhere else.".to_owned(),
+                    1 => "Signed out on 1 other device.".to_owned(),
+                    n => format!("Signed out on {n} other devices."),
+                };
+                serde_json::to_value(witty_screens::Answer::refresh().with_message(words, "success"))
+                    .map_err(|e| Problem::internal(&e))
+            }
             // The server's own areas' commands, declared with the screens; each handler checks permission again.
-            op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body).await,
+            op if wms_admin_screens::is_command(op) && op.starts_with("admin.") => {
+                self.admin_command(caller, op, body).await
+            }
+            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body).await,
             // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),

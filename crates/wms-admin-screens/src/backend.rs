@@ -52,8 +52,26 @@ pub enum Read {
     NotificationChoices,
     /// This administrator's own notifications.
     Notifications,
-    /// Everyone's accounts, for choosing who an invitation is for.
+    /// The accounts this person looks after, and their own. An administrator's are everyone's.
     Accounts,
+    /// The person asking.
+    Me,
+    /// The devices this person is signed in on. An administrator's are everyone's.
+    Sessions,
+    /// Whether this person signs in with a code as well, and how many recovery codes are left.
+    TwoFactor,
+    /// What an account is limited to, by its id.
+    Limits(String),
+    /// An account's screen time today, by its id.
+    ScreenTime(String),
+    /// The libraries this person may see.
+    Libraries,
+    /// Whether private connections are on.
+    P2pInfo,
+    /// The Legal page: its sections and the privacy list.
+    Legal,
+    /// The short legal notices shown beside content.
+    Notices,
 }
 
 /// Why a question wasn't answered.

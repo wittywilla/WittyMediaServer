@@ -46,6 +46,11 @@ pub(crate) fn text(id: &str, role: &str, words: &str) -> Section {
     section(id, "Text", json!({"text": words, "role": role, "format": "plain"}))
 }
 
+/// Text with **bold**, links and bullets.
+pub(crate) fn markdown(id: &str, words: &str) -> Section {
+    section(id, "Text", json!({"text": words, "role": "body", "format": "markdown"}))
+}
+
 /// A heading above a group of sections.
 pub(crate) fn heading(id: &str, words: &str) -> Section {
     text(id, "heading", words)

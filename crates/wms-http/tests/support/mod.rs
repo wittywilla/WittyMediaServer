@@ -161,7 +161,7 @@ impl Server {
         let keep = kept.clone();
         let server = Server::start_app(false, None, with_diag, areas, move |app| {
             *keep.lock().unwrap() = Some(app.clone());
-            app.admin_screens()
+            app.server_screens()
         })
         .await;
         let app = kept.lock().unwrap().take().unwrap();

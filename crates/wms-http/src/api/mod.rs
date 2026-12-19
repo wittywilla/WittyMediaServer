@@ -29,6 +29,7 @@ mod settings;
 mod syncplay;
 mod tasks;
 mod update;
+mod you;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

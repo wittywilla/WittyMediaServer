@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Health and the system: whether the server and its drives are well, what it runs on and what it is doing now.
+//! Health and the system: whether the server and its drives are well, what it runs on and what it is doing now. Its
+//! other tabs are the Legal page and the short legal notices the apps show beside content.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
 
 use serde_json::json;
 use witty_client_api::types::{BackupView, CrashList, LogSummary, MetricsNow, RemoteView, SystemFacts, UpdateStatus};
@@ -78,7 +83,131 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         json!({}),
         "No hardware encoders were found.",
     ));
-    document(ID, TITLE, "chart", s)
+    let parts = vec![
+        ("health", "Health", s),
+        ("legal", "Legal", legal(backend, ask).await),
+        ("notices", "Notices", notices(backend, ask).await),
+    ];
+    document(ID, TITLE, "chart", vec![tabs("parts", parts)])
+}
+
+/// One heading of the Legal page.
+#[derive(Deserialize)]
+struct LegalSection {
+    id: String,
+    title: String,
+    body: Vec<String>,
+}
+
+/// One outside service on the privacy list.
+#[derive(Deserialize)]
+struct Service {
+    name: String,
+    gets: String,
+    when: String,
+    control: String,
+}
+
+/// The Legal page.
+#[derive(Deserialize)]
+struct Legal {
+    updated: String,
+    sections: Vec<LegalSection>,
+    services: Vec<Service>,
+}
+
+/// One short notice.
+#[derive(Deserialize)]
+struct Notice {
+    text: String,
+    section: String,
+}
+
+/// The short notices.
+#[derive(Deserialize)]
+struct Notices {
+    ack: String,
+    notices: BTreeMap<String, Notice>,
+}
+
+/// A paragraph of the Legal page as markdown: what the project's owner still has to fill in is said so.
+fn paragraph(p: &str) -> String {
+    p.replace("[[FILL IN:", "[To be filled in:").replace("]]", "]")
+}
+
+/// The Legal page: terms, who is responsible for what, what leaves this server, and the notices the law or a licence
+/// asks for.
+async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
+    let l: Legal = match get(backend, &ask.viewer, Read::Legal).await {
+        Ok(l) => l,
+        Err(fault) => return vec![notice("legal-failed", "warning", "The Legal page can't be shown", fault.words())],
+    };
+    let mut s = vec![text(
+        "legal-about",
+        "body",
+        "Terms of use, who's responsible for what, what leaves this server, and the notices the law or a licence asks for.",
+    )];
+    for section in &l.sections {
+        s.push(heading(&format!("legal-{}-title", section.id), &section.title));
+        let body: Vec<String> = section.body.iter().map(|p| paragraph(p)).collect();
+        s.push(markdown(&format!("legal-{}", section.id), &body.join("\n\n")));
+        if section.id == "privacy" && !l.services.is_empty() {
+            let rows: Vec<String> = l
+                .services
+                .iter()
+                .map(|v| format!("- **{}**: receives {}. When: {}. {}", v.name, v.gets, v.when, v.control))
+                .collect();
+            s.push(heading("legal-services-title", "Outside services and what each one receives"));
+            s.push(markdown("legal-services", &rows.join("\n")));
+        }
+    }
+    s.push(text(
+        "legal-updated",
+        "caption",
+        &format!("Last changed {}. This page is plain-language information, not legal advice.", l.updated),
+    ));
+    s
+}
+
+/// The short notices the apps show beside content, each with the part of the Legal page it points to, and what an
+/// administrator agrees to when the server is set up.
+async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
+    let n: Notices = match get(backend, &ask.viewer, Read::Notices).await {
+        Ok(n) => n,
+        Err(fault) => return vec![notice("notices-failed", "warning", "The notices can't be shown", fault.words())],
+    };
+    let mut s = vec![
+        text(
+            "notices-about",
+            "body",
+            "These short notes are shown beside what they are about, in every app. Each points to a part of the Legal page.",
+        ),
+        heading("notices-ack-title", "What you agreed to when the server was set up"),
+        text("notices-ack", "body", &n.ack),
+    ];
+    for (kind, note) in &n.notices {
+        s.push(notice(&format!("notice-{kind}"), "info", &format!("Beside {}", words_of(kind)), &note.text));
+        s.push(text(
+            &format!("notice-{kind}-see"),
+            "caption",
+            &format!("More under \"{}\" on the Legal tab.", note.section),
+        ));
+    }
+    s
+}
+
+/// A notice's kind in words: `searchResults` is "search results".
+fn words_of(kind: &str) -> String {
+    let mut out = String::new();
+    for c in kind.chars() {
+        if c.is_ascii_uppercase() {
+            out.push(' ');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Every check there is, from what each area says. An area the server runs without is left out.

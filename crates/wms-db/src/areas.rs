@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(steps_of(&c, CORE), core_area().steps.len() as i64);
         assert_eq!(steps_of(&c, "mine"), 2);
         c.execute("INSERT INTO a (x) VALUES (1)", []).expect("the newest columns are there");
-        let id: i64 = c.query_row("PRAGMA application_id", [], |r| r.get(0)).expect("id");
+        let id: i32 = c.query_row("PRAGMA application_id", [], |r| r.get(0)).expect("id");
         assert_eq!(id, APPLICATION_ID);
         assert_eq!(
             newest(&[mine]),

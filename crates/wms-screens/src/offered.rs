@@ -24,8 +24,8 @@ struct State {
 #[derive(Default)]
 struct Page {
     ops: HashSet<String>,
-    /// Each upload action's name, and the most megabytes it takes.
-    uploads: HashMap<String, u64>,
+    /// Each upload action, by its name.
+    uploads: HashMap<String, crate::UploadAction>,
 }
 
 impl Offered {
@@ -34,7 +34,10 @@ impl Offered {
         let (mut found, mut uploads) = (Vec::new(), Vec::new());
         crate::commands(page, &mut found);
         crate::uploads(page, &mut uploads);
-        let offered = Page { ops: found.into_iter().collect(), uploads: uploads.into_iter().collect() };
+        let offered = Page {
+            ops: found.into_iter().collect(),
+            uploads: uploads.into_iter().map(|u| (u.name.clone(), u)).collect(),
+        };
         let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let key = (session, screen.to_owned());
         if s.ops.insert(key.clone(), offered).is_none() {
@@ -52,9 +55,9 @@ impl Offered {
         s.ops.get(&(session, screen.to_owned())).is_some_and(|p| p.ops.contains(op))
     }
 
-    pub fn upload(&self, session: i64, screen: &str, name: &str) -> Option<u64> {
+    pub fn upload(&self, session: i64, screen: &str, name: &str) -> Option<crate::UploadAction> {
         let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        s.ops.get(&(session, screen.to_owned())).and_then(|p| p.uploads.get(name).copied())
+        s.ops.get(&(session, screen.to_owned())).and_then(|p| p.uploads.get(name).cloned())
     }
 
     pub fn forget(&self, session: i64) {

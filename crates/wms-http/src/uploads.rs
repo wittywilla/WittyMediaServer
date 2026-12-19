@@ -3,93 +3,173 @@
 
 //! Files sent for a page's upload action: `POST /api/v2/uploads?action=<screen>/<name>`.
 //!
-//! The page last sent to the person for that screen has to have offered an upload action of that name, and its `maxMb`
-//! is the most it takes. What arrives is handed to the area the action is for, which keeps it where it belongs, and
-//! the answer is an id. The action's command is then run with that id as `params.upload`, and takes it once, within an
-//! hour, for the same person and the same action.
+//! The page last sent to the person for that screen has to have offered an upload action of that name. Its `accept`
+//! says which types it takes (415 otherwise) and its `maxMb` is the most it takes, checked on the body as it arrives.
+//! The file is written to a temporary folder as it comes, never held in memory, and the answer is a ticket. The
+//! action's command is then run with that ticket as `params.upload`: the ticket is checked before the command runs,
+//! and works once, within an hour, for the same account and the same command. The file is deleted when the command is
+//! done with it, or after the hour.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::{
-    body::Body,
     extract::{Request, State},
     middleware::Next,
     response::{IntoResponse, Response},
 };
 use http::{HeaderValue, Method, StatusCode, header};
-use wms_api::{Host, OPERATIONS, Problem};
+use tempfile::{NamedTempFile, TempDir};
+use tokio::io::AsyncWriteExt;
+use wms_api::{Host, OPERATIONS, Problem, rt::Upload};
 
 use crate::App;
 
-/// How long an upload waits for its command.
-const WAIT: Duration = Duration::from_secs(3600);
+/// How long a file waits for its command.
+pub(crate) const KEPT: Duration = Duration::from_secs(3600);
+/// How many files one account can have waiting.
+const PER_ACCOUNT: usize = 4;
+/// How many files can wait in all.
+const IN_ALL: usize = 64;
+/// How long a sender may go without sending anything.
+const SILENT: Duration = Duration::from_secs(60);
+/// How much of a refused file's body is read and thrown away, so the answer reaches the sender.
+const DRAIN: usize = 16 << 20;
 
-/// The most uploads that wait at once. The oldest goes first.
-const MOST_WAITING: usize = 64;
+/// The files waiting, each under a ticket that only its account can take it with, for the command it was sent for.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Uploads(Arc<Mutex<State>>);
 
-/// The uploads that wait for their command.
-#[derive(Clone, Default)]
-pub(crate) struct Uploads(Arc<Mutex<HashMap<String, Kept>>>);
+#[derive(Debug, Default)]
+struct State {
+    /// Made when the first file comes, in the system's place for temporary files, and gone with the server.
+    dir: Option<TempDir>,
+    waiting: HashMap<String, Waiting>,
+}
 
-impl std::fmt::Debug for Uploads {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner).len();
-        f.debug_struct("Uploads").field("waiting", &waiting).finish()
+#[derive(Debug)]
+struct Waiting {
+    account: i64,
+    op: String,
+    file: NamedTempFile,
+    until: Instant,
+}
+
+/// A file a command took: it's deleted when this is dropped.
+#[derive(Debug)]
+pub(crate) struct Taken {
+    file: NamedTempFile,
+    pub size: u64,
+}
+
+impl Taken {
+    pub fn path(&self) -> &Path {
+        self.file.path()
     }
 }
 
-struct Kept {
-    session: i64,
-    action: String,
-    /// What the area made of it, such as a backup's file name.
-    value: String,
-    at: Instant,
+/// Why a file can't be kept.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    /// This account already has as many waiting as it may, or too many wait in all.
+    TooMany,
+    Io(std::io::Error),
 }
 
 impl Uploads {
-    /// Keeps what an upload became until its command takes it, and answers its id.
-    fn keep(&self, session: i64, action: &str, value: String) -> Result<String, Problem> {
-        let mut bytes = [0u8; 16];
-        getrandom::fill(&mut bytes).map_err(|e| Problem::internal(&e))?;
-        let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|_, k| k.at.elapsed() < WAIT);
-        while kept.len() >= MOST_WAITING {
-            let Some(oldest) = kept.iter().min_by_key(|(_, k)| k.at).map(|(id, _)| id.clone()) else { break };
-            kept.remove(&oldest);
+    /// A new empty file to write an upload into, in the uploads folder. Old files go first, and an account with too
+    /// many waiting (or a server with too many) is refused.
+    pub fn file(&self, account: i64) -> Result<NamedTempFile, Refused> {
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        s.waiting.retain(|_, w| w.until > now);
+        if s.waiting.values().filter(|w| w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL {
+            return Err(Refused::TooMany);
         }
-        kept.insert(id.clone(), Kept { session, action: action.to_owned(), value, at: Instant::now() });
-        Ok(id)
+        if s.dir.is_none() {
+            s.dir = Some(tempfile::Builder::new().prefix("wms-uploads-").tempdir().map_err(Refused::Io)?);
+        }
+        let dir: PathBuf = s.dir.as_ref().map(|d| d.path().to_owned()).unwrap_or_default();
+        drop(s);
+        NamedTempFile::new_in(dir).map_err(Refused::Io)
     }
 
-    /// What upload `id` became, once: only for the session that sent it, for the same action, within the hour.
-    pub(crate) fn take(&self, session: i64, action: &str, id: &str) -> Option<String> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|_, k| k.at.elapsed() < WAIT);
-        let good = kept.get(id).is_some_and(|k| k.session == session && k.action == action);
-        if good { kept.remove(id).map(|k| k.value) } else { None }
+    /// Keeps a written file for its command, and answers its ticket.
+    pub fn keep(&self, account: i64, op: &str, file: NamedTempFile) -> Result<String, Refused> {
+        let mut bytes = [0u8; 24];
+        getrandom::fill(&mut bytes).map_err(|e| Refused::Io(std::io::Error::other(e.to_string())))?;
+        let ticket: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        s.waiting.retain(|_, w| w.until > Instant::now());
+        if s.waiting.values().filter(|w| w.account == account).count() >= PER_ACCOUNT || s.waiting.len() >= IN_ALL {
+            return Err(Refused::TooMany);
+        }
+        s.waiting.insert(ticket.clone(), Waiting { account, op: op.to_owned(), file, until: Instant::now() + KEPT });
+        Ok(ticket)
+    }
+
+    /// Takes a waiting file, once: only for the account that sent it, and only for the command it was sent for.
+    pub fn take(&self, account: i64, op: &str, ticket: &str) -> Option<Taken> {
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        s.waiting.retain(|_, w| w.until > now);
+        let fits = s.waiting.get(ticket).is_some_and(|w| w.account == account && w.op == op);
+        if !fits {
+            return None;
+        }
+        let w = s.waiting.remove(ticket)?;
+        let size = w.file.as_file().metadata().map_or(0, |m| m.len());
+        Some(Taken { file: w.file, size })
+    }
+}
+
+/// The answer to too many files waiting.
+fn too_many() -> Problem {
+    Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many files are waiting")
+        .detail("Finish what the files sent already are for, or wait an hour.")
+}
+
+fn refused(r: Refused) -> Problem {
+    match r {
+        Refused::TooMany => too_many(),
+        Refused::Io(e) => Problem::internal(&e),
     }
 }
 
 /// Takes an upload before the router does: the generated routes can only hand a handler a JSON body, and this one is a
-/// file of any size, written where it belongs as it arrives.
+/// file of any size, written to disk as it arrives.
 pub(crate) async fn before_router(State(app): State<App>, request: Request, next: Next) -> Response {
     if request.method() != Method::POST || !request.uri().path().ends_with("/uploads") {
         return next.run(request).await;
     }
-    app.receive(request).await.unwrap_or_else(IntoResponse::into_response)
+    let (parts, body) = request.into_parts();
+    let length = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let kind = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let mut upload = Upload::of(kind, body, length, SILENT);
+    match app.receive(&parts, &mut upload).await {
+        Ok(answer) => answer,
+        Err(problem) => {
+            // Whatever the reason, what is left of the body is read first, or the connection is closed after the answer.
+            let all = upload.drain(DRAIN).await;
+            let mut answer = problem.into_response();
+            if !all {
+                answer.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
+            }
+            answer
+        }
+    }
 }
 
 impl App {
-    async fn receive(&self, request: Request) -> Result<Response, Problem> {
-        let (parts, body) = request.into_parts();
+    async fn receive(&self, parts: &http::request::Parts, upload: &mut Upload) -> Result<Response, Problem> {
         let operation = OPERATIONS
             .iter()
             .find(|o| o.id == "uploadForCommand")
             .ok_or_else(|| Problem::internal(&"no upload operation"))?;
-        let caller = self.authorize(operation, &parts).await?;
+        let caller = self.authorize(operation, parts).await?;
         let viewer = caller.viewer()?;
         let action = parts.uri.query().and_then(|q| query_value(q, "action")).unwrap_or_default();
         let Some((screen, name)) = action.rsplit_once('/').filter(|(s, n)| !s.is_empty() && !n.is_empty()) else {
@@ -97,41 +177,36 @@ impl App {
                 .detail("`action` is the page and the upload's name: <screen>/<name>.")
                 .field("/action"));
         };
-        let Some(most_mb) = self.screens.upload_limit(viewer.session, screen, name) else {
+        let Some(offered) = self.screens.upload_offered(viewer.session, screen, name) else {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this upload")
                 .detail("Ask for the page again: the upload has to be on the page this device was last sent."));
         };
-        let most = most_mb.saturating_mul(1 << 20);
-        let length: Option<u64> =
-            parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
-        if length.is_some_and(|n| n > most) {
-            return Err(too_large(most_mb));
+        if !offered.takes(&upload.kind) {
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "This kind of file isn't taken here",
+            )
+            .detail(format!("Send one of: {}.", offered.accept.join(", "))));
         }
-        let value = self.upload_for(&caller, screen, name, body, length, most).await?;
-        let id = self.uploads.keep(viewer.session, &action, value)?;
-        let json = serde_json::json!({ "upload": id });
+        // Too much is refused here when the request says so, and on the body as it arrives when it doesn't.
+        let most = usize::try_from(offered.max_bytes).unwrap_or(usize::MAX);
+        upload.at_most(most).map_err(|_| too_large(offered.max_mb()))?;
+        let account = viewer.account.id;
+        let file = self.uploads.file(account).map_err(refused)?;
+        let mut out = tokio::fs::File::from_std(file.reopen().map_err(|e| Problem::internal(&e))?);
+        let big = |p: Problem| if p.status() == 413 { too_large(offered.max_mb()) } else { p };
+        while let Some(piece) = upload.chunk().await.map_err(big)? {
+            out.write_all(&piece).await.map_err(|e| Problem::internal(&e))?;
+        }
+        out.flush().await.map_err(|e| Problem::internal(&e))?;
+        drop(out);
+        let ticket = self.uploads.keep(account, &offered.op, file).map_err(refused)?;
+        let json = serde_json::json!({ "upload": ticket });
         let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
         answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(answer)
-    }
-
-    /// Hands an upload's bytes to the area its action is for, and answers what it made of them.
-    async fn upload_for(
-        &self,
-        caller: &crate::Caller,
-        screen: &str,
-        name: &str,
-        body: Body,
-        length: Option<u64>,
-        most: u64,
-    ) -> Result<String, Problem> {
-        match (screen, name) {
-            (wms_admin_screens::BACKUP_SCREEN, wms_admin_screens::BACKUP_UPLOAD) => {
-                self.receive_backup(caller, body, length, most).await
-            }
-            _ => Err(Problem::not_found().detail("Nothing takes this upload.")),
-        }
     }
 }
 
@@ -173,6 +248,7 @@ fn unescape(text: &str) -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     #[test]
     fn a_query_value_is_read_back() {
@@ -187,12 +263,63 @@ mod tests {
     }
 
     #[test]
-    fn an_upload_is_taken_once_by_whoever_sent_it_for_its_action() {
+    fn a_file_is_taken_once_by_its_account_for_its_command() {
         let uploads = Uploads::default();
-        let id = uploads.keep(7, "admin/backup/backup-file", "a.zip".into()).unwrap();
-        assert_eq!(uploads.take(8, "admin/backup/backup-file", &id), None);
-        assert_eq!(uploads.take(7, "admin/logs/other", &id), None);
-        assert_eq!(uploads.take(7, "admin/backup/backup-file", &id).as_deref(), Some("a.zip"));
-        assert_eq!(uploads.take(7, "admin/backup/backup-file", &id), None);
+        let mut file = uploads.file(1).unwrap();
+        file.write_all(b"hello").unwrap();
+        let path = file.path().to_owned();
+        let ticket = uploads.keep(1, "backup.restore", file).unwrap();
+        assert!(uploads.take(2, "backup.restore", &ticket).is_none(), "another account can't");
+        assert!(uploads.take(1, "other.op", &ticket).is_none(), "another command can't");
+        let taken = uploads.take(1, "backup.restore", &ticket).unwrap();
+        assert_eq!(taken.size, 5);
+        assert!(uploads.take(1, "backup.restore", &ticket).is_none(), "only once");
+        drop(taken);
+        assert!(!path.exists(), "the file goes when its command is done with it");
+    }
+
+    #[test]
+    fn an_account_has_only_a_few_waiting() {
+        let uploads = Uploads::default();
+        for _ in 0..PER_ACCOUNT {
+            let file = uploads.file(1).unwrap();
+            uploads.keep(1, "x", file).unwrap();
+        }
+        assert!(matches!(uploads.file(1), Err(Refused::TooMany)));
+        assert!(uploads.file(2).is_ok());
+    }
+
+    #[test]
+    fn only_so_many_wait_in_all() {
+        let uploads = Uploads::default();
+        for account in 0..IN_ALL as i64 {
+            let file = uploads.file(account).unwrap();
+            uploads.keep(account, "x", file).unwrap();
+        }
+        assert!(matches!(uploads.file(1000), Err(Refused::TooMany)));
+    }
+
+    #[test]
+    fn a_file_waits_an_hour_and_is_then_deleted() {
+        let uploads = Uploads::default();
+        let file = uploads.file(1).unwrap();
+        let path = file.path().to_owned();
+        let ticket = uploads.keep(1, "x", file).unwrap();
+        for w in uploads.0.lock().unwrap().waiting.values_mut() {
+            w.until = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+        }
+        assert!(uploads.take(1, "x", &ticket).is_none(), "too late");
+        assert!(!path.exists(), "an old file is deleted");
+    }
+
+    #[test]
+    fn files_sit_in_a_temporary_folder_of_their_own() {
+        let uploads = Uploads::default();
+        let file = uploads.file(1).unwrap();
+        let parent = file.path().parent().unwrap().to_owned();
+        drop(file);
+        assert!(parent.file_name().unwrap().to_string_lossy().starts_with("wms-uploads-"));
+        drop(uploads);
+        assert!(!parent.exists(), "the folder goes with the server");
     }
 }

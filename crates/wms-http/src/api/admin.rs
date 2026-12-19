@@ -213,18 +213,25 @@ impl App {
         caller: &Caller,
         op: &str,
         request: &CommandRequest,
+        upload: Option<&crate::uploads::Taken>,
     ) -> Result<Value, Problem> {
         if !caller.viewer()?.is_admin() {
             return Err(Problem::forbidden());
         }
-        let answer = match self.run_admin(caller, op, request).await {
+        let answer = match self.run_admin(caller, op, request, upload).await {
             Ok(answer) => answer,
             Err(p) => answer_or_problem(op, p)?,
         };
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
     }
 
-    async fn run_admin(&self, caller: &Caller, op: &str, request: &CommandRequest) -> Result<Answer, Problem> {
+    async fn run_admin(
+        &self,
+        caller: &Caller,
+        op: &str,
+        request: &CommandRequest,
+        upload: Option<&crate::uploads::Taken>,
+    ) -> Result<Answer, Problem> {
         let empty = Map::new();
         let form = Form(request.params.as_ref().unwrap_or(&empty));
         let c = caller.clone();
@@ -245,7 +252,7 @@ impl App {
                 self.change_settings(c, change).await?;
                 Ok(done("The parents' PIN was taken away."))
             }
-            op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form).await,
+            op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,
             op if op.starts_with("admin.update.") => {
                 match op {
@@ -304,6 +311,7 @@ impl App {
         op: &str,
         request: &CommandRequest,
         form: &Form<'_>,
+        upload: Option<&crate::uploads::Taken>,
     ) -> Result<Answer, Problem> {
         match op {
             "admin.backup.run" => {
@@ -345,17 +353,10 @@ impl App {
                 Ok(done("The schedule was saved."))
             }
             "admin.backup.check" => {
-                // A backup just sent by the page's upload, or one of those in the folder.
-                let file = match form.typed("upload") {
-                    Some(id) => {
-                        let action =
-                            format!("{}/{}", wms_admin_screens::BACKUP_SCREEN, wms_admin_screens::BACKUP_UPLOAD);
-                        let session = c.viewer()?.session;
-                        self.uploads.take(session, &action, &id).ok_or_else(|| {
-                            Problem::new(StatusCode::GONE, "upload_gone", "That file isn't here any more")
-                                .detail("Send it again: a file waits an hour, and is used once.")
-                        })?
-                    }
+                // A backup just sent by the page's upload, which the backups folder takes its own copy of, or one of
+                // those in the folder.
+                let file = match upload {
+                    Some(sent) => self.keep_backup(&c, sent).await?,
                     None => form.text("file").unwrap_or_default(),
                 };
                 let inspect: BackupInspect = body(json!({"file": file, "password": form.typed("password")}))?;

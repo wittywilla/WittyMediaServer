@@ -364,6 +364,62 @@ async fn a_backup_is_sent_through_the_upload_and_checked_once() {
 }
 
 #[tokio::test]
+async fn an_upload_of_the_wrong_type_is_refused_and_the_answer_is_read() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let bare = token.trim_start_matches("Bearer ");
+    let upload = "/api/v2/uploads?action=admin%2Fbackup%2Fbackup-file";
+    assert_eq!(page(&server, &token, "admin/backup").await.0, StatusCode::OK);
+    // A body that is not taken is answered, and the answer arrives whole.
+    let big = "x".repeat(2 << 20);
+    let (status, _, body) = server.raw("POST", upload, Some(bare), Some(("text/html", big.as_str()))).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{body}");
+    assert!(body.contains("wrong_type"), "{body}");
+    // A file ending in the page's list takes what is not named better.
+    let (status, _, body) =
+        server.raw("POST", upload, Some(bare), Some(("application/octet-stream; charset=x", "zip"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[tokio::test]
+async fn only_a_few_files_wait_for_an_account() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let bare = token.trim_start_matches("Bearer ");
+    let upload = "/api/v2/uploads?action=admin%2Fbackup%2Fbackup-file";
+    assert_eq!(page(&server, &token, "admin/backup").await.0, StatusCode::OK);
+    for _ in 0..4 {
+        let (status, _, body) = server.raw("POST", upload, Some(bare), Some(("application/zip", "a"))).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let (status, _, body) = server.raw("POST", upload, Some(bare), Some(("application/zip", "a"))).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains("too_many"), "{body}");
+}
+
+#[tokio::test]
+async fn a_wrong_or_other_commands_ticket_is_gone_before_the_command_runs() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let bare = token.trim_start_matches("Bearer ");
+    let upload = "/api/v2/uploads?action=admin%2Fbackup%2Fbackup-file";
+    assert_eq!(page(&server, &token, "admin/backup").await.0, StatusCode::OK);
+    let (_, _, body) = server.raw("POST", upload, Some(bare), Some(("application/zip", "not a real backup"))).await;
+    let id = serde_json::from_str::<Value>(&body).unwrap()["upload"].as_str().unwrap().to_owned();
+    // A ticket nobody made, and the ticket of another command: refused before either command runs.
+    for (op, ticket) in [("admin.backup.check", "nonsense"), ("admin.confirm", id.as_str())] {
+        let params = json!({"upload": ticket, "password": "wrong"});
+        let (status, body) = command(&server, &token, op, "admin/backup", None, params).await;
+        assert_eq!(status, StatusCode::GONE, "{body}");
+        assert!(body.contains("upload_gone"), "{body}");
+    }
+    // The other command did not use it up.
+    let params = json!({"name": "backup-file", "upload": id});
+    let (status, body) = command(&server, &token, "admin.backup.check", "admin/backup", None, params).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
 async fn the_areas_commands_reach_their_handlers() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;

@@ -288,7 +288,13 @@ impl Screens {
     /// The most megabytes the upload action `name` takes, when the page last sent to this session for `screen` offered
     /// one of that name.
     pub fn upload_limit(&self, session: i64, screen: &str, name: &str) -> Option<u64> {
-        self.0.offered.upload(session, screen, name)
+        self.upload_offered(session, screen, name).map(|u| u.max_mb())
+    }
+
+    /// The upload action `name` the page last sent to this session for `screen` (or the menu) offered: its command,
+    /// the types it takes and its size.
+    pub fn upload_offered(&self, session: i64, screen: &str, name: &str) -> Option<UploadAction> {
+        self.0.offered.upload(session, screen, name).or_else(|| self.0.offered.upload(session, MENU, name))
     }
 
     /// Forgets what a session was offered, when it ends.
@@ -365,16 +371,61 @@ fn commands(json: &Value, into: &mut Vec<String>) {
     });
 }
 
-/// The upload actions a rendered page offers: each one's name, and the most megabytes it takes.
-fn uploads(json: &Value, into: &mut Vec<(String, u64)>) {
+/// An upload a page offered: its name on the page, the command that takes the file, and what it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UploadAction {
+    /// Its name on its page.
+    pub name: String,
+    /// The command that's run with the file.
+    pub op: String,
+    /// The types it takes (`image/png`, `image/*`, `.srt`); none means any.
+    pub accept: Vec<String>,
+    /// The most it takes.
+    pub max_bytes: u64,
+}
+
+impl UploadAction {
+    /// Whether a file sent as this type is one it takes. A file ending (`.zip`) can't be told from a type, so it takes
+    /// what isn't named any better: `application/octet-stream`.
+    pub fn takes(&self, kind: &str) -> bool {
+        let kind = kind.to_ascii_lowercase();
+        self.accept.is_empty()
+            || self.accept.iter().any(|t| {
+                let t = t.to_ascii_lowercase();
+                t == kind
+                    || t == "*/*"
+                    || t.strip_suffix("/*").is_some_and(|major| kind.split('/').next() == Some(major))
+                    || (t.starts_with('.') && kind == "application/octet-stream")
+            })
+    }
+
+    /// The most megabytes it takes, rounded down.
+    pub fn max_mb(&self) -> u64 {
+        self.max_bytes >> 20
+    }
+}
+
+/// The upload actions a rendered page offers.
+fn uploads(json: &Value, into: &mut Vec<UploadAction>) {
     walk(json, &mut |m| {
-        if m.get("type").and_then(Value::as_str) == Some("upload")
-            && let Some(params) = m.get("params").and_then(Value::as_object)
-            && let Some(name) = params.get("name").and_then(Value::as_str).filter(|n| !n.is_empty())
-        {
-            let most = params.get("maxMb").and_then(Value::as_u64).unwrap_or(0);
-            into.push((name.to_owned(), most));
+        if m.get("type").and_then(Value::as_str) != Some("upload") {
+            return;
         }
+        let params = m.get("params");
+        let text = |key: &str| params.and_then(|p| p.get(key)).and_then(Value::as_str).unwrap_or_default();
+        let (name, op) = (text("name"), m.get("op").and_then(Value::as_str).unwrap_or_default());
+        if name.is_empty() || op.is_empty() {
+            return;
+        }
+        let accept = match params.and_then(|p| p.get("accept")) {
+            Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+            Some(Value::String(one)) => one.split(',').map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).collect(),
+            _ => Vec::new(),
+        };
+        let mb = params.and_then(|p| p.get("maxMb")).and_then(Value::as_f64).unwrap_or(8.0);
+        // A negative size is nothing.
+        let max_bytes = (mb.max(0.0) * 1024.0 * 1024.0) as u64;
+        into.push(UploadAction { name: name.to_owned(), op: op.to_owned(), accept, max_bytes });
     });
 }
 
@@ -423,7 +474,30 @@ mod tests {
         assert_eq!(found, ["backup.check", "x.y"]);
         let mut named = Vec::new();
         uploads(&page, &mut named);
-        assert_eq!(named, [("backup-file".to_owned(), 512)]);
+        assert_eq!(named.len(), 1);
+        let up = &named[0];
+        assert_eq!((up.name.as_str(), up.op.as_str(), up.max_bytes), ("backup-file", "backup.check", 512 << 20));
+    }
+
+    #[test]
+    fn an_upload_takes_the_types_its_page_named() {
+        let page = json!({"action": {"type": "upload", "op": "x.y",
+            "params": {"name": "n", "accept": ["application/zip", "image/*", ".srt"], "maxMb": 2}}});
+        let mut named = Vec::new();
+        uploads(&page, &mut named);
+        let up = &named[0];
+        assert_eq!(up.max_bytes, 2 << 20);
+        assert!(up.takes("application/zip") && up.takes("IMAGE/png") && up.takes("application/octet-stream"));
+        assert!(!up.takes("text/html") && !up.takes("audio/mpeg"));
+        let comma =
+            json!({"action": {"type": "upload", "op": "x.y", "params": {"name": "n", "accept": "video/mp4, .mkv"}}});
+        named.clear();
+        uploads(&comma, &mut named);
+        assert!(named[0].takes("video/mp4") && !named[0].takes("video/webm"));
+        let any = json!({"action": {"type": "upload", "op": "x.y", "params": {"name": "n", "accept": "*/*"}}});
+        named.clear();
+        uploads(&any, &mut named);
+        assert!(named[0].takes("text/html"));
     }
 
     #[test]

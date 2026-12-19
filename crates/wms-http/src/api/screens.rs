@@ -37,9 +37,21 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
+        // deleted when this is done with it.
+        let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {
+            None => None,
+            Some(ticket) => Some(
+                self.uploads.take(viewer.account.id, &op, ticket.as_str().unwrap_or_default()).ok_or_else(|| {
+                    Problem::new(StatusCode::GONE, "upload_gone", "The file sent for this isn't here any more").detail(
+                        "Send the file again: a file waits an hour, for the account and the command it was sent for.",
+                    )
+                })?,
+            ),
+        };
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(module, &op).await?,
-            None => self.server_command(&caller, &op, &body).await?,
+            None => self.server_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
         Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
@@ -53,7 +65,13 @@ impl ScreensApi for App {
 
 impl App {
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(
+        &self,
+        caller: &Caller,
+        op: &str,
+        body: &CommandRequest,
+        upload: Option<&crate::uploads::Taken>,
+    ) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
             "refresh" => serde_json::to_value(witty_screens::Answer::refresh()).map_err(|e| Problem::internal(&e)),
@@ -75,7 +93,7 @@ impl App {
                 serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
             }
             // The server's own areas' commands, declared with the screens; each handler checks permission again.
-            op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body).await,
+            op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body, upload).await,
             // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),

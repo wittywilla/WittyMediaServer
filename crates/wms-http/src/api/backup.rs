@@ -620,30 +620,24 @@ impl App {
         Ok(answer)
     }
 
-    /// Takes a backup sent through the backup screen's upload action: an administrator's, kept in the backups folder
-    /// as the upload route keeps one, at most `most` bytes. Answers its file name, for checking it.
-    pub(crate) async fn receive_backup(
-        &self,
-        caller: &Caller,
-        body: axum::body::Body,
-        length: Option<u64>,
-        most: u64,
-    ) -> Result<String, Problem> {
+    /// Keeps a backup sent through the backup screen's upload action: an administrator's. The backups folder makes
+    /// its own copy of the temporary file, a piece at a time, as an upload kept there; the temporary file goes when
+    /// its command is done. Answers the copy's file name, for checking it.
+    pub(crate) async fn keep_backup(&self, caller: &Caller, sent: &crate::uploads::Taken) -> Result<String, Problem> {
+        use tokio::io::AsyncReadExt;
         if !caller.viewer()?.is_admin() {
             return Err(Problem::forbidden());
         }
         let service = self.backups()?;
-        let mut upload = service.begin_upload(false, length).map_err(upload_problem)?;
-        let mut stream = body.into_data_stream();
-        let mut sent: u64 = 0;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| upload_problem(backup::UploadError::Stopped))?;
-            sent = sent.saturating_add(chunk.len() as u64);
-            if sent > most {
-                // What was written so far goes with the upload.
-                return Err(crate::uploads::too_large(most >> 20));
+        let mut upload = service.begin_upload(false, Some(sent.size)).map_err(upload_problem)?;
+        let mut from = tokio::fs::File::open(sent.path()).await.map_err(|e| Problem::internal(&e))?;
+        let mut piece = vec![0u8; 64 << 10];
+        loop {
+            let n = from.read(&mut piece).await.map_err(|e| Problem::internal(&e))?;
+            if n == 0 {
+                break;
             }
-            upload.write(&chunk).await.map_err(upload_problem)?;
+            upload.write(&piece[..n]).await.map_err(upload_problem)?;
         }
         let (file, _) = upload.finish().await.map_err(upload_problem)?;
         Ok(file)

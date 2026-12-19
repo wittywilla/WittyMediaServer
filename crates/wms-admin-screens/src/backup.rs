@@ -185,7 +185,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 "A backup from another computer",
                 "Send its file here. It is checked before anything is brought back.",
             ),
-            vec![("send", "Send a backup", upload("admin.backup.check", BACKUP_UPLOAD, ".zip", UPLOAD_MB))],
+            vec![("send", "Send a backup", upload("admin.backup.check", BACKUP_UPLOAD, "application/zip,.zip", UPLOAD_MB))],
         )]
         .into(),
         "server.backupRestore" => restore(&v),

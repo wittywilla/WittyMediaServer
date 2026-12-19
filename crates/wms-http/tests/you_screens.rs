@@ -186,7 +186,8 @@ async fn the_profiles_pages_are_for_those_who_look_after_others() {
     for (token, ids) in allowed {
         let (status, body) = page(&server, token, "profiles/all").await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(!has_errors(&checked(&authored(&server, &app, token, "profiles/all").await.unwrap())));
+        let issues = checked(&authored(&server, &app, token, "profiles/all").await.unwrap());
+        assert!(!has_errors(&issues), "{issues:?}");
         for id in ids {
             let screen = format!("profiles/{id}");
             let (status, body) = page(&server, token, &screen).await;
@@ -219,7 +220,7 @@ async fn a_profile_command_checks_who_may_act() {
     let (kid_id, guest_id) = (id_of(&server, "kid").await, id_of(&server, "guest").await);
     // The adult's page offered the kid's commands; another profile's id is still refused.
     let screen = format!("profiles/{kid_id}");
-    assert_eq!(page(&server, &adult, &screen).await.0, StatusCode::OK);
+    assert_eq!(page_on_tab(&server, &adult, &screen, "today").await.0, StatusCode::OK);
     let (status, body) =
         command(&server, &adult, "profiles.extra", &screen, None, json!({"account": guest_id, "minutes": 15})).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");

@@ -188,7 +188,7 @@ fn all(ask: &Ask) -> Page {
             "Remove the parents' PIN",
             "profiles.clearPin",
             json!({}),
-            "Remove the parents' PIN? A parent's own username and password give more time instead, and kids' profiles can be left freely.",
+            "Remove the parents' PIN? A parent's own sign-in gives more time instead, and kids' profiles can be left freely.",
             "secondary",
         ));
     }
@@ -450,7 +450,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 item(
                     "password",
                     "Password",
-                    "At least 8 characters for an adult. For Kids and Guest, a password or PIN of 4 or more is optional: without one, they sign in with a tap on your home network.",
+                    "At least 8 characters for an adult. Kids and Guest may have a PIN of 4 or more; without one, they sign in with a tap at home.",
                 ),
                 pw,
             ));
@@ -473,9 +473,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                         "parentsPin",
                         "Parents' PIN",
                         if s.parents_pin_set {
-                            "A parent types this on a child's device to give more time, or to leave a kids' profile that stays on its device. A PIN is set: type a new one to change it."
+                            "A parent types it on a child's device to give more time or leave a kids' profile. A PIN is set: type a new one to change it."
                         } else {
-                            "A parent types this on a child's device to give more time, or to leave a kids' profile that stays on its device. No PIN is set: a parent's own username and password give more time instead."
+                            "A parent types it on a child's device to give more time or leave a kids' profile. None is set: a parent's own sign-in does it instead."
                         },
                     ),
                     pin("parentsPin", s.parents_pin_set, "new-password"),

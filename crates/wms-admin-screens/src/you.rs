@@ -315,7 +315,7 @@ async fn notifications(backend: &dyn Backend, ask: &Ask) -> Page {
     };
     let mut recent = vec![
         text("recent-about", "body", "New episodes, finished recordings and updates show up here."),
-        list("recent", "", "server.youNotes", json!({}), "Nothing new."),
+        list("recent-list", "", "server.youNotes", json!({}), "Nothing new."),
     ];
     if !list_now.notifications.is_empty() {
         recent.push(row(
@@ -340,7 +340,7 @@ async fn notifications(backend: &dyn Backend, ask: &Ask) -> Page {
             "Only changes your own profile. Turned off, nothing of that kind is kept for you.",
         ),
         form(
-            "choices",
+            "choices-form",
             "",
             "you.notifications.choices",
             "",

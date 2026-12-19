@@ -126,6 +126,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.notifications.read", "Mark them all read", "Marks this administrator's notifications as read."),
     cmd("admin.notifications.clear", "Clear them", "Removes this administrator's notifications."),
     cmd("admin.notifications.remove", "Remove one", "Removes one notification (params.id)."),
+    cmd("admin.legal.save", "Save your notice", "Saves the owner's own notice and contact, shown on the Legal page."),
     cmd(
         "you.confirm",
         "Confirm it's you",

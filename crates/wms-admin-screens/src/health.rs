@@ -153,7 +153,10 @@ async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> 
     for section in &l.sections {
         s.push(heading(&format!("legal-{}-title", section.id), &section.title));
         let body: Vec<String> = section.body.iter().map(|p| paragraph(p)).collect();
-        s.push(markdown(&format!("legal-{}", section.id), &body.join("\n\n")));
+        for (i, part) in pieces(&body).iter().enumerate() {
+            let id = if i == 0 { format!("legal-{}", section.id) } else { format!("legal-{}-{}", section.id, i + 1) };
+            s.push(markdown(&id, part));
+        }
         if section.id == "privacy" && !l.services.is_empty() {
             let rows: Vec<String> = l
                 .services
@@ -215,24 +218,66 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
     s
 }
 
+/// The most characters of one Text section.
+const MOST_TEXT: usize = 4000;
+
+/// Paragraphs joined into as few texts as fit one Text section each; a paragraph longer than that is cut between words.
+fn pieces(paragraphs: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut now = String::new();
+    for p in paragraphs {
+        for part in cut(p) {
+            if !now.is_empty() && now.chars().count() + 2 + part.chars().count() > MOST_TEXT {
+                out.push(std::mem::take(&mut now));
+            }
+            if !now.is_empty() {
+                now.push_str("\n\n");
+            }
+            now.push_str(&part);
+        }
+    }
+    if !now.is_empty() {
+        out.push(now);
+    }
+    out
+}
+
+/// A paragraph in parts of at most [`MOST_TEXT`] characters, cut between words.
+fn cut(p: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut now = String::new();
+    for word in p.split(' ') {
+        if !now.is_empty() && now.chars().count() + 1 + word.chars().count() > MOST_TEXT {
+            out.push(std::mem::take(&mut now));
+        }
+        if !now.is_empty() {
+            now.push(' ');
+        }
+        now.push_str(word);
+    }
+    out.push(now);
+    out
+}
+
 /// What whoever runs this server wrote for everyone, when they wrote something.
 async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_screens::Section> {
     let Ok(s) = get::<Settings>(backend, &ask.viewer, Read::Settings).await else { return Vec::new() };
     if s.owner_notice.is_empty() && s.owner_contact.is_empty() {
         return Vec::new();
     }
-    let mut words = s.owner_notice.clone();
-    if !s.owner_contact.is_empty() {
-        words = format!("{words}\n\nContact: {}", s.owner_contact);
+    let mut out = vec![heading(&format!("{id}-title"), "From this server's owner")];
+    if !s.owner_notice.is_empty() {
+        out.push(text(id, "body", &s.owner_notice));
     }
-    vec![
-        notice(id, "info", "From this server's owner", words.trim()),
-        text(
-            &format!("{id}-who"),
-            "caption",
-            "Written by whoever runs this server, not by the WittyMediaServer project.",
-        ),
-    ]
+    if !s.owner_contact.is_empty() {
+        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", s.owner_contact)));
+    }
+    out.push(text(
+        &format!("{id}-who"),
+        "caption",
+        "Written by whoever runs this server, not by the WittyMediaServer project.",
+    ));
+    out
 }
 
 /// A notice's kind in words: `searchResults` is "search results".

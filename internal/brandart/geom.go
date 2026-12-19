@@ -4,7 +4,7 @@
 // Package brandart draws every logo, icon and background of the WittyMediaServer family from
 // code. Everything starts as vector paths (lines and cubic curves), so the same drawing is
 // written as SVG, as an Android vector drawable, and rasterised to any size of PNG, ICO, ICNS
-// or BMP. scripts/genicon is the command that writes the files; docs/BRAND.md explains the marks.
+// or BMP. crates/witty-icons is the program that writes the files; docs/BRAND.md explains the marks.
 package brandart
 
 import (

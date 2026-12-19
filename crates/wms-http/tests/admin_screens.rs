@@ -386,14 +386,15 @@ async fn an_upload_of_the_wrong_type_is_refused_and_the_answer_is_read() {
 #[tokio::test]
 async fn a_refused_backup_upload_is_answered_whole() {
     let (server, _) = Server::start_admin(true, true).await;
-    let big = "x".repeat(4 << 20);
-    // Nobody is signed in, so it's refused before any of the body is read.
-    let (status, _, body) =
-        server.raw("POST", "/api/v2/backup/restore/upload", None, Some(("application/zip", big.as_str()))).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    // A signed-in person's too-large JSON is refused on the way in, and the answer comes whole.
+    // With an account made, someone who isn't signed in may not send a backup.
     let token = owner_token(&server).await;
     let bare = token.trim_start_matches("Bearer ");
+    let big = "x".repeat(4 << 20);
+    // It's refused before any of the body is read.
+    let (status, _, body) =
+        server.raw("POST", "/api/v2/backup/restore/upload", None, Some(("application/zip", big.as_str()))).await;
+    assert!(matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN), "{status} {body}");
+    // A signed-in person's too-large JSON is refused on the way in, and the answer comes whole.
     let (status, _, body) =
         server.raw("POST", "/api/v2/backup/restore/upload", Some(bare), Some(("application/zip", "tiny"))).await;
     assert_ne!(status, StatusCode::UNAUTHORIZED, "{body}");

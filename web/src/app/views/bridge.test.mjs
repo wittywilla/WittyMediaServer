@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import {
   answer, badResult, buildHello, BridgeError, CODES, createBridge, failure, fillRoute, findOperation, isBinaryType, pagePath,
   paramsFromSearch, parseMessage, playTarget, route, themeFrom, TOKEN_KEYS, viewPath, wholeAddress,
-  CONTROL_KEYS, controlOfKey, isPlayerView, HANDED_KEYS, isBackKeyName, SKIP_SECONDS,
+  CONTROL_KEYS, controlOfKey, isPlayerView, HANDED_KEYS, isBackKeyName, SKIP_SECONDS, imagesOf,
 } from './bridge.ts'
 
 // Handlers that write down what they were asked, and answer what a server would.
@@ -309,4 +309,23 @@ test('Rewind and FastForward ask a player view to skip, by as much as the app sk
   assert.deepEqual(controlOfKey('MediaFastForward', false), { action: 'skip', value: SKIP_SECONDS })
   assert.ok(SKIP_SECONDS > 0)
   assert.equal(CONTROL_KEYS.MediaFastForward.action, 'skip')
+})
+
+test('images signs each item as image does, in order; one failing item fails only itself', async () => {
+  const { h, asked } = fakes({ image: async (p) => { asked.push(['image', p]); if (p.item === 'gone') throw new BridgeError({ status: 404, code: 'WM4004', title: 'Not found', detail: 'No such item' }); return { url: `http://h/${p.item}` } } })
+  const r = await route({ jsonrpc: '2.0', id: 1, method: 'images', params: { items: ['a', 'gone', 'c'], kind: 'backdrop', width: 300 } }, h)
+  assert.deepEqual(r, { images: [{ item: 'a', url: 'http://h/a' }, { item: 'gone', error: { code: 'WM4004', message: 'No such item' } }, { item: 'c', url: 'http://h/c' }] })
+  assert.deepEqual(asked.filter((a) => a[0] === 'image')[0], ['image', { item: 'a', kind: 'backdrop', width: 300 }])
+  const bad = [undefined, { items: [] }, { items: ['a', 'a'] }, { items: ['a'], kind: 'motion' }, { items: ['a'], extra: 1 },
+    { items: Array.from({ length: 201 }, (_, i) => `i${i}`) }, { items: ['a'], width: 0 }, { items: [''] }]
+  for (const params of bad) await assert.rejects(route({ jsonrpc: '2.0', id: 2, method: 'images', params }, h), BridgeError, JSON.stringify(params)?.slice(0, 40))
+})
+
+test('images signs a few at a time, never more than it is allowed', async () => {
+  let now = 0, most = 0
+  const h = { image: async (p) => { now++; most = Math.max(most, now); await new Promise((r) => setTimeout(r, 2)); now--; return { url: p.item } } }
+  const items = Array.from({ length: 30 }, (_, i) => `i${i}`)
+  const out = await imagesOf({ items }, h, 4)
+  assert.deepEqual(out.map((x) => x.url), items)
+  assert.ok(most <= 4 && most > 1, `at most 4 at once (${most})`)
 })

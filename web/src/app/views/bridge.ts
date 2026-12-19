@@ -30,6 +30,9 @@ export const LIMITS = {
   saveType: 100,
   notify: 200,
   item: 200,
+  /** How many pictures one images request asks for, and how many are signed at once. */
+  images: 200,
+  imagesAtOnce: 8,
   page: 200,
   stream: 2048,
   height: 20000,
@@ -59,7 +62,7 @@ export const CODES = {
 
 export const METHODS = [
   'hello', 'call', 'navigate', 'play', 'cast', 'notify', 'theme', 'resize', 'image', 'pickImage', 'close', 'save', 'socket', 'media',
-  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key',
+  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images',
   'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.annotations.list', 'reader.annotations.add',
   'reader.annotations.update', 'reader.annotations.remove', 'reader.progress', 'reader.define', 'reader.settings.get', 'reader.settings.save',
   'reader.report',
@@ -251,6 +254,17 @@ export function checkParams(method: string, params: Record<string, unknown> | un
       if (p.kind !== undefined && !PICTURES.includes(p.kind as string)) throw misfit('kind is poster, backdrop, logo, thumbnail or motion')
       if (p.width !== undefined && (!isInt(p.width) || p.width < 1 || p.width > LIMITS.width)) throw misfit('width is 1 to 4096 pixels')
       return
+    case 'images': {
+      if (!params) throw misfit('images takes params')
+      only(p, ['items', 'kind', 'width'], 'images')
+      const items = p.items
+      if (!Array.isArray(items) || items.length < 1 || items.length > LIMITS.images) throw misfit('items is a list of 1 to 200 items')
+      for (const item of items) text(item, 'item', 1, LIMITS.item)
+      if (new Set(items).size !== items.length) throw misfit('items names each item once')
+      if (p.kind !== undefined && (p.kind === 'motion' || !PICTURES.includes(p.kind as string))) throw misfit('kind is poster, backdrop, logo or thumbnail')
+      if (p.width !== undefined && (!isInt(p.width) || p.width < 1 || p.width > LIMITS.width)) throw misfit('width is 1 to 4096 pixels')
+      return
+    }
     case 'pickImage':
       if (!params) throw misfit('pickImage takes params')
       only(p, ['kind', 'query'], 'pickImage')
@@ -307,6 +321,29 @@ export type AddressParams = { operationId: string; path?: PathValues; query?: Qu
 export type NavigateParams = { view: string; params?: ViewParams } | { page: string; params?: ViewParams }
 export type PlayParams = { item?: string; stream?: string; at?: number; mini?: boolean }
 export type ImageParams = { item: string; kind?: 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion'; width?: number }
+export type ImagesParams = { items: string[]; kind?: 'poster' | 'backdrop' | 'logo' | 'thumbnail'; width?: number }
+export type ImageAnswer = { item: string; url: string } | { item: string; error: { code: string; message: string } }
+
+/**
+ * Many items' pictures, signed as image signs one, a few at a time; in the order asked. An item that fails carries its
+ * own error, and the rest still come.
+ */
+export async function imagesOf(p: ImagesParams, h: Pick<Handlers, 'image'>, atOnce: number = LIMITS.imagesAtOnce): Promise<ImageAnswer[]> {
+  const out: ImageAnswer[] = new Array(p.items.length)
+  let next = 0
+  const one = async (i: number) => {
+    const item = p.items[i]
+    try {
+      out[i] = { item, url: (await h.image({ item, ...(p.kind ? { kind: p.kind } : {}), ...(p.width ? { width: p.width } : {}) })).url }
+    } catch (e) {
+      const problem = problemOf(e)
+      out[i] = { item, error: { code: problem.code, message: problem.detail || problem.title } }
+    }
+  }
+  const worker = async () => { while (next < p.items.length) await one(next++) }
+  await Promise.all(Array.from({ length: Math.min(atOnce, p.items.length) }, worker))
+  return out
+}
 export type SaveParams = { name: string; type: string; data: string | ArrayBuffer | Blob }
 
 /** What the host does for each method. ViewFrame gives the real ones; tests give their own. */
@@ -352,6 +389,7 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
     case 'socket': return h.socket(p)
     case 'media': return h.media(p)
     case 'image': return h.image(p)
+    case 'images': return { images: await imagesOf(p as ImagesParams, h) }
     case 'navigate': await h.navigate(p); return {}
     case 'play': await h.play(p); return {}
     // Remote control isn't in the contract yet: no device to offer.

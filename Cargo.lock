@@ -5728,6 +5728,7 @@ dependencies = [
  "wms-log",
  "wms-media",
  "wms-modules",
+ "wms-notify",
  "wms-update",
 ]
 

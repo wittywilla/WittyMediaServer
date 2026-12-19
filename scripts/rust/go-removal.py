@@ -312,9 +312,9 @@ def ci(base, new, rows, manual, rs, route_rules, job_rules, bridges):
     report = ["## Go removal", "", new.split("### Folders")[0].strip(), ""]
     if removed:
         report.append(f"This change removes {len(removed)} Go inventory entries: "
-                      f"{len(removed) - len(lost) - sum(1 for e in removed if shape(e['kind'], e['key']))} abilities "
-                      f"matched in Rust, {sum(1 for e in removed if shape(e['kind'], e['key']))} for reference only, "
-                      f"{len(lost)} unmatched.")
+                      f"{len(removed) - len([m for m in lost if m['kind'] != 'capability']) - sum(1 for e in removed if shape(e['kind'], e['key']))} abilities "
+                      f"accounted for (in Rust, or dropped), {sum(1 for e in removed if shape(e['kind'], e['key']))} for reference only, "
+                      f"{len(lost)} lost.")
     if lost:
         report.append("\n**These abilities would be lost:** give each a covered-by line (Rust feature + test) or a "
                       "dropped row in docs/plans/go-inventory-map.json, or keep its Go until Rust has it.\n")

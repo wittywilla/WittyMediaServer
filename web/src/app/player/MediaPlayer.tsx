@@ -6,7 +6,7 @@
 // (PlayerHost) draws it full screen on its own page, or as a small bar in the corner elsewhere, as the same element.
 // Loaded only when something plays: hls.js only when a stream needs it.
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
 import { getItem, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
@@ -17,6 +17,7 @@ import { thisDevice } from './device'
 import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { isBackKey } from '../../ui/spatial'
+import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
 
 type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void }
@@ -27,6 +28,11 @@ const BACK_S = 10
 const FORWARD_S = 30
 const HIDE_AFTER_MS = 3000
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+// The media keys of a remote or a keyboard.
+const MEDIA_KEYS: Record<string, 'toggle' | 'play' | 'pause' | 'back' | 'on'> = {
+  MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaRewind: 'back', MediaFastForward: 'on',
+}
 
 export default function MediaPlayer({ http, itemId, resume, view }: { http: Http; itemId: string; resume: boolean; view: PlayerView }) {
   const video = useRef<HTMLVideoElement | null>(null)
@@ -153,6 +159,19 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   // between them (tv.ts); Back or Escape goes back to the page with it playing in the corner.
   const root = useRef<HTMLDivElement | null>(null)
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
+  // A remote's or a keyboard's media keys work wherever the focus is, docked too.
+  const mediaKey = useRef<(key: string) => boolean>(() => false)
+  mediaKey.current = (key) => {
+    const media = MEDIA_KEYS[key]
+    if (!media) return false
+    if (media === 'toggle') toggle(); else if (media === 'play') void v()?.play().catch(() => {}); else if (media === 'pause') v()?.pause(); else seekBy(media === 'back' ? -BACK_S : FORWARD_S)
+    return true
+  }
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => { if (!e.defaultPrevented && mediaKey.current(e.key)) e.preventDefault() }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
   const keys = (e: KeyboardEvent) => {
     if (view.docked || sheet || e.defaultPrevented) return
     wake()
@@ -163,6 +182,33 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
     if (e.key === ' ' || e.key === 'k') { e.preventDefault(); toggle() }
     else if (onPicture && e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-BACK_S) }
     else if (onPicture && e.key === 'ArrowRight') { e.preventDefault(); seekBy(FORWARD_S) }
+  }
+
+  // A press on the picture, by the one rule every player keeps (player/gestures.ts): a finger's tap shows or hides the
+  // controls, a double tap on the left or right third skips back or on (and each more tap again), a mouse's click plays
+  // and pauses. The controls are put back as they were when a run turns out to be a skip.
+  const run = useRef<TapRun | null>(null)
+  const [skipped, setSkipped] = useState<{ side: 'left' | 'right'; total: number; n: number } | null>(null)
+  useEffect(() => { if (!skipped) return; const id = window.setTimeout(() => setSkipped(null), 700); return () => window.clearTimeout(id) }, [skipped])
+  const press = (e: PointerEvent<HTMLVideoElement>) => {
+    if (view.docked || e.button > 0) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const hidden = !shown
+    if (isFinger(e.pointerType)) {
+      const x = (e.clientX - box.left) / Math.max(1, box.width)
+      const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x), hidden })
+      run.current = step.run
+      if (step.skip) {
+        seekBy(step.skip * SKIP_SECONDS)
+        if (step.restoreHidden !== null) { if (step.restoreHidden) setShown(false); else wake() }
+        setSkipped((was) => ({ side: step.skip < 0 ? 'left' : 'right', total: step.total + SKIP_SECONDS, n: (was?.n ?? 0) + 1 }))
+        return
+      }
+    }
+    const did = pictureTap({ pointerType: e.pointerType, hidden, paused: time.paused, menuOpen: !!sheet, onBar: e.clientY > box.bottom - box.height / 5 })
+    if (did === 'show') wake()
+    else if (did === 'hide') setShown(false)
+    else if (did === 'toggle-play') { toggle(); wake() }
   }
 
   const title = item?.title || t('Playing')
@@ -176,13 +222,15 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   return (
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
-      onKeyDown={keys} onPointerMove={view.docked ? undefined : wake}>
+      onKeyDown={keys} onPointerMove={view.docked ? undefined : (e) => { if (!isFinger(e.pointerType)) wake() }}>
       <video ref={video} className="ap-video" playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
-        onClick={view.docked ? undefined : () => (shown ? setShown(false) : wake())}>
+        onPointerUp={press}>
         {playback?.subtitleTracks.filter((s) => s.url).map((s, n) => (
           <track key={s.index} id={String(s.index)} kind="subtitles" src={s.url} srcLang={s.language} label={trackName(s, n, words)} />
         ))}
       </video>
+      {skipped && !view.docked && <div key={skipped.n} className={'ap-skip ap-skip-' + skipped.side} role="status">
+        {skipped.side === 'left' ? t('Back {n} seconds', { n: skipped.total }) : t('Forward {n} seconds', { n: skipped.total })}</div>}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && <div className="ap-wait"><Spinner /></div>}

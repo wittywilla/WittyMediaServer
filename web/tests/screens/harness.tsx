@@ -366,6 +366,13 @@ async function sduiPlay() {
   const media = document.querySelector<HTMLMediaElement>('.ap-video')
   if (media && !media.muted && !media.paused) wrong.push('the player made a sound')
   if (!document.querySelector('.ap-seek[aria-valuetext]')) wrong.push('the seek bar says nothing to a screen reader')
+  // A finger's double tap on the right third skips on, and says so; a single tap shows the controls (player/gestures.ts).
+  if (media) {
+    const box = media.getBoundingClientRect()
+    const tap = () => media.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: box.left + box.width * 0.9, clientY: box.top + box.height / 2 }))
+    tap(); tap()
+    await until('a double tap on the right of the picture did not say it skipped on', () => /Forward 10 seconds/.test(document.querySelector('.ap-skip')?.textContent || ''))
+  }
   // The sound track: from the settings panel, asked for again where it got to; the first playback stopped.
   press('.ap-top .ap-pill', 'Audio, subtitles and speed')
   await until('the settings panel did not open', () => !!document.querySelector('.ap-sheet[role="dialog"] [role="menuitemradio"]'))

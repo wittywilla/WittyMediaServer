@@ -100,7 +100,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1390 .go files left** in 103 folders, and go.mod and go.sum.
+**1389 .go files left** in 102 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -125,7 +125,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 168 | core | 530 | 48 | 63 | 0 | 202 |  |
-| `internal/library` | 160 | library | 119 | 7 | 6 | 0 | 14 |  |
+| `internal/library` | 160 | library | 119 | 6 | 7 | 0 | 14 |  |
 | `internal/modules` | 87 | core | 45 | 3 | 2 | 0 | 26 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 244 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 177 |  |
@@ -168,7 +168,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/playback` | 7 | library | 30 | 0 | 0 | 0 | 0 |  |
 | `internal/archive` | 6 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `internal/ebook` | 6 | library | 14 | 0 | 0 | 0 | 0 |  |
-| `internal/mediatypes` | 6 | library | 5 | 1 | 0 | 0 | 0 |  |
+| `internal/mediatypes` | 6 | library | 5 | 0 | 1 | 0 | 0 |  |
 | `internal/server` | 6 | discs | 9 | 0 | 19 | 0 | 17 |  |
 | `internal/appcontrol` | 5 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/datahome` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
@@ -225,7 +225,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `gomod.go` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/cdlookup` | 1 | discs | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/trayicon` | 1 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
-| `scripts/biosdat` | 1 | wittyplay | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/corebuilds` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/i18n-server` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |

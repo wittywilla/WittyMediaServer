@@ -176,3 +176,19 @@ async fn an_address_that_leads_nowhere_answers_like_everything_else() {
         );
     }
 }
+
+/// A body that was not wanted is answered, and the answer arrives, however much of it the sender is still sending
+/// (a connection that ends with it unread is reset on Windows, which threw the answer away).
+#[tokio::test]
+async fn a_refused_body_is_still_answered() {
+    let server = Server::start().await;
+    let path = "/api/v2/sessions";
+    for size in [0, 100, 100_000, 600_000] {
+        for _ in 0..5 {
+            let body = "x".repeat(size);
+            let (status, _, text) = server.raw("POST", path, None, Some(("text/plain", &body))).await;
+            assert_eq!(status.as_u16(), 415, "{size}: {text}");
+            assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["code"], "not_json", "{size}");
+        }
+    }
+}

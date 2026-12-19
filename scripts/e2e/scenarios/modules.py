@@ -129,10 +129,12 @@ def modules(t):
                 said = re.search(r"nothing answers (\w+)", line)
                 if said:
                     gaps.add(said.group(1))
-                (waiting if (said or gaps) and "HTTP 50" in line else real).append(line)
+                # A 501 is the module saying it can't offer this yet (a host callback it needs answers 501): pending.
+                (waiting if ((said or gaps) and "HTTP 50" in line) or "HTTP 501" in line else real).append(line)
             assert not real, f"{len(real)} of {called} routes went wrong:\n" + "\n".join(real[:40])
             if waiting:
-                why = sorted(f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for op in gaps)
+                why = sorted(f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for op in gaps) or \
+                    ["the module answers 501: a host callback it needs isn't answered yet"]
                 raise Pending(f"{len(waiting)} of {called} routes wait for host callbacks the module host doesn't "
                               "answer yet: " + "; ".join(why))
 

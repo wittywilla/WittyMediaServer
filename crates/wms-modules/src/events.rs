@@ -122,9 +122,17 @@ impl Modules {
     /// host API describes it. Each module gets it at least once, in the order published, through the outbox of each
     /// subscribing process. When no module listens it costs a look at the manifests and nothing more.
     ///
+    /// A change to an item (`library.item.changed` or `removed`) also drops the disc detail kept for it.
+    ///
     /// Events about one module only (`settings.changed`, `session.stopped`, `transcode.ended`, `wake.due`) are the
     /// host's own to send, and are not sent from here.
     pub fn publish(&self, kind: &str, data: Value) {
+        use witty_api::host::events as e;
+        if (kind == e::LIBRARY_ITEM_CHANGED || kind == e::LIBRARY_ITEM_REMOVED)
+            && let Some(item) = data.get("item").and_then(Value::as_str)
+        {
+            self.0.forget_disc(item);
+        }
         let needs = match audience(kind) {
             Audience::Own => {
                 tracing::warn!(kind, "an event about one module was published to all, and was not sent");

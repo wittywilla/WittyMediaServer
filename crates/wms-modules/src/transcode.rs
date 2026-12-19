@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Transcode sessions for modules, and the disc detail of the items a disc module holds.
+//!
+//! A module asks for an item, a file of its data folder, a disc stream (`media`) or a disc's title to be played, and
+//! the host makes ONE FFmpeg session of it with the library's HLS engine (`wms-play`), whatever the source: a title of
+//! a disc is asked of the module that holds the disc (`disc.playback`'s `media`), which names the stretches of the
+//! disc's files, and those are read straight into the session. Never through the module's own stream, which would
+//! encode it twice. Every byte FFmpeg reads has passed the encryption guard first.
+//!
+//! A session is the module's: only it may end it, and it ends when the module stops.
+
+use crate::{Inner, Running};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::{Arc, PoisonError},
+    time::Duration,
+};
+use witty_api::{
+    Problem,
+    host::{
+        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, TranscodeOutputFormat, TranscodeRequest,
+        TranscodeRequestProfile, TranscodeStream,
+    },
+    module::Person,
+};
+use witty_hostkit::token::Claims;
+use wms_guard::Range;
+use wms_play::hls::{
+    Input, Session, Sessions, Spec,
+    disc::{Stretch, write_list},
+};
+
+/// The shared feature a disc module offers its discs through.
+pub const DISC_PLAYBACK: &str = "disc.playback";
+
+/// The most byte ranges of a disc stream.
+const MOST_RANGES: usize = 65_536;
+
+/// How long a disc module may take to say what a disc holds.
+const DISC_TIME: Duration = Duration::from_secs(30);
+
+/// Where apps play the sessions, below the server's API.
+const SERVED_AT: &str = "/api/v2/module-transcodes";
+
+/// The playlist's name in a session's address.
+pub const PLAYLIST: &str = "index.m3u8";
+
+/// The library, as the Host API reads it for modules: the server gives one with [`crate::Modules::set_library`].
+pub trait Library: Send + Sync + 'static {
+    /// The item `id` with its detail, as `person` may see it (nobody: as the module itself may), and where its files
+    /// are. None when there is no such item they may see.
+    fn item<'a>(
+        &'a self,
+        id: &'a str,
+        person: Option<&'a Person>,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Found>, Problem>> + Send + 'a>>;
+}
+
+/// An item of the library, and where its files are.
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    /// The item, as `getItem` answers it, with its detail.
+    pub item: Item,
+    /// The module that holds the item's library, if one does.
+    pub holder: Option<String>,
+    /// Where the bytes of each of `item.files` are, in the same order.
+    pub places: Vec<Place>,
+}
+
+/// Where a file's bytes are: in a file of their own (offset 0), or inside a disc image.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The file on disk.
+    pub path: PathBuf,
+    /// Where the file's bytes start in it.
+    pub offset: u64,
+}
+
+/// What the server transcodes with: FFmpeg and the HLS engine. Given with [`crate::Modules::set_transcoding`].
+#[derive(Clone)]
+pub struct Transcoding {
+    /// FFmpeg and ffprobe.
+    pub tools: wms_media::Tools,
+    /// The HLS engine, shared with the library's own playback.
+    pub sessions: Sessions,
+}
+
+/// A file of a session, for the server to answer with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Served {
+    /// The playlist.
+    Playlist(String),
+    /// The init segment, or a segment.
+    File(PathBuf),
+}
+
+/// A session a module started.
+pub(crate) struct Owned {
+    module: String,
+    /// The folder of its disc lists, which goes with it.
+    lists: Option<PathBuf>,
+}
+
+/// What `disc.playback`'s `media` answers.
+#[derive(Debug, Deserialize)]
+struct MediaAnswer {
+    media: DiscMedia,
+    start: f64,
+    length: f64,
+}
+
+/// What `disc.playback`'s `titles` answers.
+#[derive(Debug, Deserialize)]
+struct Titles {
+    kind: String,
+    main: i64,
+    titles: Vec<TitleRow>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TitleRow {
+    n: i64,
+    #[serde(rename = "durationSec")]
+    duration: f64,
+    chapters: i64,
+    #[serde(default)]
+    main: bool,
+}
+
+/// One input FFmpeg reads, and the stretch of it to play.
+struct Source {
+    input: Input,
+    /// Seconds into the input the stream starts.
+    start: f64,
+    /// How long the stream is.
+    length: f64,
+    lists: Option<PathBuf>,
+    deinterlace: bool,
+}
+
+fn mismatch(why: impl Into<String>) -> Problem {
+    Problem::mismatch(why)
+}
+
+fn none(what: &str) -> Problem {
+    Problem::new(404, "WM4001", "It isn't there", what.to_owned())
+}
+
+fn later(what: &str) -> Problem {
+    Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
+}
+
+/// The guard's refusal, in the words every disc module uses for an encrypted disc.
+fn refused(r: &wms_guard::Refused) -> Problem {
+    Problem::new(403, "DISC403", "This media is copy-protected", r.message())
+}
+
+fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
+    tracing::warn!(error = %e, "{what}");
+    Problem::new(500, "WM3004", "Something went wrong inside", what.to_owned())
+}
+
+/// A path that stays inside its folder: relative, with `/` between names, no `..`, no drive.
+fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
+    let bad = path.is_empty()
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.split('/').any(|p| p == ".." || p.is_empty());
+    if bad {
+        return Err(Problem::new(
+            400,
+            "WM4010",
+            "A path leaves its folder",
+            format!("{what}: {path:?} isn't a relative path inside its folder"),
+        ));
+    }
+    Ok(path)
+}
+
+/// A new session's id: one the HLS engine's clean-up knows as its own, and that nobody can guess.
+fn session_id() -> String {
+    let random: String = witty_hostkit::secret().chars().filter(char::is_ascii_alphanumeric).take(24).collect();
+    format!("clip-{random}")
+}
+
+/// The stretches of a disc stream, and every range FFmpeg reads.
+fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Range>), Problem> {
+    if media.extents.len() > MOST_RANGES {
+        return Err(mismatch(format!("media.extents has more than {MOST_RANGES} ranges")));
+    }
+    if !media.container.as_deref().is_none_or(|c| ["", "mpeg", "mpegts"].contains(&c)) {
+        return Err(mismatch("media.container is mpeg or mpegts"));
+    }
+    let mut files = Vec::with_capacity(media.files.len());
+    for name in &media.files {
+        relative(name, "media.files")?;
+        let i = found.item.files.iter().position(|f| f.path == *name).ok_or_else(|| none(&format!("the file {name}")))?;
+        let place = found.places.get(i).ok_or_else(|| none(&format!("the file {name}")))?;
+        files.push((place, u64::try_from(found.item.files[i].size).unwrap_or(0)));
+    }
+    // Each extent: its bytes, and the range they are read from (none for a range the disc doesn't record).
+    let mut pieces: Vec<(u64, Option<Range>)> = Vec::with_capacity(media.extents.len());
+    for (n, e) in media.extents.iter().enumerate() {
+        let &[file, offset, length] = e.as_slice() else {
+            return Err(mismatch(format!("media.extents[{n}] is [file, offset, length]")));
+        };
+        let (place, size) = usize::try_from(file)
+            .ok()
+            .and_then(|f| files.get(f))
+            .ok_or_else(|| mismatch(format!("media.extents[{n}] names a file that media.files doesn't have")))?;
+        let length = u64::try_from(length).map_err(|_| mismatch(format!("media.extents[{n}] has a negative length")))?;
+        let range = match offset {
+            -1 => None,
+            o if o >= 0 => {
+                let o = o.unsigned_abs();
+                if o.checked_add(length).is_none_or(|end| end > *size) {
+                    return Err(mismatch(format!("media.extents[{n}] reaches past the end of its file")));
+                }
+                Some(Range { file: place.path.clone(), offset: place.offset + o, length })
+            }
+            _ => return Err(mismatch(format!("media.extents[{n}] has a negative offset (-1 is a range not recorded)"))),
+        };
+        pieces.push((length, range));
+    }
+    let all: Vec<Range> = pieces.iter().filter_map(|(_, r)| r.clone()).collect();
+    if media.segments.is_empty() {
+        let duration = media.duration_sec.unwrap_or(0.0);
+        return Ok((vec![Stretch { ranges: all.clone(), duration }], all));
+    }
+    // The segments share out the extents' bytes, in order.
+    let mut out = Vec::with_capacity(media.segments.len());
+    let mut at = pieces.into_iter();
+    let mut held: Option<(u64, Option<Range>)> = None;
+    for (n, s) in media.segments.iter().enumerate() {
+        let mut want = u64::try_from(s.bytes).map_err(|_| mismatch(format!("media.segments[{n}].bytes is negative")))?;
+        let mut ranges = Vec::new();
+        while want > 0 {
+            let Some((left, range)) = held.take().or_else(|| at.next()) else {
+                return Err(mismatch("media.segments have more bytes than media.extents"));
+            };
+            let take = left.min(want);
+            if let Some(r) = &range {
+                ranges.push(Range { length: take, ..r.clone() });
+            }
+            if take < left {
+                held = Some((left - take, range.map(|r| Range { offset: r.offset + take, length: r.length - take, ..r })));
+            }
+            want -= take;
+        }
+        out.push(Stretch { ranges, duration: s.duration_sec.max(0.0) });
+    }
+    Ok((out, all))
+}
+
+impl Inner {
+    fn transcoding(&self) -> Result<&Transcoding, Problem> {
+        self.transcoding.get().ok_or_else(|| Problem::not_answered("transcode"))
+    }
+
+    fn library(&self, what: &str) -> Result<&Arc<dyn Library>, Problem> {
+        self.library.get().ok_or_else(|| Problem::not_answered(what))
+    }
+
+    /// An item the caller may see.
+    async fn found(&self, c: &Claims, id: &str) -> Result<Found, Problem> {
+        let library = self.library("an item")?;
+        library.item(id, c.person.as_ref()).await?.ok_or_else(|| none(&format!("the item {id}")))
+    }
+
+    /// The disc module that holds an item, while it's on.
+    fn disc_module(&self, found: &Found) -> Option<Arc<Running>> {
+        let holder = found.holder.as_deref()?;
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(holder).cloned()?;
+        m.manifest.provides.iter().any(|p| p.name == DISC_PLAYBACK).then_some(m)
+    }
+
+    /// Asks a disc module one of `disc.playback`'s calls, acting for the caller's person.
+    async fn ask_disc(&self, c: &Claims, m: &Running, call: &str, body: &Value) -> Result<Value, Problem> {
+        let id = m.manifest.id.clone();
+        let p = m.manifest.provides.iter().find(|p| p.name == DISC_PLAYBACK).ok_or_else(|| none(DISC_PLAYBACK))?;
+        let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
+        let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
+        let l = proc.acquire().await?;
+        let asked = crate::asked(&self.signer, &id, m, c.person.clone(), process, DISC_TIME);
+        l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
+    }
+
+    /// The disc detail of an item a disc module holds: what its `titles` says, kept until the item changes.
+    async fn disc_detail(&self, c: &Claims, id: &str, found: &Found) -> Option<ItemDisc> {
+        let m = self.disc_module(found)?;
+        if let Some(d) = self.discs.lock().unwrap_or_else(PoisonError::into_inner).get(id) {
+            return Some(d.clone());
+        }
+        let disc = match self.ask_disc(c, &m, "titles", &json!({ "item": id })).await {
+            Ok(v) => match serde_json::from_value::<Titles>(v) {
+                Ok(t) => {
+                    let main = t.titles.iter().find(|r| r.n == t.main).or_else(|| t.titles.iter().find(|r| r.main));
+                    ItemDisc {
+                        format: if t.kind == "bluray" { ItemDiscFormat::Bluray } else { ItemDiscFormat::Dvd },
+                        main_title: main.map(|r| r.n),
+                        chapters: main.map(|r| r.chapters),
+                        encrypted: false,
+                        titles: t.titles.iter().map(|r| DiscTitle { index: r.n, duration: r.duration }).collect(),
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(module = m.manifest.id, item = id, %error, "a disc's titles don't fit");
+                    return None;
+                }
+            },
+            Err(p) if p.code == "DISC403" => ItemDisc { encrypted: true, ..ItemDisc::default() },
+            Err(problem) => {
+                tracing::info!(module = m.manifest.id, item = id, %problem, "a disc's titles couldn't be read");
+                return None;
+            }
+        };
+        self.discs.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_owned(), disc.clone());
+        Some(disc)
+    }
+
+    /// Forgets the disc detail kept for an item.
+    pub(crate) fn forget_disc(&self, item: &str) {
+        self.discs.lock().unwrap_or_else(PoisonError::into_inner).remove(item);
+    }
+
+    /// Forgets every disc detail kept: a module came or went.
+    pub(crate) fn forget_discs(&self) {
+        self.discs.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// `getItem`: the item as the library has it, with the disc's titles from the module that holds it.
+    pub(crate) async fn get_item(&self, c: &Claims, id: &str, detail: bool) -> Result<Item, Problem> {
+        let found = self.found(c, id).await?;
+        let disc = if detail { self.disc_detail(c, id, &found).await } else { None };
+        let mut item = found.item;
+        if !detail {
+            item.detail = None;
+        } else if let Some(d) = disc {
+            item.detail.get_or_insert_default().disc = Some(d);
+        }
+        Ok(item)
+    }
+
+    /// The input of a disc stream, from `start` for `length` seconds (0: to its end).
+    fn disc_source(&self, found: &Found, media: &DiscMedia, start: f64, length: f64) -> Result<Source, Problem> {
+        let (stretches, ranges) = stretches(found, media)?;
+        let total: f64 = stretches.iter().map(|s| s.duration).sum();
+        let length = if length > 0.0 { length } else { total - start };
+        if !(length > 0.0 && length.is_finite()) {
+            return Err(Problem::new(
+                422,
+                "WM3002",
+                "The stream's length isn't known",
+                "give length, or media with the durations of its segments",
+            ));
+        }
+        let t = self.transcoding()?;
+        let dir = t.sessions.config().root.join(format!("{}-lists", session_id()));
+        let streams: Vec<u32> = match (media.video, media.audio) {
+            (Some(v @ 1..), Some(a @ 1..)) => [v, a].iter().filter_map(|i| u32::try_from(*i).ok()).collect(),
+            _ => Vec::new(),
+        };
+        let list = write_list(&dir, "disc", &stretches, &streams).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&dir);
+            Problem::new(422, "WM3002", "The disc stream can't be read", e.to_string())
+        })?;
+        let checked = wms_guard::check_ranges(&list, &ranges).map_err(|r| {
+            let _ = std::fs::remove_dir_all(&dir);
+            refused(&r)
+        })?;
+        Ok(Source {
+            input: Input::concat(checked),
+            start,
+            length,
+            lists: Some(dir),
+            deinterlace: media.deinterlace == Some(true),
+        })
+    }
+
+    /// The input of a disc's title, from the module that holds the disc: `from` and `to` are seconds into the title.
+    async fn title_source(
+        &self,
+        c: &Claims,
+        item: &str,
+        title: i64,
+        from: Option<f64>,
+        to: Option<f64>,
+    ) -> Result<Source, Problem> {
+        if title < 0 {
+            return Err(mismatch("title is the disc's own title id, 0 for the main one"));
+        }
+        let found = self.found(c, item).await?;
+        let m = self
+            .disc_module(&found)
+            .ok_or_else(|| mismatch(format!("title: the item {item} isn't held by a disc module that is on")))?;
+        let mut ask = json!({ "item": item, "ttn": title });
+        if let Some(f) = from {
+            ask["from"] = json!(f);
+        }
+        if let Some(t) = to {
+            ask["to"] = json!(t);
+        }
+        let v = self.ask_disc(c, &m, "media", &ask).await?;
+        let a: MediaAnswer = serde_json::from_value(v).map_err(|e| {
+            Problem::new(502, "WM3006", "The answer doesn't match the contract", format!("disc.playback.media: {e}"))
+        })?;
+        if !(a.start >= 0.0 && a.start.is_finite() && a.length >= 0.0 && a.length.is_finite()) {
+            return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", "a bad start or length"));
+        }
+        self.disc_source(&found, &a.media, a.start, a.length)
+    }
+
+    /// The input of a plain file, from `start` for `length` seconds (None: to its end).
+    async fn file_source(&self, path: &Path, runtime: Option<f64>, start: f64, length: Option<f64>) -> Result<Source, Problem> {
+        let checked = wms_guard::check(path, None).map_err(|r| refused(&r))?;
+        let total = match runtime.filter(|r| *r > 0.0) {
+            Some(r) => r,
+            None => {
+                let info = self.transcoding()?.tools.probe(path).await.map_err(|e| {
+                    Problem::new(422, "WM3002", "The file can't be read", e.to_string().replace(&*path.to_string_lossy(), "…"))
+                })?;
+                info.duration_ms.unwrap_or(0) as f64 / 1000.0
+            }
+        };
+        let length = length.unwrap_or(total - start);
+        if !(length > 0.0) || (total > 0.0 && start >= total) {
+            return Err(Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end"));
+        }
+        Ok(Source { input: Input::file(checked), start, length, lists: None, deinterlace: false })
+    }
+
+    /// The input of an item's file: `which` is its index or path, the first when null.
+    async fn item_source(&self, c: &Claims, item: &str, which: &Value, start: f64, length: Option<f64>) -> Result<Source, Problem> {
+        let found = self.found(c, item).await?;
+        let i = match which {
+            Value::Null => 0,
+            Value::Number(n) => n.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or_else(|| mismatch("file is an index"))?,
+            Value::String(p) => {
+                relative(p, "file")?;
+                found.item.files.iter().position(|f| f.path == *p).ok_or_else(|| none(&format!("the file {p}")))?
+            }
+            _ => return Err(mismatch("file is an index or a relative path")),
+        };
+        let (file, place) = found.item.files.get(i).zip(found.places.get(i)).ok_or_else(|| none("the item's file"))?;
+        let runtime = found.item.detail.as_ref().and_then(|d| d.runtime);
+        if place.offset == 0 {
+            return self.file_source(&place.path, runtime, start, length).await;
+        }
+        // A file inside a disc image: read as a stretch of the image.
+        let size = file.size.max(0);
+        let media = DiscMedia {
+            files: vec![file.path.clone()],
+            extents: vec![vec![0, 0, size]],
+            duration_sec: runtime,
+            ..DiscMedia::default()
+        };
+        self.disc_source(&found, &media, start, length.unwrap_or(0.0))
+    }
+
+    /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
+    pub(crate) async fn transcode(
+        &self,
+        c: &Claims,
+        length: Option<f64>,
+        b: TranscodeRequest,
+    ) -> Result<TranscodeStream, Problem> {
+        let sources =
+            [b.item.is_some(), b.input.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some(), b.route.is_some()];
+        if sources.iter().filter(|x| **x).count() != 1 {
+            return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
+        }
+        if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
+            return Err(later("network streams, feature routes or module routes"));
+        }
+        if b.live.is_some() || b.still == Some(true) {
+            return Err(later("live windows or stills"));
+        }
+        if b.output.as_ref().is_some_and(|o| o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream"))
+            || b.profile == TranscodeRequestProfile::AudioFile
+        {
+            return Err(later("anything but HLS to a stream"));
+        }
+        if b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some() {
+            return Err(later("a disc's other audio, subtitle, aspect or angle"));
+        }
+        let start = b.start.unwrap_or(0.0);
+        if !(start >= 0.0 && start.is_finite()) || length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
+            return Err(mismatch("start is 0 or more, and length more than 0"));
+        }
+        if b.max_height.is_some_and(|h| h < 1) {
+            return Err(mismatch("maxHeight starts at 1"));
+        }
+        if (b.media.is_some() || b.title.is_some() || b.file.is_some()) && b.item.is_none() {
+            return Err(mismatch("media, title and file go with item"));
+        }
+        let to = length.map(|l| start + l);
+        let source = match (&b.item, &b.input) {
+            (Some(item), _) => match (&b.media, b.title) {
+                (Some(_), Some(_)) => return Err(mismatch("give media or title, not both")),
+                (Some(media), None) => {
+                    let found = self.found(c, item).await?;
+                    let start = if b.start.is_some() { start } else { media.start_sec.unwrap_or(0.0) };
+                    self.disc_source(&found, media, start, length.unwrap_or(0.0))?
+                }
+                (None, Some(title)) => self.title_source(c, item, title, b.start, to).await?,
+                (None, None) => {
+                    let file = b.file.clone().unwrap_or(Value::Null);
+                    self.item_source(c, item, &file, start, length).await?
+                }
+            },
+            (None, Some(input)) => {
+                let path = self.data.join(&c.module).join(relative(input, "input")?);
+                if !path.is_file() {
+                    return Err(none(&format!("the file {input} in the data folder")));
+                }
+                self.file_source(&path, None, start, length).await?
+            }
+            (None, None) => self.playout_source(c, &b.playout).await?,
+        };
+        self.start_session(c, source, &b).await
+    }
+
+    /// The source of a playout list: one entry, an item or a disc's title, from `from` to `to`.
+    async fn playout_source(&self, c: &Claims, list: &[PlayoutEntry]) -> Result<Source, Problem> {
+        let [e] = list else { return Err(later("a playout of more than one entry")) };
+        let Some(item) = &e.item else { return Err(later("a slate")) };
+        if e.slate.is_some() || e.seconds.is_some() {
+            return Err(mismatch("playout[0] is an item or a slate, not both"));
+        }
+        let (from, to) = (e.from, e.to);
+        if from.is_some_and(|f| !(f >= 0.0 && f.is_finite())) || to.is_some_and(|t| !(t >= 0.0 && t.is_finite())) {
+            return Err(mismatch("playout[0]: from and to are seconds, 0 or more"));
+        }
+        match e.title {
+            // The disc module says whether the range fits the title.
+            Some(title) => self.title_source(c, item, title, from, to).await,
+            None if to.is_some_and(|t| t <= from.unwrap_or(0.0)) => {
+                Err(Problem::new(422, "WM3002", "A bad range", "playout[0]: to is before from"))
+            }
+            None => {
+                let start = from.unwrap_or(0.0);
+                let file = e.file.map_or(Value::Null, Value::from);
+                self.item_source(c, item, &file, start, to.map(|t| t - start)).await
+            }
+        }
+    }
+
+    async fn start_session(&self, c: &Claims, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
+        let t = self.transcoding()?;
+        let id = session_id();
+        let mut spec = Spec::new(id.clone(), s.input, s.length);
+        spec.stretch = Some(s.start);
+        spec.max_height = b.max_height.and_then(|h| u32::try_from(h).ok());
+        spec.no_video = b.profile == TranscodeRequestProfile::AudioHls;
+        if s.deinterlace || b.deinterlace == Some(true) {
+            spec.video_filter = Some("yadif".into());
+        }
+        if b.low_power == Some(true) {
+            spec.preset = Some("ultrafast".into());
+        }
+        t.sessions.cap_for_machine(&mut spec);
+        if let Err(e) = t.sessions.ensure(spec).await {
+            if let Some(d) = &s.lists {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            return Err(failed("the transcode couldn't start", e));
+        }
+        let owned = Owned { module: c.module.clone(), lists: s.lists };
+        self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
+        tracing::info!(module = c.module, session = id, "a module's transcode started");
+        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+    }
+
+    /// Ends one session and what went with it.
+    async fn end(&self, id: &str, owned: Owned) {
+        if let Some(t) = self.transcoding.get() {
+            t.sessions.stop(id).await;
+        }
+        if let Some(d) = owned.lists {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// `endTranscode`: the module ends a session of its own, and hears that it ended.
+    pub(crate) async fn end_transcode(&self, c: &Claims, id: &str) -> Result<(), Problem> {
+        let owned = {
+            let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            match all.get(id) {
+                Some(o) if o.module == c.module => all.remove(id),
+                _ => None,
+            }
+        };
+        let owned = owned.ok_or_else(|| none(&format!("the session {id}")))?;
+        self.end(id, owned).await;
+        let ended = json!({ "session": id, "reason": "stopped" });
+        self.tell(&c.module, witty_api::host::events::TRANSCODE_ENDED, ended);
+        Ok(())
+    }
+
+    /// Ends every session of a module that stops.
+    pub(crate) async fn end_transcodes(&self, module: &str) {
+        let gone: Vec<(String, Owned)> = {
+            let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            let ids: Vec<String> = all.iter().filter(|(_, o)| o.module == module).map(|(k, _)| k.clone()).collect();
+            ids.into_iter().filter_map(|k| all.remove(&k).map(|o| (k, o))).collect()
+        };
+        for (id, owned) in gone {
+            self.end(&id, owned).await;
+        }
+    }
+
+    /// A session of a module's, while it runs.
+    fn session(&self, id: &str) -> Option<Arc<Session>> {
+        if !self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id) {
+            return None;
+        }
+        self.transcoding.get()?.sessions.get(id)
+    }
+
+    /// The playlist, init segment or a segment of a module's session.
+    pub(crate) async fn served(&self, id: &str, name: &str) -> Result<Served, Problem> {
+        let s = self.session(id).ok_or_else(|| none("the session"))?;
+        let hls = |e: wms_play::hls::HlsError| match e.meaning() {
+            wms_play::hls::Meaning::Retry => Problem::new(503, "WM3005", "Not ready yet", e.to_string()),
+            wms_play::hls::Meaning::Over => none("the segment"),
+            wms_play::hls::Meaning::Failure => failed("a segment couldn't be made", e),
+        };
+        if name == PLAYLIST {
+            return Ok(Served::Playlist(s.playlist(wms_play::hls::INIT_NAME, |n| format!("seg{n}.m4s"))));
+        }
+        if name == wms_play::hls::INIT_NAME {
+            if !s.active() {
+                s.warm().await;
+            }
+            return s.init_segment().await.map(Served::File).map_err(hls);
+        }
+        let n = name.strip_prefix("seg").and_then(|r| r.strip_suffix(".m4s")).and_then(|n| n.parse::<u32>().ok());
+        let n = n.ok_or_else(|| none("the file"))?;
+        s.segment(n).await.map(Served::File).map_err(hls)
+    }
+
+    /// The spec of a module's session, for tests.
+    pub(crate) fn spec(&self, id: &str) -> Option<Spec> {
+        self.session(id).map(|s| s.spec().clone())
+    }
+}

@@ -12,21 +12,27 @@
 //! What a module keeps through the Host API (its settings, each person's own and its store) is in the database, and
 //! goes when the module is removed. Events wait for each subscribing process in an outbox in
 //! `<data>/module-events/<id>`, and are delivered at least once and in order.
+//!
+//! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
+//! read the library through what the server gives with [`Modules::set_library`].
 
 mod data;
 mod events;
 mod host;
+mod transcode;
 
 use axum::{
     body::Body,
-    http::{Request, Response, request::Parts},
+    http::{Method, Request, Response, request::Parts},
+    middleware::Next,
+    response::IntoResponse,
 };
 use jiff::Timestamp;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError, RwLock},
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
     time::Duration,
 };
 use tokio::task::JoinHandle;
@@ -43,6 +49,7 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
@@ -148,6 +155,14 @@ pub(crate) struct Inner {
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
     command: Option<Vec<String>>,
+    /// FFmpeg and the HLS engine, once the server gives them.
+    transcoding: OnceLock<Transcoding>,
+    /// The library, once the server gives it.
+    library: OnceLock<Arc<dyn Library>>,
+    /// The modules' transcode sessions, by id.
+    transcodes: Mutex<HashMap<String, transcode::Owned>>,
+    /// The disc detail of items disc modules hold, by item, until the item changes.
+    discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
 }
 
 /// A module that is on.
@@ -248,10 +263,17 @@ impl Modules {
             serving: std::sync::Mutex::default(),
             run,
             command,
+            transcoding: OnceLock::new(),
+            library: OnceLock::new(),
+            transcodes: Mutex::default(),
+            discs: Mutex::default(),
         }));
         let l = socket::Listener::bind(&host)?;
-        let guard = move |op: &'static Operation, p: &Parts| signer.guard(op, p);
-        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
+        let guard = move |op: &'static Operation, p: &Parts| {
+            Ok(host::Call { claims: signer.guard(op, p)?, length: p.extensions.get::<Length>().map(|l| l.0) })
+        };
+        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard)
+            .layer(axum::middleware::from_fn(transcode_length));
         let serving = tokio::spawn(async move {
             if let Err(error) = axum::serve(l, router).await {
                 tracing::error!(%error, "the Host API stopped");
@@ -271,8 +293,8 @@ impl Modules {
     /// Stops every module and the Host API.
     pub async fn stop(&self) {
         let all = std::mem::take(&mut *self.0.running.write().unwrap_or_else(PoisonError::into_inner));
-        for r in all.into_values() {
-            r.stop().await;
+        for (id, r) in all {
+            self.0.halt(&id, &r).await;
         }
         let serving = self.0.serving.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(s) = serving {
@@ -357,7 +379,7 @@ impl Modules {
             .await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(&id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(&id, &r).await;
         }
         self.get(&id).await
     }
@@ -384,7 +406,7 @@ impl Modules {
             .await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(&id, &r).await;
         }
         // Tokens it had are no good now: what it may do changed.
         self.0.signer.revoke(id);
@@ -511,7 +533,7 @@ impl Modules {
         self.get(id).await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(&id, &r).await;
         }
         self.0.signer.revoke(id);
         let row = id.to_owned();
@@ -619,6 +641,60 @@ impl Modules {
         let p = m.processes.get(&main).ok_or_else(off)?;
         let asked = asked(&self.0.signer, id, &m, person, &main, ROUTE_TIME);
         routes::forward(p.acquire().await?, &asked, r).await
+    }
+}
+
+/// The length a `transcode` request asks for. The SDK's `TranscodeRequest` this server is built with has no `length`
+/// yet, so it is read from the body on the way in and handed to the call with its token.
+#[derive(Debug, Clone, Copy)]
+struct Length(f64);
+
+/// Reads `length` from the body of a `transcode` request.
+async fn transcode_length(r: Request<Body>, next: Next) -> axum::response::Response {
+    if r.method() != Method::POST || r.uri().path() != "/v1/transcode" {
+        return next.run(r).await;
+    }
+    let (mut parts, body) = r.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, witty_api::rt::MAX_BODY).await else {
+        return Problem::new(413, "WM3003", "The body is too large", "a JSON body is at most 8 MB").into_response();
+    };
+    let length = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| v.get("length").and_then(Value::as_f64));
+    if let Some(l) = length {
+        parts.extensions.insert(Length(l));
+    }
+    next.run(Request::from_parts(parts, Body::from(bytes))).await
+}
+
+impl Inner {
+    /// Stops a module that is going: its processes, and its transcode sessions.
+    async fn halt(&self, id: &str, r: &Running) {
+        r.stop().await;
+        self.end_transcodes(id).await;
+        self.forget_discs();
+    }
+}
+
+impl Modules {
+    /// Lets modules transcode, with FFmpeg and the HLS engine the library plays with. Given once.
+    pub fn set_transcoding(&self, t: Transcoding) -> Result<(), Error> {
+        self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
+    }
+
+    /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
+    pub fn set_library(&self, l: Arc<dyn Library>) -> Result<(), Error> {
+        self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
+    }
+
+    /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
+    /// ([`PLAYLIST`]) or what the playlist names. The session's id is what lets anyone in, as a ticket does.
+    pub async fn transcode_file(&self, session: &str, name: &str) -> Result<Served, Problem> {
+        self.0.served(session, name).await
+    }
+
+    /// What a module's transcode session plays: for tests.
+    #[doc(hidden)]
+    pub fn transcode_spec(&self, session: &str) -> Option<wms_play::hls::Spec> {
+        self.0.spec(session)
     }
 }
 

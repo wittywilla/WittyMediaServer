@@ -17,14 +17,22 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        EmitEvent, Grant, Grants, HostApi, HostInfo, ListStoreParams, Notification, PersonSettings, Progress,
-        PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue, Token,
+        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
+        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue, Token,
+        TranscodeRequest, TranscodeStream,
     },
 };
 use witty_hostkit::token::{self, Claims};
 
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
+
+/// Who calls, by their token, and what the SDK's types can't carry yet.
+pub(crate) struct Call {
+    pub(crate) claims: Claims,
+    /// `length` of a `transcode` request.
+    pub(crate) length: Option<f64>,
+}
 
 fn gone() -> Problem {
     Problem::new(503, "WM5004", "The module is off", "the server is stopping")
@@ -69,9 +77,9 @@ fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
 }
 
 impl HostApi for Api {
-    type Ctx = Claims;
+    type Ctx = Call;
 
-    async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
+    async fn hello(&self, Call { claims: c, .. }: Call) -> Result<HostInfo, Problem> {
         Ok(HostInfo {
             host: "WittyMediaServer".into(),
             version: self.0.upgrade().ok_or_else(gone)?.version.clone(),
@@ -82,12 +90,12 @@ impl HostApi for Api {
         })
     }
 
-    async fn renew_token(&self, c: Claims) -> Result<Token, Problem> {
+    async fn renew_token(&self, Call { claims: c, .. }: Call) -> Result<Token, Problem> {
         let (token, expires) = self.0.upgrade().ok_or_else(gone)?.signer.mint(c, token::PROCESS);
         Ok(Token { token, expires })
     }
 
-    async fn grants(&self, c: Claims) -> Result<Grants, Problem> {
+    async fn grants(&self, Call { claims: c, .. }: Call) -> Result<Grants, Problem> {
         let inner = self.0.upgrade().ok_or_else(gone)?;
         let running =
             inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned().ok_or_else(gone)?;
@@ -117,14 +125,14 @@ impl HostApi for Api {
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
     }
 
-    async fn get_settings(&self, c: Claims) -> Result<Settings, Problem> {
+    async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {
         let (inner, m) = self.module(&c)?;
         let (module, person) = (c.module, c.person.map(|p| p.id));
         let schema = m.settings.clone();
         Ok(inner.db.read(move |db| data::settings(db, &module, schema.as_deref(), person)).await?)
     }
 
-    async fn put_settings(&self, c: Claims, b: SettingsPut) -> Result<(), Problem> {
+    async fn put_settings(&self, Call { claims: c, .. }: Call, b: SettingsPut) -> Result<(), Problem> {
         if c.person.as_ref().is_some_and(|p| !p.admin) {
             return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
         }
@@ -132,7 +140,7 @@ impl HostApi for Api {
         Ok(inner.set_settings(&c.module, m.settings.clone(), b.values).await?)
     }
 
-    async fn put_my_settings(&self, c: Claims, b: PersonSettings) -> Result<(), Problem> {
+    async fn put_my_settings(&self, Call { claims: c, .. }: Call, b: PersonSettings) -> Result<(), Problem> {
         let Some(person) = c.person.as_ref().map(|p| p.id) else {
             return Err(Problem::new(
                 403,
@@ -155,38 +163,38 @@ impl HostApi for Api {
         Ok(())
     }
 
-    async fn get_secret(&self, c: Claims, name: String) -> Result<Secret, Problem> {
+    async fn get_secret(&self, Call { claims: c, .. }: Call, name: String) -> Result<Secret, Problem> {
         let (inner, m) = self.module(&c)?;
         let (module, schema, asked) = (c.module, m.settings.clone(), name.clone());
         let value = inner.db.read(move |db| data::secret(db, &module, schema.as_deref(), &asked)).await?;
         Ok(Secret { name, value })
     }
 
-    async fn list_store(&self, c: Claims, q: ListStoreParams) -> Result<StoreList, Problem> {
+    async fn list_store(&self, Call { claims: c, .. }: Call, q: ListStoreParams) -> Result<StoreList, Problem> {
         let inner = self.inner()?;
         let (prefix, cursor) = (q.prefix.unwrap_or_default(), q.cursor.unwrap_or_default());
         Ok(inner.db.read(move |db| data::list(db, &c.module, &prefix, &cursor)).await?)
     }
 
-    async fn get_store(&self, c: Claims, key: String) -> Result<StoreValue, Problem> {
+    async fn get_store(&self, Call { claims: c, .. }: Call, key: String) -> Result<StoreValue, Problem> {
         data::key_fits(&key)?;
         let inner = self.inner()?;
         Ok(inner.db.read(move |db| data::get(db, &c.module, &key)).await?)
     }
 
-    async fn put_store(&self, c: Claims, key: String, q: PutStoreParams, b: StorePut) -> Result<StoreValue, Problem> {
+    async fn put_store(&self, Call { claims: c, .. }: Call, key: String, q: PutStoreParams, b: StorePut) -> Result<StoreValue, Problem> {
         data::key_fits(&key)?;
         let inner = self.inner()?;
         Ok(inner.db.write(move |tx| data::put(tx, &c.module, &key, q.if_match.as_deref(), &b.value)).await?)
     }
 
-    async fn delete_store(&self, c: Claims, key: String) -> Result<(), Problem> {
+    async fn delete_store(&self, Call { claims: c, .. }: Call, key: String) -> Result<(), Problem> {
         data::key_fits(&key)?;
         let inner = self.inner()?;
         Ok(inner.db.write(move |tx| data::delete(tx, &c.module, &key)).await?)
     }
 
-    async fn notify(&self, c: Claims, b: Notification) -> Result<(), Problem> {
+    async fn notify(&self, Call { claims: c, .. }: Call, b: Notification) -> Result<(), Problem> {
         let (inner, m) = self.module(&c)?;
         if !m.manifest.declares.notify_kinds.iter().any(|k| k.id == b.kind) {
             return Err(Problem::mismatch(format!("witty.json's declares.notifyKinds has no {}", b.kind)));
@@ -216,7 +224,7 @@ impl HostApi for Api {
         Ok(())
     }
 
-    async fn job_progress(&self, c: Claims, b: Progress) -> Result<(), Problem> {
+    async fn job_progress(&self, Call { claims: c, .. }: Call, b: Progress) -> Result<(), Problem> {
         let inner = self.inner()?;
         if b.done.is_some_and(|d| !(0.0..=1.0).contains(&d)) {
             return Err(Problem::mismatch("done is from 0 to 1"));
@@ -232,7 +240,7 @@ impl HostApi for Api {
         Ok(())
     }
 
-    async fn emit_event(&self, c: Claims, b: EmitEvent) -> Result<(), Problem> {
+    async fn emit_event(&self, Call { claims: c, .. }: Call, b: EmitEvent) -> Result<(), Problem> {
         let (inner, m) = self.module(&c)?;
         // One of the module's own events, <module>.<type>; or one of the contract of a feature it provides, which
         // goes out as <feature>.<type>.
@@ -260,5 +268,20 @@ impl HostApi for Api {
         }
         inner.broadcast(&events::event(&m.manifest.id, kind, b.data));
         Ok(())
+    }
+
+    async fn get_item(&self, Call { claims: c, .. }: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
+        if q.watched_by.is_some() {
+            return Err(Problem::not_answered("getItem with watchedBy"));
+        }
+        self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
+    }
+
+    async fn transcode(&self, Call { claims: c, length }: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
+        self.inner()?.transcode(&c, length, b).await
+    }
+
+    async fn end_transcode(&self, Call { claims: c, .. }: Call, session: String) -> Result<(), Problem> {
+        self.inner()?.end_transcode(&c, &session).await
     }
 }

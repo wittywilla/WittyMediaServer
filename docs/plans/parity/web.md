@@ -689,3 +689,9 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 - Go test column: web .test.mjs files found next to settings/store/ and tv/ code were not matched to individual rows; most rows say none and should be checked.
 - Layout editor, page editor, themes and colour pages are named as rows only; the layout and theme sweep covers their options.
 - Some rows list Settings menu entries and address paths from the menu table; the exact paths of Library transcoding and module pages were not all verified in the router.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `WEB-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

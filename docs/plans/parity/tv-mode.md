@@ -194,3 +194,9 @@ Covers web/src/tvmode/ (TV mode, TV screens, level gate), web/src/remote/ (devic
 - Go test column: only test names that were seen in the test files are cited. Rows with "none" were not matched to a test, even where a test in the same folder may cover the feature; a later pass should check them against the .test.mjs files in tvmode/, remote/, audio/ and canvas/.
 - CSS files (tvmode/tvmode.css, remote/remote.css, remote/party.css, remote/playon.css, audio/look.css, audio/nowplaying.css, canvas/canvas.css, canvas/studio.css) and icon and i18n files were not turned into rows, except for TV sizing in TVM-024.
 - Rows are at feature level; each option list is complete as far as the code read goes, but small labels (exact button wording in every panel) were taken from source strings and may differ in the rendered text.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `TVM-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

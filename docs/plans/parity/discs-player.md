@@ -427,3 +427,11 @@ This is the desktop player program: Qt 6 window code in `src/` (menus and keys, 
 - MPL-049 and MPL-096: the sync scripts and the rollback command are build and update tools rather than things a viewer does; kept as their own rows so nothing is missed.
 - MPL-088: "the window says so" for Java menus is from the README; the exact notice text was not found in the code read.
 - MPL-092: free-space checks were read from the Windows and other system files only by name; the exact limit used was not checked.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `BLU-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+| ID | Beyond Go | Rust owner | Status |
+|---|---|---|---|
+| BLU-B001 | Blu-ray Java (BD-J) menus run by the Rust Blu-ray engine | discs | todo |

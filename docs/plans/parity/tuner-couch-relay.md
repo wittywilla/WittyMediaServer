@@ -300,3 +300,9 @@ Covered: the whole repository (`WittyRelay/cmd/wittyrelay`, `internal/relay` (co
 - Exact test names in the admin package for the health and connect pages were not confirmed.
 - The default and allowed values for `WITTYRELAY_REGISTER_TTL` (REL-019) and the restart-needed list (REL-041) were not read line by line.
 - The admin pages for phones and dark mode (REL-044) were taken from the e2e test names, not from the templates.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `TUN-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

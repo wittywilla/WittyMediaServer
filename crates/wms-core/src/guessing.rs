@@ -83,6 +83,11 @@ impl Guessing {
         Ok(())
     }
 
+    /// Forgets every try, so that everyone may try again at once.
+    pub(crate) fn clear(&self) {
+        self.tries.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
     /// Someone got it right: the name's tries are forgotten, and this try no longer counts against the address.
     ///
     /// The address's other tries stay. Forgetting them would let someone with an account of their own sign in to it

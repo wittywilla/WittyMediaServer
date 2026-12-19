@@ -346,6 +346,16 @@ fn start_up_keys_outrank_the_setting() {
         (n.public_url.as_str(), n.public_host.as_str(), n.cap_bits, n.cap_tag.as_str()),
         ("https://media.example.com:8443", "media.example.com:8443", 4_000_000, "-cap720-4000")
     );
+    // Files and streams to someone away are held to the limit and a quarter; at home, and on this computer, nothing.
+    assert_eq!(n.send_rate(wms_remote::net::Where::Internet), 5_000_000);
+    assert_eq!(n.send_rate(wms_remote::net::Where::Vpn), 5_000_000);
+    assert_eq!(n.send_rate(wms_remote::net::Where::Home), 0);
+    assert_eq!(n.send_rate(wms_remote::net::Where::Machine), 0);
+    assert_eq!(
+        NetState::build(RemoteSettings::default(), &RemoteConfig::default())
+            .send_rate(wms_remote::net::Where::Internet),
+        0
+    );
     let h = n.https_config("");
     assert!(h.mode == HttpsMode::Acme && h.port == 9443 && h.domain == "media.example.com");
     assert_eq!(

@@ -21,10 +21,12 @@ pub mod ifaces;
 pub mod net;
 pub mod p2p;
 pub mod portmap;
+pub mod service;
 pub mod settings;
 pub mod throttle;
 pub mod words;
 
-#[cfg(feature = "acme")]
 pub mod acme;
 pub mod certs;
+
+pub use service::{AREA, STEPS};

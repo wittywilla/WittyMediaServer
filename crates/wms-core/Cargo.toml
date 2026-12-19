@@ -29,6 +29,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 wms-db.workspace = true
+wms-instance.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

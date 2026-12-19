@@ -2736,6 +2736,760 @@
         }
       }
     },
+    "/me/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Your notifications, the newest first, with how many you haven't read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "The id of the oldest one you have, to get the ones before it."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "50 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Clear all your notifications.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Cleared. Nothing is left unread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/count": {
+      "get": {
+        "operationId": "countNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/read": {
+      "post": {
+        "operationId": "readNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark notifications as read. Without ids, all of yours.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationsRead"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/choices": {
+      "get": {
+        "operationId": "getNotificationChoices",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Which kinds of notification you get. Administrators' kinds are listed only to administrators.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Every kind and whether it's on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setNotificationChoices",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChoices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every kind and whether it's on, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/{notificationId}": {
+      "delete": {
+        "operationId": "removeNotification",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Remove one of your notifications.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/notifications/channels": {
+      "get": {
+        "operationId": "getNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelsSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The channels, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/notifications/channels/test": {
+      "post": {
+        "operationId": "testNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Sent."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p": {
+      "get": {
+        "operationId": "getP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "What an app needs to reach this server from away with a private connection, when that is on.",
+        "description": "Answers enabled false while it is off. While on it gives the server's connection ID and where it was last reachable. With device (a device's connection ID) it also says whether that device is on the list for the signed-in profile.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "A device's connection ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/devices": {
+      "get": {
+        "operationId": "listP2pDevices",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The devices on the list that may connect with a private connection, with how each is connected now.",
+        "description": "Each profile sees its own. all lists every profile's, for an administrator (403 for anyone else).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Every profile's devices. Administrators only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The devices, the newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pDeviceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addP2pDevice",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Put the device you are signed in on onto the list, under your profile.",
+        "description": "An app does this once, while it can reach the server some other way. A profile that can only be used at home gets 403, and so does a sign-in made by a stream token. A key already on the list for another profile is 409.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pDeviceNew"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device, now on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/devices/{deviceId}": {
+      "delete": {
+        "operationId": "removeP2pDevice",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Take a device off the list. Its connections close at once.",
+        "description": "Your own, or anyone's for an administrator. Someone else's device answers 404, as one that isn't there does.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/invite": {
+      "post": {
+        "operationId": "createP2pInvite",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.",
+        "description": "For this profile, or a kids' or guest profile it looks after. It works once, for fifteen minutes, and only while whoever made it stays signed in. A device that will sign in as an administrator takes that administrator's password again (and two-factor code). 429 after ten invites and codes by one profile in ten minutes, or when sixteen invites are waiting. 409 while private connections are off.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pInvite"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/join": {
+      "post": {
+        "operationId": "joinP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Type in the code a device away from home is showing, to sign that device in.",
+        "description": "For a device with no keyboard and no camera, such as a TV. It is an invite the other way round, and is worth what an invite is worth. The same gates and limits as createP2pInvite. 409 while private connections are off, or while the address book is, since a device that knows only a code finds the server there.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pJoinRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The server is waiting for the device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pJoin"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/settings": {
+      "get": {
+        "operationId": "getP2pSettings",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The owner's choices for private connections. WittyRelay keys are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The choices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateP2pSettings",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Change the choices. What is left out stays.",
+        "description": "Turning them on, or letting any device reach the sign-in page, takes accept. The server's helper is started, stopped or told at once. When it can't be, the answer says why in error and the choices are kept.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choices now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/status": {
+      "get": {
+        "operationId": "getP2pStatus",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "How private connections are doing now, with a checklist in plain words and a verdict.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "How it is. running is false while it is off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/check": {
+      "post": {
+        "operationId": "checkP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Check whether a device away from home can reach this server, one thing at a time.",
+        "description": "Read from the saved choices and what the helper has reported, so it is instant and asks nobody outside.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "One line for each thing a device needs, in the order it needs them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pCheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/test": {
+      "post": {
+        "operationId": "testP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Connect to this server the way an app away from home would, from a second node made for the test.",
+        "description": "Needs the connection helper's self test, which the helper doesn't have yet.",
+        "x-witty-auth": "admin",
+        "x-witty-status": "planned",
+        "responses": {
+          "200": {
+            "description": "The steps and how many failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/rotate": {
+      "post": {
+        "operationId": "rotateP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Give the server a new connection key, and so a new ID.",
+        "description": "Takes the owner's password (and two-factor code) again. Every open invite and code ends, and every device has to learn the new ID before it can connect from away again.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choices, with the new ID while it runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relay-check": {
+      "post": {
+        "operationId": "checkP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Ask one relay, a WittyRelay or a public one, what it allows, before it is added.",
+        "description": "Needs the connection helper's relay check, which the helper doesn't have yet.",
+        "x-witty-auth": "admin",
+        "x-witty-status": "planned",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pRelayCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the relay said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayCheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/attempts": {
+      "get": {
+        "operationId": "listP2pAttempts",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The tries devices made at connecting from away, the newest first, with the step where each failed.",
+        "description": "Kept in memory only, and forgotten when the device is removed or the server restarts.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only this device's tries."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tries and the steps they go through.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pAttemptList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -2806,6 +3560,621 @@
         "responses": {
           "204": {
             "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control": {
+      "get": {
+        "operationId": "getRemoteControl",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "What remote control offers this profile: the protocol's versions, its limits and what the profile may do.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "What it offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteControlInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/accounts": {
+      "get": {
+        "operationId": "listRemoteControlAccounts",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "Every account, and whether it may control devices that are signed in as other accounts.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAccountList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/accounts/{accountId}": {
+      "put": {
+        "operationId": "setRemoteControlAccount",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteAccountChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAccount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices": {
+      "get": {
+        "operationId": "listRemoteDevices",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "The devices this profile may see and control.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The devices, and the server's time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteDeviceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "announceRemoteDevice",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.",
+        "description": "Needs a signed-in session. The device then has the time in openWithinSec to open its channel, and must report its state at least every heartbeatSec.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8192,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteAnnounce"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was agreed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAnnounced"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices/{deviceId}": {
+      "delete": {
+        "operationId": "forgetRemoteDevice",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "A device asks to be forgotten. A device of another sign-in answers like one that isn't there.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices/{deviceId}/channel": {
+      "get": {
+        "operationId": "openRemoteChannel",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "The channel a device keeps open to receive commands, as server-sent events.",
+        "description": "The events are hello first, then command for each thing the device is asked to do (it answers each with answerRemoteCommand), and bye last with the reason the server ends it. A line starting with a colon comes now and then to show the connection works. Each account may have a few channels and event streams open.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices/{deviceId}/state": {
+      "post": {
+        "operationId": "reportRemoteState",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "A device says what it is playing and how it is. It is also the device's heartbeat.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 32768,
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteDeviceState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStateTaken"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices/{deviceId}/ack": {
+      "post": {
+        "operationId": "answerRemoteCommand",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "A device answers a command it was sent, done or not.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8192,
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/devices/{deviceId}/commands": {
+      "post": {
+        "operationId": "sendRemoteCommand",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "Ask a device to do something, and wait for its answer. 200 means the device said it did it.",
+        "description": "A command that names something to play is checked against what the caller may see, what the device's own account may see and what the device plays. cast turns into a play on this device and a stop on the one it names in from. Each account may send a few commands a second (429 rate, with Retry-After).",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8192,
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device did it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteCommandDone"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote-control/events": {
+      "get": {
+        "operationId": "streamRemoteEvents",
+        "tags": [
+          "remoteControl"
+        ],
+        "summary": "For controllers: the devices this profile may control, as server-sent events.",
+        "description": "snapshot first, with every device. Then device when one appears or changes, gone when one leaves, and bye last with the reason. A controller that reads slowly gets fewer, later, whole updates, never a backlog.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote": {
+      "get": {
+        "operationId": "getRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "The remote access settings (the way in from away from home) and how they stand.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The settings and the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings and the status, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/status": {
+      "get": {
+        "operationId": "getRemoteStatus",
+        "tags": [
+          "remote"
+        ],
+        "summary": "How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.",
+        "x-witty-auth": "public",
+        "responses": {
+          "200": {
+            "description": "The standing and the address from outside.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/check": {
+      "post": {
+        "operationId": "checkRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The steps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/router": {
+      "post": {
+        "operationId": "lookForRouter",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What the router said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteRouter"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/certificate": {
+      "post": {
+        "operationId": "obtainCertificate",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/lockouts": {
+      "delete": {
+        "operationId": "clearRemoteLockouts",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Let everyone try signing in again, after wrong passwords made them wait.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Cleared."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/plain-sessions": {
+      "delete": {
+        "operationId": "endPlainSessions",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Sign out every device whose sign-in crossed the internet without encryption.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteEnded"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/test": {
+      "post": {
+        "operationId": "startRemoteTest",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteTestStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The test, with the address to visit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteTest"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -3315,6 +4684,42 @@
         }
       }
     },
+    "/identity": {
+      "post": {
+        "operationId": "proveIdentity",
+        "tags": [
+          "server"
+        ],
+        "summary": "The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in.",
+        "description": "The answer signs \"WittyMediaServer identity v1\", the server's ID and the nonce, each on its own line, with the server's Ed25519 key. The key and the signature are base64. An address may ask 30 times a minute (429 past that).",
+        "x-witty-auth": "public",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityChallenge"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The proof.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProof"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/openapi.json": {
       "get": {
         "operationId": "getContract",
@@ -3496,6 +4901,81 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}": {
+      "delete": {
+        "operationId": "closeSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "End a watch party for everyone. The host may, and so may an administrator.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The caller's seat in the room. An administrator needs none."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/leave": {
+      "post": {
+        "operationId": "leaveSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncSeat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Left."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -7612,6 +9092,1230 @@
           }
         }
       },
+      "NotificationKind": {
+        "type": "string",
+        "description": "What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators).",
+        "enum": [
+          "episodes",
+          "recordings",
+          "scans",
+          "modules",
+          "server"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "createdAt",
+          "read"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "The headline."
+          },
+          "body": {
+            "type": "string",
+            "description": "More words, when there are any."
+          },
+          "link": {
+            "type": "string",
+            "description": "A path in the app, such as /show/12."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationList": {
+        "type": "object",
+        "required": [
+          "notifications",
+          "unread",
+          "latest"
+        ],
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many you haven't read, on every page."
+          },
+          "latest": {
+            "type": "string",
+            "description": "The id of your newest notification, 0 when there are none."
+          }
+        }
+      },
+      "NotificationCount": {
+        "type": "object",
+        "required": [
+          "unread",
+          "latest"
+        ],
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latest": {
+            "type": "string",
+            "description": "The id of your newest notification, 0 when there are none."
+          }
+        }
+      },
+      "NotificationsRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string"
+            },
+            "description": "The notifications to mark. Empty or left out marks them all."
+          }
+        }
+      },
+      "NotificationChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "on"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationChoices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoice"
+            }
+          }
+        }
+      },
+      "MailSecurity": {
+        "type": "string",
+        "description": "starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.",
+        "enum": [
+          "starttls",
+          "tls",
+          "none"
+        ]
+      },
+      "MailServer": {
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "security",
+          "user",
+          "from",
+          "passwordSet"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The mail server's name. Empty means there is none."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "user": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The address mail is sent from. The user is used when this is empty."
+          },
+          "passwordSet": {
+            "type": "boolean",
+            "description": "Whether there is a password. It is never sent back."
+          }
+        }
+      },
+      "MailServerSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "The mail server's name. Empty means there is none, and nothing is checked."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none."
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "user": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 500,
+            "description": "Left empty keeps the one there."
+          },
+          "clearPassword": {
+            "type": "boolean",
+            "description": "Takes the password away."
+          }
+        }
+      },
+      "NotificationChannel": {
+        "type": "object",
+        "required": [
+          "emailOn",
+          "emailTo",
+          "webhookOn",
+          "webhookUrl",
+          "secretSet"
+        ],
+        "properties": {
+          "emailOn": {
+            "type": "boolean"
+          },
+          "emailTo": {
+            "type": "string"
+          },
+          "webhookOn": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string"
+          },
+          "secretSet": {
+            "type": "boolean",
+            "description": "Whether the webhook signs what it sends with a secret. The secret is never sent back."
+          }
+        }
+      },
+      "NotificationChannelSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailOn": {
+            "type": "boolean"
+          },
+          "emailTo": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "webhookOn": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "webhookSecret": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200,
+            "description": "Left empty keeps the one there."
+          },
+          "clearSecret": {
+            "type": "boolean",
+            "description": "Takes the secret away."
+          }
+        }
+      },
+      "NotificationChannels": {
+        "type": "object",
+        "required": [
+          "smtp",
+          "channel"
+        ],
+        "properties": {
+          "smtp": {
+            "$ref": "#/components/schemas/MailServer"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannel"
+          }
+        }
+      },
+      "NotificationChannelsSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "smtp": {
+            "$ref": "#/components/schemas/MailServerSave"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannelSave"
+          }
+        }
+      },
+      "P2pHow": {
+        "type": "string",
+        "description": "How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.",
+        "enum": [
+          "signed-in",
+          "invite"
+        ]
+      },
+      "P2pCheckState": {
+        "type": "string",
+        "description": "ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner.",
+        "enum": [
+          "ok",
+          "warn",
+          "fail",
+          "off"
+        ]
+      },
+      "P2pVerdictState": {
+        "type": "string",
+        "description": "wait means it is too soon to say.",
+        "enum": [
+          "ok",
+          "warn",
+          "fail",
+          "wait"
+        ]
+      },
+      "P2pTestState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warn",
+          "fail"
+        ]
+      },
+      "P2pAttemptKind": {
+        "type": "string",
+        "description": "What the device was doing. connect is an ordinary connection from a device on the list.",
+        "enum": [
+          "invite",
+          "code",
+          "connect"
+        ]
+      },
+      "P2pLayers": {
+        "type": "object",
+        "description": "Which routes a connection may take. With all off only addresses already known are tried.",
+        "additionalProperties": false,
+        "required": [
+          "dht",
+          "relay",
+          "holePunch",
+          "portMap",
+          "ipv6"
+        ],
+        "properties": {
+          "dht": {
+            "type": "boolean",
+            "description": "Look the server up on the public address book. The server announces its ID and IP address there."
+          },
+          "relay": {
+            "type": "boolean",
+            "description": "Public relays may pass connections."
+          },
+          "holePunch": {
+            "type": "boolean",
+            "description": "Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is."
+          },
+          "portMap": {
+            "type": "boolean",
+            "description": "Ask the router to forward the port."
+          },
+          "ipv6": {
+            "type": "boolean",
+            "description": "Ask the router to let IPv6 in."
+          }
+        }
+      },
+      "P2pInfo": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string",
+            "description": "The server's connection ID, which apps dial."
+          },
+          "addrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where the server was last reachable."
+          },
+          "devicesOnly": {
+            "type": "boolean"
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "staticRelays": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "enrolled": {
+            "type": "boolean",
+            "description": "Whether the device asked about is on the list for this profile. Only with the device query."
+          }
+        }
+      },
+      "P2pDevice": {
+        "type": "object",
+        "required": [
+          "id",
+          "accountId",
+          "name",
+          "platform",
+          "how",
+          "createdAt",
+          "connected",
+          "pending",
+          "mine"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of its key."
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string",
+            "description": "The profile's name. Only when an administrator lists everyone's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "how": {
+            "$ref": "#/components/schemas/P2pHow"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Left out until its first request."
+          },
+          "lastPath": {
+            "type": "string",
+            "description": "How it last connected: local, direct or relayed."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Requests get through now."
+          },
+          "path": {
+            "type": "string",
+            "description": "How it is connected now: local, direct or relayed."
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "It has never made a request: showing an invite is not connecting."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it isn't connected, when there is something to say."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "It belongs to whoever asked."
+          }
+        }
+      },
+      "P2pDeviceList": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pDevice"
+            }
+          }
+        }
+      },
+      "P2pDeviceNew": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The ID of the device's key."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      },
+      "P2pInviteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "The profile the device will sign in as. Left out for your own."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256,
+            "description": "Your password again, when the device will sign in as an administrator."
+          },
+          "twoFactorCode": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      },
+      "P2pInvite": {
+        "type": "object",
+        "required": [
+          "link",
+          "expiresInSec",
+          "user",
+          "idEnding"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs."
+          },
+          "expiresInSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "user": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "idEnding": {
+            "type": "string",
+            "description": "The end of the server's ID, to compare by eye with what the device shows."
+          }
+        }
+      },
+      "P2pJoinRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "What the device shows: eight letters and digits, in either case, with or without the dash."
+          },
+          "userId": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256
+          },
+          "twoFactorCode": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      },
+      "P2pJoin": {
+        "type": "object",
+        "required": [
+          "expiresInSec",
+          "user"
+        ],
+        "properties": {
+          "expiresInSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "user": {
+            "$ref": "#/components/schemas/Account"
+          }
+        }
+      },
+      "P2pOwnRelay": {
+        "type": "object",
+        "required": [
+          "addr",
+          "hasKey"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "hasKey": {
+            "type": "boolean",
+            "description": "Whether an access key is kept. It is never sent back."
+          }
+        }
+      },
+      "P2pOwnRelayChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addr"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "key": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200,
+            "description": "Left out or empty keeps the one saved for the same address."
+          }
+        }
+      },
+      "P2pSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "port",
+          "layers",
+          "devicesOnly",
+          "relayKbps",
+          "relayForOthers",
+          "staticRelays",
+          "shareKbps",
+          "shareMaxHeight",
+          "ownRelays"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UDP and TCP. 0 until it is chosen, once, when this is first turned on."
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "devicesOnly": {
+            "type": "boolean",
+            "description": "Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page."
+          },
+          "relayKbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most sent through a relay, in kilobits a second. 0 for no limit."
+          },
+          "relayForOthers": {
+            "type": "boolean",
+            "description": "This server is offered as a relay to others while it can be reached from outside."
+          },
+          "staticRelays": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shareKbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What is lent others as a relay, in kilobits a second. 0 for no limit."
+          },
+          "shareMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The picture size through this server's relay, in lines. 0 for any."
+          },
+          "ownRelays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelay"
+            }
+          }
+        }
+      },
+      "P2pSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "1024 to 65535, or 0 to keep the one chosen."
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "devicesOnly": {
+            "type": "boolean"
+          },
+          "relayKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "0, or 250 to 1000000."
+          },
+          "relayForOthers": {
+            "type": "boolean"
+          },
+          "staticRelays": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "description": "Each ends in /p2p/ and the relay's ID."
+          },
+          "shareKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "0, or 500 to 1000000."
+          },
+          "shareMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "0, or 144 to 4320."
+          },
+          "ownRelays": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelayChange"
+            }
+          },
+          "accept": {
+            "type": "boolean",
+            "description": "The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page."
+          }
+        }
+      },
+      "P2pThirdParty": {
+        "type": "object",
+        "description": "One outside party the feature talks to, and which switch stops it.",
+        "required": [
+          "layer",
+          "who",
+          "sees"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          },
+          "sees": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pSettingsView": {
+        "type": "object",
+        "required": [
+          "settings",
+          "running",
+          "thirdParties"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/P2pSettings"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the helper couldn't be started or told, when it couldn't."
+          },
+          "thirdParties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pThirdParty"
+            }
+          }
+        }
+      },
+      "P2pCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pCheckState"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "description": "What to do about it."
+          }
+        }
+      },
+      "P2pVerdict": {
+        "type": "object",
+        "required": [
+          "state",
+          "title",
+          "detail",
+          "todo"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/P2pVerdictState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "todo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "P2pCounters": {
+        "type": "object",
+        "description": "What the node has done since it started.",
+        "required": [
+          "streamsDirect",
+          "streamsRelayed",
+          "refusedNotListed",
+          "refusedTooMany",
+          "enrols",
+          "enrolsRefused",
+          "pathChanges",
+          "relayedBytesSent",
+          "registrations",
+          "registrationsFailed"
+        ],
+        "properties": {
+          "streamsDirect": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "streamsRelayed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refusedNotListed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refusedTooMany": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enrols": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enrolsRefused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pathChanges": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relayedBytesSent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registrations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registrationsFailed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "P2pNode": {
+        "type": "object",
+        "description": "What the helper reported about the node.",
+        "required": [
+          "reachability",
+          "natUdp",
+          "natTcp",
+          "dhtPeers",
+          "relays",
+          "connected"
+        ],
+        "properties": {
+          "reachability": {
+            "type": "string",
+            "description": "unknown, public or private."
+          },
+          "natUdp": {
+            "type": "string",
+            "description": "open, strict or unknown."
+          },
+          "natTcp": {
+            "type": "string"
+          },
+          "dhtPeers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "relays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many relays hold a place for this server."
+          },
+          "connected": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many devices are connected now."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "P2pStatus": {
+        "type": "object",
+        "required": [
+          "running",
+          "addrs",
+          "counters",
+          "steps"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "addrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/P2pNode"
+          },
+          "counters": {
+            "$ref": "#/components/schemas/P2pCounters"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pCheck"
+            }
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pCheckResult": {
+        "type": "object",
+        "required": [
+          "checks",
+          "at"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pCheck"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pTestStep": {
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pTestState"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pTestResult": {
+        "type": "object",
+        "required": [
+          "steps",
+          "failed"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pTestStep"
+            }
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pRelayCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addr"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "P2pRelayCheckResult": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "allows": {
+            "type": "string",
+            "description": "What the relay allows, in words."
+          }
+        }
+      },
+      "P2pStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pAttempt": {
+        "type": "object",
+        "required": [
+          "at",
+          "device",
+          "short",
+          "listed",
+          "kind",
+          "ok",
+          "count"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The latest, when count is above 1."
+          },
+          "device": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string",
+            "description": "The end of its ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called on the list, or what it called itself."
+          },
+          "listed": {
+            "type": "boolean",
+            "description": "It is on the list."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/P2pAttemptKind"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "step": {
+            "type": "string",
+            "description": "The step that failed."
+          },
+          "title": {
+            "type": "string",
+            "description": "The step that failed, in words."
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable name for why."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same try repeated within a minute."
+          }
+        }
+      },
+      "P2pAttemptList": {
+        "type": "object",
+        "required": [
+          "attempts",
+          "steps"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pAttempt"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pStep"
+            }
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -8070,6 +10774,1306 @@
           }
         }
       },
+      "RemoteControlInfo": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "canControl",
+          "v",
+          "minV",
+          "controlOthers",
+          "kinds",
+          "features",
+          "mediaKinds",
+          "navigateKeys",
+          "limits"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the server has remote control on."
+          },
+          "canControl": {
+            "type": "boolean",
+            "description": "Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do."
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The protocol version the server speaks."
+          },
+          "minV": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The oldest it accepts."
+          },
+          "controlOthers": {
+            "type": "boolean",
+            "description": "Whether this account may control devices signed in as other accounts."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of device."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The features a device can say it has."
+          },
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of item a device can say it plays."
+          },
+          "navigateKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys a navigate command can press."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/RemoteLimits"
+          }
+        }
+      },
+      "RemoteLimits": {
+        "type": "object",
+        "required": [
+          "devicesPerAccount",
+          "watchersPerAccount",
+          "commandQueue",
+          "stateBytes",
+          "commandBytes",
+          "stateEveryMs",
+          "commandEveryMs",
+          "heartbeatSec",
+          "idleSec",
+          "reconnectSec",
+          "ackTimeoutMs",
+          "queueItems"
+        ],
+        "properties": {
+          "devicesPerAccount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "watchersPerAccount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many controllers an account may have watching."
+          },
+          "commandQueue": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many commands may wait for one device."
+          },
+          "stateBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commandBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stateEveryMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shortest time between a device's reports, on average."
+          },
+          "commandEveryMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shortest time between an account's commands, on average."
+          },
+          "heartbeatSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often a device must report."
+          },
+          "idleSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a device may be quiet before it is forgotten."
+          },
+          "reconnectSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a device has to open its channel, or to come back to it."
+          },
+          "ackTimeoutMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a command waits for the device's answer."
+          },
+          "queueItems": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most items in a queue."
+          }
+        }
+      },
+      "RemoteAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "displayName",
+          "role",
+          "controlOthers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "What other people are shown for it."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "controlOthers": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteAccountList": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "accounts"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteAccount"
+            }
+          }
+        }
+      },
+      "RemoteAccountChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "controlOthers"
+        ],
+        "properties": {
+          "controlOthers": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteCapabilities": {
+        "type": "object",
+        "description": "What a device can do. A word the server doesn't know is left out of what is agreed.",
+        "properties": {
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RemoteAnnounce": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The protocol version it speaks. Left out means the server's."
+          },
+          "deviceId": {
+            "type": "string",
+            "description": "The id it had before, to come back as the same device."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it. Left out means a name made from the request."
+          },
+          "kind": {
+            "type": "string",
+            "description": "web, tv, phone, tablet, desktop or other."
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RemoteCapabilities"
+          }
+        }
+      },
+      "RemoteAnnounced": {
+        "type": "object",
+        "required": [
+          "v",
+          "minV",
+          "deviceId",
+          "name",
+          "kind",
+          "capabilities",
+          "heartbeatSec",
+          "openWithinSec",
+          "serverTimeMs"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minV": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RemoteCapabilities"
+          },
+          "heartbeatSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openWithinSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serverTimeMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RemoteTrack": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteDeviceState": {
+        "type": "object",
+        "description": "What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored.",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "description": "idle, playing, paused or buffering."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "What it is playing."
+          },
+          "positionSec": {
+            "type": "number"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "volume": {
+            "type": "number",
+            "description": "0 to 1, when it has a volume."
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "audio": {
+            "type": "string",
+            "description": "The sound track in use."
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "The subtitle track in use."
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteTrack"
+            }
+          },
+          "subtitleTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteTrack"
+            }
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "queueIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "screen": {
+            "type": "string",
+            "description": "Where in its interface it is, when it isn't playing."
+          }
+        }
+      },
+      "RemoteDevice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "userId",
+          "userName",
+          "v",
+          "capabilities",
+          "online",
+          "state",
+          "stateAt",
+          "mine",
+          "thisSession"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "description": "The account it is signed in as."
+          },
+          "userName": {
+            "type": "string",
+            "description": "That account's name, as others are shown it."
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RemoteCapabilities"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Its channel is open, so a command can reach it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RemoteDeviceState"
+          },
+          "stateAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "It is signed in as the caller's own account."
+          },
+          "thisSession": {
+            "type": "boolean",
+            "description": "And from this very sign-in, which is how an app finds itself in the list."
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is playing, when the caller may see that."
+          },
+          "itemKind": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "It is playing something the caller may not see. The state then says only how it is."
+          }
+        }
+      },
+      "RemoteDeviceList": {
+        "type": "object",
+        "required": [
+          "devices",
+          "serverTimeMs"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteDevice"
+            }
+          },
+          "serverTimeMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RemoteStateTaken": {
+        "type": "object",
+        "required": [
+          "serverTimeMs"
+        ],
+        "properties": {
+          "serverTimeMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RemoteAnswer": {
+        "type": "object",
+        "required": [
+          "id",
+          "ok"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The command's id, as the channel gave it."
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it couldn't, when it couldn't."
+          }
+        }
+      },
+      "RemoteCommand": {
+        "type": "object",
+        "description": "One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "play: the item."
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "play: the queue."
+          },
+          "queueIndex": {
+            "type": "integer",
+            "format": "int32",
+            "description": "play: where in the queue to start."
+          },
+          "positionSec": {
+            "type": "number",
+            "description": "play and seek: where, in seconds from the start."
+          },
+          "bySec": {
+            "type": "number",
+            "description": "seek: this far from where it is now."
+          },
+          "audio": {
+            "type": "string",
+            "description": "play and audio: a track's id."
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "play and subtitle: a track's id, or off."
+          },
+          "level": {
+            "type": "number",
+            "description": "volume: 0 to 1."
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "mute: on or off."
+          },
+          "rate": {
+            "type": "number",
+            "description": "rate: 1 is normal speed, 0.25 to 4."
+          },
+          "key": {
+            "type": "string",
+            "description": "navigate: up, down, left, right, select, back, home, menu or playpause."
+          },
+          "from": {
+            "type": "string",
+            "description": "cast: the device to take over from."
+          }
+        }
+      },
+      "RemoteCommandDone": {
+        "type": "object",
+        "properties": {
+          "sourceStopped": {
+            "type": "boolean",
+            "description": "cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened."
+          }
+        }
+      },
+      "HttpsMode": {
+        "type": "string",
+        "description": "off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give.",
+        "enum": [
+          "off",
+          "acme",
+          "cert"
+        ]
+      },
+      "RemoteSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "method",
+          "publicUrl",
+          "trustedProxies",
+          "homeNets",
+          "awayNets",
+          "maxHeight",
+          "maxBitrate",
+          "httpsMode",
+          "httpsPort",
+          "domain",
+          "email",
+          "acceptTerms",
+          "certFile",
+          "keyFile",
+          "portMapping",
+          "externalPort",
+          "allowPlainAway"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Devices away from home may connect."
+          },
+          "method": {
+            "type": "string",
+            "description": "How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen."
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "The address people use from away, https only, such as https://media.example.com."
+          },
+          "trustedProxies": {
+            "type": "string",
+            "description": "Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas."
+          },
+          "homeNets": {
+            "type": "string",
+            "description": "Extra networks that count as home, separated by commas."
+          },
+          "awayNets": {
+            "type": "string",
+            "description": "Networks that count as away even when they look like home, separated by commas."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit."
+          },
+          "maxBitrate": {
+            "type": "string",
+            "description": "The most sent to devices away from home, such as 4M. Empty is no limit."
+          },
+          "httpsMode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "httpsPort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port of the encrypted listener."
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain a Let's Encrypt certificate is for."
+          },
+          "email": {
+            "type": "string",
+            "description": "Where Let's Encrypt writes about the certificate. Optional."
+          },
+          "acceptTerms": {
+            "type": "boolean",
+            "description": "Whether Let's Encrypt's subscriber agreement is accepted."
+          },
+          "certFile": {
+            "type": "string",
+            "description": "The full path of your own certificate."
+          },
+          "keyFile": {
+            "type": "string",
+            "description": "The full path of its key."
+          },
+          "portMapping": {
+            "type": "boolean",
+            "description": "Ask the home router to forward the encrypted port."
+          },
+          "externalPort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port people use from outside."
+          },
+          "allowPlainAway": {
+            "type": "boolean",
+            "description": "Let the internet in without encryption. Anyone on the way can read passwords and what is watched."
+          }
+        }
+      },
+      "RemoteChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "One of tailscale, netbird, router, proxy and vps, or empty for none."
+          },
+          "publicUrl": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "trustedProxies": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "homeNets": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "awayNets": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 2160
+          },
+          "maxBitrate": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "httpsMode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "httpsPort": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 is the usual 9443."
+          },
+          "domain": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "acceptTerms": {
+            "type": "boolean"
+          },
+          "certFile": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "keyFile": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "portMapping": {
+            "type": "boolean"
+          },
+          "externalPort": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 is the usual 443."
+          },
+          "allowPlainAway": {
+            "type": "boolean",
+            "description": "Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption."
+          },
+          "acceptPlainAway": {
+            "type": "boolean",
+            "description": "You accept what an unencrypted way in risks. Needed to turn allowPlainAway on."
+          }
+        }
+      },
+      "StandingLevel": {
+        "type": "string",
+        "description": "good is working as chosen, waiting is asked for and not working yet, fault is something broken.",
+        "enum": [
+          "good",
+          "waiting",
+          "fault"
+        ]
+      },
+      "RemoteStanding": {
+        "type": "object",
+        "required": [
+          "level",
+          "subject",
+          "summary",
+          "home",
+          "away",
+          "checked"
+        ],
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/StandingLevel"
+          },
+          "subject": {
+            "type": "string",
+            "description": "What it is about, with the short answer."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The whole answer, in a sentence or two."
+          },
+          "home": {
+            "type": "string",
+            "description": "Devices at home."
+          },
+          "away": {
+            "type": "string",
+            "description": "Devices away from home."
+          },
+          "checked": {
+            "type": "string",
+            "description": "How that is known."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Stays while the internet is let in unencrypted."
+          }
+        }
+      },
+      "RemoteStatus": {
+        "type": "object",
+        "required": [
+          "standing",
+          "publicUrl"
+        ],
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/RemoteStanding"
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "Empty until there is one."
+          }
+        }
+      },
+      "RemoteRouteKind": {
+        "type": "string",
+        "enum": [
+          "home",
+          "vpn",
+          "https",
+          "plain",
+          "proxy"
+        ]
+      },
+      "RouteState": {
+        "type": "string",
+        "description": "ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong.",
+        "enum": [
+          "ok",
+          "waiting",
+          "problem"
+        ]
+      },
+      "RemoteRoute": {
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "state",
+          "urls"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RemoteRouteKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RouteState"
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticeLevel": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "info"
+        ]
+      },
+      "RemoteNotice": {
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/NoticeLevel"
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "A path in the app."
+          }
+        }
+      },
+      "ClientPlace": {
+        "type": "string",
+        "description": "Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else.",
+        "enum": [
+          "machine",
+          "home",
+          "vpn",
+          "internet"
+        ]
+      },
+      "RemoteYou": {
+        "type": "object",
+        "required": [
+          "place",
+          "via",
+          "ip"
+        ],
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/ClientPlace"
+          },
+          "via": {
+            "type": "string",
+            "description": "http or https."
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteVpn": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ip"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Tailscale, NetBird or VPN."
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteCertificate": {
+        "type": "object",
+        "required": [
+          "names",
+          "issuer",
+          "expiresAt",
+          "daysLeft",
+          "selfSigned"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Whole days left. Negative once it has ended."
+          },
+          "selfSigned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteHttps": {
+        "type": "object",
+        "required": [
+          "mode",
+          "running",
+          "port",
+          "obtaining"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "The encrypted port is open."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string",
+            "description": "What is wrong, when something is."
+          },
+          "obtaining": {
+            "type": "boolean",
+            "description": "A certificate is being asked for now."
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/RemoteCertificate"
+          }
+        }
+      },
+      "RemoteMapping": {
+        "type": "object",
+        "required": [
+          "on",
+          "shared",
+          "working"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "The router is being asked to forward the port."
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "externalIp": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "The router's outside address is shared with others, so nothing from the internet can reach it."
+          },
+          "working": {
+            "type": "boolean",
+            "description": "Every port is forwarded and the outside address is a public one."
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteRouter": {
+        "type": "object",
+        "required": [
+          "found",
+          "shared",
+          "checkedAt"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "description": "A router answered."
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "externalIp": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RemoteHit": {
+        "type": "object",
+        "required": [
+          "at",
+          "place",
+          "via",
+          "ip",
+          "proof"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "place": {
+            "$ref": "#/components/schemas/ClientPlace"
+          },
+          "via": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "boolean",
+            "description": "It really came from outside the house."
+          }
+        }
+      },
+      "RemoteTest": {
+        "type": "object",
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address to visit from outside."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hit": {
+            "$ref": "#/components/schemas/RemoteHit"
+          }
+        }
+      },
+      "RemoteTestStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "One of the status's addresses."
+          }
+        }
+      },
+      "RemoteView": {
+        "type": "object",
+        "required": [
+          "settings",
+          "forced",
+          "standing",
+          "publicUrl",
+          "routes",
+          "notices",
+          "you",
+          "vpns",
+          "https",
+          "mapping",
+          "addresses",
+          "homePort",
+          "plainSessions"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/RemoteSettings"
+          },
+          "forced": {
+            "type": "boolean",
+            "description": "A flag, a variable or the config file turns remote access on, and outranks the settings."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/RemoteStanding"
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "Where the server is reached from outside, as far as known."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteRoute"
+            }
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteNotice"
+            }
+          },
+          "you": {
+            "$ref": "#/components/schemas/RemoteYou"
+          },
+          "vpns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteVpn"
+            },
+            "description": "The VPNs found on this computer."
+          },
+          "https": {
+            "$ref": "#/components/schemas/RemoteHttps"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/RemoteMapping"
+          },
+          "router": {
+            "$ref": "#/components/schemas/RemoteRouter"
+          },
+          "test": {
+            "$ref": "#/components/schemas/RemoteTest"
+          },
+          "lastProof": {
+            "$ref": "#/components/schemas/RemoteHit"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What an outside test can try."
+          },
+          "homePort": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the saved settings could not be put to use, when they could not."
+          },
+          "plainSessions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sessions were made without encryption from away."
+          },
+          "ended": {
+            "type": "integer",
+            "format": "int32",
+            "description": "After a change: how many sessions it signed out."
+          }
+        }
+      },
+      "RemoteStepState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warn",
+          "fail"
+        ]
+      },
+      "RemoteStep": {
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RemoteStepState"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteCheck": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteStep"
+            }
+          }
+        }
+      },
+      "RemoteEnded": {
+        "type": "object",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CommandRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -8292,6 +12296,47 @@
           }
         }
       },
+      "IdentityChallenge": {
+        "type": "object",
+        "required": [
+          "nonce"
+        ],
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "minLength": 22,
+            "maxLength": 88,
+            "description": "Base64 of 16 to 64 random bytes the app chose."
+          }
+        }
+      },
+      "IdentityProof": {
+        "type": "object",
+        "required": [
+          "serverId",
+          "publicKey",
+          "fingerprint",
+          "signature"
+        ],
+        "properties": {
+          "serverId": {
+            "type": "string",
+            "description": "The server's ID."
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "The Ed25519 key to pin, in base64."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The short form of the key, ABCD-EF01-2345, for people to compare by eye."
+          },
+          "signature": {
+            "type": "string",
+            "description": "The Ed25519 signature of the challenge, in base64."
+          }
+        }
+      },
       "ServerInfo": {
         "type": "object",
         "required": [
@@ -8325,6 +12370,10 @@
           "id": {
             "type": "string",
             "description": "Stays the same for as long as the server keeps its data."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet."
           },
           "api": {
             "type": "string",
@@ -8727,6 +12776,19 @@
             "type": "string",
             "maxLength": 8,
             "description": "For text: one or two characters."
+          }
+        }
+      },
+      "SyncSeat": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "The caller's seat in the room, as joining gave it."
           }
         }
       },

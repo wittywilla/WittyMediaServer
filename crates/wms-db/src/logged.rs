@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn what_was_asked_is_never_in_the_message() {
         let secret = "correct-horse-battery-staple";
-        for sql in ["INSERT INTO t VALUES (?1, 'x', 'other')", "INSERT INTO t VALUES ('second', NULL, ?1)"] {
+        for sql in ["INSERT INTO t VALUES ('first', ?1, 'other')", "INSERT INTO t VALUES ('second', NULL, ?1)"] {
             let error = failure(sql, secret);
             assert!(!error.to_string().contains(secret), "{error}");
         }
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn levels_by_what_failed() {
         // A key that is already there: a caller checks for it on purpose.
-        assert_eq!(failure_level(&failure("INSERT INTO t VALUES (?1, 'x', 'other')", "first")), Level::DEBUG);
+        assert_eq!(failure_level(&failure("INSERT INTO t VALUES ('first', ?1, 'other')", "first")), Level::DEBUG);
         assert_eq!(failure_level(&failure("INSERT INTO t VALUES (?1, 'x', 'taken')", "new")), Level::DEBUG);
         // Nobody expects a NOT NULL to fail.
         assert_eq!(failure_level(&failure("INSERT INTO t VALUES (?1, NULL, 'o')", "new")), Level::WARN);

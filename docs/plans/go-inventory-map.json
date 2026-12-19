@@ -49,8 +49,8 @@
     "differs": "findings come back together in the check's answer, not as notifications one at a time"
   },
   "hostcall diag.label": {
-    "covered-by": "WittyBluray: the disc check names the disc from its files or its metadata (crates/wittybluray/src/diagnose.rs) + WittyBluray: disc_check::a_check_names_a_disc_from_its_metadata, crates/wittybluray/src/tests.rs",
-    "differs": "The module puts the label in its check answer; no host call. In WittyBluray rust-0.10 298e64e; WittyDVD's label test follows."
+    "covered-by": "WittyBluray: the disc check names the disc from its files or its metadata (crates/wittybluray/src/diagnose.rs) + WittyBluray: disc_check::a_check_names_a_disc_from_its_metadata, crates/wittybluray/src/tests.rs + WittyDVD: diagnose::tests::a_disc_check_names_the_disc",
+    "differs": "The module puts the label in its check answer; no host call. In WittyBluray rust-0.10 298e64e; WittyDVD's label test lands with WittyDVD#46."
   },
   "hostcall diag.progress": {
     "covered-by": "WittyDisc: Job::progress says how far along the check is (crates/witty-disc-check/src/report.rs) + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
@@ -145,12 +145,12 @@
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
   "hostcall setAudio": {
-    "covered-by": "WittyDVD: Nav::set_audio, reached by the audio action (crates/witty-dvd/src/nav.rs) + WittyDVD: chained_feature_plays_as_one_film, crates/witty-dvd/src/player/tests.rs",
-    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+    "covered-by": "WittyDVD: Nav::set_audio, reached by the audio action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
   },
   "hostcall setSubs": {
-    "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: subtitles_change_colour_and_move, crates/witty-dvd/src/player/tests.rs",
-    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+    "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
   },
   "hostcall spu": {
     "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",
@@ -694,12 +694,12 @@
   },
   "setting config.javaPath": "dropped SET-013",
   "setting discCountry": {
-    "covered-by": "WittyDVD: the discCountry preference, seeded into the player's country register for parental tables (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
-    "differs": "each module keeps its own country preference (WittyBluray's is named country), not one server-wide setting"
+    "covered-by": "WittyDVD: the discCountry preference, seeded into the player's country register for parental tables (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs + WittyDVD: tests::parental_level_and_country_reach_the_disc, crates/wittydvd/src/tests.rs",
+    "differs": "each module keeps its own country preference (WittyBluray's is named country), not one server-wide setting; DVD's tests land with WittyDVD#46."
   },
   "setting dvdParental": {
-    "covered-by": "WittyDVD: the dvdParental preference, seeded into the parental level register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
-    "differs": "it is a WittyDVD module preference rather than a server setting, and the level a viewer sets is the module's, not the server's"
+    "covered-by": "WittyDVD: the dvdParental preference, seeded into the parental level register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs + WittyDVD: tests::parental_level_and_country_reach_the_disc, crates/wittydvd/src/tests.rs",
+    "differs": "it is a WittyDVD module preference rather than a server setting, and the level a viewer sets is the module's, not the server's; DVD's tests land with WittyDVD#46."
   },
   "setting dvdRegion": {
     "covered-by": "WittyDVD: the dvdRegion preference, seeded into the player's region register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: region_register, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
@@ -724,8 +724,8 @@
     "differs": "the module's, not a server setting"
   },
   "setting insertFx": {
-    "covered-by": "WittyDVD: the insertFx preference and a disc's own insertFx in the play route (crates/wittydvd/src/prefs.rs, scan.rs; crates/witty-disc-routes/src/dialogs.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyBluray: saving_a_discs_settings_sets_its_play_route_again, crates/wittybluray/tests/disc_settings.rs",
-    "differs": "the tests prove a disc's own insert effect reaching its play route; the module-wide default is read by the same code but has no test of its own"
+    "covered-by": "WittyDVD: the insertFx preference and a disc's own insertFx in the play route (crates/wittydvd/src/prefs.rs, scan.rs; crates/witty-disc-routes/src/dialogs.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyBluray: saving_a_discs_settings_sets_its_play_route_again, crates/wittybluray/tests/disc_settings.rs + WittyDVD: tests::the_disc_animation_setting_goes_into_every_play_address, crates/wittydvd/src/tests.rs",
+    "differs": "the tests prove a disc's own insert effect reaching its play route; the module-wide default is read by the same code but has no test of its own; DVD's tests land with WittyDVD#46."
   },
   "setting insertSound": {
     "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",

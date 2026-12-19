@@ -29,7 +29,6 @@ wms-diag.workspace = true
 wms-http.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
-wms-notify.workspace = true
 wms-remote.workspace = true
 wms-together.workspace = true
 wms-update.workspace = true

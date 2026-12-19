@@ -33,6 +33,13 @@ const MOST_WAITING: usize = 64;
 #[derive(Clone, Default)]
 pub(crate) struct Uploads(Arc<Mutex<HashMap<String, Kept>>>);
 
+impl std::fmt::Debug for Uploads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner).len();
+        f.debug_struct("Uploads").field("waiting", &waiting).finish()
+    }
+}
+
 struct Kept {
     session: i64,
     action: String,

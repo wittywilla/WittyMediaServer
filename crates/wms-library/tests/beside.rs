@@ -3,6 +3,8 @@
 
 //! Files a module writes beside an item (files.writeBeside).
 
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
 use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{BesidePatterns, Error, Library};

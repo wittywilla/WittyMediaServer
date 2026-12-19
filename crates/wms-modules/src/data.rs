@@ -260,9 +260,7 @@ pub(crate) fn secret(c: &Connection, module: &str, schema: Option<&Schema>, name
 /// Checks a key of the store.
 pub(crate) fn key_fits(key: &str) -> Result<(), Problem> {
     if key.is_empty() || key.len() > MOST_KEY || key.chars().any(char::is_control) {
-        return Err(Problem::mismatch(format!(
-            "a store key is 1 to {MOST_KEY} bytes, without control characters"
-        )));
+        return Err(Problem::mismatch(format!("a store key is 1 to {MOST_KEY} bytes, without control characters")));
     }
     Ok(())
 }
@@ -292,7 +290,8 @@ pub(crate) fn list(c: &Connection, module: &str, prefix: &str, cursor: &str) -> 
 pub(crate) fn get(c: &Connection, module: &str, key: &str) -> Result<StoreValue, Failed> {
     let sql = "SELECT key, value, version FROM module_store WHERE module = ?1 AND key = ?2";
     let found = c.query_row(sql, params![module, key], entry).optional()?;
-    found.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no store entry {key:?}")).into())
+    found
+        .ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no store entry {key:?}")).into())
 }
 
 fn full(what: String) -> Problem {

@@ -49,7 +49,8 @@ pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
-const STEPS: &[&str] = &[include_str!("../migrations/0001_modules.sql"), include_str!("../migrations/0002_module_data.sql")];
+const STEPS: &[&str] =
+    &[include_str!("../migrations/0001_modules.sql"), include_str!("../migrations/0002_module_data.sql")];
 
 /// The modules' area of the database.
 pub fn area() -> wms_db::Area {
@@ -595,7 +596,8 @@ impl Modules {
             None => token::PROCESS,
         };
         let claims = Claims { module: id.into(), process, person, capabilities };
-        let headers = witty_api::rt::bearer(&self.0.signer.mint(claims, kind).0).map_err(|p| Error::Invalid(p.detail))?;
+        let headers =
+            witty_api::rt::bearer(&self.0.signer.mint(claims, kind).0).map_err(|p| Error::Invalid(p.detail))?;
         Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
     }
 

@@ -6,6 +6,7 @@
 mod accounts;
 mod events;
 mod guessing;
+mod happened;
 mod libraries;
 mod limits;
 mod name;
@@ -26,6 +27,7 @@ use std::{
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use events::{Change, Events};
+pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
@@ -135,6 +137,7 @@ struct Inner {
     server_id: String,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    listeners: happened::Listeners,
 }
 
 impl Core {
@@ -162,6 +165,7 @@ impl Core {
                 setup_code: setup::code()?,
                 server_id,
                 update_check: AtomicBool::new(update_check),
+                listeners: happened::Listeners::default(),
             }),
         })
     }

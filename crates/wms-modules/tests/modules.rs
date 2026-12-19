@@ -17,7 +17,10 @@ use witty::{
     web::{Json, Router, get, post},
 };
 use witty_api::{
-    host::{EmitEvent, HostClient, ListStoreParams, Notification, PersonSettings, Progress, PutStoreParams, SettingsPut, StorePut},
+    host::{
+        EmitEvent, HostClient, ListStoreParams, Notification, PersonSettings, Progress, PutStoreParams, SettingsPut,
+        StorePut,
+    },
     module::{Event, JobRun, Person},
 };
 use wms_modules::{Error, JobRunWhy, Modules};
@@ -52,6 +55,8 @@ async fn child() {
         .routes(Router::new().route("/hello", get(hello)).route("/admin", post(|| async {})))
         .event("settings.changed", record)
         .event("echo.said", record)
+        .event("user.deleted", record)
+        .event("library.item.added", record)
         .job("sync", sync);
     let _ = m.run().await;
 }
@@ -94,8 +99,10 @@ fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::P
 
 /// A manifest, with what the module asks for, as the capabilities and whether each is optional.
 fn manifest(id: &str, asks: &[(&str, bool)], more: Value) -> Value {
-    let asks: Vec<Value> =
-        asks.iter().map(|(c, optional)| json!({"capability": c, "why": "The test needs it.", "optional": optional})).collect();
+    let asks: Vec<Value> = asks
+        .iter()
+        .map(|(c, optional)| json!({"capability": c, "why": "The test needs it.", "optional": optional}))
+        .collect();
     let mut m = json!({"id":id,"name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
         "summary":"Says hello.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
         "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
@@ -206,7 +213,8 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     {
         let c = rusqlite::Connection::open(dir.path().join("data").join(wms_db::FILE)).unwrap();
         for (name, role) in [("ada", "admin"), ("sam", "adult")] {
-            let sql = "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?1, ?2, '', 1)";
+            let sql =
+                "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?1, ?2, '', 1)";
             c.execute(sql, [name, role]).unwrap();
         }
     }
@@ -219,17 +227,29 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         "apiKey":{"type":"string","x-witty-secret":true},
         "theme":{"type":"string","enum":["light","dark"],"default":"light","x-witty-scope":"person"}}});
     let said = json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]});
-    let asks = [("library.read", false), ("notify", false), ("store", false), ("secrets", false), ("events.emit", false), ("jobs", false)];
+    let asks = [
+        ("library.read", false),
+        ("notify", false),
+        ("store", false),
+        ("secrets", false),
+        ("events.emit", false),
+        ("jobs", false),
+    ];
     let echo = manifest(
         "echo",
         &asks,
         json!({"settings":"settings.json",
-            "events":{"emit":[{"type":"said","schema":"said.json"}],"subscribe":[{"type":"settings.changed","wake":true}]},
+            "events":{"emit":[{"type":"said","schema":"said.json"}],"subscribe":[{"type":"settings.changed","wake":true},
+                {"type":"user.deleted","wake":true},{"type":"library.item.added","wake":true}]},
             "declares":{"notifyKinds":[{"id":"done","label":"Done"}]},
             "extends":{"jobs":[{"id":"sync","label":"Sync","byHand":true}]}}),
     );
     let echo = package(dir.path(), &echo, &[("settings.json", settings), ("said.json", said)]);
-    let ear = manifest("ear", &[("store", false)], json!({"events":{"subscribe":[{"type":"echo.said","wake":true}]}}));
+    let ear = manifest(
+        "ear",
+        &[("store", false)],
+        json!({"events":{"subscribe":[{"type":"echo.said","wake":true},{"type":"library.item.added","wake":true}]}}),
+    );
     let ear = package(dir.path(), &ear, &[]);
     m.install(&echo).await.unwrap();
     m.install(&ear).await.unwrap();
@@ -274,7 +294,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     // The module heard of each change, its own and a person's.
     let changes = until("settings.changed", || async {
         let h = heard(&module, "settings.changed").await;
-        (h.len() >= 7).then_some(h)
+        (h.len() == 7).then_some(h)
     })
     .await;
     assert!(changes.contains(&json!({"keys": ["theme"]})) && changes.contains(&json!({"keys": ["apiKey"]})));
@@ -321,8 +341,24 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     assert_eq!(got, [json!({"text": "hi"})]);
     assert!(heard(&module, "echo.said").await.is_empty(), "echo doesn't subscribe to its own");
 
+    // The host's events, to each module that subscribes and may hear them.
+    m.publish("settings.changed", json!({"keys": ["greeting"]}));
+    m.publish("playback.started", json!({"item": "7", "user": 2}));
+    m.publish("user.deleted", json!({"user": 9}));
+    m.publish("library.item.added", json!({"item": "7", "library": "1"}));
+    for (n, kind) in [(1, "user.deleted"), (2, "library.item.added")] {
+        let got = until(kind, || async { Some(heard(&module, kind).await).filter(|h| !h.is_empty()) }).await;
+        assert_eq!(got.len(), 1, "{n}: {kind} once");
+    }
+    // What ear would have heard came before what echo heard last, in the same order.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(heard(&ear, "library.item.added").await.is_empty(), "ear may not read the library");
+    assert!(heard(&ear, "user.deleted").await.is_empty(), "ear doesn't subscribe");
+    assert_eq!(heard(&module, "settings.changed").await.len(), 7, "the host's own: not published to all");
+
     // Notifications: to the administrators when nobody is named.
-    let note = |kind: &str, to: Vec<i64>| Notification { kind: kind.into(), title: "Synced".into(), to, ..Default::default() };
+    let note =
+        |kind: &str, to: Vec<i64>| Notification { kind: kind.into(), title: "Synced".into(), to, ..Default::default() };
     assert_eq!(code(module.notify(&note("spam", vec![])).await), "WM3002");
     module.notify(&note("done", vec![])).await.unwrap();
     module.notify(&Notification { link: Some("discs/7".into()), ..note("done", vec![2]) }).await.unwrap();

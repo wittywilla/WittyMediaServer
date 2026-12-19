@@ -79,12 +79,12 @@ def measure_connect(binary):
     """The helper's size, and its memory and processor time once it is up and nothing is connected."""
     import socket
 
-    keygen = subprocess.check_output([binary, "keygen"], text=True).split()
+    keygen = json.loads(subprocess.check_output([binary, "keygen"], text=True))
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     settings = {
-        "type": "settings", "key": keygen[0], "id": keygen[1], "name": "Budget", "port": port, "httpPort": 1,
+        "type": "settings", "key": keygen["key"], "id": keygen["deviceId"], "name": "Budget", "port": port, "httpPort": 1,
         "layers": {"dht": False, "relay": False, "holePunch": False, "portMap": False, "ipv6": False},
         "devicesOnly": True, "relayKbps": 0, "relayForOthers": False, "shareKbps": 0, "shareMaxHeight": 0,
         "staticRelays": [], "ownRelays": [], "devices": [], "enrolIds": [], "joins": [],

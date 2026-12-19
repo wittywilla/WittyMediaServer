@@ -40,10 +40,10 @@ const DRAIN: usize = 16 << 20;
 
 /// The files waiting, each under a ticket that only its account can take it with, for the command it was sent for.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Uploads(Arc<Mutex<State>>);
+pub(crate) struct Uploads(Arc<Mutex<Store>>);
 
 #[derive(Debug, Default)]
-struct State {
+struct Store {
     /// Made when the first file comes, in the system's place for temporary files, and gone with the server.
     dir: Option<TempDir>,
     waiting: HashMap<String, Waiting>,

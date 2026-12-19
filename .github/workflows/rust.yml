@@ -8,6 +8,7 @@ on:
       - "api/**"
       - "crates/**"
       - "scripts/rust/**"
+      - CREDITS.md
       - "web/app/**"
       - "web/src/app/**"
       - web/vite.app.config.ts

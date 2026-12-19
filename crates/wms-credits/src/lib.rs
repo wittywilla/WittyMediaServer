@@ -10,7 +10,7 @@ use flate2::read::DeflateDecoder;
 
 static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/credits.json.z"));
 
-/// The credits as JSON: `{"components": [...], "texts": {id: text}}`. Inflated on each call and not kept.
+/// The credits as JSON: `{"credits": 1, "entries": [...]}`. Inflated on each call and not kept.
 pub fn credits_json() -> Vec<u8> {
     let mut out = Vec::new();
     // The bytes were deflated by build.rs, so they always inflate.
@@ -25,15 +25,13 @@ mod tests {
     use super::credits_json;
 
     #[test]
-    fn credits_are_json_with_texts_for_every_component() {
+    fn credits_are_json_with_a_text_for_every_entry() {
         let json: serde_json::Value = serde_json::from_slice(&credits_json()).expect("valid JSON");
-        let components = json["components"].as_array().expect("components");
-        assert!(components.len() > 50);
-        let texts = json["texts"].as_object().expect("texts");
-        for c in components {
-            for id in c["texts"].as_array().into_iter().flatten() {
-                assert!(texts.contains_key(id.as_str().unwrap_or_default()), "{} has no text", c["name"]);
-            }
+        assert_eq!(json["credits"], 1);
+        let entries = json["entries"].as_array().expect("entries");
+        assert!(entries.len() > 50);
+        for e in entries {
+            assert!(!e["text"].as_str().unwrap_or_default().is_empty(), "{} has no text", e["name"]);
         }
     }
 }

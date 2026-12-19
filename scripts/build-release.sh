@@ -317,7 +317,7 @@ for t in "${TARGETS[@]}"; do
   fi
   cp README.md LICENSE NOTICE THIRD_PARTY_LICENSES.md CHANGELOG.md "$out/docs/"
   # Every open-source component, with its licence (scripts/rust/credits.py), beside the program.
-  cp THIRD-PARTY.md "$out/"
+  cp CREDITS.md "$out/"
   case "$os" in
     windows)
       winres cmd/wittymediaserver-uninstall "$arch" "Uninstall WittyMediaServer" "Uninstall WittyMediaServer.exe" gui

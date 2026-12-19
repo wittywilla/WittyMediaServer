@@ -3,7 +3,7 @@
 # Copyright (C) 2026 WittyWilla and contributors
 """Credits every third-party component in the server, with its licence text.
 
-  python3 scripts/rust/credits.py           writes crates/wms-credits/credits.json and THIRD-PARTY.md
+  python3 scripts/rust/credits.py           writes crates/wms-credits/credits.json and CREDITS.md
   python3 scripts/rust/credits.py --check   fails if either would change, or a licence is missing or not allowed
 
 Components: the crates of wms-server and the tray (every target we ship), the npm packages the web app bundles
@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 JSON_OUT = ROOT / "crates/wms-credits/credits.json"
-MD_OUT = ROOT / "THIRD-PARTY.md"
+MD_OUT = ROOT / "CREDITS.md"
 TARGETS = [
     "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc",
     "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-unknown-freebsd",
@@ -55,20 +55,26 @@ CC0_NOTE = (
 )
 # (name, licence, link, licence files under the repository or a text of its own; None means the standard text)
 OTHERS = [
-    ("Material Icons (some shapes in web/src/icons.tsx)", "Apache-2.0", "https://github.com/google/material-design-icons", None),
-    ("Natural Earth 1:110m land (web/public/world-land.txt)", "LicenseRef-Public-Domain", "https://www.naturalearthdata.com", NATURAL_EARTH),
-    ("OpenJPEG (inside pdf.js)", "BSD-2-Clause", "https://github.com/uclouvain/openjpeg", [PDFJS_WASM + "LICENSE_OPENJPEG"]),
-    ("PDFium JBIG2 (inside pdf.js)", "BSD-3-Clause", "https://pdfium.googlesource.com/pdfium", [PDFJS_WASM + "LICENSE_JBIG2"]),
-    ("qcms (inside pdf.js)", "MIT", "https://github.com/FirefoxGraphics/qcms", [PDFJS_WASM + "LICENSE_QCMS"]),
-    ("CGATS001Compat ICC profile (inside pdf.js)", "CC0-1.0", "https://github.com/mozilla/pdf.js", CC0_NOTE),
+    ("Material Icons (some shapes in web/src/icons.tsx)", "Apache-2.0", "https://github.com/google/material-design-icons", None, "icons"),
+    ("Natural Earth 1:110m land (web/public/world-land.txt)", "LicenseRef-Public-Domain", "https://www.naturalearthdata.com", NATURAL_EARTH, "icons"),
+    ("OpenJPEG (inside pdf.js)", "BSD-2-Clause", "https://github.com/uclouvain/openjpeg", [PDFJS_WASM + "LICENSE_OPENJPEG"], "native"),
+    ("PDFium JBIG2 (inside pdf.js)", "BSD-3-Clause", "https://pdfium.googlesource.com/pdfium", [PDFJS_WASM + "LICENSE_JBIG2"], "native"),
+    ("qcms (inside pdf.js)", "MIT", "https://github.com/FirefoxGraphics/qcms", [PDFJS_WASM + "LICENSE_QCMS"], "native"),
+    ("CGATS001Compat ICC profile (inside pdf.js)", "CC0-1.0", "https://github.com/mozilla/pdf.js", CC0_NOTE, "native"),
 ]
 # Separate programs in the release archives: the licence text ships with each program, the source is offered here.
 PROGRAMS = [
-    ("FFmpeg", "GPL-2.0-or-later", "https://ffmpeg.org", "Run as a separate program. Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"),
+    ("FFmpeg", "GPL-2.0-or-later", "https://ffmpeg.org/download.html", "Run as a separate program. Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"),
     ("libx264 (inside FFmpeg)", "GPL-2.0-or-later", "https://www.videolan.org/developers/x264.html", "Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"),
     ("LAME (inside FFmpeg)", "LGPL-2.1-or-later", "https://lame.sourceforge.io", "Full text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"),
     ("Opus (inside FFmpeg)", "BSD-3-Clause", "https://opus-codec.org", ""),
 ]
+
+
+OFFER = (
+    "The source of this program, as built into the release, is available from {link}. If you cannot get it there, "
+    "ask at https://github.com/wittywilla/WittyMediaServer/issues and it will be sent to you."
+)
 
 
 def run(cmd, cwd=ROOT):
@@ -189,7 +195,7 @@ def cargo_components(problems):
             if own_sdk is None:
                 files = licence_files(folder, stop)
                 own_sdk = {
-                    "kind": "sdk", "name": "WittyModule SDK", "version": source.rsplit("#", 1)[-1][:8], "license": "AGPL-3.0-or-later",
+                    "kind": "crate", "name": "WittyModule SDK", "version": source.rsplit("#", 1)[-1][:8], "license": "AGPL-3.0-or-later",
                     "source": "https://github.com/wittywilla/WittyModule", "files": files,
                 }
             continue
@@ -258,15 +264,15 @@ def build(problems):
     for name, version, text, source in FONTS:
         path = ROOT / FONT_DIR / text
         comps.append({"kind": "font", "name": name, "version": version, "license": "OFL-1.1", "source": source, "files": [path]})
-    for name, licence, source, own in OTHERS:
+    for name, licence, source, own, kind in OTHERS:
         files = [ROOT / f for f in own] if isinstance(own, list) else []
         if files and not files[0].exists():
             problems.append(f"{files[0]} is missing: run `cd web && npm ci --ignore-scripts` first")
             files = []
-        comps.append({"kind": "asset", "name": name, "version": "", "license": licence, "source": source, "files": files,
+        comps.append({"kind": kind, "name": name, "version": "", "license": licence, "source": source, "files": files,
                       "standard": own is None, "inline": own if isinstance(own, str) else None})
     for name, licence, source, note in PROGRAMS:
-        comps.append({"kind": "program", "name": name, "version": "", "license": licence, "source": source, "files": [], "note": note,
+        comps.append({"kind": "native", "name": name, "version": "", "license": licence, "source": source, "files": [], "note": note,
                       "standard": licence == "BSD-3-Clause", "external": licence != "BSD-3-Clause"})
 
     texts = {}  # id -> text
@@ -302,44 +308,41 @@ def build(problems):
                 problems.append(f"{c['name']}: no standard text for {c['license']}")
         if not allowed(c["license"]):
             problems.append(f"{c['name']} {c['version']}: licence {c['license']} is not one we may ship in an AGPL-3.0 program")
-        entry = {"name": c["name"], "version": c["version"], "license": c["license"], "texts": sorted(set(ids)), "source": c["source"], "kind": c["kind"]}
-        if note:
-            entry["note"] = note.strip()
+        text = "\n\n".join(texts[i] for i in dict.fromkeys(ids))
+        entry = {"name": c["name"], "version": c["version"], "license": c["license"], "source": c["source"], "kind": c["kind"], "text": text}
+        if re.search(r"(?<!A)L?GPL", c["license"]):
+            entry["offer"] = OFFER.format(link=c["source"])
+        if note and not note.startswith("The package ships"):
+            entry["note"] = note
         out.append(entry)
-    return {"components": out, "texts": dict(sorted(texts.items()))}
+    out.sort(key=lambda e: (e["kind"], e["name"].lower(), e["version"]))
+    return {"credits": 1, "entries": out}
 
 
 def dumps(data):
-    comps = ",\n".join(json.dumps(c, sort_keys=True, ensure_ascii=False) for c in data["components"])
-    texts = ",\n".join(f"{json.dumps(k)}:{json.dumps(v, ensure_ascii=False)}" for k, v in data["texts"].items())
-    return '{"components":[\n' + comps + '\n],"texts":{\n' + texts + "\n}}\n"
+    rows = ",\n".join(json.dumps(e, sort_keys=True, ensure_ascii=False) for e in data["entries"])
+    return '{"credits":1,"entries":[\n' + rows + "\n]}\n"
 
 
 def markdown(data):
-    by_licence = {}
-    for c in data["components"]:
-        by_licence.setdefault(c["license"], []).append(c)
-    users = {}
-    for c in data["components"]:
-        for t in c["texts"]:
-            users.setdefault(t, []).append(c["name"])
     lines = [
-        "# Third-party components", "",
-        "WittyMediaServer is AGPL-3.0-or-later (see LICENSE). It includes the open-source components below.",
-        "The same list, with the same texts, is in Settings, About. Made by scripts/rust/credits.py: do not edit by hand.", "",
-        f"{len(data['components'])} components.", "",
+        "# Credits", "",
+        "WittyMediaServer is AGPL-3.0-or-later (see LICENSE). It includes the open-source components below, each with its",
+        "licence. The same list is in Settings, About. Made by scripts/rust/credits.py: do not edit by hand.", "",
+        f"{len(data['entries'])} components.", "",
     ]
-    for licence, items in sorted(by_licence.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        lines += [f"## {licence} ({len(items)})", ""]
-        for c in items:
-            version = f" {c['version']}" if c["version"] else ""
-            note = f" ({c['note']})" if c.get("note") else ""
-            ids = ", ".join(f"[text {t}](#text-{t})" for t in c["texts"])
-            lines.append(f"- [{c['name']}{version}]({c['source']}){note}" + (f": {ids}" if ids else ""))
-        lines.append("")
-    lines += ["## Licence texts", ""]
-    for tid, text in data["texts"].items():
-        lines += [f'<a id="text-{tid}"></a>', f"### Text {tid}", "", "Used by: " + ", ".join(sorted(set(users.get(tid, [])))), "", "```text", text.rstrip("\n").replace("```", "'''"), "```", ""]
+    kind = None
+    for e in data["entries"]:
+        if e["kind"] != kind:
+            kind = e["kind"]
+            lines += [f"## {kind}", ""]
+        version = f" {e['version']}" if e["version"] else ""
+        lines += [f"### {e['name']}{version}", "", f"Licence: {e['license']}. Source: <{e['source']}>", ""]
+        if e.get("offer"):
+            lines += [e["offer"], ""]
+        if e.get("note"):
+            lines += [e["note"], ""]
+        lines += ["```text", e["text"].rstrip("\n").replace("```", "~~~"), "```", ""]
     return "\n".join(lines)
 
 
@@ -360,9 +363,9 @@ def main():
         JSON_OUT.write_text(new_json)
         MD_OUT.write_text(new_md)
         kinds = {}
-        for c in data["components"]:
+        for c in data["entries"]:
             kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
-        print(f"{len(data['components'])} components {kinds}, {len(data['texts'])} texts, {len(new_json)} bytes of JSON")
+        print(f"{len(data['components'])} components {kinds}, {len(new_json)} bytes of JSON")
     return 1 if problems else 0
 
 

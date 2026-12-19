@@ -49,14 +49,18 @@ NATURAL_EARTH = (
     "Natural Earth: free vector and raster map data, naturalearthdata.com. Natural Earth is in the public domain: "
     "no permission is needed to use, copy, modify or sell the data."
 )
-# (name, licence, link, note, standard text from another package of that licence)
+PDFJS_WASM = "web/node_modules/pdfjs-dist/wasm/"
+CC0_NOTE = (
+    "Dedicated to the public domain under CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+)
+# (name, licence, link, licence files under the repository or a text of its own; None means the standard text)
 OTHERS = [
-    ("Material Icons (some shapes in web/src/icons.tsx)", "Apache-2.0", "https://github.com/google/material-design-icons", "kind=asset", True),
-    ("Natural Earth 1:110m land (web/public/world-land.txt)", "LicenseRef-Public-Domain", "https://www.naturalearthdata.com", "kind=asset", False),
-    ("OpenJPEG (inside pdf.js)", "BSD-2-Clause", "https://github.com/uclouvain/openjpeg", "kind=asset", True),
-    ("PDFium JBIG2 (inside pdf.js)", "BSD-3-Clause", "https://pdfium.googlesource.com/pdfium", "kind=asset", True),
-    ("qcms (inside pdf.js)", "MIT", "https://github.com/FirefoxGraphics/qcms", "kind=asset", True),
-    ("CGATS001Compat ICC profile (inside pdf.js)", "CC0-1.0", "https://github.com/mozilla/pdf.js", "kind=asset", True),
+    ("Material Icons (some shapes in web/src/icons.tsx)", "Apache-2.0", "https://github.com/google/material-design-icons", None),
+    ("Natural Earth 1:110m land (web/public/world-land.txt)", "LicenseRef-Public-Domain", "https://www.naturalearthdata.com", NATURAL_EARTH),
+    ("OpenJPEG (inside pdf.js)", "BSD-2-Clause", "https://github.com/uclouvain/openjpeg", [PDFJS_WASM + "LICENSE_OPENJPEG"]),
+    ("PDFium JBIG2 (inside pdf.js)", "BSD-3-Clause", "https://pdfium.googlesource.com/pdfium", [PDFJS_WASM + "LICENSE_JBIG2"]),
+    ("qcms (inside pdf.js)", "MIT", "https://github.com/FirefoxGraphics/qcms", [PDFJS_WASM + "LICENSE_QCMS"]),
+    ("CGATS001Compat ICC profile (inside pdf.js)", "CC0-1.0", "https://github.com/mozilla/pdf.js", CC0_NOTE),
 ]
 # Separate programs in the release archives: the licence text ships with each program, the source is offered here.
 PROGRAMS = [
@@ -254,9 +258,13 @@ def build(problems):
     for name, version, text, source in FONTS:
         path = ROOT / FONT_DIR / text
         comps.append({"kind": "font", "name": name, "version": version, "license": "OFL-1.1", "source": source, "files": [path]})
-    for name, licence, source, _, standard in OTHERS:
-        comps.append({"kind": "asset", "name": name, "version": "", "license": licence, "source": source, "files": [], "standard": standard,
-                      "inline": None if standard else NATURAL_EARTH})
+    for name, licence, source, own in OTHERS:
+        files = [ROOT / f for f in own] if isinstance(own, list) else []
+        if files and not files[0].exists():
+            problems.append(f"{files[0]} is missing: run `cd web && npm ci --ignore-scripts` first")
+            files = []
+        comps.append({"kind": "asset", "name": name, "version": "", "license": licence, "source": source, "files": files,
+                      "standard": own is None, "inline": own if isinstance(own, str) else None})
     for name, licence, source, note in PROGRAMS:
         comps.append({"kind": "program", "name": name, "version": "", "license": licence, "source": source, "files": [], "note": note,
                       "standard": licence == "BSD-3-Clause", "external": licence != "BSD-3-Clause"})
@@ -278,8 +286,9 @@ def build(problems):
     out = []
     for c in sorted(comps, key=lambda c: (c["name"].lower(), c["version"])):
         ids = [add(read_text(f)) for f in c.pop("files")]
-        if c.pop("inline", None):
-            ids.append(add(NATURAL_EARTH + "\n"))
+        inline = c.pop("inline", None)
+        if inline:
+            ids.append(add(clean(inline)))
         standard, external = c.pop("standard", False), c.pop("external", False)
         note = c.pop("note", "")
         if not ids and not external:

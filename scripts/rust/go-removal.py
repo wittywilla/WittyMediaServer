@@ -54,7 +54,7 @@ OS_ENV = {"HOME", "PATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILE
 
 def shape(kind, key):
     return kind in SHAPES or (kind == "job" and key.startswith(SHAPE_JOBS)) or (kind == "env" and key in OS_ENV)
-KINDS = ["route", "setting", "table", "column", "flag", "env", "hostcall", "job", "event"]
+KINDS = ["route", "setting", "table", "column", "flag", "env", "hostcall", "job", "event", "capability"]
 
 
 def git(*args):
@@ -140,8 +140,10 @@ def route_owner(key, route_rules):
     return max(hits)[1] if hits else None
 
 
-def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None):
+def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None, bridges=None):
     job_rules = job_rules or {}
+    bridges = {k: v for k, v in (bridges or {}).items() if k != "why"}
+    caps = {}
     """What became of each ability the Go server had. Outcomes:
     (A host call the module host declares and doesn't answer is unmatched until it answers and a test calls it.)
     covered    its owner named the Rust feature that gives the same ability or better, and the test that proves it
@@ -174,7 +176,14 @@ def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None):
         got["owner"] = got["owner"] or job_rules.get(key) if kind == "job" else got["owner"]
         got["owner"] = got["owner"] or owner_of(path, rs)
         said = manual.get(f"{kind} {key}")
-        if isinstance(said, dict) and said.get("covered-by"):
+        bridge = next(((pre, b) for pre, b in bridges.items() if path.startswith(pre)), None)
+        if bridge:
+            # A 0.9 module bridge's wire call: compatibility, dropped. The ability it stood for is a capability below.
+            pre, b = bridge
+            cap = next((c for c, wires in b["capabilities"].items() if key in wires), "anything else it answered")
+            caps.setdefault((b["module"], cap), {"where": where, "owner": b["owner"]})
+            got["outcome"], got["by"] = "dropped", f"0.9 module bridge; its ability is capability {b['module']}: {cap}"
+        elif isinstance(said, dict) and said.get("covered-by"):
             ok = " + " in said["covered-by"]
             got["outcome"] = "covered" if ok else "unmatched"
             got["by"] = said["covered-by"] + ("" if ok else " (names no test)")
@@ -200,6 +209,17 @@ def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None):
                 got["outcome"] = "dropped" if rid else "unmatched"
                 if rid:
                     got["by"] = rid
+        result.append(got)
+    for (module, cap), at in caps.items():
+        key = f"{module}: {cap}"
+        said = manual.get(f"capability {key}")
+        got = {"kind": "capability", "key": key, "where": at["where"], "owner": at["owner"], "outcome": "unmatched"}
+        if isinstance(said, dict) and said.get("covered-by"):
+            ok = " + " in said["covered-by"]
+            got["outcome"] = "covered" if ok else "unmatched"
+            got["by"] = said["covered-by"] + ("" if ok else " (names no test)")
+            if said.get("differs"):
+                got["differs"] = said["differs"]
         result.append(got)
     return result
 
@@ -273,15 +293,20 @@ def inventory_at(rev):
         return json.loads(out.stdout)
 
 
-def ci(base, new, rows, manual, rs, route_rules, job_rules):
+def ci(base, new, rows, manual, rs, route_rules, job_rules, bridges):
     """The CI check: the numbers in the run's summary, and a failure only when this change removes Go that gave an
     ability Rust doesn't have yet. Any Go may go, from any folder, so long as every ability it removes is covered or
     dropped; deleting a whole folder is the same rule for each of its entries."""
-    before = inventory_at(base)
-    now = {(e["kind"], e["key"]) for e in inventory_at("HEAD")["entries"]}
+    before, after = inventory_at(base), inventory_at("HEAD")
+    now = {(e["kind"], e["key"]) for e in after["entries"]}
     removed = [e for e in before["entries"] if (e["kind"], e["key"]) not in now]
-    judged = match({"entries": removed}, rust_inventory(), rows, manual, rs, route_rules, job_rules)
-    lost = [m for m in judged if m["outcome"] == "unmatched"]
+    rust = rust_inventory()
+    judged = match({"entries": removed}, rust, rows, manual, rs, route_rules, job_rules, bridges)
+    lost = [m for m in judged if m["outcome"] == "unmatched" and m["kind"] != "capability"]
+    # A bridge's capability is lost when its last wire call goes and no Rust feature covers it.
+    caps_now = {m["key"] for m in match(after, rust, rows, manual, rs, route_rules, job_rules, bridges) if m["kind"] == "capability"}
+    lost += [m for m in match(before, rust, rows, manual, rs, route_rules, job_rules, bridges)
+             if m["kind"] == "capability" and m["key"] not in caps_now and m["outcome"] == "unmatched"]
     text = DOC.read_text(encoding="utf-8")
     stale = text.split(BEGIN, 1)[1].split(END, 1)[0] != new
     report = ["## Go removal", "", new.split("### Folders")[0].strip(), ""]
@@ -311,7 +336,8 @@ def main():
     matched = []
     if INVENTORY.exists():
         matched = match(json.loads(INVENTORY.read_text()), rust_inventory(), rows, manual, rs["rules"],
-                        rs.get("routeRules", []), rs.get("jobRules", {}))
+                        rs.get("routeRules", []), rs.get("jobRules", {}),
+                        rs.get("bridges", {}))
     if "--unmatched" in sys.argv:
         owner = sys.argv[sys.argv.index("--unmatched") + 1]
         for m in matched:
@@ -321,7 +347,7 @@ def main():
     new = generated(go_files, rows, matched, rs["rules"], list(rs["owners"]))
     if "--ci" in sys.argv:
         return ci(sys.argv[sys.argv.index("--ci") + 1], new, rows, manual, rs["rules"], rs.get("routeRules", []),
-                  rs.get("jobRules", {}))
+                  rs.get("jobRules", {}), rs.get("bridges", {}))
     text = DOC.read_text(encoding="utf-8")
     head, rest = text.split(BEGIN, 1)
     old, tail = rest.split(END, 1)

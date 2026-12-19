@@ -1,5 +1,5 @@
 {
-  "why": "Who deletes each Go file, for 0.10.0's rule that no Go is left in the server (docs/plans/GO-REMOVAL.md). Rules are tried in order; the first whose glob matches a file's path owns it. Owners are the session areas of scripts/e2e/harness/owners.py. Routes are owned by their path (routeRules, longest first): Go registers every route in one file. A task kind declared in internal/tasks is owned by what it does (jobRules).",
+  "why": "Who deletes each Go file, for 0.10.0's rule that no Go is left in the server (docs/plans/GO-REMOVAL.md). Rules are tried in order; the first whose glob matches a file's path owns it. Owners are the session areas of scripts/e2e/harness/owners.py. Routes are owned by their path (routeRules, longest first): Go registers every route in one file. A task kind declared in internal/tasks is owned by what it does (jobRules). Radio and podcasts are WittyRadio's (the library keeps only the generic host pieces it calls).",
   "owners": {
     "core": "Server core (accounts, sessions, limits, module host, logging, HTTP)",
     "library": "Library and playing (rust-library)",
@@ -7,9 +7,26 @@
     "wittytv": "WittyTV",
     "sdui": "SDUI (screens, looks, themes)",
     "discs": "Discs (WittyDVD, WittyBluray, WittyCD, WittyDisc)",
-    "wittyplay": "WittyPlay"
+    "wittyplay": "WittyPlay",
+    "wittyradio": "WittyRadio (radio stations and podcasts; rust-small-modules)"
   },
   "rules": [
+    [
+      "internal/library/podcasts*",
+      "wittyradio"
+    ],
+    [
+      "internal/library/radio*",
+      "wittyradio"
+    ],
+    [
+      "internal/server/api_podcasts*",
+      "wittyradio"
+    ],
+    [
+      "internal/server/api_radio*",
+      "wittyradio"
+    ],
     [
       "internal/modules/bdremote/*",
       "discs"
@@ -95,10 +112,6 @@
       "library"
     ],
     [
-      "internal/server/api_podcasts*",
-      "library"
-    ],
-    [
       "internal/server/api_quality*",
       "library"
     ],
@@ -177,10 +190,6 @@
     [
       "internal/server/api_channels*",
       "wittytv"
-    ],
-    [
-      "internal/server/api_radio*",
-      "library"
     ],
     [
       "internal/server/api_timeshift*",
@@ -721,10 +730,6 @@
       "library"
     ],
     [
-      "/api/podcasts",
-      "library"
-    ],
-    [
       "/api/search",
       "library"
     ],
@@ -767,10 +772,6 @@
     [
       "/api/guide",
       "wittytv"
-    ],
-    [
-      "/api/radio",
-      "library"
     ],
     [
       "/api/recording-rules",
@@ -911,6 +912,14 @@
     [
       "/debug",
       "system"
+    ],
+    [
+      "/api/radio",
+      "wittyradio"
+    ],
+    [
+      "/api/podcasts",
+      "wittyradio"
     ]
   ],
   "jobRules": {
@@ -919,5 +928,67 @@
     "task-type:guide": "wittytv",
     "task-type:games": "wittyplay",
     "task-type:update": "system"
+  },
+  "bridges": {
+    "why": "0.9 module bridges are compatibility and drop. Each host call they answered stood for a disc ability, listed here as a capability its owner covers with the Rust module's feature and test.",
+    "internal/modules/bdremote/": {
+      "owner": "discs",
+      "module": "WittyBluray",
+      "capabilities": {
+        "play titles, playlists and clips, and seek": [
+          "playtitle",
+          "playplaylist",
+          "playlist",
+          "playlistended",
+          "main",
+          "clip",
+          "cliplead",
+          "extents",
+          "loopsatend",
+          "skipitem",
+          "settime"
+        ],
+        "disc menus: buttons, menu calls, menu state, timers, blocked operations": [
+          "menucall",
+          "pressbutton",
+          "setmenustate",
+          "navtimerfired",
+          "forbids"
+        ],
+        "chapters, audio, subtitles and angles": [
+          "setchapter",
+          "chapters",
+          "setaudio",
+          "setsubtitle",
+          "subtitles",
+          "setangle"
+        ],
+        "BD-J (Java) titles": [
+          "javastart",
+          "javasend",
+          "javasync",
+          "javaframe",
+          "javatitle",
+          "javaprobe",
+          "javafind",
+          "javaclose"
+        ],
+        "disc analysis: main feature, playlist ranking, consistency, capabilities": [
+          "ranking",
+          "consistency",
+          "capabilities"
+        ]
+      }
+    },
+    "internal/modules/dvdremote/": {
+      "owner": "discs",
+      "module": "WittyDVD",
+      "capabilities": {
+        "disc analysis: titles, main feature and read statistics": [
+          "analyze",
+          "readStats"
+        ]
+      }
+    }
   }
 }

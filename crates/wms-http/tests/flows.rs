@@ -44,7 +44,11 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    // One identity: the ID and the key's short form (for the server details) come from it.
+    assert_eq!(info.id, server.core.server_id());
+    assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
@@ -994,4 +998,41 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
 
 async fn owner_token(server: &Server) -> witty_client_api::Secret {
     server.token("owner").await
+}
+
+#[tokio::test]
+async fn the_server_proves_it_holds_the_key_an_app_pinned() {
+    let server = Server::start().await;
+    let client = server.client();
+    let info = client.get_server().await.unwrap();
+    let nonce = "AAECAwQFBgcICQoLDA0ODw==".to_owned();
+    let proof = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await.unwrap();
+    assert_eq!(proof.server_id, info.id);
+    assert_eq!(Some(proof.fingerprint.clone()), info.fingerprint);
+    assert!(wms_instance::identity::verify(&proof.public_key, &proof.server_id, &nonce, &proof.signature));
+    // Signed for this nonce only, so an old answer can't be played back for a new one.
+    assert!(!wms_instance::identity::verify(
+        &proof.public_key,
+        &proof.server_id,
+        "BAECAwQFBgcICQoLDA0ODw==",
+        &proof.signature
+    ));
+    // The same key every time.
+    let again = client.prove_identity(&IdentityChallenge { nonce: "BAECAwQFBgcICQoLDA0ODw==".into() }).await.unwrap();
+    assert_eq!(again.public_key, proof.public_key);
+    // A nonce that isn't base64 of 16 to 64 bytes is refused.
+    assert_eq!(
+        code(client.prove_identity(&IdentityChallenge { nonce: "not base64 at all!!!!!!".into() }).await),
+        "invalid"
+    );
+    // An address may ask 30 times a minute.
+    let mut refused = false;
+    for _ in 0..30 {
+        if let Err(e) = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await {
+            assert_eq!(code::<IdentityProof>(Err(e)), "too_many");
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "the asks past thirty in a minute are refused");
 }

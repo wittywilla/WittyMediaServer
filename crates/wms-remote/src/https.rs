@@ -439,7 +439,7 @@ impl Https {
 
     async fn start(&self, run: &mut Running, cfg: HttpsConfig) -> Result<(), HttpsError> {
         let resolver = Arc::new(Resolver::new(self.reload_every));
-        let mut alpn: Vec<Vec<u8>> = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let mut alpn: Vec<Vec<u8>> = vec![b"http/1.1".to_vec()];
         match cfg.mode {
             HttpsMode::Cert => {
                 let ck = certs::load_files(&cfg.cert_file, &cfg.key_file)?;

@@ -58,6 +58,45 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
     TcpListener::from_std(socket.into())
 }
 
+/// The way connections are spoken to, on either port: HTTP/1.1 only. HTTP/2 stays out of the program (it's about half
+/// a megabyte), and the encrypted port offers only HTTP/1.1 in its TLS handshake to match.
+fn builder() -> http1::Builder {
+    let mut http = http1::Builder::new();
+    // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
+    // memory, so they're small: headers fit, and bodies are streamed through them.
+    http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
+    http
+}
+
+/// What the encrypted port does with each connection that has finished its handshake: the same answers as the home
+/// port, from the same router.
+pub(crate) fn https_handler(router: Router) -> wms_remote::https::Handler {
+    let http = Arc::new(builder());
+    Arc::new(move |accepted: wms_remote::https::Accepted| {
+        let (http, router) = (Arc::clone(&http), router.clone());
+        tokio::spawn(async move {
+            let wms_remote::https::Accepted { stream, peer, guard, mut closing } = accepted;
+            let _guard = guard;
+            let router = router.map_request(move |mut request: Request<Incoming>| {
+                request.extensions_mut().insert(Peer(peer));
+                request.extensions_mut().insert(crate::Secure);
+                request.map(Body::new)
+            });
+            let connection =
+                http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
+            tokio::select! {
+                done = connection => {
+                    if let Err(error) = done {
+                        tracing::debug!(%error, "an encrypted connection ended badly");
+                    }
+                }
+                // The port was closed or changed: what is open is let go.
+                _ = closing.changed() => {}
+            }
+        });
+    })
+}
+
 /// Answers on `listener` until `stop` is done, then lets open requests finish.
 pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Output = ()>) {
     // HTTP/1.1 only. The server speaks plain HTTP on the home network, where browsers don't use HTTP/2 (they use it

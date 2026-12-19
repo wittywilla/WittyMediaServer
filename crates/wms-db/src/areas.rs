@@ -49,10 +49,10 @@ fn ordered(areas: &[Area]) -> Vec<Area> {
     std::iter::once(core_area()).chain(areas.iter().copied().filter(|a| a.name != CORE)).collect()
 }
 
-/// Makes a new database in `folder`, with each area brought to the step `at` names for it (none for an area that isn't
-/// named). Nothing is opened for use: the file is closed again, and `folder` isn't locked. A step beyond what the area
-/// has is [`Error::Newer`].
-pub fn build_at(folder: &Path, areas: &[Area], at: &BTreeMap<String, i64>) -> Result<(), Error> {
+/// Makes a new database in `folder` with every area at its newest step, the core's first. Nothing is opened for use:
+/// the file is closed again, and `folder` isn't locked. A restore puts a backup's rows into one of these, and only a
+/// backup whose steps are exactly these is restored.
+pub fn build(folder: &Path, areas: &[Area]) -> Result<(), Error> {
     private_folder(folder)?;
     let path = folder.join(FILE);
     private_file(&path)?;
@@ -61,26 +61,14 @@ pub fn build_at(folder: &Path, areas: &[Area], at: &BTreeMap<String, i64>) -> Re
     c.pragma_update(None, "journal_mode", "WAL")?;
     prepare(&c)?;
     for area in ordered(areas) {
-        let found = at.get(area.name).copied().unwrap_or(0).max(0);
-        let known = area.steps.len() as i64;
-        if found > known {
-            return Err(Error::Newer { area: area.name, found, known });
-        }
-        // Run even with no steps, so that the table of steps is there.
-        migrate::run(&mut c, area.name, &area.steps[..found as usize], None)?;
+        migrate::run(&mut c, area.name, area.steps, None)?;
     }
     Ok(())
 }
 
-/// Brings every area of the database in `folder` up to its newest step, the core's first. This is how an older backup
-/// is moved forward: its rows were put in at the steps it was made at, and the steps since then run over them.
-pub fn bring_up(folder: &Path, areas: &[Area]) -> Result<(), Error> {
-    let mut c = Connection::open(folder.join(FILE))?;
-    prepare(&c)?;
-    for area in ordered(areas) {
-        migrate::run(&mut c, area.name, area.steps, None)?;
-    }
-    Ok(())
+/// The step each area is at in a database this server builds: what a backup's steps must be exactly.
+pub fn newest(areas: &[Area]) -> BTreeMap<String, i64> {
+    ordered(areas).into_iter().map(|a| (a.name.to_owned(), a.steps.len() as i64)).collect()
 }
 
 #[cfg(test)]
@@ -96,33 +84,19 @@ mod tests {
     }
 
     #[test]
-    fn a_database_is_built_at_the_steps_named_and_brought_up() {
+    fn a_new_database_has_every_area_at_its_newest_step() {
         let dir = tempfile::tempdir().expect("folder");
         let mine = Area::new("mine", &[ONE, TWO]);
-        let at = BTreeMap::from([(CORE.to_owned(), core_area().steps.len() as i64), ("mine".to_owned(), 1)]);
-        build_at(&dir.path().join("new"), &[mine], &at).expect("built");
-        let path = dir.path().join("new").join(FILE);
-        let c = Connection::open(&path).expect("open");
-        assert_eq!(steps_of(&c, "mine"), 1);
-        c.execute("INSERT INTO a (x) VALUES (1)", []).expect("a row at step one");
-        drop(c);
-        bring_up(&dir.path().join("new"), &[mine]).expect("up");
-        let c = Connection::open(&path).expect("open");
+        build(&dir.path().join("new"), &[mine]).expect("built");
+        let c = Connection::open(dir.path().join("new").join(FILE)).expect("open");
+        assert_eq!(steps_of(&c, CORE), core_area().steps.len() as i64);
         assert_eq!(steps_of(&c, "mine"), 2);
-        let y: i64 = c.query_row("SELECT y FROM a", [], |r| r.get(0)).expect("row");
-        assert_eq!(y, 7, "the step that came after ran over the row");
-    }
-
-    #[test]
-    fn an_area_missing_from_the_steps_starts_at_none_and_a_step_too_far_is_refused() {
-        let dir = tempfile::tempdir().expect("folder");
-        let mine = Area::new("mine", &[ONE]);
-        build_at(&dir.path().join("a"), &[mine], &BTreeMap::new()).expect("built");
-        let c = Connection::open(dir.path().join("a").join(FILE)).expect("open");
-        assert_eq!(steps_of(&c, CORE), 0);
-        assert_eq!(steps_of(&c, "mine"), 0);
-        let far = BTreeMap::from([("mine".to_owned(), 2)]);
-        let refused = build_at(&dir.path().join("b"), &[mine], &far);
-        assert!(matches!(refused, Err(Error::Newer { area: "mine", found: 2, known: 1 })));
+        c.execute("INSERT INTO a (x) VALUES (1)", []).expect("the newest columns are there");
+        let id: i64 = c.query_row("PRAGMA application_id", [], |r| r.get(0)).expect("id");
+        assert_eq!(id, APPLICATION_ID);
+        assert_eq!(
+            newest(&[mine]),
+            BTreeMap::from([(CORE.to_owned(), core_area().steps.len() as i64), ("mine".to_owned(), 2)])
+        );
     }
 }

@@ -68,7 +68,10 @@ PROGRAMS = [
 
 
 def run(cmd, cwd=ROOT):
-    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True).stdout
+    done = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"credits: {' '.join(cmd)} failed:\n{done.stderr}")
+    return done.stdout
 
 
 def clean(text):

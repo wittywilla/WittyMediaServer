@@ -428,6 +428,76 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
 
+    /// The views of every module that is on, which of them open items and books, and the routes a view may call.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn list_views(&self) -> Result<ViewList, Error> {
+        self.send(Method::GET, path(&["views"])?, None::<&()>).await
+    }
+
+    /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn sign_view_address(
+        &self,
+        module_id: &str,
+        view_name: &str,
+        body: &ViewSignRequest,
+    ) -> Result<SignedAddress, Error> {
+        self.send(Method::POST, path(&["modules", module_id, "views", view_name, "sign"])?, Some(body)).await
+    }
+
+    /// The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn list_module_storage(&self, module_id: &str) -> Result<StorageKeys, Error> {
+        self.send(Method::GET, path(&["modules", module_id, "storage"])?, None::<&()>).await
+    }
+
+    /// One value this account keeps for a module. 404 when there is none.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn get_module_storage(&self, module_id: &str, key: &str) -> Result<StorageValue, Error> {
+        self.send(Method::GET, path(&["modules", module_id, "storage", key])?, None::<&()>).await
+    }
+
+    /// Keep a value for a module, in place of what was there.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn put_module_storage(&self, module_id: &str, key: &str, body: &StorageValue) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["modules", module_id, "storage", key])?, Some(body)).await
+    }
+
+    /// Remove a value. Removing one that isn't there is fine.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn remove_module_storage(&self, module_id: &str, key: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["modules", module_id, "storage", key])?, None::<&()>).await
+    }
+
+    /// A module's settings: the profile's own (x-witty-scope person) or the server's, with the page to draw them on.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn get_module_settings(
+        &self,
+        module_id: &str,
+        query: &GetModuleSettingsQuery,
+    ) -> Result<ModuleSettings, Error> {
+        self.send(Method::GET, with_query(path(&["modules", module_id, "settings"])?, query)?, None::<&()>).await
+    }
+
+    /// Change the settings given, all or none of them. null puts a default back.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn save_module_settings(
+        &self,
+        module_id: &str,
+        query: &SaveModuleSettingsQuery,
+        body: &ModuleSettingsChange,
+    ) -> Result<ModuleSettings, Error> {
+        self.send(Method::PUT, with_query(path(&["modules", module_id, "settings"])?, query)?, Some(body)).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.
@@ -625,185 +695,5 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_update_installer_path(&self) -> Result<String, Error> {
         path(&["update", "installer"])
-    }
-
-    /// The views of every module that is on, and which of them open items as players and readers.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn list_views(&self) -> Result<ViewCatalog, Error> {
-        self.send(Method::GET, path(&["views"])?, None::<&()>).await
-    }
-
-    /// Open a module's view for this person, and get the address to set as the frame's src.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn open_view(
-        &self,
-        module_id: &str,
-        view_name: &str,
-        body: &ViewOpenRequest,
-    ) -> Result<ViewOpening, Error> {
-        self.send(Method::POST, path(&["views", module_id, view_name, "open"])?, Some(body)).await
-    }
-
-    /// The bridge's socket: a signed WebSocket address for one of the module's socket routes.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn open_view_socket(&self, opening_id: &str, body: &ViewRouteRequest) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "socket"])?, Some(body)).await
-    }
-
-    /// The bridge's media: a signed address for audio or video one of the module's routes streams.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_view_media(&self, opening_id: &str, body: &ViewRouteRequest) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "media"])?, Some(body)).await
-    }
-
-    /// The bridge's image: a signed address for an item's picture, or its motion clip.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_view_image(&self, opening_id: &str, body: &ViewImageRequest) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "image"])?, Some(body)).await
-    }
-
-    /// The bridge's play from a player view: the address the app's own player plays the item from.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn start_player_stream(
-        &self,
-        opening_id: &str,
-        body: &PlayerStreamRequest,
-    ) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "stream"])?, Some(body)).await
-    }
-
-    /// This person's own settings of a module (x-witty-scope person), with the defaults where they set nothing.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_my_module_settings(&self, module_id: &str) -> Result<PersonSettings, Error> {
-        self.send(Method::GET, path(&["me", "module-settings", module_id])?, None::<&()>).await
-    }
-
-    /// Change this person's own settings of a module. Only the keys given change, and null puts a default back.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn save_my_module_settings(
-        &self,
-        module_id: &str,
-        body: &PersonSettings,
-    ) -> Result<PersonSettings, Error> {
-        self.send(Method::PUT, path(&["me", "module-settings", module_id])?, Some(body)).await
-    }
-
-    /// reader.info: what the book has. A comic's or PDF's pages; an EPUB's spine, contents and words.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_reader_info(&self, opening_id: &str) -> Result<ReaderInfo, Error> {
-        self.send(Method::GET, path(&["openings", opening_id, "reader"])?, None::<&()>).await
-    }
-
-    /// reader.page: a signed address for one page of a comic, as a picture, good for 10 minutes.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_reader_page(&self, opening_id: &str, body: &ReaderPageRequest) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "reader", "page"])?, Some(body)).await
-    }
-
-    /// reader.file: a signed address for the book's bytes, good for an hour, with Range.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_reader_file(&self, opening_id: &str) -> Result<ReaderFile, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "reader", "file"])?, None::<&()>).await
-    }
-
-    /// reader.chapter: a signed address for an EPUB chapter's HTML, made safe, good for 10 minutes.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_reader_chapter(
-        &self,
-        opening_id: &str,
-        body: &ReaderChapterRequest,
-    ) -> Result<ViewAddress, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "reader", "chapter"])?, Some(body)).await
-    }
-
-    /// reader.search: where words are in an EPUB, at most 200 hits.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn search_reader_book(
-        &self,
-        opening_id: &str,
-        body: &ReaderSearchRequest,
-    ) -> Result<ReaderSearchResult, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "reader", "search"])?, Some(body)).await
-    }
-
-    /// reader.annotations.list: this person's bookmarks, highlights and ink in this book.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn list_reader_annotations(&self, opening_id: &str) -> Result<ReaderAnnotationList, Error> {
-        self.send(Method::GET, path(&["openings", opening_id, "reader", "annotations"])?, None::<&()>).await
-    }
-
-    /// reader.annotations.add: keep a bookmark, highlight or ink stroke. The server makes its id and time.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn add_reader_annotation(
-        &self,
-        opening_id: &str,
-        body: &ReaderAnnotationNew,
-    ) -> Result<ReaderAnnotation, Error> {
-        self.send(Method::POST, path(&["openings", opening_id, "reader", "annotations"])?, Some(body)).await
-    }
-
-    /// reader.annotations.update: change what is given. Its id, kind and time can't change.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn change_reader_annotation(
-        &self,
-        opening_id: &str,
-        annotation_id: &str,
-        body: &ReaderAnnotationChange,
-    ) -> Result<(), Error> {
-        self.send_empty(
-            Method::PATCH,
-            path(&["openings", opening_id, "reader", "annotations", annotation_id])?,
-            Some(body),
-        )
-        .await
-    }
-
-    /// reader.annotations.remove. 404 for an annotation that isn't this person's, in this book.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn remove_reader_annotation(&self, opening_id: &str, annotation_id: &str) -> Result<(), Error> {
-        self.send_empty(
-            Method::DELETE,
-            path(&["openings", opening_id, "reader", "annotations", annotation_id])?,
-            None::<&()>,
-        )
-        .await
-    }
-
-    /// reader.progress: where this person is in the book. The view debounces; each call is kept.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn save_reader_progress(&self, opening_id: &str, body: &ReaderProgress) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["openings", opening_id, "reader", "progress"])?, Some(body)).await
-    }
-
-    /// reader.settings.get: this person's reader settings, shared by every reader module.
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn get_reader_settings(&self, opening_id: &str) -> Result<ReaderSettings, Error> {
-        self.send(Method::GET, path(&["openings", opening_id, "reader", "settings"])?, None::<&()>).await
-    }
-
-    /// reader.settings.save: replace this person's reader settings, at most 16 KB written out (WM4018).
-    ///
-    /// Planned: the server answers 501 for now.
-    pub async fn save_reader_settings(&self, opening_id: &str, body: &ReaderSettings) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["openings", opening_id, "reader", "settings"])?, Some(body)).await
     }
 }

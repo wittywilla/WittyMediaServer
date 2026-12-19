@@ -1169,6 +1169,124 @@ export interface ModuleChange {
   grants: string[]
 }
 
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working, at most an hour away. A socket that is open stays open. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** profile is this profile's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'profile' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1634,248 +1752,6 @@ export interface UpdateStatus {
   beforeUpdate?: BeforeUpdate
 }
 
-/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
-export type ViewDisplay = 'page' | 'dialog' | (string & {})
-
-/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}. */
-export type ViewGives = 'folders' | (string & {})
-
-/** A frame feature the view asks for, for the frame's allow attribute. */
-export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
-
-export interface ViewInfo {
-  /** The module's id. */
-  module: string
-  moduleName: string
-  /** The view's name in the module's manifest. */
-  name: string
-  /** What to call it, when the manifest says. */
-  title?: string
-  display: ViewDisplay
-  gives?: ViewGives
-  /** The SDUI page to show instead where the app can't run web views. Left out means the view is missing there. */
-  fallback?: string
-  features: ViewFeature[]
-}
-
-/** A view that opens items of some kinds, from extends.players. Play of such an item opens it as player. */
-export interface ViewPlayer {
-  module: string
-  view: string
-  mediaKinds: string[]
-  /** Whether the app's own player plays the item (startPlayerStream), so playback goes on when the view closes. */
-  stream: boolean
-}
-
-/** A view that reads books of some formats, from extends.readers. Opening such a book opens it as reader. */
-export interface ViewReader {
-  module: string
-  view: string
-  /** In lower case, such as epub, pdf or cbz. */
-  formats: string[]
-}
-
-/** When two players or readers claim the same kind or format, the first in its list is the one to open. */
-export interface ViewCatalog {
-  views: ViewInfo[]
-  players: ViewPlayer[]
-  readers: ViewReader[]
-}
-
-/** reader opens a book with a view that extends.readers names; player opens an item with one that extends.players names. */
-export type ViewRole = 'reader' | 'player' | (string & {})
-
-export interface ViewOpenRequest {
-  /** What the view is given in hello (witty.params): text, numbers and true or false, at most 16 KB written out. Not with role. */
-  params?: Record<string, unknown>
-  role?: ViewRole
-  /** With role, the item. The server makes the params itself: a reader's item, format, reading, start, key and book; a player's item. */
-  item?: string
-}
-
-/** One of the module's routes this person may call, for the bridge's call. The app calls /modules/{moduleId} followed by path, with the path parameters filled in. */
-export interface ViewOperation {
-  /** The operationId the view names. */
-  id: string
-  /** GET, POST, PUT, PATCH or DELETE. */
-  method: string
-  /** The route, with its parameters in braces, such as /rooms/{id}. */
-  path: string
-  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
-  bytesBody: boolean
-  /** The most the body may be, in bytes. */
-  maxBody?: number
-  /** A socket route, for openViewSocket only. */
-  socket: boolean
-}
-
-export interface ViewOpening {
-  /** The opening, for the routes below /openings. Good only with this sign-in. */
-  id: string
-  /** The frame's src, relative to the server's own address. It opens the view's files without a sign-in, so don't log or share it. */
-  url: string
-  /** When the opening and its url end. */
-  expiresAt: string
-  /** The bridge's version, for hello. */
-  api: string
-  module: string
-  view: string
-  title?: string
-  display: ViewDisplay
-  gives?: ViewGives
-  /** hello's params, as they are. An empty object when nothing was given. */
-  params: Record<string, unknown>
-  /** The frame features to allow: what the view asks for and this server lets it have. */
-  allow: ViewFeature[]
-  operations: ViewOperation[]
-}
-
-export interface ViewRouteRequest {
-  /** One of the module's operations. */
-  operationId: string
-  /** The route's path parameters: text or whole numbers. */
-  path?: Record<string, unknown>
-  /** The query: text, numbers or true or false. */
-  query?: Record<string, unknown>
-}
-
-export interface ViewAddress {
-  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
-  url: string
-  /** When it stops working (for a socket: stops letting a connection start). */
-  expiresAt: string
-}
-
-/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
-export type ViewImageKind = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
-
-export interface ViewImageRequest {
-  item: string
-  kind?: ViewImageKind
-  /** In pixels. The picture is never wider than this, nor than the one kept. Ignored for motion. */
-  width?: number
-}
-
-export interface PlayerStreamRequest {
-  item: string
-}
-
-export interface PersonSettings {
-  /** The settings by key, at most 64 KB written out. In a change, null puts the default back. */
-  values: Record<string, unknown>
-}
-
-export interface ReaderTocEntry {
-  title: string
-  href: string
-}
-
-export interface ReaderInfo {
-  /** A comic's or a PDF's. */
-  pages?: number
-  /** An EPUB's chapters, as the paths getReaderChapter takes. */
-  spine?: string[]
-  toc?: ReaderTocEntry[]
-  /** The words in each chapter of the spine. */
-  words?: number[]
-}
-
-export interface ReaderFile {
-  /** As a ViewAddress's url. It answers Range, and lets the view read it (connect-src). */
-  url: string
-  /** In bytes. */
-  size: number
-  expiresAt: string
-}
-
-export interface ReaderPageRequest {
-  /** From 0, below the pages getReaderInfo says. */
-  n?: number
-}
-
-export interface ReaderChapterRequest {
-  /** One of the spine's paths. */
-  path: string
-}
-
-export interface ReaderSearchRequest {
-  q: string
-}
-
-export interface ReaderSearchHit {
-  /** The chapter's place in the spine. */
-  chapter: number
-  snippet: string
-  quote: string
-  prefix: string
-}
-
-export interface ReaderSearchResult {
-  hits: ReaderSearchHit[]
-}
-
-export type ReaderAnnotationKind = 'bookmark' | 'highlight' | 'ink' | (string & {})
-
-/** A bookmark, highlight or ink stroke: WittyInk's Ann. The app gives the view createdAt as milliseconds since 1970 (created). */
-export interface ReaderAnnotation {
-  id: number
-  kind: ReaderAnnotationKind
-  /** A chapter of an EPUB, or a page of a PDF or comic. */
-  chapter: number
-  /** Where in it. */
-  pos: number
-  quote: string
-  prefix: string
-  suffix: string
-  color: string
-  note: string
-  /** Ink. */
-  data?: string
-  createdAt: string
-}
-
-export interface ReaderAnnotationList {
-  annotations: ReaderAnnotation[]
-}
-
-/** What is left out is empty, and chapter and pos are 0. */
-export interface ReaderAnnotationNew {
-  kind: ReaderAnnotationKind
-  chapter?: number
-  pos?: number
-  quote?: string
-  prefix?: string
-  suffix?: string
-  color?: string
-  note?: string
-  /** Ink, at most 256 KB written out. */
-  data?: string
-}
-
-/** Only what is given changes. */
-export interface ReaderAnnotationChange {
-  chapter?: number
-  pos?: number
-  quote?: string
-  prefix?: string
-  suffix?: string
-  color?: string
-  note?: string
-  data?: string
-}
-
-export interface ReaderProgress {
-  /** The chapter or page, plus how far into it as a fraction. 0 or more. */
-  position: number
-  /** How many chapters or pages there are. 0 or more. */
-  total: number
-}
-
-export interface ReaderSettings {
-  /** Whatever the readers keep, at most 16 KB written out. */
-  values: Record<string, unknown>
-}
-
 export const LIMITS = {
   Confirmation: {
     password: { minLength: 1, maxLength: 256 },
@@ -2014,6 +1890,14 @@ export const LIMITS = {
   ModuleChange: {
     grants: { maxItems: 64 },
   },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -2118,46 +2002,6 @@ export const LIMITS = {
   Task: {
     percent: { minimum: 0, maximum: 100 },
   },
-  ViewOpenRequest: {
-    item: { minLength: 1, maxLength: 200 },
-  },
-  ViewRouteRequest: {
-    operationId: { minLength: 1, maxLength: 64 },
-  },
-  ViewImageRequest: {
-    item: { minLength: 1, maxLength: 200 },
-    width: { minimum: 1, maximum: 4096 },
-  },
-  PlayerStreamRequest: {
-    item: { minLength: 1, maxLength: 200 },
-  },
-  ReaderPageRequest: {
-    n: { minimum: 0, maximum: 100000 },
-  },
-  ReaderChapterRequest: {
-    path: { minLength: 1, maxLength: 1000 },
-  },
-  ReaderSearchRequest: {
-    q: { minLength: 1, maxLength: 200 },
-  },
-  ReaderAnnotationNew: {
-    chapter: { minimum: 0, maximum: 1000000 },
-    quote: { maxLength: 4000 },
-    prefix: { maxLength: 500 },
-    suffix: { maxLength: 500 },
-    color: { maxLength: 32 },
-    note: { maxLength: 20000 },
-    data: { maxLength: 262144 },
-  },
-  ReaderAnnotationChange: {
-    chapter: { minimum: 0, maximum: 1000000 },
-    quote: { maxLength: 4000 },
-    prefix: { maxLength: 500 },
-    suffix: { maxLength: 500 },
-    color: { maxLength: 32 },
-    note: { maxLength: 20000 },
-    data: { maxLength: 262144 },
-  },
 } as const
 
 /** What `downloadBackup` can be asked. */
@@ -2255,6 +2099,16 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -2603,6 +2457,62 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this account keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the profile's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
+
+/**
  * Say what this device can play, and get the best way to play the title on it.
  *
  * Not built yet.
@@ -2794,143 +2704,3 @@ export const getUpdateInstallerPath = (): string => '/update/installer'
 
 /** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
 export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)
-
-/**
- * The views of every module that is on, and which of them open items as players and readers.
- *
- * Not built yet.
- */
-export const listViews = (http: Http, options?: Options): Promise<ViewCatalog> => http.json('GET', '/views', undefined, options)
-
-/**
- * Open a module's view for this person, and get the address to set as the frame's src.
- *
- * Not built yet.
- */
-export const openView = (http: Http, moduleId: string, viewName: string, body: ViewOpenRequest, options?: Options): Promise<ViewOpening> => http.json('POST', `/views/${segment(moduleId)}/${segment(viewName)}/open`, body, options)
-
-/**
- * The bridge's socket: a signed WebSocket address for one of the module's socket routes.
- *
- * Not built yet.
- */
-export const openViewSocket = (http: Http, openingId: string, body: ViewRouteRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/socket`, body, options)
-
-/**
- * The bridge's media: a signed address for audio or video one of the module's routes streams.
- *
- * Not built yet.
- */
-export const getViewMedia = (http: Http, openingId: string, body: ViewRouteRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/media`, body, options)
-
-/**
- * The bridge's image: a signed address for an item's picture, or its motion clip.
- *
- * Not built yet.
- */
-export const getViewImage = (http: Http, openingId: string, body: ViewImageRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/image`, body, options)
-
-/**
- * The bridge's play from a player view: the address the app's own player plays the item from.
- *
- * Not built yet.
- */
-export const startPlayerStream = (http: Http, openingId: string, body: PlayerStreamRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/stream`, body, options)
-
-/**
- * This person's own settings of a module (x-witty-scope person), with the defaults where they set nothing.
- *
- * Not built yet.
- */
-export const getMyModuleSettings = (http: Http, moduleId: string, options?: Options): Promise<PersonSettings> => http.json('GET', `/me/module-settings/${segment(moduleId)}`, undefined, options)
-
-/**
- * Change this person's own settings of a module. Only the keys given change, and null puts a default back.
- *
- * Not built yet.
- */
-export const saveMyModuleSettings = (http: Http, moduleId: string, body: PersonSettings, options?: Options): Promise<PersonSettings> => http.json('PUT', `/me/module-settings/${segment(moduleId)}`, body, options)
-
-/**
- * reader.info: what the book has. A comic's or PDF's pages; an EPUB's spine, contents and words.
- *
- * Not built yet.
- */
-export const getReaderInfo = (http: Http, openingId: string, options?: Options): Promise<ReaderInfo> => http.json('GET', `/openings/${segment(openingId)}/reader`, undefined, options)
-
-/**
- * reader.page: a signed address for one page of a comic, as a picture, good for 10 minutes.
- *
- * Not built yet.
- */
-export const getReaderPage = (http: Http, openingId: string, body: ReaderPageRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/reader/page`, body, options)
-
-/**
- * reader.file: a signed address for the book's bytes, good for an hour, with Range.
- *
- * Not built yet.
- */
-export const getReaderFile = (http: Http, openingId: string, options?: Options): Promise<ReaderFile> => http.json('POST', `/openings/${segment(openingId)}/reader/file`, undefined, options)
-
-/**
- * reader.chapter: a signed address for an EPUB chapter's HTML, made safe, good for 10 minutes.
- *
- * Not built yet.
- */
-export const getReaderChapter = (http: Http, openingId: string, body: ReaderChapterRequest, options?: Options): Promise<ViewAddress> => http.json('POST', `/openings/${segment(openingId)}/reader/chapter`, body, options)
-
-/**
- * reader.search: where words are in an EPUB, at most 200 hits.
- *
- * Not built yet.
- */
-export const searchReaderBook = (http: Http, openingId: string, body: ReaderSearchRequest, options?: Options): Promise<ReaderSearchResult> => http.json('POST', `/openings/${segment(openingId)}/reader/search`, body, options)
-
-/**
- * reader.annotations.list: this person's bookmarks, highlights and ink in this book.
- *
- * Not built yet.
- */
-export const listReaderAnnotations = (http: Http, openingId: string, options?: Options): Promise<ReaderAnnotationList> => http.json('GET', `/openings/${segment(openingId)}/reader/annotations`, undefined, options)
-
-/**
- * reader.annotations.add: keep a bookmark, highlight or ink stroke. The server makes its id and time.
- *
- * Not built yet.
- */
-export const addReaderAnnotation = (http: Http, openingId: string, body: ReaderAnnotationNew, options?: Options): Promise<ReaderAnnotation> => http.json('POST', `/openings/${segment(openingId)}/reader/annotations`, body, options)
-
-/**
- * reader.annotations.update: change what is given. Its id, kind and time can't change.
- *
- * Not built yet.
- */
-export const changeReaderAnnotation = (http: Http, openingId: string, annotationId: string, body: ReaderAnnotationChange, options?: Options): Promise<void> => http.none('PATCH', `/openings/${segment(openingId)}/reader/annotations/${segment(annotationId)}`, body, options)
-
-/**
- * reader.annotations.remove. 404 for an annotation that isn't this person's, in this book.
- *
- * Not built yet.
- */
-export const removeReaderAnnotation = (http: Http, openingId: string, annotationId: string, options?: Options): Promise<void> => http.none('DELETE', `/openings/${segment(openingId)}/reader/annotations/${segment(annotationId)}`, undefined, options)
-
-/**
- * reader.progress: where this person is in the book. The view debounces; each call is kept.
- *
- * Not built yet.
- */
-export const saveReaderProgress = (http: Http, openingId: string, body: ReaderProgress, options?: Options): Promise<void> => http.none('PUT', `/openings/${segment(openingId)}/reader/progress`, body, options)
-
-/**
- * reader.settings.get: this person's reader settings, shared by every reader module.
- *
- * Not built yet.
- */
-export const getReaderSettings = (http: Http, openingId: string, options?: Options): Promise<ReaderSettings> => http.json('GET', `/openings/${segment(openingId)}/reader/settings`, undefined, options)
-
-/**
- * reader.settings.save: replace this person's reader settings, at most 16 KB written out (WM4018).
- *
- * Not built yet.
- */
-export const saveReaderSettings = (http: Http, openingId: string, body: ReaderSettings, options?: Options): Promise<void> => http.none('PUT', `/openings/${segment(openingId)}/reader/settings`, body, options)

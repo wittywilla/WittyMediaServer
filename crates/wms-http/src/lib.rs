@@ -62,6 +62,8 @@ pub struct Caller {
     last_event: Option<String>,
     /// The entity tags the device already has, for a 304.
     if_none_match: Option<String>,
+    /// The name the request used for this server, when it came from the home network: one a phone there can open.
+    home_host: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
@@ -190,7 +192,8 @@ impl Host for App {
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match = header("if-none-match");
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
+        let home_host = if origin.home && !origin.here { header("host") } else { None };
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, home_host })
     }
 }
 

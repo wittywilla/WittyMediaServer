@@ -139,7 +139,7 @@ async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], 
 
 #[tokio::test]
 async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
-    use witty_client_api::types::{NewAccount, Role};
+    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
     let server = Server::start().await;
     let owner = server.owner().await;
     let password = support::IntoSecret::into_secret(support::PASSWORD);
@@ -340,14 +340,75 @@ async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
     assert_eq!(server.send("GET", "/api/v2/topshelf?deviceClass=8k", &auth).await.0, StatusCode::BAD_REQUEST);
 }
 
+/// LAY-178: a television's summary of a settings screen shows only what the person asking may see, and the server's
+/// addresses only to a device on the home network.
 #[tokio::test]
-async fn a_television_summary_says_what_is_set_now() {
+async fn tv_summary_lines_show_only_what_the_asker_may_see() {
+    use support::IntoSecret;
+    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
     let server = Server::start().await;
-    let token = owner_token(&server).await;
-    let auth = [("authorization", token.as_str())];
-    let (status, _, body) = server.send("GET", "/api/v2/tv-summaries/libraries", &auth).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let summary: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(summary["lines"][0], "0 libraries", "{body}");
-    assert_eq!(server.send("GET", "/api/v2/tv-summaries/no-such", &auth).await.0, StatusCode::NOT_FOUND);
+    let owner = server.owner().await;
+    owner
+        .create_account(&NewAccount {
+            name: "kid".into(),
+            password: Some(support::PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let admin = owner_token(&server).await;
+    let kid = format!("Bearer {}", server.token("kid").await.expose());
+    let summary = |token: &str, id: &str, home: bool| {
+        let (server, token, id) = (&server, token.to_owned(), id.to_owned());
+        async move {
+            // From the home network, or passed on from outside it.
+            let from: (&str, &str) = if home { ("host", "media-box.lan") } else { ("x-forwarded-for", "192.0.2.1") };
+            let headers = [("authorization", token.as_str()), from];
+            let (status, _, body) = server.send("GET", &format!("/api/v2/tv-summaries/{id}"), &headers).await;
+            assert_eq!(status, StatusCode::OK, "{id}: {body}");
+            serde_json::from_str::<Value>(&body).unwrap()
+        }
+    };
+    let lines = |v: &Value| v["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+
+    // Administrators' screens: lines for the owner, none for a child.
+    for id in ["network", "remote", "transcoding"] {
+        let to_owner = summary(&admin, id, true).await;
+        assert!(!lines(&to_owner).is_empty(), "{id}: {to_owner}");
+        let to_kid = summary(&kid, id, true).await;
+        assert!(lines(&to_kid).is_empty(), "a child is told nothing of {id}: {to_kid}");
+    }
+    let to_owner = summary(&admin, "network", true).await;
+    assert!(lines(&to_owner)[0].starts_with("Listening on "), "{to_owner}");
+
+    // Libraries: only the ones the person may open.
+    let folder = tempfile::tempdir().unwrap();
+    let films = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![folder.path().to_str().unwrap().to_owned()],
+    };
+    owner.create_library(&films).await.unwrap();
+    assert_eq!(lines(&summary(&admin, "libraries", true).await)[0], "1 library");
+    assert_eq!(lines(&summary(&kid, "libraries", true).await)[0], "1 library");
+    let kid_id = server.sign_in("kid").await.get_me().await.unwrap().id;
+    owner.set_limits(&kid_id, &Limits { library_ids: Some(vec![]), ..Limits::default() }).await.unwrap();
+    assert_eq!(lines(&summary(&kid, "libraries", true).await), ["0 libraries"], "a library they can't open isn't counted");
+    assert_eq!(lines(&summary(&admin, "libraries", true).await)[0], "1 library");
+
+    // Addresses: from the home network, and never from outside it.
+    for token in [&admin, &kid] {
+        let home = summary(token, "network", true).await;
+        let addresses = home["addresses"].as_array().unwrap();
+        assert!(!addresses.is_empty(), "{home}");
+        assert!(addresses.iter().all(|a| a.as_str().unwrap().starts_with("http://")), "{home}");
+        assert!(addresses.contains(&Value::from("http://media-box.lan")), "{home}");
+        let away = summary(token, "network", false).await;
+        assert_eq!(away["addresses"], serde_json::json!([]), "{away}");
+    }
+    let away = summary(&admin, "libraries", false).await;
+    assert_eq!(away["addresses"], serde_json::json!([]));
+
+    assert_eq!(server.send("GET", "/api/v2/tv-summaries/no-such", &[("authorization", admin.as_str())]).await.0, StatusCode::NOT_FOUND);
 }

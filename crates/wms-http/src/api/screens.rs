@@ -160,33 +160,16 @@ impl ScreensApi for App {
         if !summaries().any(|s| s == summary_id) {
             return Err(Problem::not_found());
         }
-        let mut lines = Vec::new();
-        match summary_id.as_str() {
-            "libraries" => {
-                let libraries = self.core.libraries(viewer).await.map_err(problem)?;
-                lines.push(plural(libraries.len(), "library", "libraries"));
-                let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
-                for l in &libraries {
-                    *kinds.entry(l.kind.word()).or_default() += 1;
-                }
-                if !kinds.is_empty() {
-                    lines.push(kinds.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
-                }
-            }
-            "modules" if viewer.is_admin() => {
-                if let Some(modules) = self.modules.as_ref() {
-                    let all = modules.list().await.map_err(|e| Problem::internal(&e))?;
-                    let on = all.iter().filter(|m| m.enabled).count();
-                    lines.push(plural(all.len(), "module installed", "modules installed"));
-                    lines.push(format!("{on} on"));
-                }
-            }
-            "network" if viewer.is_admin() => {
-                lines.push(format!("Port {}", self.network.address().port()));
-            }
-            _ => {}
-        }
-        let addresses = if caller.origin.home { home_addresses(self.network.address().port()) } else { Vec::new() };
+        let lines = self.summary_lines(viewer, &summary_id).await?;
+        // A phone has to be on the home network to open these, and nobody away from it is told them.
+        let addresses = if caller.origin.home {
+            let own = caller.home_host.iter().filter(|h| !h.is_empty()).map(|h| format!("http://{h}"));
+            let mut all: Vec<String> = own.chain(home_addresses(self.network.address().port())).collect();
+            all.dedup();
+            all
+        } else {
+            Vec::new()
+        };
         Ok(TvSummary { id: summary_id, lines, addresses }.into())
     }
 
@@ -211,6 +194,64 @@ impl ScreensApi for App {
 
 impl App {
     /// The arrangement kept for a page or the menu, as JSON: an empty object when nothing is changed.
+    /// What a television shows in place of an editor it doesn't offer: a few lines of what is set now. Each line is
+    /// only what the asker may already see; the administrators' screens say nothing to anyone else.
+    async fn summary_lines(&self, viewer: &wms_core::Viewer, id: &str) -> Result<Vec<String>, Problem> {
+        let mut lines = Vec::new();
+        if id == "libraries" {
+            let libraries = self.core.libraries(viewer).await.map_err(problem)?;
+            lines.push(plural(libraries.len(), "library", "libraries"));
+            let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+            for l in &libraries {
+                *kinds.entry(l.kind.word()).or_default() += 1;
+            }
+            if !kinds.is_empty() {
+                lines.push(kinds.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
+            }
+            return Ok(lines);
+        }
+        if !viewer.is_admin() {
+            return Ok(lines);
+        }
+        match id {
+            "modules" => {
+                if let Some(modules) = self.modules.as_ref() {
+                    let all = modules.list().await.map_err(|e| Problem::internal(&e))?;
+                    let on = all.iter().filter(|m| m.enabled).count();
+                    lines.push(plural(on, "module in use", "modules in use"));
+                }
+            }
+            "backup" => {
+                if let Some(backup) = self.backup.as_ref() {
+                    let s = backup.schedule();
+                    lines.push(match s.frequency {
+                        wms_backup::schedule::Frequency::Off => "Automatic backups: off".to_owned(),
+                        wms_backup::schedule::Frequency::Daily => {
+                            format!("Automatic backups: daily at {:02}:00, keeping {}", s.hour, s.keep)
+                        }
+                        wms_backup::schedule::Frequency::Weekly => {
+                            format!("Automatic backups: weekly at {:02}:00, keeping {}", s.hour, s.keep)
+                        }
+                    });
+                }
+            }
+            "transcoding" => {
+                let settings = self.core.settings().await.map_err(problem)?;
+                lines.push(match settings.hw_encoders.as_str() {
+                    "" | "none" => "Graphics chip: not used".to_owned(),
+                    chips => format!("Graphics chip: {chips}"),
+                });
+            }
+            "network" => lines.push(format!("Listening on {}", self.network.address())),
+            "remote" => {
+                let settings = self.core.settings().await.map_err(problem)?;
+                lines.push(if settings.remote_control { "On" } else { "Off" }.to_owned());
+            }
+            _ => {}
+        }
+        Ok(lines)
+    }
+
     async fn arrangement(
         &self,
         caller: &Caller,

@@ -11,6 +11,8 @@
 //!     every form of every logo into docs/brand/<concept>. --check changes nothing and fails if any file differs.
 //! witty-icons --reference [--check] [--root <repository>]
 //!     this repository's own committed set: the server's web icons, the kit, and every other target in assets/icons.
+//! witty-icons --target module --id <module-id> -o <folder> [--png]
+//!     one module's icon on its category tile: icon.svg, or a 1024 pixel icon.png with --png.
 //! ```
 //!
 //! Each repository has `scripts/sync-brand.sh`, which runs this with its own target. A picture counts as unchanged when
@@ -49,11 +51,13 @@ struct Options {
     catalog: Option<PathBuf>,
     check: bool,
     reference: bool,
+    id: Option<String>,
+    png: bool,
 }
 
 fn usage() -> String {
     format!(
-        "usage: witty-icons --target <{}> -o <repository> [--concept <name>] [--catalog <catalog.json>] [--check]\n       witty-icons --reference [--check] [--root <repository>]",
+        "usage: witty-icons --target <{}> -o <repository> [--concept <name>] [--catalog <catalog.json>] [--check]\n       witty-icons --reference [--check] [--root <repository>]\n       witty-icons --target module --id <module-id> -o <folder> [--png]",
         TARGETS.join("|")
     )
 }
@@ -67,6 +71,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         catalog: None,
         check: false,
         reference: false,
+        id: None,
+        png: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -79,6 +85,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--catalog" | "-catalog" => o.catalog = Some(PathBuf::from(value("--catalog")?)),
             "--check" | "-check" => o.check = true,
             "--reference" => o.reference = true,
+            "--id" => o.id = Some(value("--id")?),
+            "--png" => o.png = true,
             "-h" | "--help" => return Err(usage()),
             other => return Err(format!("unknown argument {other:?}\n{}", usage())),
         }
@@ -146,6 +154,10 @@ fn run(o: &Options) -> Result<bool, String> {
             report(target, &files, differ, o.check, o.concept);
             stale += differ;
         }
+        let svgs = kit.module_svgs(&modules)?;
+        let differ = sync(&svgs, &o.root.join("assets/icons/modules"), o.check)?;
+        report("modules", &svgs, differ, o.check, o.concept);
+        stale += differ;
         if o.check && stale > 0 {
             eprintln!("{stale} brand files are out of date: run `cargo run --release -p witty-icons -- --reference`");
             return Ok(false);
@@ -156,6 +168,31 @@ fn run(o: &Options) -> Result<bool, String> {
         return Err(format!("say which set with --target\n{}", usage()));
     };
     let kit = kit::Kit::new(o.concept);
+    if target == "module" {
+        let id = o.id.as_deref().ok_or("--target module needs --id <module-id>")?;
+        let modules = match &o.catalog {
+            Some(path) => {
+                catalog_modules(&std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?)?
+            }
+            None => built_in_modules()?,
+        };
+        let category = modules.get(id).ok_or_else(|| format!("no module {id:?} in the catalogue"))?;
+        let mut files = Files::new();
+        if o.png {
+            let img =
+                kit.module_icon(id, category, 1024).ok_or_else(|| format!("{id} has no mark or category colour"))?;
+            files.insert("icon.png".into(), image::encode_png(&img));
+        } else {
+            let art = kit.module_art(id, category).ok_or_else(|| format!("{id} has no mark or category colour"))?;
+            files.insert("icon.svg".into(), art.svg());
+        }
+        let differ = sync(&files, &o.out, o.check)?;
+        if o.check && differ > 0 {
+            eprintln!("{id}: out of date");
+            return Ok(false);
+        }
+        return Ok(true);
+    }
     let modules = match target {
         "catalog" => {
             let path = o.out.join("catalog.json");
@@ -301,6 +338,38 @@ mod tests {
         let mut out = String::new();
         targets::write_json(&mut out, &c, 0);
         assert_eq!(out, "{\n  \"a\": [\n    \"x\\u0026y\"\n  ],\n  \"b\": 1\n}");
+    }
+
+    #[test]
+    fn every_module_renders_as_svg_and_png() {
+        let k = kit();
+        let modules = built_in_modules().unwrap_or_default();
+        assert!(modules.len() >= 18);
+        for (id, cat) in &modules {
+            let svg = k.module_art(id, cat).map(|a| a.svg()).unwrap_or_default();
+            let text = String::from_utf8_lossy(&svg);
+            let doc = quick_xml_check(&text);
+            assert!(doc, "{id}: the SVG does not parse");
+            assert!(text.contains("<svg") && text.matches("<path").count() >= 4, "{id}: no mark drawn");
+            let png = k.module_icon(id, cat, 1024).map(|i| image::encode_png(&i)).unwrap_or_default();
+            let (w, h, _) = image::decode_png(&png).unwrap_or_default();
+            assert_eq!((w, h), (1024, 1024), "{id}");
+        }
+    }
+
+    /// Whether `text` is well-formed XML: tags nest and close, and attribute quotes pair up.
+    fn quick_xml_check(text: &str) -> bool {
+        let mut reader = quick_xml::Reader::from_str(text);
+        let mut depth = 0_i32;
+        loop {
+            match reader.read_event() {
+                Ok(quick_xml::events::Event::Start(_)) => depth += 1,
+                Ok(quick_xml::events::Event::End(_)) => depth -= 1,
+                Ok(quick_xml::events::Event::Eof) => return depth == 0,
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
     }
 
     #[test]

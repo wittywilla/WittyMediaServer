@@ -184,6 +184,20 @@ impl Kit {
         Ok(f)
     }
 
+    /// Every module's icon as an SVG on a 128 grid, by file name.
+    pub(crate) fn module_svgs(&self, modules: &Modules) -> Result<Files, String> {
+        let mut f = Files::new();
+        for (id, cat) in modules {
+            let Some(art) = self.module_art(id, cat) else {
+                return Err(format!(
+                    "{id} ({cat}) has no mark or no category colour: add it to crates/witty-icons/src/modules.rs"
+                ));
+            };
+            f.insert(format!("{id}.svg"), art.svg());
+        }
+        Ok(f)
+    }
+
     /// A web app's favicon, manifest icons (plain and maskable) and home-screen icon.
     fn web_icons(&self, f: &mut Files, p: Product, dir: &str) {
         f.insert(format!("{dir}icon.svg"), self.tile(p, 0).svg());

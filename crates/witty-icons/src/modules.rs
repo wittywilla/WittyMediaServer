@@ -7,7 +7,7 @@
 //! brand's, console's, disc format's, service's or studio's logo, or anything like one.
 
 use crate::art::{Art, Colour, Layer, fill, glow, linear, mix};
-use crate::geom::{Pt, circle, pt, rect};
+use crate::geom::{Path, Pt, circle, poly, pt, rect};
 use crate::gomath::{atan2, cos, hypot, sin};
 use crate::image::Rgba;
 use crate::kit::Kit;
@@ -290,16 +290,13 @@ fn category_colours(category: &str) -> Option<[&'static str; 2]> {
 }
 
 impl Kit {
-    /// Draws a module's icon at `px` by `px` the way the apps' icons are drawn: the family's dark tile with a glow of
-    /// the module's category colour, its mark in that colour, and the family's amber dot in the corner.
-    pub(crate) fn module_icon(&self, id: &str, category: &str, px: usize) -> Option<Rgba> {
-        let mark = module_mark(id)?;
-        let cols = category_colours(category)?;
-        let s = px as f64;
+    /// The tile every module icon sits on, `s` units square: the family's dark tile with a glow of the category's
+    /// colour and the amber dot in the corner.
+    fn module_backdrop(&self, colour: &str, s: f64) -> Art {
         let tile = rect(0.0, 0.0, s, s, s * 0.22);
         let dark = self.pal.tile_colour();
-        let (top, bottom) = (mix(Colour::hex(cols[0]), Colour::hex("#ffffff"), 0.25), Colour::hex(cols[0]));
-        let art = Art {
+        let bottom = Colour::hex(colour);
+        Art {
             w: s,
             h: s,
             layers: vec![
@@ -315,7 +312,27 @@ impl Kit {
                 Layer { path: tile, paint: glow(s / 2.0, s * 0.45, s * 0.6, bottom.with_alpha(0.28)) },
                 Layer { path: circle(s * 0.86, s * 0.14, s * 0.05).solid(), paint: fill(self.pal.amber) },
             ],
-        };
+        }
+    }
+
+    /// A module's icon as vector art on a 128 grid: the same tile and mark as `module_icon`, with the mark's outline
+    /// traced from its distance field.
+    pub(crate) fn module_art(&self, id: &str, category: &str) -> Option<Art> {
+        let mark = module_mark(id)?;
+        let cols = category_colours(category)?;
+        let (top, bottom) = (mix(Colour::hex(cols[0]), Colour::hex("#ffffff"), 0.25), Colour::hex(cols[0]));
+        let art = self.module_backdrop(cols[0], 128.0);
+        Some(art.with(vec![Layer { path: trace(&mark), paint: linear(pt(0.0, 0.0), pt(0.0, 128.0), top, bottom) }]))
+    }
+
+    /// Draws a module's icon at `px` by `px` the way the apps' icons are drawn: the family's dark tile with a glow of
+    /// the module's category colour, its mark in that colour, and the family's amber dot in the corner.
+    pub(crate) fn module_icon(&self, id: &str, category: &str, px: usize) -> Option<Rgba> {
+        let mark = module_mark(id)?;
+        let cols = category_colours(category)?;
+        let s = px as f64;
+        let (top, bottom) = (mix(Colour::hex(cols[0]), Colour::hex("#ffffff"), 0.25), Colour::hex(cols[0]));
+        let art = self.module_backdrop(cols[0], s);
         let mut img = art.image(px, px);
         let g = 128.0 / s;
         let cover = |d: f64| (0.5 - d).clamp(0.0, 1.0);
@@ -342,4 +359,94 @@ impl Kit {
         }
         Some(img)
     }
+}
+
+/// How far apart the distance field is sampled when tracing it, in grid units.
+const STEP: f64 = 0.25;
+
+/// A corner of the sampling grid, a point on its edges.
+type Edge = (usize, usize, bool);
+
+/// The outline of the shape where `mark` is negative, as closed polygons, found by marching squares. The inside
+/// is always on the same side of each loop, so the non-zero fill leaves holes where the field has them.
+fn trace(mark: &Sdf) -> Path {
+    let n = (132.0 / STEP) as usize;
+    let at = |i: usize| i as f64 * STEP - 2.0;
+    let mut v = vec![0.0_f64; (n + 1) * (n + 1)];
+    for j in 0..=n {
+        for i in 0..=n {
+            v[j * (n + 1) + i] = mark(at(i), at(j));
+        }
+    }
+    let val = |i: usize, j: usize| v[j * (n + 1) + i];
+    // Each cell's crossings, walked clockwise from its top edge, join an edge where the walk goes from outside to
+    // inside to the next edge where it goes from inside to outside.
+    let mut next: std::collections::HashMap<Edge, Edge> = std::collections::HashMap::new();
+    for j in 0..n {
+        for i in 0..n {
+            let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+            let edges: [Edge; 4] = [(i, j, true), (i + 1, j, false), (i, j + 1, true), (i, j, false)];
+            let inside: Vec<bool> = corners.iter().map(|&(x, y)| val(x, y) < 0.0).collect();
+            for k in 0..4 {
+                if inside[k] || !inside[(k + 1) % 4] {
+                    continue;
+                }
+                // Edge k goes outside to inside: find the next edge that goes inside to outside.
+                let mut m = (k + 1) % 4;
+                while !(inside[m] && !inside[(m + 1) % 4]) {
+                    m = (m + 1) % 4;
+                }
+                next.insert(edges[k], edges[m]);
+            }
+        }
+    }
+    let point = |e: Edge| -> Pt {
+        let (i, j, horizontal) = e;
+        let (a, b) = if horizontal { ((i, j), (i + 1, j)) } else { ((i, j), (i, j + 1)) };
+        let (da, db) = (val(a.0, a.1), val(b.0, b.1));
+        let t = if da == db { 0.5 } else { da / (da - db) };
+        pt(at(a.0) + (at(b.0) - at(a.0)) * t, at(a.1) + (at(b.1) - at(a.1)) * t)
+    };
+    let mut starts: Vec<Edge> = next.keys().copied().collect();
+    starts.sort_unstable();
+    let mut seen = std::collections::HashSet::new();
+    let mut loops = Vec::new();
+    for s in starts {
+        if seen.contains(&s) {
+            continue;
+        }
+        let mut pts = Vec::new();
+        let mut e = s;
+        while seen.insert(e) {
+            pts.push(point(e));
+            match next.get(&e) {
+                Some(&n) => e = n,
+                None => break,
+            }
+        }
+        let pts = thin(pts);
+        if pts.len() >= 3 {
+            loops.push(poly(0.0, &pts));
+        }
+    }
+    match loops.split_first() {
+        Some((first, rest)) => first.add(rest),
+        None => Path::default(),
+    }
+}
+
+/// `pts` without the points that lie on the line between their neighbours.
+fn thin(pts: Vec<Pt>) -> Vec<Pt> {
+    let n = pts.len();
+    if n < 4 {
+        return pts;
+    }
+    (0..n)
+        .filter(|&i| {
+            let (a, b, c) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+            let len = hypot(c.x - a.x, c.y - a.y).max(1e-9);
+            ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)).abs() / len > 0.015
+        })
+        .map(|i| pts[i])
+        .collect()
 }

@@ -26,7 +26,7 @@ split, where the code goes, and every decision taken on the way, with its reason
 2. Peer to peer on iroh (SYS-142..156; only the trait exists).
 3. Windows checks of `wms-net`: system certificates, and CONNECT through a proxy (net.md, Windows handoff).
 
-**Size budget:** binaryMB is 16 (core, b6236cd5), with a line per area in RUST-SERVER.md (Budgets). The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).
+**Size:** measured, not limited since 2026-12-19 (RUST-SERVER.md, Budgets); the areas are shown in CI's summary. The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).
 
 **Small items:**
 - `commands::Prepared::_log` now holds diag's `Kept`; rename it.

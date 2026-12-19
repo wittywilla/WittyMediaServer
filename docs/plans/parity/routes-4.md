@@ -299,3 +299,9 @@ Covers the 183 route lines in routes-part-03 (method, path, file:line) in server
 - Several routes are covered only by the generic route table tests (internal/server/routes_test.go:TestEveryRouteHasAStatedRule, internal/server/route_table_test.go:TestRouteTableMatchesTheCode); the Go test column says "none" where no route-specific test was found.
 - `GET /modules: %d %s`, `GET /tv/*` and `POST /tv/*` lines in routes-part-03 are test fixtures (internal/modules/testdata), not product routes; they are kept as rows so that every line is accounted for.
 - Background jobs in this part: detect-intros (RT4-054) and the wittyinfo conversion tasks (RT4-162) run as tasks; the stream sampler (RT4-077) runs only while a stream is open; the share purge runs on each list of links (RT4-043).
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `RT4-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

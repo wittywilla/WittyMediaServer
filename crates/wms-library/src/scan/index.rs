@@ -300,6 +300,7 @@ impl Runner {
             })
             .await?;
         self.cache = cache;
+        self.found += saved.len() as u64;
         // What this folder's save added and changed, told in one go.
         if self.inner.library.listened_to() {
             let lib = &self.inner.library;

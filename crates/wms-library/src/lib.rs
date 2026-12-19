@@ -5,6 +5,7 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod beside;
 mod convert;
 mod credits;
 mod describe;
@@ -25,6 +26,7 @@ mod wittyinfo_play;
 
 use std::time::SystemTime;
 
+pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
@@ -50,10 +52,10 @@ pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use rules::TRY_FILES;
 pub use scan::{
-    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
-    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
-    rescan_due,
+    DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
+    ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Started, State, Status, disc_source_of, image_kind,
+    own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
@@ -130,6 +132,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0007_links.sql"),
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
+    include_str!("../migrations/0013_module_files.sql"),
 ];
 
 /// Seconds since 1970.

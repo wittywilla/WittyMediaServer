@@ -290,6 +290,22 @@ impl Scanner {
         })
     }
 
+    /// What a library's scan has done so far, for a module that asks (getLibraryScan).
+    pub fn snapshot(&self, library: i64) -> ScanNow {
+        let status = self.status(library);
+        let running = self.running(library);
+        match status.progress.filter(|_| running) {
+            Some(p) => ScanNow {
+                running: true,
+                scan: Some(p.scan),
+                done: p.looked,
+                found: p.found,
+                started_at: Some(p.started_at),
+            },
+            None => ScanNow::default(),
+        }
+    }
+
     /// The server is stopping: a scan that ends now carries on at the next start (LIB-006).
     pub fn stopping(&self) {
         self.inner.stopping.store(true, Ordering::SeqCst);
@@ -323,6 +339,21 @@ impl Scanner {
     }
 }
 
+/// How a scan is going, as a module is told.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanNow {
+    /// Whether a scan is going on.
+    pub running: bool,
+    /// Its id, the same as `library.scan.started` gave.
+    pub scan: Option<String>,
+    /// How many files it has looked at.
+    pub done: u64,
+    /// How many of them it has taken in as items.
+    pub found: u64,
+    /// When it began, Unix seconds.
+    pub started_at: Option<i64>,
+}
+
 /// A scan, running.
 pub(crate) struct Runner {
     pub(crate) inner: Arc<Inner>,
@@ -338,6 +369,8 @@ pub(crate) struct Runner {
     pub(crate) cache: HashMap<(String, String), i64>,
     permit: Option<OwnedSemaphorePermit>,
     pub(crate) done: u64,
+    /// Items taken in so far.
+    pub(crate) found: u64,
     pub(crate) failed: u64,
     started: Instant,
     /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
@@ -363,6 +396,7 @@ impl Runner {
             cache: HashMap::new(),
             permit: None,
             done: 0,
+            found: 0,
             failed: 0,
             started: Instant::now(),
             told_at: std::sync::atomic::AtomicU64::new(0),
@@ -387,8 +421,13 @@ impl Runner {
                 started_at: self.run.since,
                 mode: self.run.mode,
                 resumed: self.run.resumed,
+                scan: self.run.token.to_string(),
+                looked: 0,
+                found: 0,
             });
             change(p);
+            p.looked = self.done;
+            p.found = self.found;
             let what = if p.current.is_empty() {
                 format!("it was {}", p.phase.words().to_lowercase())
             } else {
@@ -416,9 +455,9 @@ impl Runner {
         self.told_at.store(now_ms, Ordering::Relaxed);
         library.emit(|| LibraryEvent::ScanProgress {
             library: self.library,
-            scan: self.run.token.to_string(),
-            done: p.done,
-            found: p.total,
+            scan: p.scan.clone(),
+            done: p.looked,
+            found: p.found,
         });
     }
 

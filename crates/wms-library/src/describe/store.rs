@@ -221,7 +221,7 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
             put(f, location.clone());
             if !sources.contains_key(f) {
                 let s = match source.as_str() {
-                    "beside" => Source::Local,
+                    "beside" | "module" => Source::Local,
                     "embedded" => Source::Probe,
                     other => Source::parse(other),
                 };

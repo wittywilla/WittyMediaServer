@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 
 /// The module that scans a kind of library.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ModuleInfo {
     /// Its id.
     pub id: String,
@@ -18,7 +18,15 @@ pub struct ModuleInfo {
     pub name: String,
     /// Installed and turned on. A module that isn't can't be asked, and the library's items are kept as they are.
     pub on: bool,
+    /// The manifest's `scan.batch`: files are sent a folder at a time (one call for each folder, at most
+    /// [`MAX_FOLDER_BATCH`] files), in place of one call for each file.
+    pub batch: bool,
+    /// The manifest's `scan.hashes`: the hashes sent with each file.
+    pub hashes: Vec<super::hashes::HashKind>,
 }
+
+/// The most files of one folder in one call, when the module takes folders.
+pub const MAX_FOLDER_BATCH: usize = 512;
 
 /// A file a walk found, for a module to say what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +37,23 @@ pub struct ModuleFile {
     pub size: u64,
     /// Its time, Unix seconds.
     pub mtime: i64,
+    /// Its hashes, the ones the module's manifest asks for (none when it asks for none, or the file can't be read).
+    pub hashes: Option<super::hashes::Hashes>,
+}
+
+/// Pictures that sit beside an item's first file, each the name of a sibling (a name only), found as members are:
+/// the exact name, else the one file whose name differs only in ASCII case. A name that finds none or two, or a file
+/// that isn't a PNG, JPEG or WebP picture of at most 2 MB, is skipped without a word.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ModuleArtwork {
+    /// The poster.
+    pub poster: Option<String>,
+    /// The backdrop.
+    pub backdrop: Option<String>,
+    /// The logo.
+    pub logo: Option<String>,
+    /// The thumbnail.
+    pub thumbnail: Option<String>,
 }
 
 /// An item a module says is in the library.
@@ -61,6 +86,8 @@ pub struct ModuleItem {
     pub version_of: Option<PathBuf>,
     /// What tells this version from the main one ("4K"). At most 80 characters.
     pub version_label: String,
+    /// Pictures beside the first file, which the server takes in as the item's own.
+    pub artwork: ModuleArtwork,
 }
 
 /// A boxed future, so the trait can be held as a trait object.
@@ -70,11 +97,15 @@ pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub trait ScanModules: Send + Sync {
     /// The module whose manifest says it scans this kind of library, if one does.
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo>;
-    /// Says what a batch of files are. With `done`, no files: the last call, which answers every item found.
+    /// Says what a batch of files are. `folder` is where they are, relative to the library's folder, empty for the
+    /// folder itself; with a module that takes folders every batch is one folder's files, at most
+    /// [`MAX_FOLDER_BATCH`], and one call is one call to the module. With `done`, no files: the last call, which
+    /// answers every item found.
     fn identify<'a>(
         &'a self,
         module: &'a str,
         library: i64,
+        folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>>;

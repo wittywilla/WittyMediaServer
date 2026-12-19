@@ -763,12 +763,18 @@ struct Hangs;
 
 impl ScanModules for Hangs {
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+        (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            ..ModuleInfo::default()
+        })
     }
     fn identify<'a>(
         &'a self,
         _module: &'a str,
         _library: i64,
+        _folder: &'a str,
         _files: Vec<ModuleFile>,
         _done: bool,
     ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
@@ -785,12 +791,18 @@ struct Plays(Mutex<Vec<ModuleFile>>, bool);
 
 impl ScanModules for Plays {
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: self.1 })
+        (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: self.1,
+            ..ModuleInfo::default()
+        })
     }
     fn identify<'a>(
         &'a self,
         _module: &'a str,
         _library: i64,
+        _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
     ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
@@ -1531,12 +1543,18 @@ struct Claims(Mutex<Vec<ModuleFile>>);
 
 impl ScanModules for Claims {
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+        (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            ..ModuleInfo::default()
+        })
     }
     fn identify<'a>(
         &'a self,
         _module: &'a str,
         _library: i64,
+        _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
     ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
@@ -1745,7 +1763,201 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
     let fields = std::collections::BTreeMap::from([("overview".to_owned(), "A lamp.".to_owned())]);
     w.library.edit_item(a.parse().unwrap(), fields, true, None).await.unwrap();
     assert_eq!(heard(&mut rx), vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![a] }]);
+    // What modules are given: one event for each title, ids as text.
+    let e = LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec!["7".into(), "8".into()] };
+    assert_eq!(
+        e.for_modules(),
+        vec![
+            ("library.item.changed", serde_json::json!({"item": "7", "library": id.to_string()})),
+            ("library.item.changed", serde_json::json!({"item": "8", "library": id.to_string()})),
+        ]
+    );
     // A listener that is gone costs the scan nothing.
     drop(rx);
     scan(&s, id, ScanMode::Changes).await;
+}
+
+/// A module that takes folders and hashes, and names a picture beside each file; it writes down what it was sent.
+struct Takes(Mutex<Vec<(String, Vec<(String, Option<wms_library::Hashes>)>)>>);
+
+impl ScanModules for Takes {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            batch: true,
+            hashes: vec![wms_library::HashKind::Crc32, wms_library::HashKind::Md5, wms_library::HashKind::Sha1],
+        })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let mut held = self.0.lock().unwrap();
+        if !done {
+            let names = files
+                .iter()
+                .map(|f| (f.path.file_name().unwrap().to_string_lossy().into_owned(), f.hashes.clone()))
+                .collect();
+            held.push((folder.to_owned(), names));
+        }
+        let items: Vec<ModuleItem> = if done {
+            held.iter()
+                .flat_map(|(_, fs)| fs.iter().map(|f| f.0.clone()))
+                .map(|name| ModuleItem {
+                    kind: "rom".into(),
+                    title: name.clone(),
+                    files: Vec::new(),
+                    ..ModuleItem::default()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        drop(held);
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_module_that_takes_folders_gets_each_folder_once_with_the_hashes_it_asked_for() {
+    let w = world().await;
+    let games = w.folder("games");
+    std::fs::create_dir_all(games.join("sub")).unwrap();
+    std::fs::write(games.join("a.rom"), b"abc").unwrap();
+    std::fs::write(games.join("b.rom"), b"abc").unwrap();
+    std::fs::write(games.join("sub").join("c.rom"), b"hello").unwrap();
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let module = Arc::new(Takes(Mutex::default()));
+    let s = w.scanner(ScanConfig { modules: Some(module.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let sent = module.0.lock().unwrap().clone();
+    // One call for each folder, the folder named from the library's own.
+    let folders: Vec<&str> = sent.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(folders, vec!["", "sub"], "{sent:?}");
+    let abc = &sent[0].1[0].1;
+    let abc = abc.as_ref().unwrap();
+    assert_eq!(abc.crc32.as_deref(), Some("352441c2"));
+    assert_eq!(abc.md5.as_deref(), Some("900150983cd24fb0d6963f7d28e17f72"));
+    assert_eq!(abc.sha1.as_deref(), Some("a9993e364706816aba3e25717850c26c9cd0d89d"));
+    // What has not changed is not read again: the kept hash answers for a file whose bytes were swapped under the
+    // same size and time.
+    let p = games.join("a.rom");
+    let (size, mtime) = {
+        let md = std::fs::metadata(&p).unwrap();
+        (md.len(), md.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64)
+    };
+    let kinds = [wms_library::HashKind::Md5];
+    let first = w.library.file_hashes(&p, size, mtime, &kinds).await.unwrap().unwrap();
+    std::fs::write(&p, b"xyz").unwrap();
+    let again = w.library.file_hashes(&p, size, mtime, &kinds).await.unwrap().unwrap();
+    assert_eq!(first, again);
+    // A different size is a different file.
+    let changed = w.library.file_hashes(&p, size + 1, mtime, &kinds).await.unwrap().unwrap();
+    assert_ne!(first, changed);
+    // Nothing asked for, nothing read.
+    assert_eq!(w.library.file_hashes(&p, size, mtime, &[]).await.unwrap(), None);
+}
+
+/// A module that says its one file is an item, with pictures named beside it.
+struct Pictured(PathBuf, wms_library::ModuleArtwork);
+
+impl ScanModules for Pictured {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            ..ModuleInfo::default()
+        })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        _files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let items = if done {
+            vec![ModuleItem {
+                kind: "rom".into(),
+                title: "Rom".into(),
+                files: vec![self.0.clone()],
+                artwork: self.1.clone(),
+                ..ModuleItem::default()
+            }]
+        } else {
+            Vec::new()
+        };
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_module_names_pictures_beside_its_file_and_the_server_takes_in_what_it_may() {
+    let w = world().await;
+    let games = w.folder("games");
+    std::fs::write(games.join("a.rom"), b"abc").unwrap();
+    let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
+    std::fs::write(games.join("Cover.PNG"), png).unwrap();
+    std::fs::write(games.join("back.jpg"), [0xff, 0xd8, 0xff, 0xe0, 0, 0]).unwrap();
+    // Two that differ only in case, a text file named as a picture, one too big, one that isn't there.
+    std::fs::write(games.join("Logo.png"), png).unwrap();
+    std::fs::write(games.join("logo.PNG"), png).unwrap();
+    std::fs::write(games.join("thumb.png"), b"not a picture").unwrap();
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let art = wms_library::ModuleArtwork {
+        poster: Some("cover.png".into()),
+        backdrop: Some("back.jpg".into()),
+        logo: Some("logo.png".into()),
+        thumbnail: Some("thumb.png".into()),
+    };
+    let s =
+        w.scanner(ScanConfig { modules: Some(Arc::new(Pictured(games.join("a.rom"), art))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT role, source, location FROM item_pictures ORDER BY role").await;
+    let seen: Vec<(&str, &str, String)> = rows
+        .iter()
+        .map(|r| (r[0].as_str(), r[1].as_str(), Path::new(&r[2]).file_name().unwrap().to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![("backdrop", "module", "back.jpg".to_owned()), ("poster", "module", "Cover.PNG".to_owned())],
+        "{rows:?}"
+    );
+    // A picture an administrator chose stays when the scan runs again.
+    w.exec("UPDATE item_pictures SET source = 'you', location = '/cache/mine.png' WHERE role = 'poster'".into()).await;
+    scan(&s, id, ScanMode::Full).await;
+    let kept = w.rows("SELECT source FROM item_pictures WHERE role = 'poster'").await;
+    assert_eq!(kept, vec![vec!["you"]]);
+}
+
+#[tokio::test]
+async fn a_scan_says_how_far_it_is_and_the_events_carry_the_same_scan() {
+    use wms_library::LibraryEvent;
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    assert!(!s.snapshot(id).running);
+    let mut rx = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    assert!(!s.snapshot(id).running);
+    let mut told = Vec::new();
+    while let Ok(e) = rx.try_recv() {
+        told.push((*e).clone());
+    }
+    let LibraryEvent::ScanStarted { scan: run, .. } = &told[0] else { panic!("{told:?}") };
+    for e in &told {
+        if let LibraryEvent::ScanProgress { scan, .. } = e {
+            assert_eq!(scan, run);
+        }
+    }
 }

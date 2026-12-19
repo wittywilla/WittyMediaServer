@@ -100,3 +100,29 @@ impl Library {
         }
     }
 }
+
+impl LibraryEvent {
+    /// What to publish to modules for this event: each a kind (`library.scan.started`, `library.scan.progress`,
+    /// `library.item.added`, `library.item.changed`, `library.item.removed`) and its data as the Module API gives it
+    /// (ids as strings). A batch of titles is one event for each title, in order.
+    pub fn for_modules(&self) -> Vec<(&'static str, serde_json::Value)> {
+        use serde_json::json;
+        match self {
+            LibraryEvent::ScanStarted { library, scan } => {
+                vec![("library.scan.started", json!({ "library": library.to_string(), "scan": scan }))]
+            }
+            LibraryEvent::ScanProgress { library, scan, done, found } => vec![(
+                "library.scan.progress",
+                json!({ "library": library.to_string(), "scan": scan, "done": done, "found": found }),
+            )],
+            LibraryEvent::Items { library, change, items } => {
+                let kind = match change {
+                    ItemChange::Added => "library.item.added",
+                    ItemChange::Changed => "library.item.changed",
+                    ItemChange::Removed => "library.item.removed",
+                };
+                items.iter().map(|i| (kind, json!({ "item": i, "library": library.to_string() }))).collect()
+            }
+        }
+    }
+}

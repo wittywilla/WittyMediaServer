@@ -556,7 +556,7 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
             "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (item_id, role) DO UPDATE SET source = excluded.source, location = excluded.location,
                width = NULL, height = NULL
-             WHERE item_pictures.source IN ('beside', 'embedded', 'made')
+             WHERE item_pictures.source IN ('beside', 'embedded', 'made', 'module')
                 OR excluded.source = 'beside'",
             params![item, p.role, p.source, p.location],
         )?;
@@ -564,8 +564,9 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
     let roles: BTreeSet<&str> = pics.iter().map(|p| p.role).collect();
     let mut stale = Vec::new();
     {
-        let mut q =
-            c.prepare("SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded')")?;
+        let mut q = c.prepare(
+            "SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded', 'module')",
+        )?;
         for row in q.query_map([item], |r| r.get::<_, String>(0))? {
             let role = row?;
             if !roles.contains(role.as_str()) {

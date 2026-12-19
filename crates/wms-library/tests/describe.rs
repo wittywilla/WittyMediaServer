@@ -176,7 +176,7 @@ async fn a_corrected_match_survives_refresh_and_rescan() {
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     w.library.match_apply(id, Source::Tmdb, "12", None, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await, (Some("12".into()), "manual".into()));
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await.0.as_deref(), Some("12"));
     // A rescan rewrites the item row from the file name.
     w.db.write(move |tx| {
@@ -200,7 +200,7 @@ async fn locked_fields_survive_everything() {
     let mut ch = BTreeMap::new();
     ch.insert("overview".to_string(), "Mine.".to_string());
     w.library.edit_item(id, ch, true, None).await.unwrap();
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "Mine.");
     w.db.write(move |tx| {
         Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = 'Other' WHERE id = ?1", [id])?)
@@ -847,6 +847,52 @@ async fn credits_are_backfilled_for_titles_matched_without_them() {
 }
 
 #[tokio::test]
+async fn credits_are_filled_in_a_bounded_batch_and_people_are_kept_only_while_named() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let counts = |w: &World| {
+        let db = w.db.clone();
+        async move {
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>((
+                    c.query_row("SELECT count(*) FROM credits", [], |r| r.get::<_, i64>(0))?,
+                    c.query_row("SELECT count(*) FROM people", [], |r| r.get::<_, i64>(0))?,
+                ))
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(counts(&w).await, (2, 2));
+    // As if matched before credits were kept, with someone nobody names left over.
+    w.db.write(move |tx| {
+        tx.execute("DELETE FROM credits", [])?;
+        tx.execute("INSERT INTO people (name, key, sort_name) VALUES ('Nobody', 'nobody', 'nobody')", [])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(w.library.backfill_credits(1, &s).await.unwrap(), 1);
+    assert_eq!(counts(&w).await, (2, 2), "the credits are back, and a person no title names is gone");
+    // Asked about once: a title is left alone for a month, whatever came back.
+    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits", [])?)).await.unwrap();
+    assert_eq!(w.library.backfill_credits(1, &s).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn an_id_in_the_name_wins_over_a_search() {
+    let w = world().await;
+    // A search would find a different film; the id in the name decides.
+    let id = add_film(&w, "Something Else (1999) [tmdbid-11].mkv").await;
+    let (s, f) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(provider(&w, id).await.0.as_deref(), Some("11"));
+    assert_eq!(f.count("/search/"), 0, "nothing was searched for");
+}
+
+#[tokio::test]
 async fn a_free_commons_poster_is_fetched_and_credited() {
     let w = world().await;
     let id = add_film(&w, "Lantern (1920).mkv").await;
@@ -921,6 +967,49 @@ async fn frames_make_posters_and_stills_are_kept() {
 }
 
 #[tokio::test]
+async fn an_episode_with_no_still_gets_a_frame_as_its_thumbnail() {
+    let w = world().await;
+    let id = add_film(&w, "Show Night One (2003).mkv").await;
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET kind = 'episode' WHERE id = ?1", [id])?)
+    })
+    .await
+    .unwrap();
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let rows = |role: &'static str| {
+        let db = w.db.clone();
+        async move {
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>(c.query_row(
+                    "SELECT count(*) FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                    wms_db::rusqlite::params![id, role],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap()
+        }
+    };
+    // No FFmpeg: left for next time. With it: a thumbnail, no poster, and not again.
+    assert_eq!(w.library.make_posters(1, &s, None).await.unwrap().left, 1);
+    let r = w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap();
+    assert_eq!(r.frames, 1);
+    assert_eq!((rows("thumbnail").await, rows("poster").await), (1, 0));
+    assert_eq!(w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap().frames, 0);
+    // A title card isn't a still: with that setting the episode is left alone.
+    let id2 = add_film(&w, "Show Night Two (2003).mkv").await;
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET kind = 'episode' WHERE id = ?1", [id2])?)
+    })
+    .await
+    .unwrap();
+    let mut s2 = s.clone();
+    s2.settings.no_poster = wms_pictures::NoPoster::Title;
+    let r = w.library.make_posters(1, &s2, Some(fake_ffmpeg())).await.unwrap();
+    assert_eq!((r.titles, r.left), (0, 1));
+}
+
+#[tokio::test]
 async fn thumbnails_small_copies_and_trimming() {
     let w = world().await;
     let (s, _) = sources(&w, FixtureFetch::new(), config());
@@ -934,7 +1023,8 @@ async fn thumbnails_small_copies_and_trimming() {
     match store.small(&stored, 400).unwrap() {
         wms_pictures::SmallCopy::Made(p) => {
             let (w1, _) = image::image_dimensions(&p).unwrap();
-            assert_eq!(w1, 320);
+            // Asked for 400: the next width up the list.
+            assert_eq!(w1, 480);
             assert!(matches!(store.small(&stored, 400).unwrap(), wms_pictures::SmallCopy::Made(q) if q == p));
         }
         wms_pictures::SmallCopy::Original => panic!("a small copy was expected"),
@@ -1143,4 +1233,21 @@ async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
 fn describing_can_move_between_threads(library: &Library, sources: &Sources) {
     fn send<T: Send>(_: T) {}
     send(library.describe_items(1, &[1], false, sources));
+}
+
+/// The describe calls are polled in place on a worker with a small stack: their futures stay small, so a big local
+/// held across an await shows here and not as an overflow in a debug build.
+#[tokio::test]
+async fn the_describe_futures_stay_small() {
+    const LIMIT: usize = 16 << 10;
+    let w = world().await;
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let sizes = [
+        ("describe_items", std::mem::size_of_val(&w.library.describe_items(1, &[1], false, &s))),
+        ("match_apply", std::mem::size_of_val(&w.library.match_apply(1, Source::Tmdb, "1", None, None, &s))),
+        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, None, &s))),
+    ];
+    for (name, size) in sizes {
+        assert!(size <= LIMIT, "{name} is {size} bytes as a future");
+    }
 }

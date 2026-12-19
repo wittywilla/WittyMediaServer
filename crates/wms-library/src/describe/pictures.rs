@@ -56,7 +56,7 @@ impl PictureStore {
         let cache_dir = cache_dir.into();
         let slots = Slots::new(turns.max(1));
         let thumbs = Thumbnailer::new(cache_dir.join("thumbs"), slots.clone(), FailurePolicy::default());
-        PictureStore { images, cache_dir, thumbs, slots, limits: CacheLimits::default(), rounding: Rounding::Down }
+        PictureStore { images, cache_dir, thumbs, slots, limits: CacheLimits::default(), rounding: Rounding::Up }
     }
 
     /// With other limits.
@@ -207,30 +207,35 @@ impl Library {
     }
 
     /// Gives titles with no poster the one the "noPoster" setting says (LIB-108): a frame from the video, the title
-    /// as a poster, or nothing. A person's choice, a service's picture and one beside the media are never replaced.
+    /// as a poster, or nothing. An episode with no still gets a frame as its thumbnail when the setting says frames
+    /// (a title card isn't a still), as the first server did after a scan. A person's choice, a service's picture and one beside the media are never replaced.
     /// `ffmpeg` runs FFmpeg for frames; without it a frame can't be taken and the title is left for the next time.
     pub async fn make_posters(&self, library: i64, s: &Sources, ffmpeg: Option<Ffmpeg>) -> Result<PosterReport, Error> {
-        type Row = (i64, String, Option<i64>, Option<i64>, String);
+        type Row = (i64, String, Option<i64>, Option<i64>, String, bool);
         let rows: Vec<Row> = self
             .db
             .read(move |c| {
                 let mut stmt = c.prepare(
                     "SELECT i.id, i.title, i.year, i.runtime_ms,
                         coalesce((SELECT path FROM media_files m WHERE m.item_id = i.id AND m.missing = 0
-                                  ORDER BY part LIMIT 1), '')
-                     FROM items i WHERE i.library_id = ?1 AND i.kind IN ('movie', 'video', 'show') AND i.missing = 0
-                       AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id AND p.role = 'poster')",
+                                  ORDER BY part LIMIT 1), ''), i.kind = 'episode'
+                     FROM items i WHERE i.library_id = ?1 AND i.kind IN ('movie', 'video', 'show', 'episode')
+                       AND i.missing = 0
+                       AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id
+                                       AND p.role = CASE WHEN i.kind = 'episode' THEN 'thumbnail' ELSE 'poster' END)",
                 )?;
                 let rows = stmt
-                    .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                    .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
                     .collect::<Result<Vec<Row>, _>>()?;
                 Ok::<_, Error>(rows)
             })
             .await?;
         let mut rep = PosterReport::default();
-        let mut made: Vec<(i64, String, &'static str)> = Vec::new();
-        for (id, title, year, runtime, media) in rows {
+        let mut made: Vec<(i64, String, &'static str, &'static str)> = Vec::new();
+        for (id, title, year, runtime, media, episode) in rows {
+            let role = if episode { "thumbnail" } else { "poster" };
             match s.settings.no_poster.fallback(&title, year.map(|y| y as i32), false) {
+                PosterFallback::Title(_) if episode => rep.left += 1,
                 PosterFallback::Nothing => rep.left += 1,
                 PosterFallback::Title(p) => {
                     let name = made_poster_name(&p, true);
@@ -246,7 +251,7 @@ impl Library {
                     .await
                     .unwrap_or(false);
                     if ok {
-                        made.push((id, format!("cache:{name}"), "made"));
+                        made.push((id, format!("cache:{name}"), "made", role));
                         rep.titles += 1;
                     }
                 }
@@ -264,7 +269,7 @@ impl Library {
                         .await
                         .unwrap_or(false);
                     if ok {
-                        made.push((id, format!("cache:{name}"), "frame"));
+                        made.push((id, format!("cache:{name}"), "frame", role));
                         rep.frames += 1;
                     } else {
                         rep.left += 1;
@@ -275,11 +280,11 @@ impl Library {
         if !made.is_empty() {
             self.db
                 .write(move |tx| {
-                    for (id, location, source) in made {
+                    for (id, location, source, role) in made {
                         tx.execute(
                             "INSERT OR IGNORE INTO item_pictures (item_id, role, source, location)
-                             VALUES (?1, 'poster', ?2, ?3)",
-                            params![id, source, location],
+                             VALUES (?1, ?4, ?2, ?3)",
+                            params![id, source, location, role],
                         )?;
                     }
                     Ok::<_, Error>(())

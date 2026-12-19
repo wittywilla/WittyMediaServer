@@ -19,6 +19,25 @@ use crate::error::{MediaError, Result};
 use crate::redact::redact_args;
 use crate::tail::Tail;
 
+/// Writes a program (a shell script) that is ready to run, for stand-ins in tests.
+///
+/// A child of this process writes it, so this process never holds the file open for writing. Otherwise a test in
+/// another thread that forks at that moment carries the write handle into its child, and running the script fails
+/// with "Text file busy" on Linux.
+#[cfg(unix)]
+pub fn write_program(path: &Path, script: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let written = child.stdin.take().map_or(Ok(()), |mut stdin| stdin.write_all(script.as_bytes()));
+    let status = child.wait()?;
+    written?;
+    if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("writing {} failed", path.display()))) }
+}
+
 /// The nice value for background jobs (Unix). The same as 0.9 gave a conversion.
 pub const LOW_NICE: i32 = 15;
 /// BELOW_NORMAL_PRIORITY_CLASS (Windows).
@@ -209,7 +228,7 @@ impl Child {
 
 async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
     let mut out = Vec::new();
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     loop {
         let n = r.read(&mut buf).await?;
         if n == 0 {
@@ -223,7 +242,7 @@ async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::
 }
 
 async fn read_tail<R: AsyncRead + Unpin>(mut r: R, mut tail: Tail) -> Tail {
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     while let Ok(n) = r.read(&mut buf).await {
         if n == 0 {
             break;

@@ -86,6 +86,10 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         r.done += batch.len() as u64;
     }
     let items = r.raced(modules.identify(&m.id, library, Vec::new(), true)).await?.map_err(said)?;
+    let items = {
+        let roots = r.roots.clone();
+        r.blocking(move || super::modules::apply_claims(items, &roots)).await?
+    };
     let (roots, run, module) = (r.roots.clone(), r.run, m.id.clone());
     let refused = r
         .write(move |tx| {

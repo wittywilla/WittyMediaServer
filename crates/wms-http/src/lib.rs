@@ -9,6 +9,7 @@ mod folders;
 mod host_media;
 mod internet;
 mod network;
+mod offline;
 mod pages;
 mod play;
 mod scan;
@@ -25,6 +26,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::CompressionLayer;
@@ -41,7 +43,7 @@ pub use host_media::{
 pub use internet::Fake;
 pub use network::Network;
 pub use play::Playback;
-pub use scan::Scan;
+pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
@@ -60,6 +62,10 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// What converts video, when the server has FFmpeg.
@@ -81,6 +87,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
     /// The Range header, when a player asks for a piece of a file.
     range: Option<String>,
 }
@@ -105,6 +113,11 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let scan = Arc::new(scan);
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -117,10 +130,12 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
             playbacks: Arc::default(),
             engine: Arc::default(),
             module_reader: Arc::default(),
+            modules: None,
+            screens,
         }
     }
 
@@ -141,6 +156,16 @@ impl App {
         let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
         self.scan.give_logos(logos.clone());
         App { logos, internet, ..self }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -177,8 +202,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let api =
-            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route) = (self.clone(), self.clone());
+        let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .fallback(async || Problem::not_found())
+            .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         Router::new()
@@ -223,10 +253,12 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let if_none_match =
+            request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
         // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
         let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, range })
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, range })
     }
 }
 

@@ -438,6 +438,26 @@ async fn import_playlists(r: &mut Runner) -> R<()> {
                     ids.insert(PathBuf::from(p), item);
                 }
             }
+            // A playlist made on another system may spell a folder or file in other letters than the disk does ("Ada
+            // Lowe" and "ada lowe" are one folder on Windows and macOS): what has no exact match is matched ignoring case.
+            let loose: Vec<&PathBuf> = targets.iter().filter(|t| !ids.contains_key(*t)).collect();
+            if !loose.is_empty() {
+                let mut by_fold: HashMap<String, i64> = HashMap::new();
+                let mut q = tx.prepare(&format!(
+                    "SELECT m.path, m.item_id FROM media_files m JOIN items i ON i.id = m.item_id
+                     WHERE i.library_id = {library} AND i.kind = 'track' AND i.missing = 0 AND m.part = 0"
+                ))?;
+                for row in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+                    let (p, item) = row?;
+                    // The first spelling kept wins, so two files differing only in case stay deterministic.
+                    by_fold.entry(p.to_lowercase()).or_insert(item);
+                }
+                for t in loose {
+                    if let Some(item) = by_fold.get(&t.to_string_lossy().to_lowercase()) {
+                        ids.insert(t.clone(), *item);
+                    }
+                }
+            }
             let resolved = resolve_playlist(&path2, &bytes, |p| ids.contains_key(p));
             tx.execute("DELETE FROM playlist_songs WHERE playlist_id = ?1", [id])?;
             // The track list a rip leaves beside an album is the album's, not the owner's playlist.

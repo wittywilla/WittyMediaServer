@@ -121,7 +121,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
-    /// What an account is limited to.
+    /// What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
     pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "limits"])?, None::<&()>).await
     }
@@ -355,6 +355,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
+    /// A song's words, timed when they can be.
+    pub async fn get_item_lyrics(&self, item_id: &str) -> Result<Lyrics, Error> {
+        self.send(Method::GET, path(&["items", item_id, "lyrics"])?, None::<&()>).await
+    }
+
     /// Where this account got to in a title. Nothing kept yet reads as the start.
     pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
@@ -422,6 +427,257 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["libraries", library_id])?, None::<&()>).await
     }
 
+    /// Whether streaming listings are on, for which region, and which services list titles here.
+    pub async fn get_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await
+    }
+
+    /// Turn streaming listings on or off, or change the region.
+    pub async fn set_listings(&self, body: &ListingChoice) -> Result<ListingStatus, Error> {
+        self.send(Method::PUT, path(&["listings", "settings"])?, Some(body)).await
+    }
+
+    /// Ask the services again which titles they list.
+    pub async fn refresh_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::POST, path(&["listings", "refresh"])?, None::<&()>).await
+    }
+
+    /// Fill in the network and air time of shows scanned before channels existed.
+    pub async fn refresh_networks(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::POST, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// How filling in the networks is going.
+    pub async fn get_networks_refresh(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::GET, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// Listen to the episodes of a show and keep the intros and credits they share.
+    pub async fn detect_intros(&self, show_id: &str, body: &IntroRequest) -> Result<IntroStarted, Error> {
+        self.send(Method::POST, path(&["shows", show_id, "detect-intros"])?, Some(body)).await
+    }
+
+    /// Where the metadata folder is, what is in it, and how an export is going.
+    pub async fn get_metadata_folder(&self) -> Result<MetaFolder, Error> {
+        self.send(Method::GET, path(&["metadata-folder"])?, None::<&()>).await
+    }
+
+    /// Write the folder of files for a library from the server's own records.
+    pub async fn export_metadata_folder(&self, body: &MetaExportRequest) -> Result<MetaJob, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "export"])?, Some(body)).await
+    }
+
+    /// What applying the folder would change. Nothing is written.
+    pub async fn preview_metadata_folder(&self) -> Result<MetaPreview, Error> {
+        self.send(Method::GET, path(&["metadata-folder", "preview"])?, None::<&()>).await
+    }
+
+    /// Make the changes the files say, in one batch that can be undone.
+    pub async fn apply_metadata_folder(&self) -> Result<MetaApplied, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "apply"])?, None::<&()>).await
+    }
+
+    /// The music videos of every music video library a person can see, with the song each is tied to.
+    pub async fn list_music_videos(&self, query: &ListMusicVideosQuery) -> Result<MusicVideoList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "videos"])?, query)?, None::<&()>).await
+    }
+
+    /// Songs and music videos that might belong together, waiting for someone to look.
+    pub async fn get_music_suggestions(&self, query: &GetMusicSuggestionsQuery) -> Result<MusicLinkList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Tie a song to a music video for good.
+    pub async fn tie_music(&self, body: &MusicTie) -> Result<MusicLinkView, Error> {
+        self.send(Method::PUT, path(&["music", "links"])?, Some(body)).await
+    }
+
+    /// Part a song and a music video; no match ties them again.
+    pub async fn untie_music(&self, query: &UntieMusicQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["music", "links"])?, query)?, None::<&()>).await
+    }
+
+    /// Match every song with every music video again now.
+    pub async fn match_music(&self) -> Result<MusicMatched, Error> {
+        self.send(Method::POST, path(&["music", "links", "match"])?, None::<&()>).await
+    }
+
+    /// What a song or a music video is tied to.
+    pub async fn get_music_links(&self, item_id: &str) -> Result<MusicLinks, Error> {
+        self.send(Method::GET, path(&["music", "links", item_id])?, None::<&()>).await
+    }
+
+    /// The other side to choose from by hand.
+    pub async fn get_music_candidates(
+        &self,
+        item_id: &str,
+        query: &GetMusicCandidatesQuery,
+    ) -> Result<MusicSideList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "links", item_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
+    /// How much there is to convert between NFO files and pictures and .wittyinfo files.
+    pub async fn get_convert_counts(&self, query: &GetConvertCountsQuery) -> Result<ConvertCountsAnswer, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "counts"])?, query)?, None::<&()>).await
+    }
+
+    /// What a finished conversion did, counted by kind.
+    pub async fn get_convert_report(&self, query: &GetConvertReportQuery) -> Result<ConvertReport, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+    pub async fn convert_wittyinfo(&self, body: &ConvertStart) -> Result<ConvertStarted, Error> {
+        self.send(Method::POST, path(&["wittyinfo", "convert"])?, Some(body)).await
+    }
+
+    /// What a title's .wittyinfo says, as used and as kept.
+    pub async fn get_wittyinfo(&self, target: &str, id: &str, query: &GetWittyinfoQuery) -> Result<WittyInfo, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// Save edited details.
+    pub async fn put_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &PutWittyinfoQuery,
+        body: &WittyInfoEdit,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::PUT, with_query(path(&["wittyinfo", target, id])?, query)?, Some(body)).await
+    }
+
+    /// Forget the server's copy.
+    pub async fn delete_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &DeleteWittyinfoQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// The file in use, to save.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_wittyinfo_path(&self, target: &str, id: &str, query: &ExportWittyinfoQuery) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "export"])?, query)
+    }
+
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    pub async fn import_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &ImportWittyinfoQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(Method::POST, with_query(path(&["wittyinfo", target, id, "import"])?, query)?, content_type, body)
+            .await
+    }
+
+    /// Use a .wittyinfo made for another cut.
+    pub async fn use_wittyinfo_anyway(
+        &self,
+        target: &str,
+        id: &str,
+        query: &UseWittyinfoAnywayQuery,
+        body: &WittyInfoForce,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::POST, with_query(path(&["wittyinfo", target, id, "use-anyway"])?, query)?, Some(body)).await
+    }
+
+    /// Set a picture for a role (JPEG, PNG or WebP as the body).
+    pub async fn put_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &PutWittyinfoImageQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "images", role])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove one picture of a role, or every one.
+    pub async fn delete_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &DeleteWittyinfoImageQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "images", role])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Show one of a role's pictures first.
+    pub async fn show_wittyinfo_image_first(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &ShowWittyinfoImageFirstQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(
+            Method::POST,
+            with_query(path(&["wittyinfo", target, id, "images", role, "first"])?, query)?,
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// Add or replace a subtitle file kept in a .wittyinfo.
+    pub async fn put_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &PutWittyinfoSubtitleQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove a subtitle file kept in a .wittyinfo.
+    pub async fn delete_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &DeleteWittyinfoSubtitleQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// A picture from a title's .wittyinfo, to show.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_wittyinfo_file_path(
+        &self,
+        target: &str,
+        id: &str,
+        query: &GetWittyinfoFileQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "file"])?, query)
+    }
+
     /// Look for new, changed and missing files.
     pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await
@@ -475,6 +731,21 @@ impl<T: Transport> Client<T> {
     /// Apply one fix to one problem.
     pub async fn fix_library_health(&self, body: &HealthFix) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["health", "library", "fix"])?, Some(body)).await
+    }
+
+    /// The naming rules of a library, in the order they run.
+    pub async fn get_match_rules(&self, query: &GetMatchRulesQuery) -> Result<MatchRules, Error> {
+        self.send(Method::GET, with_query(path(&["match", "rules"])?, query)?, None::<&()>).await
+    }
+
+    /// Replace the naming rules of a library.
+    pub async fn set_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRules, Error> {
+        self.send(Method::PUT, path(&["match", "rules"])?, Some(body)).await
+    }
+
+    /// What some rules would do to the files of a library, changing nothing.
+    pub async fn try_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRulesTried, Error> {
+        self.send(Method::POST, path(&["match", "rules", "try"])?, Some(body)).await
     }
 
     /// Whether logos are downloaded, from where, and how far the server has got.
@@ -559,6 +830,224 @@ impl<T: Transport> Client<T> {
     /// Back to the drawn version.
     pub async fn remove_own_logo_variant(&self, logo_id: &str, variant: &str) -> Result<Logo, Error> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
+    }
+
+    /// Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move.
+    pub async fn get_title_editor(&self, target: &str, id: &str) -> Result<TitleEditor, Error> {
+        self.send(Method::GET, path(&["meta", target, id])?, None::<&()>).await
+    }
+
+    /// Change a title's fields and locks. Each changed field becomes the administrator's and, unless keepUnlocked, locked.
+    pub async fn edit_title(&self, target: &str, id: &str, body: &TitleEdit) -> Result<EditorResult, Error> {
+        self.send(Method::PUT, path(&["meta", target, id])?, Some(body)).await
+    }
+
+    /// Take a title out of its library. Its files stay, and a scan leaves it out until it is restored.
+    pub async fn remove_title(&self, target: &str, id: &str) -> Result<TitleRemoved, Error> {
+        self.send(Method::DELETE, path(&["meta", target, id])?, None::<&()>).await
+    }
+
+    /// Choose a metadata source's entry for a title. With fields, only those change.
+    pub async fn match_title(&self, target: &str, id: &str, body: &MatchChoice) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "match"])?, Some(body)).await
+    }
+
+    /// Wrong film or show: take the match away and keep only what a person typed.
+    pub async fn unmatch_title(&self, target: &str, id: &str) -> Result<EditorResult, Error> {
+        self.send(Method::DELETE, path(&["meta", target, id, "match"])?, None::<&()>).await
+    }
+
+    /// Put one field back to what the source said.
+    pub async fn revert_title_field(&self, target: &str, id: &str, body: &FieldRevert) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "revert"])?, Some(body)).await
+    }
+
+    /// Search the metadata sources for a title. An empty query searches by the title's own name.
+    pub async fn search_title_matches(
+        &self,
+        target: &str,
+        id: &str,
+        body: &MatchSearch,
+    ) -> Result<MatchSearchResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "search"])?, Some(body)).await
+    }
+
+    /// What choosing an entry would change, or with no source what a refresh would change. Nothing is changed.
+    pub async fn preview_title_match(
+        &self,
+        target: &str,
+        id: &str,
+        body: &MatchPreviewInput,
+    ) -> Result<MatchPreview, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "preview"])?, Some(body)).await
+    }
+
+    /// Fetch a title's details again from its match.
+    pub async fn refresh_title(&self, target: &str, id: &str, body: &RefreshInput) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "refresh"])?, Some(body)).await
+    }
+
+    /// Search for likely matches to one title and keep the best as its suggestions.
+    pub async fn suggest_title_matches(&self, target: &str, id: &str) -> Result<MatchSuggestions, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "suggest"])?, None::<&()>).await
+    }
+
+    /// Stop matching a title, or keep what it has and only stop asking.
+    pub async fn leave_title(&self, target: &str, id: &str, body: &LeaveInput) -> Result<BatchRef, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "leave"])?, Some(body)).await
+    }
+
+    /// Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each.
+    pub async fn list_title_artwork(
+        &self,
+        target: &str,
+        id: &str,
+        query: &ListTitleArtworkQuery,
+    ) -> Result<ArtChoices, Error> {
+        self.send(Method::GET, with_query(path(&["meta", target, id, "artwork"])?, query)?, None::<&()>).await
+    }
+
+    /// Use a picture of the administrator's own for a title. The body is the picture, up to 20 MB; it is written again from its pixels.
+    pub async fn upload_title_art(
+        &self,
+        target: &str,
+        id: &str,
+        kind: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<EditorResult, Error> {
+        self.upload(Method::PUT, path(&["meta", target, id, "art", kind])?, content_type, body).await
+    }
+
+    /// A title's banner or logo.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_title_art_path(&self, target: &str, id: &str, kind: &str) -> Result<String, Error> {
+        path(&["meta", target, id, "art", kind])
+    }
+
+    /// Keep a picture for the artwork picker to show, without changing the title. Answers its address, which editTitle takes.
+    pub async fn stage_title_art(
+        &self,
+        target: &str,
+        id: &str,
+        kind: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<StagedPicture, Error> {
+        self.upload(Method::PUT, path(&["meta", target, id, "art", kind, "staged"])?, content_type, body).await
+    }
+
+    /// Take a picture from a film or episode for the artwork picker. Nothing changes until it is applied.
+    pub async fn grab_title_frame(&self, target: &str, id: &str) -> Result<StagedPicture, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "frame"])?, None::<&()>).await
+    }
+
+    /// Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied.
+    pub async fn make_title_poster(
+        &self,
+        target: &str,
+        id: &str,
+        body: &TitlePosterInput,
+    ) -> Result<StagedPicture, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "titleposter"])?, Some(body)).await
+    }
+
+    /// Which streaming services list a title.
+    pub async fn get_title_listings(&self, target: &str, id: &str) -> Result<TitleListings, Error> {
+        self.send(Method::GET, path(&["meta", target, id, "listings"])?, None::<&()>).await
+    }
+
+    /// Move a title to another library of the same kind. Its file stays; scans of both libraries are told.
+    pub async fn move_title(&self, target: &str, id: &str, body: &MoveInput) -> Result<TitleEditor, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "move"])?, Some(body)).await
+    }
+
+    /// Change many titles at once, as one group that one undo takes back.
+    pub async fn bulk_edit_titles(&self, body: &BulkEditInput) -> Result<BulkResult, Error> {
+        self.send(Method::POST, path(&["meta", "bulk"])?, Some(body)).await
+    }
+
+    /// Recent groups of metadata changes, newest first.
+    pub async fn list_meta_history(&self, query: &ListMetaHistoryQuery) -> Result<MetaHistory, Error> {
+        self.send(Method::GET, with_query(path(&["meta", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Titles taken out of libraries.
+    pub async fn list_removed_titles(&self, query: &ListRemovedTitlesQuery) -> Result<RemovedTitles, Error> {
+        self.send(Method::GET, with_query(path(&["meta", "removed"])?, query)?, None::<&()>).await
+    }
+
+    /// Bring a removed title back.
+    pub async fn restore_removed_title(&self, body: &RestoreInput) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["meta", "removed", "restore"])?, Some(body)).await
+    }
+
+    /// Put back a group of changes. 404 when no group has that name, 409 when it was undone.
+    pub async fn undo_meta_batch(&self, body: &UndoInput) -> Result<UndoResult, Error> {
+        self.send(Method::POST, path(&["meta", "undo"])?, Some(body)).await
+    }
+
+    /// A show's files beside what its source says each number is.
+    pub async fn get_episode_map(&self, target: &str, id: &str) -> Result<EpisodeMap, Error> {
+        self.send(Method::GET, path(&["meta", target, id, "episodes"])?, None::<&()>).await
+    }
+
+    /// Renumber some of a show's files; the numbers are locked so a scan keeps them.
+    pub async fn remap_episodes(&self, target: &str, id: &str, body: &EpisodeRemap) -> Result<RemapResult, Error> {
+        self.send(Method::PUT, path(&["meta", target, id, "episodes"])?, Some(body)).await
+    }
+
+    /// The titles that need a match decision, the least sure first, with the counts for each tab.
+    pub async fn get_match_queue(&self, query: &GetMatchQueueQuery) -> Result<MatchQueue, Error> {
+        self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
+    }
+
+    /// Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.
+    pub async fn start_match_suggestions(&self, body: &SuggestAllInput) -> Result<SuggestStarted, Error> {
+        self.send(Method::POST, path(&["match", "suggest-all"])?, Some(body)).await
+    }
+
+    /// How the search for suggestions is going.
+    pub async fn get_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::GET, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
+    /// Stop the search for suggestions after the title it is on.
+    pub async fn stop_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::DELETE, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
+    /// Every installed module, with what it asks for and what was agreed to.
+    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
+        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
+    }
+
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
+        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
+    /// The sizes a title can be kept offline in, and how big each would be.
+    pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Ask for a copy to keep on the device, in one of the sizes.
+    pub async fn keep_offline(&self, item_id: &str, body: &KeepOffline) -> Result<OfflineCopy, Error> {
+        self.send(Method::POST, path(&["offline", "items", item_id])?, Some(body)).await
+    }
+
+    /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_offline_file_path(&self, item_id: &str, quality: &str) -> Result<String, Error> {
+        path(&["offline", "items", item_id, "copies", quality])
+    }
+
+    /// Extend the licence of the copies a device holds.
+    pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
+        self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
@@ -696,15 +1185,11 @@ impl<T: Transport> Client<T> {
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
     }
 
     /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_menu(&self, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["menu"])?, Some(body)).await
     }
@@ -770,11 +1255,14 @@ impl<T: Transport> Client<T> {
 
     /// A picture, no bigger than asked for.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_picture_path(&self, picture_id: &str, query: &GetPictureQuery) -> Result<String, Error> {
         with_query(path(&["pictures", picture_id])?, query)
+    }
+
+    /// Run a button's command from a page, and answer with what the app should do next.
+    pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
     }
 
     /// Whether the server is up.
@@ -826,7 +1314,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// The work the server is doing and has done lately, the newest first.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
@@ -836,7 +1324,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
-    /// One task.
+    /// One task. 404 for a task for administrators only, to anyone else.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
     }

@@ -9,17 +9,27 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+pub(crate) use metafolder::Meta;
+
 mod accounts;
 mod activity;
 mod collections;
 mod comments;
+mod convert;
 mod creators;
+pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;
 mod libraries;
 mod logos;
+mod lyrics;
+mod meta;
+mod metafolder;
+mod modules;
+mod music;
 mod name;
+mod offline;
 mod playback;
 mod queue;
 pub use playback::StartedDisc;
@@ -31,6 +41,7 @@ mod server;
 mod settings;
 mod stream;
 mod tasks;
+mod wittyinfo;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -96,6 +107,9 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
                 .detail(message)
                 .field(format!("/{field}"))
+        }
+        wms_library::Error::Source(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "source", "A metadata source didn't help").detail(words)
         }
         e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
     }
@@ -182,6 +196,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         detail: t.detail,
         started_at: when(t.started_at),
         ended_at: t.ended_at.map(when),
+        done: t.done,
+        total: t.total,
+        unit: t.unit,
+        by: t.by.map(|a| a.to_string()),
+        library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
+        admin_only: t.admin_only,
     }
 }
 

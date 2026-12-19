@@ -18,6 +18,7 @@ mod modules;
 mod music;
 mod photos;
 mod schedule;
+mod sound;
 pub(crate) mod store;
 mod tv;
 mod types;

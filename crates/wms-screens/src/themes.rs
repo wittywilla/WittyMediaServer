@@ -188,11 +188,7 @@ fn rgb(colour: &str) -> Option<String> {
 }
 
 /// What's wrong with a set of colours, as (field, words): tokens there are, each a colour.
-pub(crate) fn check_colours(
-    colours: &BTreeMap<String, String>,
-    tokens: &[&str],
-    at: &str,
-) -> Vec<(String, String)> {
+pub(crate) fn check_colours(colours: &BTreeMap<String, String>, tokens: &[&str], at: &str) -> Vec<(String, String)> {
     let mut wrong = Vec::new();
     if colours.len() > tokens.len() {
         wrong.push((at.to_owned(), format!("has at most {} colours", tokens.len())));

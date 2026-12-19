@@ -77,7 +77,10 @@ const MOST_SCOPES: usize = 32;
 /// The choice for `form_factor` among a person's own (or the server's): for it, else for any.
 fn for_device<'c>(rows: &'c [Chosen], own: bool, form_factor: &str) -> Option<&'c Chosen> {
     let mine = |c: &&Chosen| c.account.is_some() == own;
-    rows.iter().filter(mine).find(|c| c.key == form_factor).or_else(|| rows.iter().filter(mine).find(|c| c.key.is_empty()))
+    rows.iter()
+        .filter(mine)
+        .find(|c| c.key == form_factor)
+        .or_else(|| rows.iter().filter(mine).find(|c| c.key.is_empty()))
 }
 
 fn read_look(c: Option<&Chosen>) -> LookChoice {
@@ -97,7 +100,13 @@ pub(crate) fn choose_look(rows: &[Chosen], form_factor: &str) -> (&'static ws::E
         ..ws::ExperiencePolicy::default()
     };
     let id = policy.choose("", &own.look, form_factor).to_owned();
-    let chosen = if id == own.look { own } else if id == server.look { server } else { LookChoice::default() };
+    let chosen = if id == own.look {
+        own
+    } else if id == server.look {
+        server
+    } else {
+        LookChoice::default()
+    };
     match ws::catalogue::experience(&id) {
         Some(look) => (look, chosen),
         // The catalogue always has the default look; failing that, its first.
@@ -200,7 +209,11 @@ impl Screens {
     }
 
     /// Checks a theme an administrator sent and keeps it. A built-in theme's ID is taken.
-    pub async fn import_theme(&self, viewer: &Viewer, theme: serde_json::Map<String, serde_json::Value>) -> Result<Theme, Error> {
+    pub async fn import_theme(
+        &self,
+        viewer: &Viewer,
+        theme: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Theme, Error> {
         let theme: Theme = serde_json::from_value(theme.into())
             .map_err(|e| Error::Invalid(vec![("/theme".into(), format!("isn't a theme: {e}"))]))?;
         let wrong = check_theme(&theme, self.0.themes.tokens());
@@ -224,7 +237,12 @@ impl Screens {
     }
 
     /// The colours the person (or, by an administrator, the server) set, for the whole theme ("") or a module.
-    pub async fn colours(&self, viewer: &Viewer, whose: ArrangedFor, scope: &str) -> Result<BTreeMap<String, String>, Error> {
+    pub async fn colours(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        scope: &str,
+    ) -> Result<BTreeMap<String, String>, Error> {
         scope_ok(scope)?;
         let kept = self.0.core.choice(viewer, whose, Choice::Colours, scope).await?;
         Ok(kept.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())

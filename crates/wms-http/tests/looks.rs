@@ -23,7 +23,13 @@ async fn owner_token(server: &Server) -> String {
 }
 
 /// One request with a JSON body (or none): the status, the headers and the body as text.
-async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], body: &str) -> (u16, http::HeaderMap, String) {
+async fn call(
+    server: &Server,
+    method: &str,
+    path: &str,
+    auth: &[(&str, &str)],
+    body: &str,
+) -> (u16, http::HeaderMap, String) {
     let mut headers = auth.to_vec();
     if !body.is_empty() {
         headers.push(("content-type", "application/json"));
@@ -184,7 +190,10 @@ async fn the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away() {
     assert_eq!(headers["content-type"], "image/png");
     assert!(body.starts_with(b"\x89PNG"));
     let etag = headers["etag"].to_str().unwrap().to_owned();
-    assert_eq!(server.send("GET", "/api/v2/server/logo", &[("if-none-match", &etag)]).await.0, StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        server.send("GET", "/api/v2/server/logo", &[("if-none-match", &etag)]).await.0,
+        StatusCode::NOT_MODIFIED
+    );
 
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><script>alert(1)</script><rect width="4" height="4"/></svg>"#;
     assert_eq!(send("image/svg+xml", svg).await, StatusCode::NO_CONTENT);

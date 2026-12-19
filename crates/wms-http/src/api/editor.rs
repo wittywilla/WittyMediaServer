@@ -91,8 +91,7 @@ impl EditorApi for App {
     async fn diff_screen(&self, caller: Caller, page_id: String, body: ScreenDiff) -> Outcome<Response> {
         let page = inward(&page_id)?;
         let ScreenDiff { from, to, device } = body;
-        let patches =
-            self.screens.diff_page(ask(&caller, device)?, page, from, to).await.map_err(screen_problem)?;
+        let patches = self.screens.diff_page(ask(&caller, device)?, page, from, to).await.map_err(screen_problem)?;
         Ok(json_answer(&patches)?.into())
     }
 
@@ -140,16 +139,16 @@ impl EditorApi for App {
 
     async fn import_screens(&self, caller: Caller, body: ScreenBundle) -> Outcome<ImportedScreens> {
         if body.sdui.is_some_and(|v| i64::from(v) != i64::from(witty_screens::VERSION)) {
-            return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "other_version", "That export is from another SDUI")
-                .detail(format!("This server reads version {} only.", witty_screens::VERSION))
-                .field("/sdui"));
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "other_version",
+                "That export is from another SDUI",
+            )
+            .detail(format!("This server reads version {} only.", witty_screens::VERSION))
+            .field("/sdui"));
         }
         let ScreenBundle { pages, menu, publish, .. } = body;
-        let kept = self
-            .screens
-            .import_pages(caller.viewer()?, pages, menu, publish)
-            .await
-            .map_err(screen_problem)?;
+        let kept = self.screens.import_pages(caller.viewer()?, pages, menu, publish).await.map_err(screen_problem)?;
         Ok(ImportedScreens { kept: i32::try_from(kept).unwrap_or(i32::MAX) }.into())
     }
 

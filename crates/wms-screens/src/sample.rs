@@ -7,7 +7,8 @@
 use witty_screens as ws;
 
 /// The libraries of the preview.
-pub(crate) const LIBRARIES: [(i64, &str, &str); 3] = [(1, "Films", "movies"), (2, "Shows", "shows"), (3, "Music", "music")];
+pub(crate) const LIBRARIES: [(i64, &str, &str); 3] =
+    [(1, "Films", "movies"), (2, "Shows", "shows"), (3, "Music", "music")];
 
 /// Answers every source with a few numbered sample titles of the kind it gives.
 pub(crate) struct Sample;
@@ -18,7 +19,8 @@ const TITLES: usize = 12;
 impl ws::Resolver for Sample {
     fn items(&self, req: &ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
-        let item_kind = ws::catalogue::source(kind).and_then(|s| s.yields.first().cloned()).unwrap_or_else(|| "movie".into());
+        let item_kind =
+            ws::catalogue::source(kind).and_then(|s| s.yields.first().cloned()).unwrap_or_else(|| "movie".into());
         let label = match item_kind.as_str() {
             "episode" => "Episode",
             "album" | "track" => "Album",

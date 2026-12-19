@@ -8,8 +8,8 @@ use http::{HeaderValue, StatusCode, header};
 use serde::Serialize;
 use witty_client_api::types::{
     Colours, FormFactor, GetColoursQuery, GetPlacementsQuery, GetThemeQuery, LookChoice, LookChosen, LookInfo,
-    LookList, PersonalFor, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery,
-    ResetPlacementsQuery, SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
+    LookList, PersonalFor, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery,
+    SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
 };
 use wms_api::server::LooksApi;
 use wms_api::{Outcome, Problem, rt};
@@ -25,7 +25,8 @@ const LOGO_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/s
 impl LooksApi for App {
     async fn list_looks(&self, caller: Caller) -> Outcome<LookList> {
         let viewer = caller.viewer()?;
-        let mut looks: Vec<&witty_screens::Experience> = witty_screens::catalogue::catalogue().experiences.iter().collect();
+        let mut looks: Vec<&witty_screens::Experience> =
+            witty_screens::catalogue::catalogue().experiences.iter().collect();
         looks.sort_by_key(|e| e.order);
         let looks = looks
             .into_iter()
@@ -167,12 +168,7 @@ impl LooksApi for App {
         Ok(json_answer(&answer)?.into())
     }
 
-    async fn save_placements(
-        &self,
-        caller: Caller,
-        query: SavePlacementsQuery,
-        body: PlacementsChange,
-    ) -> Outcome<()> {
+    async fn save_placements(&self, caller: Caller, query: SavePlacementsQuery, body: PlacementsChange) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let (whose, key) = placements_key(query.r#for, query.form_factor, query.look)?;
         self.screens.set_placements(viewer, whose, &key, Some(body.placements)).await.map_err(screen_problem)?;
@@ -203,7 +199,9 @@ impl LooksApi for App {
             response.headers_mut().insert(header::ETAG, etag);
         }
         if logo.kind == "image/svg+xml" {
-            response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(wms_pictures::SVG_CSP));
+            response
+                .headers_mut()
+                .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(wms_pictures::SVG_CSP));
         }
         Ok(response.into())
     }
@@ -228,8 +226,7 @@ impl LooksApi for App {
         let device = query.form_factor.map(form_factor).unwrap_or("web");
         let viewport = (i64::from(query.width.unwrap_or(1280)), i64::from(query.height.unwrap_or(800)));
         let theme = query.theme.unwrap_or_default();
-        let preview =
-            self.screens.preview_look(&query.look, &theme, device, viewport).await.map_err(screen_problem)?;
+        let preview = self.screens.preview_look(&query.look, &theme, device, viewport).await.map_err(screen_problem)?;
         Ok(json_answer(&preview)?.into())
     }
 }

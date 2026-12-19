@@ -104,7 +104,8 @@ impl Screens {
         let mut menu = Value::Null;
         for head in self.0.core.stored_pages(viewer).await? {
             let Some(v) = head.published else { continue };
-            let doc: Value = serde_json::from_str(&self.0.core.page_version(viewer, &head.page, v).await?).map_err(failed)?;
+            let doc: Value =
+                serde_json::from_str(&self.0.core.page_version(viewer, &head.page, v).await?).map_err(failed)?;
             if head.page == MENU_PAGE {
                 menu = doc;
             } else {
@@ -200,8 +201,15 @@ impl Screens {
         let (json, kind, issues) = if page == MENU_PAGE {
             let nav: ws::Navigation = serde_json::from_value(document)
                 .map_err(|e| Error::Invalid(vec![(at.to_owned(), format!("isn't a menu: {e}"))]))?;
-            let stored: Vec<String> =
-                self.0.core.stored_pages(viewer).await?.into_iter().filter(|h| h.published.is_some()).map(|h| h.page).collect();
+            let stored: Vec<String> = self
+                .0
+                .core
+                .stored_pages(viewer)
+                .await?
+                .into_iter()
+                .filter(|h| h.published.is_some())
+                .map(|h| h.page)
+                .collect();
             let exists = |id: &str| ws::catalogue::stock_page(id).is_some() || stored.iter().any(|s| s == id);
             let issues = ws::validate_navigation(&nav, &exists);
             (serde_json::to_string(&nav).map_err(failed)?, String::new(), issues)

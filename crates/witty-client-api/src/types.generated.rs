@@ -3574,6 +3574,254 @@ impl Validate for MetricsReport {
     }
 }
 
+/// `StoredScreenList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredScreenList {
+    /// `screens`
+    pub screens: Vec<StoredScreenHead>,
+}
+
+impl Validate for StoredScreenList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.screens;
+        {
+            let at = &format!("{at}/screens");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `StoredScreenHead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredScreenHead {
+    /// The page's ID, or menu.
+    pub page: String,
+    /// The version in use; left out, the built-in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<i64>,
+    /// `draft`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<i64>,
+    /// When the newest version was saved, in Unix seconds.
+    #[serde(rename = "savedAt")]
+    pub saved_at: i64,
+}
+
+impl Validate for StoredScreenHead {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `StoredScreen`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredScreen {
+    /// `page`
+    pub page: String,
+    /// `published`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published: Option<i64>,
+    /// `draft`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<i64>,
+    /// What everyone is shown: the version in use, else the built-in one.
+    #[serde(rename = "inUse")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_use: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `draftDocument`
+    #[serde(rename = "draftDocument")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_document: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The built-in page or menu, when there is one.
+    #[serde(rename = "builtIn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for StoredScreen {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ScreenSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenSave {
+    /// WittyScreens' Page (its id the page's), or for menu its Navigation.
+    pub document: serde_json::Map<String, serde_json::Value>,
+    /// Show it to everyone now; false keeps it as the draft.
+    pub publish: bool,
+    /// A word about what changed, for the history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Validate for ScreenSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.note {
+            check::length(v, None, Some(200), &format!("{at}/note"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SavedVersion`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedVersion {
+    /// `version`
+    pub version: i64,
+}
+
+impl Validate for SavedVersion {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ScreenDiff`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenDiff {
+    /// `from`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    /// `to`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
+    /// `device`
+    pub device: ScreenRequest,
+}
+
+impl Validate for ScreenDiff {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.from {
+            check::range(*v, Some(0), None, &format!("{at}/from"))?;
+        }
+        if let Some(v) = &self.to {
+            check::range(*v, Some(0), None, &format!("{at}/to"))?;
+        }
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        Ok(())
+    }
+}
+
+/// `ScreenVersionList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenVersionList {
+    /// `versions`
+    pub versions: Vec<ScreenVersion>,
+}
+
+impl Validate for ScreenVersionList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.versions;
+        {
+            let at = &format!("{at}/versions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ScreenVersion`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenVersion {
+    /// `version`
+    pub version: i64,
+    /// `savedAt`
+    #[serde(rename = "savedAt")]
+    pub saved_at: i64,
+    /// `savedBy`
+    #[serde(rename = "savedBy")]
+    pub saved_by: String,
+    /// `note`
+    pub note: String,
+    /// `published`
+    pub published: bool,
+    /// `draft`
+    pub draft: bool,
+}
+
+impl Validate for ScreenVersion {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ScreenBundle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenBundle {
+    /// The SDUI version it was exported from; another is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sdui: Option<i32>,
+    /// `pages`
+    pub pages: Vec<serde_json::Map<String, serde_json::Value>>,
+    /// `menu`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `publish`
+    pub publish: bool,
+}
+
+impl Validate for ScreenBundle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.pages;
+        check::count(v.len(), None, Some(200), &format!("{at}/pages"))?;
+
+        Ok(())
+    }
+}
+
+/// `ImportedScreens`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportedScreens {
+    /// `kept`
+    pub kept: i32,
+}
+
+impl Validate for ImportedScreens {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PresetApply`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PresetApply {
+    /// The page it goes on (or makes).
+    pub page: String,
+    /// `publish`
+    pub publish: bool,
+}
+
+impl Validate for PresetApply {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.page;
+        check::length(v, Some(1), Some(64), &format!("{at}/page"))?;
+
+        Ok(())
+    }
+}
+
 /// `FolderListing`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FolderListing {
@@ -4070,6 +4318,215 @@ impl Validate for LibraryInput {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// `LookChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookChoice {
+    /// A look's id from listLooks. An empty look isn't allowed; use resetLook instead.
+    pub look: String,
+    /// A theme from listThemes; left out, the look's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+}
+
+impl Validate for LookChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.look;
+        check::length(v, Some(1), Some(60), &format!("{at}/look"))?;
+
+        if let Some(v) = &self.theme {
+            check::length(v, Some(1), Some(60), &format!("{at}/theme"))?;
+        }
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LookList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookList {
+    /// `looks`
+    pub looks: Vec<LookInfo>,
+    /// The choices kept, the person's and the server's.
+    pub chosen: Vec<LookChosen>,
+}
+
+impl Validate for LookList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.looks;
+        {
+            let at = &format!("{at}/looks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.chosen;
+        {
+            let at = &format!("{at}/chosen");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `LookInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookInfo {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `tagline`
+    pub tagline: String,
+    /// `icon`
+    pub icon: String,
+    /// Its own theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+}
+
+impl Validate for LookInfo {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LookChosen`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookChosen {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// `look`
+    pub look: String,
+    /// `theme`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+}
+
+impl Validate for LookChosen {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ThemeList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeList {
+    /// `themes`
+    pub themes: Vec<ThemeSummary>,
+}
+
+impl Validate for ThemeList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.themes;
+        {
+            let at = &format!("{at}/themes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ThemeSummary`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeSummary {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// dark, light or auto.
+    pub scheme: String,
+    /// Every server has it; an imported one can be deleted.
+    pub builtin: bool,
+    /// The few colours a picker draws it in: bg, surface, text, accent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ThemeSummary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ThemeImport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeImport {
+    /// The theme, as exportTheme gives it.
+    pub theme: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for ThemeImport {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `Colours`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Colours {
+    /// Colours by theme token, such as {"accent": "#e8a33a"}.
+    pub colours: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for Colours {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PlacementsChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlacementsChange {
+    /// WittyScreens' RegionPlacements: by region, its position, style and whether it shows.
+    pub placements: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for PlacementsChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -4991,24 +5448,20 @@ impl Validate for PersonalFor {
     }
 }
 
-/// `LookChoice`
+/// `TvSummary`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LookChoice {
-    /// A look's id from the menu's experiences. An empty look isn't allowed; reset the menu instead.
-    pub look: String,
-    /// `for`
-    pub r#for: PersonalFor,
+pub struct TvSummary {
+    /// `id`
+    pub id: String,
+    /// `lines`
+    pub lines: Vec<String>,
+    /// The server's addresses on the home network, empty away from home.
+    pub addresses: Vec<String>,
 }
 
-impl Validate for LookChoice {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.look;
-        check::length(v, Some(1), Some(60), &format!("{at}/look"))?;
-
-        let v = &self.r#for;
-        v.validate(&format!("{at}/for"))?;
-
+impl Validate for TvSummary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -6592,12 +7045,248 @@ impl Validate for ListItemsQuery {
     }
 }
 
+/// What `resetLook` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetLookQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+}
+
+impl Validate for ResetLookQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getTheme` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetThemeQuery {
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+}
+
+impl Validate for GetThemeQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getColours` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetColoursQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// A module's ID; left out, the whole theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+}
+
+impl Validate for GetColoursQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.module {
+            check::length(v, None, Some(64), &format!("{at}/module"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `setColours` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetColoursQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `module`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+}
+
+impl Validate for SetColoursQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.module {
+            check::length(v, None, Some(64), &format!("{at}/module"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `resetColours` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetColoursQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `module`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+}
+
+impl Validate for ResetColoursQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.module {
+            check::length(v, None, Some(64), &format!("{at}/module"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getPlacements` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetPlacementsQuery {
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    pub form_factor: FormFactor,
+}
+
+impl Validate for GetPlacementsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.form_factor;
+        v.validate(&format!("{at}/formFactor"))?;
+
+        Ok(())
+    }
+}
+
+/// What `savePlacements` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavePlacementsQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// `look`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+}
+
+impl Validate for SavePlacementsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        if let Some(v) = &self.look {
+            check::length(v, None, Some(60), &format!("{at}/look"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `resetPlacements` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPlacementsQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// `look`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+}
+
+impl Validate for ResetPlacementsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        if let Some(v) = &self.look {
+            check::length(v, None, Some(60), &format!("{at}/look"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `previewLook` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewLookQuery {
+    /// `look`
+    pub look: String,
+    /// `theme`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+}
+
+impl Validate for PreviewLookQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.look;
+        check::length(v, Some(1), Some(60), &format!("{at}/look"))?;
+
+        if let Some(v) = &self.theme {
+            check::length(v, None, Some(60), &format!("{at}/theme"))?;
+        }
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        if let Some(v) = &self.width {
+            check::range(i64::from(*v), Some(200), Some(8000), &format!("{at}/width"))?;
+        }
+        if let Some(v) = &self.height {
+            check::range(i64::from(*v), Some(200), Some(8000), &format!("{at}/height"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What `getPagePersonal` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GetPagePersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for GetPagePersonalQuery {
@@ -6605,6 +7294,9 @@ impl Validate for GetPagePersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
         Ok(())
     }
 }
@@ -6615,6 +7307,10 @@ impl Validate for GetPagePersonalQuery {
 pub struct SavePagePersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for SavePagePersonalQuery {
@@ -6622,6 +7318,9 @@ impl Validate for SavePagePersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
         Ok(())
     }
 }
@@ -6632,6 +7331,10 @@ impl Validate for SavePagePersonalQuery {
 pub struct ResetPagePersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for ResetPagePersonalQuery {
@@ -6639,6 +7342,9 @@ impl Validate for ResetPagePersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
         Ok(())
     }
 }
@@ -6649,6 +7355,10 @@ impl Validate for ResetPagePersonalQuery {
 pub struct GetMenuPersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for GetMenuPersonalQuery {
@@ -6656,6 +7366,9 @@ impl Validate for GetMenuPersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
         Ok(())
     }
 }
@@ -6666,6 +7379,10 @@ impl Validate for GetMenuPersonalQuery {
 pub struct SaveMenuPersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for SaveMenuPersonalQuery {
@@ -6673,6 +7390,9 @@ impl Validate for SaveMenuPersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
         Ok(())
     }
 }
@@ -6683,6 +7403,10 @@ impl Validate for SaveMenuPersonalQuery {
 pub struct ResetMenuPersonalQuery {
     /// `for`
     pub r#for: PersonalFor,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
 }
 
 impl Validate for ResetMenuPersonalQuery {
@@ -6690,6 +7414,144 @@ impl Validate for ResetMenuPersonalQuery {
         let v = &self.r#for;
         v.validate(&format!("{at}/for"))?;
 
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getSectionItems` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetSectionItemsQuery {
+    /// `cursor`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<i32>,
+    /// `season`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
+    /// `item`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// `show`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// `library`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// `collection`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// `person`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// `artist`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `q`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    /// `platform`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// `scalePercent`
+    #[serde(rename = "scalePercent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_percent: Option<i32>,
+    /// `locale`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
+}
+
+impl Validate for GetSectionItemsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.cursor {
+            check::range(i64::from(*v), Some(0), Some(100000), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.season {
+            check::length(v, None, Some(40), &format!("{at}/season"))?;
+        }
+        if let Some(v) = &self.item {
+            check::length(v, None, Some(40), &format!("{at}/item"))?;
+        }
+        if let Some(v) = &self.show {
+            check::length(v, None, Some(40), &format!("{at}/show"))?;
+        }
+        if let Some(v) = &self.library {
+            check::length(v, None, Some(40), &format!("{at}/library"))?;
+        }
+        if let Some(v) = &self.collection {
+            check::length(v, None, Some(40), &format!("{at}/collection"))?;
+        }
+        if let Some(v) = &self.person {
+            check::length(v, None, Some(40), &format!("{at}/person"))?;
+        }
+        if let Some(v) = &self.album {
+            check::length(v, None, Some(300), &format!("{at}/album"))?;
+        }
+        if let Some(v) = &self.artist {
+            check::length(v, None, Some(300), &format!("{at}/artist"))?;
+        }
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(300), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+        }
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
+        }
+        if let Some(v) = &self.width {
+            check::range(i64::from(*v), Some(1), Some(20000), &format!("{at}/width"))?;
+        }
+        if let Some(v) = &self.height {
+            check::range(i64::from(*v), Some(1), Some(20000), &format!("{at}/height"))?;
+        }
+        if let Some(v) = &self.scale_percent {
+            check::range(i64::from(*v), Some(50), Some(800), &format!("{at}/scalePercent"))?;
+        }
+        if let Some(v) = &self.locale {
+            check::length(v, Some(2), Some(35), &format!("{at}/locale"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getTopShelf` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetTopShelfQuery {
+    /// hd or 4k.
+    #[serde(rename = "deviceClass")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_class: Option<String>,
+}
+
+impl Validate for GetTopShelfQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.device_class {
+            check::length(v, None, Some(10), &format!("{at}/deviceClass"))?;
+        }
         Ok(())
     }
 }

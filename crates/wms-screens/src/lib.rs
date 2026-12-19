@@ -240,7 +240,9 @@ impl Screens {
         let setup = self.setup(&ask, id, vars, source).await?;
         let (node, season) = (node.to_owned(), season.to_owned());
         let items = self
-            .rendering(ask, setup, move |ctx| ws::render_section(&page, &node, offset, &season, ctx).map_err(render_error))
+            .rendering(ask, setup, move |ctx| {
+                ws::render_section(&page, &node, offset, &season, ctx).map_err(render_error)
+            })
             .await?;
         let json = serde_json::to_value(&items).map_err(looks::failed)?;
         // The items' buttons are the page's too.
@@ -381,7 +383,12 @@ impl Screens {
             let document = ws::render(home, &ctx).map_err(render_error)?;
             let libraries: Vec<ws::MenuLibrary> = sample::LIBRARIES
                 .iter()
-                .map(|(id, name, kind)| ws::MenuLibrary { id: *id, name: (*name).into(), kind: (*kind).into(), count: 12 })
+                .map(|(id, name, kind)| ws::MenuLibrary {
+                    id: *id,
+                    name: (*name).into(),
+                    kind: (*kind).into(),
+                    count: 12,
+                })
                 .collect();
             let catalogue = ws::catalogue::catalogue();
             let mut menu =

@@ -225,7 +225,10 @@ async fn an_arrangement_can_be_for_one_kind_of_device() {
         let auth = &auth;
         async move { call(server, "PUT", path, auth, body).await.0 }
     };
-    assert_eq!(put("/api/v2/screens/home/personal?for=everyone&formFactor=tv", r#"{"personal":{"hidden":["jump"]}}"#).await, 204);
+    assert_eq!(
+        put("/api/v2/screens/home/personal?for=everyone&formFactor=tv", r#"{"personal":{"hidden":["jump"]}}"#).await,
+        204
+    );
     assert_eq!(put("/api/v2/screens/home/personal?for=me", r#"{"personal":{"hidden":["nextup"]}}"#).await, 204);
     // The person's own for any device comes before everyone's for this one.
     let (_, _, page) = server.json("/api/v2/screens/home", &auth, TV).await;
@@ -235,7 +238,10 @@ async fn an_arrangement_can_be_for_one_kind_of_device() {
     assert_eq!(hidden(&page), ["jump"], "everyone's for television");
     let (_, _, page) = server.json("/api/v2/screens/home", &auth, WEB).await;
     assert!(hidden(&page).is_empty(), "nothing for a browser");
-    assert_eq!(put("/api/v2/screens/home/personal?for=me&formFactor=web", r#"{"personal":{"hidden":["foryou"]}}"#).await, 204);
+    assert_eq!(
+        put("/api/v2/screens/home/personal?for=me&formFactor=web", r#"{"personal":{"hidden":["foryou"]}}"#).await,
+        204
+    );
     let (_, _, page) = server.json("/api/v2/screens/home", &auth, WEB).await;
     assert_eq!(hidden(&page), ["foryou"]);
     let (_, _, page) = server.json("/api/v2/screens/home", &auth, TV).await;
@@ -244,7 +250,8 @@ async fn an_arrangement_can_be_for_one_kind_of_device() {
     assert!(kept.contains("foryou"), "{kept}");
     let (_, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await;
     assert_eq!(kept, "{}");
-    let (status, _, _) = call(&server, "GET", "/api/v2/screens/home/personal?for=me&formFactor=fridge", &auth, "").await;
+    let (status, _, _) =
+        call(&server, "GET", "/api/v2/screens/home/personal?for=me&formFactor=fridge", &auth, "").await;
     assert_eq!(status, 400);
 }
 
@@ -312,7 +319,8 @@ async fn a_section_pages_through_its_source_where_more_points() {
     let items = next["items"].as_array().unwrap();
     assert!(!items.is_empty(), "{next}");
     assert!(!next.to_string().contains("\"t0\""), "the next page starts after the first: {next}");
-    let (status, _, _) = call(&server, "GET", "/api/v2/screens/new-things/sections/nothing/items?cursor=5", &auth, "").await;
+    let (status, _, _) =
+        call(&server, "GET", "/api/v2/screens/new-things/sections/nothing/items?cursor=5", &auth, "").await;
     assert_eq!(status, 404);
 }
 

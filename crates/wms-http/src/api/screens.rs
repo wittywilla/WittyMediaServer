@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
-use serde_json::{Value, json};
 use serde::Serialize;
+use serde_json::{Value, json};
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetSectionItemsQuery, GetTopShelfQuery,
     PersonalChange, PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery,

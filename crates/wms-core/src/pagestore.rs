@@ -203,7 +203,8 @@ impl Core {
         self.inner
             .db
             .write(move |tx| {
-                let changed = tx.execute("UPDATE page_heads SET draft = NULL WHERE page = ?1 AND draft IS NOT NULL", [&page])?;
+                let changed =
+                    tx.execute("UPDATE page_heads SET draft = NULL WHERE page = ?1 AND draft IS NOT NULL", [&page])?;
                 if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
             })
             .await

@@ -225,7 +225,9 @@ impl Core {
         self.inner
             .db
             .read(|c| {
-                c.query_row("SELECT etag FROM server_logo WHERE id = 1", [], |r| r.get(0)).optional().map_err(Error::from)
+                c.query_row("SELECT etag FROM server_logo WHERE id = 1", [], |r| r.get(0))
+                    .optional()
+                    .map_err(Error::from)
             })
             .await
     }

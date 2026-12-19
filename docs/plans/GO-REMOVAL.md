@@ -106,7 +106,7 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 2 | 56 | 0 | 42 | 295 |
+| core | 395 | 3 | 56 | 0 | 42 | 294 |
 | library | 291 | 0 | 6 | 4 | 0 | 281 |
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
 | wittytv | 92 | 91 | 0 | 0 | 0 | 1 |
@@ -114,9 +114,9 @@ the parity pages.
 | discs | 84 | 0 | 0 | 0 | 35 | 49 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **143** | **217** | **4** | **77** | **1058** |
+| **All** | **1499** | **144** | **217** | **4** | **77** | **1057** |
 
-By kind: route 569 unmatched of 749, setting 202 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 569 unmatched of 749, setting 202 unmatched of 245, flag 109 unmatched of 233, env 53 unmatched of 68, hostcall 57 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
 
 ### Folders
 
@@ -149,7 +149,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
 | `internal/config` | 14 | core | 6 | 0 | 54 | 0 | 48 |  |
-| `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 1 |  |
+| `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 2 | 13 | 0 | 0 |  |

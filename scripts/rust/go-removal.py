@@ -41,6 +41,19 @@ OUTCOMES = ["covered", "same", "planned", "dropped", "unmatched"]
 # Tables and columns are how Go kept its data, not what a person can do: listed for reference ("is that data kept
 # somewhere?"), never counted as a gap, so no one rebuilds Go's schema to tick a box.
 SHAPES = {"table", "column"}
+# Likewise Go's own goroutines and loops (what a person sees of them is its task, task-type:, or its parity row), and
+# the operating system's variables, which every program reads.
+SHAPE_JOBS = ("bg:", "loop:", "periodic:")
+OS_ENV = {"HOME", "PATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "USERPROFILE",
+          "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "USER", "USERNAME", "SHELL", "LANG", "LC_ALL", "TERM",
+          "DISPLAY", "WAYLAND_DISPLAY", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+          "XDG_STATE_HOME", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "COMSPEC", "PATHEXT", "HOSTNAME", "LOGNAME",
+          "SUDO_USER", "SNAP", "FLATPAK_ID", "APPIMAGE", "CONTAINER", "INVOCATION_ID", "NOTIFY_SOCKET", "LISTEN_FDS",
+          "LISTEN_PID", "COMPUTERNAME", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OS"}
+
+
+def shape(kind, key):
+    return kind in SHAPES or (kind == "job" and key.startswith(SHAPE_JOBS)) or (kind == "env" and key in OS_ENV)
 KINDS = ["route", "setting", "table", "column", "flag", "env", "hostcall", "job", "event"]
 
 
@@ -149,7 +162,7 @@ def match(go, rust, rows, manual, rs, route_rules=()):
     result = []
     for e in go["entries"]:
         kind, key = e["kind"], e["key"]
-        if kind in SHAPES:
+        if shape(kind, key):
             continue
         where = e["where"][0] if isinstance(e["where"], list) else e["where"]
         path = where.split(":")[0]

@@ -127,7 +127,9 @@ impl App {
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             match self.running_modules()?.transcode_file(&stream, &file, who).await.map_err(said)? {
                 modules::Served::Playlist(p) => {
-                    Ok(([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response())
+                    Ok::<Response, Problem>(
+                        ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
+                    )
                 }
                 modules::Served::File(path) => {
                     let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;

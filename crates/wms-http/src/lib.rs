@@ -64,6 +64,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// How the server reaches a transcode manager.
+    manager_net: Arc<dyn wms_play::convert::manager::Transport>,
 }
 
 /// What a handler is told about the caller.
@@ -119,6 +121,7 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            manager_net: Arc::new(internet::ManagerNet::new()),
         }
     }
 
@@ -139,6 +142,11 @@ impl App {
         let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
         self.scan.give_logos(logos.clone());
         App { logos, internet, ..self }
+    }
+
+    /// Reaches the transcode manager through `transport`, so tests never leave the machine.
+    pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
+        App { manager_net: transport, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.

@@ -116,6 +116,26 @@ impl LibrariesApi for App {
         Ok(self.convert_start(by, body).await?.into())
     }
 
+    async fn get_transcode_manager(&self, _: Caller) -> Outcome<TranscodeManager> {
+        Ok(self.transcode_manager().await?.into())
+    }
+
+    async fn set_transcode_manager(&self, caller: Caller, body: TranscodeManagerSave) -> Outcome<TranscodeManager> {
+        Ok(self.transcode_manager_save(caller.viewer()?, body).await?.into())
+    }
+
+    async fn test_transcode_manager(
+        &self,
+        caller: Caller,
+        body: TranscodeManagerTest,
+    ) -> Outcome<TranscodeManagerLook> {
+        Ok(self.transcode_manager_test(caller.viewer()?, body).await?.into())
+    }
+
+    async fn send_to_transcode_manager(&self, _: Caller, body: TranscodeManagerSend) -> Outcome<TranscodeManagerSent> {
+        Ok(self.transcode_manager_send(body).await?.into())
+    }
+
     async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {
         Ok(self.meta_folder()?.into())
     }

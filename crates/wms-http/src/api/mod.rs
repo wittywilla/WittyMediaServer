@@ -15,7 +15,6 @@ mod accounts;
 pub(crate) mod backup;
 mod convert;
 mod diag;
-pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;
@@ -32,6 +31,7 @@ mod screens;
 mod server;
 mod settings;
 mod tasks;
+mod transcode_manager;
 mod update;
 mod wittyinfo;
 

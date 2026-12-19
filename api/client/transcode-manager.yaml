@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /libtranscode/manager:
+    get:
+      operationId: getTranscodeManager
+      tags: [libraries]
+      summary: 'The connection to a separately installed transcode manager.'
+      description: 'Whether following and sending is on, its address and which of its libraries each of ours goes to. Whether a key is saved is said; the key itself is never given back.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodeManager' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setTranscodeManager
+      tags: [libraries]
+      summary: 'Save the connection to the transcode manager.'
+      description: 'The address is checked first. A new address forgets the saved key unless a key comes with it, so a key is never sent to somewhere it was not given for. Giving or clearing a key needs a session confirmed with the password (confirmMe).'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscodeManagerSave' }
+      responses:
+        '200':
+          description: What was saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodeManager' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libtranscode/manager/test:
+    post:
+      operationId: testTranscodeManager
+      tags: [libraries]
+      summary: 'Look at a transcode manager: its state, workers and libraries.'
+      description: 'With no address the saved one is used, with the saved key. A key typed here is used for this look only, and needs a session confirmed with the password. Gives up after 30 seconds.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscodeManagerTest' }
+      responses:
+        '200':
+          description: What it said, or why it could not be reached.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodeManagerLook' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libtranscode/manager/send:
+    post:
+      operationId: sendToTranscodeManager
+      tags: [libraries]
+      summary: 'Send files of a library to the transcode manager, or ask it to look through the library.'
+      description: 'With no items it is asked to scan the library''s first folder. 409 when the connection is not set up or it refuses.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscodeManagerSend' }
+      responses:
+        '200':
+          description: What was done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscodeManagerSent' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    TranscodeManagerMapping:
+      type: object
+      additionalProperties: false
+      required: [libraryId, managerId, from, to]
+      properties:
+        libraryId: { type: integer, format: int64, minimum: 1 }
+        managerId: { type: string, maxLength: 256, description: 'Its library; empty for none yet.' }
+        from: { type: string, maxLength: 2048, description: 'The folder here.' }
+        to: { type: string, maxLength: 2048, description: 'What the transcode manager calls it.' }
+    TranscodeManager:
+      type: object
+      required: [enabled, url, keySet, mappings]
+      properties:
+        enabled: { type: boolean }
+        url: { type: string }
+        keySet: { type: boolean, description: 'A key is saved. It is never given back.' }
+        mappings:
+          type: array
+          items: { $ref: '#/components/schemas/TranscodeManagerMapping' }
+    TranscodeManagerSave:
+      type: object
+      additionalProperties: false
+      required: [enabled, url, mappings]
+      properties:
+        enabled: { type: boolean }
+        url: { type: string, maxLength: 2048 }
+        mappings:
+          type: array
+          maxItems: 256
+          items: { $ref: '#/components/schemas/TranscodeManagerMapping' }
+        apiKey: { type: string, format: password, maxLength: 512, description: 'A new key.' }
+        clearKey: { type: boolean, description: 'Forget the saved key.' }
+    TranscodeManagerTest:
+      type: object
+      additionalProperties: false
+      properties:
+        url: { type: string, maxLength: 2048 }
+        apiKey: { type: string, format: password, maxLength: 512 }
+    TranscodeManagerWorker:
+      type: object
+      required: [id, file, percent, mode, fps, eta]
+      properties:
+        id: { type: string }
+        file: { type: string }
+        percent: { type: number, format: double }
+        mode: { type: string }
+        fps: { type: number, format: double }
+        eta: { type: string }
+    TranscodeManagerNode:
+      type: object
+      required: [id, name, paused, workers]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        paused: { type: boolean }
+        workers:
+          type: array
+          items: { $ref: '#/components/schemas/TranscodeManagerWorker' }
+    TranscodeManagerLibrary:
+      type: object
+      required: [id, name, folder]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        folder: { type: string }
+    TranscodeManagerLook:
+      type: object
+      required: [ok, nodes, libraries]
+      properties:
+        ok: { type: boolean, description: 'It answered.' }
+        error: { type: string, description: 'What went wrong.' }
+        version: { type: string }
+        status: { type: string }
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/TranscodeManagerNode' }
+        libraries:
+          type: array
+          items: { $ref: '#/components/schemas/TranscodeManagerLibrary' }
+    TranscodeManagerSend:
+      type: object
+      additionalProperties: false
+      required: [libraryId, items]
+      properties:
+        libraryId: { type: integer, format: int64, minimum: 1 }
+        items:
+          type: array
+          maxItems: 10000
+          items: { type: integer, format: int64 }
+          description: 'The files (titles) to send; none asks the transcode manager to look through the library.'
+    TranscodeManagerSent:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }

@@ -3,9 +3,6 @@
 
 //! Converting a library between what lies beside the media and `.wittyinfo` files (RT4-162 to RT4-164).
 
-use std::collections::VecDeque;
-use std::sync::Mutex;
-
 use axum::http::StatusCode;
 use witty_client_api::types as api;
 use wms_api::Problem;
@@ -14,29 +11,6 @@ use wms_library::{ConvertOptions, ConvertReport, StopFlag};
 
 use super::{library_problem, problem};
 use crate::App;
-
-/// How many finished reports are kept.
-const KEPT: usize = 20;
-
-/// What finished conversions did, newest last, by the task that ran them.
-#[derive(Default)]
-pub(crate) struct Converts(Mutex<VecDeque<(i64, ConvertReport)>>);
-
-impl Converts {
-    fn keep(&self, task: i64, report: ConvertReport) {
-        if let Ok(mut l) = self.0.lock() {
-            l.retain(|(t, _)| *t != task);
-            l.push_back((task, report));
-            while l.len() > KEPT {
-                l.pop_front();
-            }
-        }
-    }
-
-    fn get(&self, task: i64) -> Option<ConvertReport> {
-        self.0.lock().ok()?.iter().find(|(t, _)| *t == task).map(|(_, r)| r.clone())
-    }
-}
 
 fn int(n: i64) -> i64 {
     n.max(0)
@@ -110,7 +84,8 @@ impl App {
 
     pub(super) async fn convert_report(&self, task: &str) -> Result<api::ConvertReport, Problem> {
         let id: i64 = task.parse().map_err(|_| Problem::not_found())?;
-        let r = self.scan.shared.converts.get(id).ok_or_else(Problem::not_found)?;
+        let r =
+            self.library.convert_report_of(id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?.report;
         Ok(api::ConvertReport {
             titles: int(r.titles),
             shows: int(r.shows),
@@ -168,9 +143,9 @@ impl App {
             format: format.clone(),
         };
         let (me, stop) = (self.library.clone(), StopFlag::default());
-        let shared = std::sync::Arc::clone(&self.scan.shared);
+        let keeper = self.library.clone();
         let (send, receive) = tokio::sync::oneshot::channel::<ConvertReport>();
-        let run_ids = ids.clone();
+        let (run_ids, kept_ids) = (ids.clone(), ids.clone());
         let title = if spread {
             "Writing .wittyinfo files out beside the media"
         } else {
@@ -211,7 +186,9 @@ impl App {
         let id = task.id;
         tokio::spawn(async move {
             if let Ok(report) = receive.await {
-                shared.converts.keep(id, report);
+                if let Err(error) = keeper.convert_report_keep(id, &kept_ids, &report).await {
+                    tracing::warn!(task = id, %error, "a conversion's report couldn't be kept");
+                }
             }
         });
         Ok(api::ConvertStarted { task: id.to_string(), libraries: ids, format: format.unwrap_or_default() })

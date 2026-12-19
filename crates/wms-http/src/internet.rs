@@ -75,3 +75,41 @@ pub(crate) fn logos(library: &Library, dir: PathBuf, internet: Internet) -> Arc<
     service.at_start();
     service
 }
+
+/// HTTP to a transcode manager the owner named: the one place the server reaches into a private network on purpose. It
+/// never follows a redirect, takes at most 16 MB of answer and gives up after 15 seconds.
+pub(crate) struct ManagerNet(Result<HttpFetch, String>);
+
+impl ManagerNet {
+    pub(crate) fn new() -> ManagerNet {
+        ManagerNet(HttpFetch::new("WittyMediaServer").map_err(|e| e.to_string()))
+    }
+}
+
+impl wms_play::convert::manager::Transport for ManagerNet {
+    fn send(
+        &self,
+        req: wms_play::convert::manager::HttpRequest,
+    ) -> wms_play::convert::manager::BoxFuture<'_, Result<wms_play::convert::manager::HttpResponse, ()>> {
+        use wms_play::convert::manager::{MAX_ANSWER, Method, REQUEST_TIMEOUT};
+        Box::pin(async move {
+            let fetch = self.0.as_ref().map_err(|_| ())?;
+            let mut asked = match (req.method, req.body) {
+                (Method::Post, body) => {
+                    Request::post_json(req.url, String::from_utf8(body.unwrap_or_default()).map_err(|_| ())?)
+                }
+                (Method::Get, _) => Request::get(req.url),
+            };
+            for (k, v) in req.headers {
+                if !k.eq_ignore_ascii_case("content-type") {
+                    asked = asked.header(&k, &v);
+                }
+            }
+            asked.trusted_host = true;
+            asked.follow_redirects = false;
+            let asked = asked.timeout(REQUEST_TIMEOUT).max_bytes(MAX_ANSWER);
+            let reply = fetch.fetch(asked).await.map_err(|_| ())?;
+            Ok(wms_play::convert::manager::HttpResponse { status: reply.status, body: reply.body })
+        })
+    }
+}

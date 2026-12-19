@@ -327,4 +327,30 @@ impl Library {
             .await?;
         Ok(link)
     }
+
+    /// The first file of each of these titles of a library, to send to a transcode manager: its id, its path, and
+    /// whether it is a video file (not a disc image).
+    pub async fn convert_send_items(&self, library: i64, ids: &[i64]) -> Result<Vec<(i64, String, bool)>, Error> {
+        let list = serde_json::to_string(ids).map_err(|e| Error::invalid("items", e.to_string()))?;
+        self.db
+            .read(move |c| {
+                let mut st = c.prepare_cached(
+                    "SELECT i.id, f.path FROM items i JOIN media_files f ON f.item_id = i.id AND f.part = 0
+                     WHERE i.library_id = ?1 AND i.id IN (SELECT value FROM json_each(?2)) ORDER BY i.id",
+                )?;
+                let rows =
+                    st.query_map(params![library, list], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+                let mut out = Vec::new();
+                for row in rows {
+                    let (id, path) = row?;
+                    let disc = Path::new(&path)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "iso" | "img" | "ifo" | "bdmv"));
+                    out.push((id, path, !disc));
+                }
+                Ok::<_, Error>(out)
+            })
+            .await
+    }
 }

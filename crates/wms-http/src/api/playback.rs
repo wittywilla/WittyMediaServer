@@ -972,7 +972,7 @@ impl App {
             let audio: Vec<Track> =
                 info.iter().flat_map(|i| i.audio().enumerate().map(|(n, s)| track(n, s, None))).take(1).collect();
             let how = How::Direct { path: file.path.clone(), mime };
-            let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing);
+            let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing).item(item.id);
             self.playbacks.insert(id.clone(), entry);
             return Ok(Playback {
                 id: id.clone(),
@@ -1301,6 +1301,7 @@ impl App {
                 })
             };
             let entry = Entry::new(viewer.account.id, viewer.session, How::Hls, file.path.clone(), playing)
+                .item(item.id)
                 .subtitles(subtitles, renditions.iter().map(|(n, _)| *n).collect())
                 .rungs(ids, start)
                 .list(list)
@@ -1332,6 +1333,7 @@ impl App {
             .into());
         };
         let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing)
+            .item(item.id)
             .subtitles(subtitles, Vec::new());
         self.playbacks.insert(id.clone(), entry);
         Ok(Playback {

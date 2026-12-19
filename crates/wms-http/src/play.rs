@@ -226,8 +226,39 @@ pub(crate) struct Subtitle {
 /// Ends what converts a playback: the sessions of its stream, or a disc conversion.
 pub(crate) type Stopper = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
+/// Someone started or stopped playing a title. What modules are told: `playback.started` and `playback.stopped`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaybackEvent {
+    /// True when it started, false when it stopped.
+    pub started: bool,
+    /// The title.
+    pub item: i64,
+    /// The account.
+    pub user: i64,
+}
+
+/// Says once that a playback has stopped, however it ended: stopped, its time ran out, let go unused, or its sign-in ended.
+pub(crate) struct Announce {
+    events: tokio::sync::broadcast::Sender<PlaybackEvent>,
+    item: i64,
+    user: i64,
+    stopped: std::sync::atomic::AtomicBool,
+}
+
+impl Announce {
+    pub(crate) fn finish(&self) {
+        if !self.stopped.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            let _ = self.events.send(PlaybackEvent { started: false, item: self.item, user: self.user });
+        }
+    }
+}
+
 /// One playback.
 pub(crate) struct Entry {
+    /// The title it plays, for the ones that play a title.
+    item: Option<i64>,
+    announce: Option<Arc<Announce>>,
+    time_watch: Option<tokio::task::JoinHandle<()>>,
     /// Whose it is.
     pub account: i64,
     /// The sign-in (session) of the device that started it. The address dies with it.
@@ -270,6 +301,9 @@ impl Entry {
 
     fn build(account: i64, login: i64, how: How, media: PathBuf, playing: Option<Playing>) -> Entry {
         Entry {
+            item: None,
+            announce: None,
+            time_watch: None,
             account,
             login,
             how,
@@ -302,6 +336,13 @@ impl Entry {
             Some(p) => p.ended().await,
             None => std::future::pending().await,
         }
+    }
+
+    /// The title it plays: modules are told when it starts and stops.
+    #[must_use]
+    pub(crate) fn item(mut self, item: i64) -> Entry {
+        self.item = Some(item);
+        self
     }
 
     /// It ends when nothing has asked for it for this long.
@@ -359,6 +400,12 @@ impl Entry {
 
 impl Drop for Entry {
     fn drop(&mut self) {
+        if let Some(watch) = &self.time_watch {
+            watch.abort();
+        }
+        if let Some(announce) = &self.announce {
+            announce.finish();
+        }
         if let Some(watch) = &self.watch {
             watch.abort();
         }
@@ -380,6 +427,7 @@ pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
 pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
+    events: tokio::sync::broadcast::Sender<PlaybackEvent>,
 }
 
 impl Default for Playbacks {
@@ -400,7 +448,7 @@ fn used(entry: &Entry) -> MutexGuard<'_, Instant> {
 
 impl Playbacks {
     pub(crate) fn idle_after(idle: Duration) -> Playbacks {
-        Playbacks { map: Mutex::new(HashMap::new()), idle }
+        Playbacks { map: Mutex::new(HashMap::new()), idle, events: tokio::sync::broadcast::channel(64).0 }
     }
 
     fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<Entry>>> {
@@ -408,7 +456,25 @@ impl Playbacks {
     }
 
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
-    pub(crate) fn insert(&self, id: String, entry: Entry) {
+    pub(crate) fn insert(&self, id: String, mut entry: Entry) {
+        if let Some(item) = entry.item {
+            let announce = Arc::new(Announce {
+                events: self.events.clone(),
+                item,
+                user: entry.account,
+                stopped: std::sync::atomic::AtomicBool::new(false),
+            });
+            let _ = self.events.send(PlaybackEvent { started: true, item, user: entry.account });
+            // The account's time running out stops it too, though its address stays until it is let go.
+            if let (Some(playing), true) = (entry.playing.clone(), tokio::runtime::Handle::try_current().is_ok()) {
+                let again = announce.clone();
+                entry.time_watch = Some(tokio::spawn(async move {
+                    playing.ended().await;
+                    again.finish();
+                }));
+            }
+            entry.announce = Some(announce);
+        }
         let mut map = self.map();
         map.retain(|_, e| e.keep || used(e).elapsed() < e.idle.unwrap_or(self.idle));
         map.insert(id, Arc::new(entry));
@@ -444,7 +510,16 @@ impl Playbacks {
     }
 
     pub(crate) fn remove(&self, id: &str) -> Option<Arc<Entry>> {
-        self.map().remove(id)
+        let entry = self.map().remove(id);
+        if let Some(announce) = entry.as_ref().and_then(|e| e.announce.as_ref()) {
+            announce.finish();
+        }
+        entry
+    }
+
+    /// Told when titles start and stop playing.
+    pub(crate) fn events(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {
+        self.events.subscribe()
     }
 }
 

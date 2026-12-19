@@ -43,7 +43,7 @@ pub use host_media::{
 };
 pub use internet::Fake;
 pub use network::Network;
-pub use play::{PlayRules, Playback};
+pub use play::{PlayRules, Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
@@ -215,6 +215,13 @@ impl App {
                 }
             });
         }
+    }
+
+    /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to
+    /// modules as `playback.started` and `playback.stopped`.
+    #[must_use]
+    pub fn playback_events(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {
+        self.playbacks.events()
     }
 
     /// What the owner allows when a plan is made: Direct Play, the streaming mode and the limits.

@@ -433,6 +433,7 @@ async fn a_running_stream_is_cut_when_the_accounts_time_runs_out() {
     let token = server.token("Viewer").await;
     let token = token.expose();
     let device = web_device(&server, token).await;
+    let mut events = server.app.playback_events();
     let (status, played) = post(
         &server,
         &format!("/api/v2/items/{film}/playback"),
@@ -445,6 +446,8 @@ async fn a_running_stream_is_cut_when_the_accounts_time_runs_out() {
     let playlist = format!("{base}playlist.m3u8");
     let (status, ..) = server.send("GET", &playlist, &[]).await;
     assert_eq!(status, 200, "time is left");
+    assert!(events.try_recv().unwrap().started);
+    assert!(events.try_recv().is_err(), "nothing else yet");
     // The minute is used up, as the player reports where it is.
     let viewer = server.core.viewer(token).await.unwrap().unwrap();
     for seconds in [40, 40] {
@@ -463,6 +466,42 @@ async fn a_running_stream_is_cut_when_the_accounts_time_runs_out() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(gone, "the stream goes on after the time is up");
+    // Modules are told it stopped, once, when the time ran out.
+    let stopped = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+    assert_eq!((stopped.started, stopped.item), (false, film));
+    assert!(events.try_recv().is_err(), "told once");
+}
+
+#[tokio::test]
+async fn modules_are_told_once_when_a_title_starts_and_stops_and_not_when_the_start_is_refused() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    let (song_file, film_file) = make_media(&ffmpeg, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line of words\n").unwrap();
+    let (song, ..) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let device = web_device(&server, token).await;
+    let mut events = server.app.playback_events();
+    // A title that isn't there is refused, and nobody is told.
+    let (status, _) = post(&server, "/api/v2/items/999999/playback", token, &json!({ "device": device })).await;
+    assert_eq!(status, 404);
+    assert!(events.try_recv().is_err());
+    let (status, played) =
+        post(&server, &format!("/api/v2/items/{song}/playback"), token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    let started = events.try_recv().unwrap();
+    assert_eq!((started.started, started.item), (true, song));
+    let (status, ..) =
+        server.raw("DELETE", &format!("/api/v2/playbacks/{}", played["id"].as_str().unwrap()), Some(token), None).await;
+    assert_eq!(status, 204);
+    let stopped = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.unwrap().unwrap();
+    assert_eq!((stopped.started, stopped.item, stopped.user), (false, song, started.user));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(events.try_recv().is_err(), "one start and one stop");
 }
 
 // ---- the playback address as a credential ----

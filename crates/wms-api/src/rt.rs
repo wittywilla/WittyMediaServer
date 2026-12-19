@@ -257,9 +257,12 @@ pub struct Call {
 type Spare = Arc<Mutex<Option<Body>>>;
 
 /// How much of a refused request's body is read and thrown away before the answer, so the answer reaches the sender.
-pub const DRAIN_MOST: usize = 16 << 20;
+pub const DRAIN_MOST: usize = 1 << 20;
 
-/// Reads and throws away what is left of a body, up to `most` bytes and a few seconds. Answers whether it all went.
+/// Reads and throws away what is left of a body, up to `most` bytes and a second. An answer given while the sender
+/// is still sending ends the connection with unread data in it, and some systems (Windows) then reset it, which throws
+/// the answer away before the sender has read it. Answers whether it all went; when it didn't, the connection is
+/// closed after the answer.
 async fn drain_body(body: &mut Body, most: usize) -> bool {
     let all = async {
         let mut left = most;
@@ -277,7 +280,7 @@ async fn drain_body(body: &mut Body, most: usize) -> bool {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), all).await.unwrap_or(false)
+    tokio::time::timeout(Duration::from_secs(1), all).await.unwrap_or(false)
 }
 
 impl Call {
@@ -428,7 +431,7 @@ impl Upload {
         if self.read.max(said) > self.limit { Err(too_large(self.limit)) } else { Ok(()) }
     }
 
-    /// Reads and throws away what is left of the body, up to `most` bytes and a few seconds, so an early refusal
+    /// Reads and throws away what is left of the body, up to `most` bytes and a second, so an early refusal
     /// (wrong type, too large, not allowed) isn't answered over a body still arriving: on Windows that resets the
     /// connection and the client never reads the answer. Answers whether it all went, and so whether the connection
     /// can be used again.

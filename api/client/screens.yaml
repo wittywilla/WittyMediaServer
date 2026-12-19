@@ -222,7 +222,7 @@ paths:
         deleted when its command is done or after an hour. The answer is {"upload": id}. The action's command takes
         the id as params.upload: once, within an hour, and for this account and this command only; any other answers
         410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is
-        read first (up to 16 MiB), or the connection is closed after the answer. Served before the router, as the
+        read first (up to 1 MiB), or the connection is closed after the answer. Served before the router, as the
         generated code can't hand a handler a body that isn't JSON.
       x-witty-auth: user
       x-witty-raw: true

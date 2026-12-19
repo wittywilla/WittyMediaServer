@@ -127,10 +127,10 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
 # Optimised for speed: what a low-end PC feels is processor and memory, not a few megabytes of disk (the owner,
-# 2026-12-19; size is measured, not limited). Thin LTO across the crates with one codegen unit each gets most of fat
-# LTO's speed for a much shorter release build.
+# 2026-12-19; size is measured, not limited). Whole-program (fat) LTO: as fast as thin or faster, and less code, so
+# fewer pages of it held in memory while idle (the idle budget fails a build), for a longer release build.
 opt-level = 3
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 # Without the symbol table, which nothing reads at run time; a panic still says its file and line. Panics unwind (no
 # panic = "abort"): the doctor's checks, storage jobs and picture work catch them and carry on.

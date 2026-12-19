@@ -103,6 +103,10 @@ def main():
             token = json.loads(body)["token"]
             time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
             found["idleMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
+            if (status := pathlib.Path(f"/proc/{server.pid}/status")).exists():
+                kb = {l.split()[0]: int(l.split()[1]) for l in status.read_text().splitlines() if l.startswith("Rss")}
+                print(f"idle: {kb.get('RssAnon:', 0) / 1024:.2f} MB its own, {kb.get('RssFile:', 0) / 1024:.2f} MB of files"
+                      " (mostly the program's code), shared or dropped when memory is short")
             time.sleep(10)
             found["idleCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
 

@@ -1004,7 +1004,7 @@ async fn http2_is_answered_on_one_connection() {
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .http2_only(true)
         .build_http::<Empty<bytes::Bytes>>();
-    let uri: http::Uri = format!("http://{}/health", server.address).parse().unwrap();
+    let uri: http::Uri = format!("http://{}/api/v2/health", server.address).parse().unwrap();
     let asks = (0..8).map(|_| http.get(uri.clone()));
     for answer in futures_util::future::join_all(asks).await {
         let answer = answer.unwrap();

@@ -285,3 +285,42 @@ async fn a_player_gets_a_token_that_only_reads_what_it_names() {
     owner.delete_other_sessions().await.unwrap();
     assert_eq!(open(format!("{path}?token={}", from_other.token.expose())).await, 401, "its sign-in ended");
 }
+
+#[tokio::test]
+async fn a_sign_in_that_ran_out_is_refused() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let credentials =
+        Credentials { name: "owner".into(), password: Some(PASSWORD.into_secret()), code: None, device: "old".into() };
+    let old = server.client().with_token(server.client().create_session(&credentials).await.unwrap().token);
+    old.get_me().await.unwrap();
+    server
+        .db
+        .write(|tx| {
+            tx.execute("UPDATE sessions SET expires_at = 1 WHERE device = 'old'", [])
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    assert_eq!(code(old.get_me().await), "signed_out");
+    assert!(owner.list_sessions().await.unwrap().sessions.iter().all(|s| s.device != "old"));
+}
+
+#[tokio::test]
+async fn a_private_connection_device_is_remembered_up_to_four_and_ends_its_sign_ins() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    let client = server.client().with_token(token.clone());
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    for device in ["one", "two", "three", "four", "five"] {
+        server.core.mark_p2p_device(viewer.session, device).await.unwrap();
+    }
+    server.core.mark_p2p_device(viewer.session, "with,comma").await.unwrap();
+    // The oldest was forgotten to make room, so ending it ends nothing.
+    assert_eq!(server.core.end_p2p_device("one").await.unwrap(), 0);
+    client.get_me().await.unwrap();
+    assert_eq!(server.core.end_p2p_device("three").await.unwrap(), 1);
+    assert_eq!(code(client.get_me().await), "signed_out");
+}

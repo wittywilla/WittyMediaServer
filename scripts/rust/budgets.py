@@ -78,7 +78,7 @@ def call(connection, method, path, body=None, token=None):
 
 
 # The budgets that fail a build: an idle server uses next to no memory and no processor.
-FAILING = {"idleMB", "idleCpuPercent", "listeningCpuPercent"}
+FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent"}
 
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()

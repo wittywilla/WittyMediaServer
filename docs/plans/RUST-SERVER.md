@@ -414,8 +414,8 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
-**Budgets warn; they don't veto features (2026-12-19).** Idle memory, idle processor and the processor with devices
-listening fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
+**Budgets warn; they don't veto features (2026-12-19).** Memory and processor while idle, and while devices
+only listen for events, fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
 warns, and the pull request whose feature needs more raises the budget in budgets.json with a one-line reason. Nothing
 is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, thin LTO, one
 codegen unit), not size.

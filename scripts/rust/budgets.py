@@ -29,13 +29,22 @@ PASSWORD = "correct-horse-battery"
 
 
 def memory_mb(pid):
-    """The memory the process holds now, with what the system has compressed or swapped out."""
+    """The memory the process holds of its own now, with what the system has swapped out. The program's code and
+    other mapped files aren't counted: they're shared, and the system drops them when memory is short (file_mb)."""
     status = pathlib.Path(f"/proc/{pid}/status")
     if status.exists():
         lines = (l.split() for l in status.read_text().splitlines())
-        return sum(int(l[1]) for l in lines if l and l[0] in ("VmRSS:", "VmSwap:")) / 1024
+        return sum(int(l[1]) for l in lines if l and l[0] in ("RssAnon:", "RssShmem:", "VmSwap:")) / 1024
     report = subprocess.check_output(["footprint", "-f", "bytes", "-p", str(pid)], text=True)
     return int(re.search(r"Footprint: (\d+) B", report)[1]) / 1024 / 1024
+
+
+def file_mb(pid):
+    """The program's code and other mapped files held in memory: shared, and dropped first when memory is short."""
+    status = pathlib.Path(f"/proc/{pid}/status")
+    if not status.exists():
+        return 0.0
+    return sum(int(l.split()[1]) for l in status.read_text().splitlines() if l.startswith("RssFile:")) / 1024
 
 
 def cpu_seconds(pid):
@@ -103,10 +112,7 @@ def main():
             token = json.loads(body)["token"]
             time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
             found["idleMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
-            if (status := pathlib.Path(f"/proc/{server.pid}/status")).exists():
-                kb = {l.split()[0]: int(l.split()[1]) for l in status.read_text().splitlines() if l.startswith("Rss")}
-                print(f"idle: {kb.get('RssAnon:', 0) / 1024:.2f} MB its own, {kb.get('RssFile:', 0) / 1024:.2f} MB of files"
-                      " (mostly the program's code), shared or dropped when memory is short")
+            found["idleFileMB"] = file_mb(server.pid)
             time.sleep(10)
             found["idleCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
 
@@ -153,6 +159,7 @@ def main():
             assert server.wait(20) == 0, "the server didn't stop cleanly"
 
     print(f"{'size':7}{'programMB':16}{size:10.2f}  measured, not limited")
+    print(f"{'files':7}{'idleFileMB':16}{found['idleFileMB']:10.2f}  the program's code held while idle: shown, not limited")
     over = [name for name, limit in budgets.items() if found[name] > limit]
     broken = [name for name in over if name in FAILING]
     for name, limit in budgets.items():
@@ -166,6 +173,7 @@ def main():
             mark = lambda n: "❌ " if n in broken else "⚠️ " if n in over else ""
             f.writelines(f"| {mark(n)}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
             f.write(f"| program size (MB) | {size:.2f} | measured, not limited |\n")
+            f.write(f"| code and files held idle (MB) | {found['idleFileMB']:.2f} | shown, not limited |\n")
     sys.exit(bool(broken))
 
 

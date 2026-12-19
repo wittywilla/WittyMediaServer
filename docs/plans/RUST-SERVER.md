@@ -417,8 +417,10 @@ The budgets count on Linux only. On macOS the same measurement gave anything fro
 **Budgets warn; they don't veto features (2026-12-19).** Memory and processor while idle, and while devices
 only listen for events, fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
 warns, and the pull request whose feature needs more raises the budget in budgets.json with a one-line reason. Nothing
-is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, thin LTO, one
-codegen unit), not size.
+is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, fat LTO, one
+codegen unit), not size. Memory budgets count the server's own memory (anonymous, shared memory and swap); the
+program's code held in memory is shown beside them, not limited, since it's shared and dropped first when memory is
+short.
 
 **The program size is measured, not limited (2026-12-19).** The owner: "the whole server can be bigger than 18mb. I
 never told you to set that target." What counts on a low-end machine is memory and processor, and those budgets stay

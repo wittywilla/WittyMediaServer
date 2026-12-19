@@ -171,6 +171,13 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("screen_time", HISTORY),
     // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
     ("arrangements", USERS),
+    // The looks, colours and frame placements each profile (and the server) chose: with the accounts, like arrangements.
+    ("screen_choices", USERS),
+    // Themes the owner imported, the server's logo, and the pages and menu an administrator saved, with their history.
+    ("themes", SETTINGS),
+    ("server_logo", SETTINGS),
+    ("page_versions", SETTINGS),
+    ("page_heads", SETTINGS),
 ];
 
 /// Tables that stay out of every backup, for a reason:

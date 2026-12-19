@@ -120,6 +120,11 @@ impl Server {
         Server::start_app(setup_from_home, None, false).await
     }
 
+    /// With these data sources answering pages.
+    pub async fn start_with_sources(sources: Vec<std::sync::Arc<dyn wms_screens::Source>>) -> Server {
+        Server::start_app_with(false, None, false, sources).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_app(false, Some(updater), false).await
@@ -132,6 +137,15 @@ impl Server {
     }
 
     async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new()).await
+    }
+
+    async fn start_app_with(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -152,6 +166,10 @@ impl Server {
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if !sources.is_empty() {
+            let screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            app = app.screens(screens.build());
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));

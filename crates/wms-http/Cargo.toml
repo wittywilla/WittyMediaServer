@@ -21,8 +21,11 @@ http.workspace = true
 hyper.workspace = true
 jiff.workspace = true
 hyper-util.workspace = true
+# The server's addresses on the home network, for a television's QR code.
+if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 socket2.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
@@ -38,6 +41,8 @@ wms-update.workspace = true
 wms-diag.workspace = true
 wms-modules.workspace = true
 wms-screens.workspace = true
+# The SVG cleaner and the picture sniffer, for the server's logo.
+wms-pictures.workspace = true
 witty-screens.workspace = true
 wms-web.workspace = true
 

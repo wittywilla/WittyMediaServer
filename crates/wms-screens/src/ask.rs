@@ -61,11 +61,6 @@ pub(crate) fn library_kind(kind: LibraryKind) -> &'static str {
     kind.word()
 }
 
-/// The look in force: the first of the catalogue's. Choosing one comes with `PUT /looks/current`.
-pub(crate) fn look() -> Option<&'static ws::Experience> {
-    ws::catalogue::catalogue().experiences.iter().min_by_key(|e| e.order)
-}
-
 /// The device's profile: a television's 4K one when its window is that many pixels across.
 fn layout(ask: &Ask) -> ws::Layout {
     let pixels = ask.width * ask.scale_percent / 100;

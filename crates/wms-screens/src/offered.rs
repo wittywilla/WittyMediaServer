@@ -37,6 +37,19 @@ impl Offered {
         }
     }
 
+    /// Adds what more of a page offers (its next items) to what the page offered.
+    pub fn add(&self, session: i64, screen: &str, more: &Value) {
+        let mut found = Vec::new();
+        crate::commands(more, &mut found);
+        if found.is_empty() {
+            return;
+        }
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ops) = s.ops.get_mut(&(session, screen.to_owned())) {
+            ops.extend(found);
+        }
+    }
+
     pub fn has(&self, session: i64, screen: &str, op: &str) -> bool {
         let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         s.ops.get(&(session, screen.to_owned())).is_some_and(|ops| ops.contains(op))

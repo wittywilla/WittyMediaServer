@@ -7,8 +7,9 @@
 use std::path::Path;
 
 use wms_db::rusqlite::{OptionalExtension, params};
+use wms_play::convert::manager::{KeyChange, Link, ManagerError, validate_link};
 use wms_play::convert::state::HISTORY_RUNS;
-use wms_play::convert::{Policy, RunRecord, RunState};
+use wms_play::convert::{Policy, Rule, RunRecord, RunState, Settings};
 
 use crate::convert::ConvertReport;
 use crate::{Error, Library, now};
@@ -64,10 +65,32 @@ impl Library {
     }
 
     /// Keeps a conversion run of a library, newest last in time; the oldest finished ones beyond 20 are forgotten.
-    pub async fn transcode_run_keep(&self, run: &RunRecord) -> Result<(), Error> {
+    pub async fn transcode_run_keep(&self, run: &RunRecord) -> Result<i64, Error> {
         let json = serde_json::to_string(run).map_err(|e| Error::invalid("run", e.to_string()))?;
-        self.keep_run(run.library_id, TRANSCODE, run.state.is_finished(), json).await?;
-        Ok(())
+        let id = self.keep_run(run.library_id, TRANSCODE, run.state.is_finished(), json).await?;
+        // The record carries its own number.
+        let mut kept = run.clone();
+        kept.id = id;
+        self.transcode_run_set(&kept).await?;
+        Ok(id)
+    }
+
+    /// Replaces a kept run with how it stands now (a run keeps its number): when it ends it counts among the last 20.
+    pub async fn transcode_run_set(&self, run: &RunRecord) -> Result<(), Error> {
+        let json = serde_json::to_string(run).map_err(|e| Error::invalid("run", e.to_string()))?;
+        let (id, library, finished) = (run.id, run.library_id, run.state.is_finished());
+        self.db
+            .write(move |tx| {
+                tx.execute("UPDATE convert_runs SET finished = ?2, record = ?3 WHERE id = ?1", params![id, finished, json])?;
+                tx.execute(
+                    "DELETE FROM convert_runs WHERE library_id = ?1 AND kind = 'transcode' AND finished = 1 AND id NOT IN
+                       (SELECT id FROM convert_runs WHERE library_id = ?1 AND kind = 'transcode' AND finished = 1
+                        ORDER BY id DESC LIMIT ?2)",
+                    params![library, HISTORY_RUNS as i64],
+                )?;
+                Ok::<_, Error>(())
+            })
+            .await
     }
 
     /// A library's conversion runs, newest first.
@@ -183,5 +206,125 @@ impl Library {
                 Ok::<_, Error>(())
             })
             .await
+    }
+
+    async fn config_get(&self, key: String) -> Result<Option<String>, Error> {
+        self.db
+            .read(move |c| {
+                Ok::<_, Error>(
+                    c.query_row("SELECT json FROM convert_config WHERE key = ?1", [key], |r| r.get(0)).optional()?,
+                )
+            })
+            .await
+    }
+
+    async fn config_put(&self, key: String, json: String) -> Result<(), Error> {
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO convert_config (key, json) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET json = ?2",
+                    params![key, json],
+                )?;
+                Ok::<_, Error>(())
+            })
+            .await
+    }
+
+    /// How conversions run on this server (off until turned on).
+    pub async fn convert_settings(&self) -> Result<Settings, Error> {
+        Ok(self.config_get("settings".into()).await?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+    }
+
+    /// Saves the conversion settings, after checking them.
+    pub async fn convert_settings_save(&self, settings: Settings) -> Result<Settings, Error> {
+        settings.validate().map_err(|e| Error::invalid("settings", e.to_string()))?;
+        let json = serde_json::to_string(&settings).map_err(|e| Error::invalid("settings", e.to_string()))?;
+        self.config_put("settings".into(), json).await?;
+        Ok(settings)
+    }
+
+    /// A library's rule: what a person saved, else the safe starting point that never acts by itself.
+    pub async fn convert_rule(&self, library: i64) -> Result<Rule, Error> {
+        Ok(self
+            .config_get(format!("rule:{library}"))
+            .await?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_else(|| Rule::starting_point(library)))
+    }
+
+    /// Saves a library's rule, after checking it. Turning automatic runs on starts counting new files from now.
+    pub async fn convert_rule_save(&self, mut rule: Rule) -> Result<Rule, Error> {
+        rule.policy.validate().map_err(|e| Error::invalid("rule", e.to_string()))?;
+        let previous = self
+            .config_get(format!("rule:{}", rule.library_id))
+            .await?
+            .and_then(|j| serde_json::from_str::<Rule>(&j).ok());
+        let rule = rule.saved_over(previous.as_ref(), now());
+        let json = serde_json::to_string(&rule).map_err(|e| Error::invalid("rule", e.to_string()))?;
+        self.config_put(format!("rule:{}", rule.library_id), json).await?;
+        Ok(rule)
+    }
+
+    /// The connection to a transcode manager, with whether a key is saved (never the key).
+    pub async fn manager_link(&self) -> Result<Link, Error> {
+        let row: Option<(String, String)> = self
+            .db
+            .read(|c| {
+                Ok::<_, Error>(
+                    c.query_row("SELECT link, api_key FROM convert_manager WHERE id = 1", [], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })
+                    .optional()?,
+                )
+            })
+            .await?;
+        Ok(match row {
+            Some((json, key)) => {
+                let mut link: Link = serde_json::from_str(&json).unwrap_or_default();
+                link.key_set = !key.is_empty();
+                link
+            }
+            None => Link::default(),
+        })
+    }
+
+    /// The saved key, for the server's own requests to the saved address. Never sent to a client.
+    pub async fn manager_key(&self) -> Result<String, Error> {
+        Ok(self
+            .db
+            .read(|c| {
+                Ok::<_, Error>(
+                    c.query_row("SELECT api_key FROM convert_manager WHERE id = 1", [], |r| r.get::<_, String>(0))
+                        .optional()?,
+                )
+            })
+            .await?
+            .unwrap_or_default())
+    }
+
+    /// Saves the connection after checking it. A new address clears the old key unless a new one comes with it.
+    pub async fn manager_save(&self, link: Link, key: &str, clear: bool) -> Result<Link, Error> {
+        let current = self.manager_link().await?;
+        let (mut link, change) = validate_link(link, key, clear, &current.url)
+            .map_err(|e: ManagerError| Error::invalid("manager", e.to_string()))?;
+        let json = serde_json::to_string(&link).map_err(|e| Error::invalid("manager", e.to_string()))?;
+        let old = self.manager_key().await?;
+        let key = match change {
+            KeyChange::Keep => old,
+            KeyChange::Clear => String::new(),
+            KeyChange::Set(k) => k,
+        };
+        link.key_set = !key.is_empty();
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO convert_manager (id, link, api_key) VALUES (1, ?1, ?2)
+                     ON CONFLICT (id) DO UPDATE SET link = ?1, api_key = ?2",
+                    params![json, key],
+                )?;
+                Ok::<_, Error>(())
+            })
+            .await?;
+        Ok(link)
     }
 }

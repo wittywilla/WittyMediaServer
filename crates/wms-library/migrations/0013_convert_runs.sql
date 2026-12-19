@@ -25,3 +25,17 @@ CREATE TABLE convert_memo (
   at      INTEGER NOT NULL,
   PRIMARY KEY (path, policy)
 ) STRICT, WITHOUT ROWID;
+
+-- The conversion settings (key `settings`) and each library's rule (key `rule:<library id>`), as JSON (LIB2-108).
+CREATE TABLE convert_config (
+  key  TEXT NOT NULL PRIMARY KEY,
+  json TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- The connection to a separately installed transcode manager (LIB2-121). The API key is in a column of its own and is
+-- never read back out to a client.
+CREATE TABLE convert_manager (
+  id      INTEGER PRIMARY KEY CHECK (id = 1),
+  link    TEXT NOT NULL,
+  api_key TEXT NOT NULL DEFAULT ''
+) STRICT;

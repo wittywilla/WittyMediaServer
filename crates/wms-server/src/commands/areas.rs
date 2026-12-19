@@ -33,19 +33,40 @@ pub async fn remote(db: &Db, data_dir: &Path, listen: SocketAddr) -> Result<wms_
     Ok(service)
 }
 
-/// What remote control and watch parties ask of the server's settings, read from the core when asked, so that a change
-/// shows at once. Nothing is cached here: the question is one small read.
+/// What remote control and watch parties ask of the server's settings, read when asked, so that a change shows at once.
+/// Nothing is cached here: the question is two small reads.
 #[derive(Debug, Clone)]
-pub struct CoreSwitches(pub wms_core::Core);
+pub struct CoreSwitches {
+    /// Where who may start a watch party and the remote control switch are read.
+    pub core: wms_core::Core,
+    /// Where the watch party switch is read: the settings table, as the settings area keeps it.
+    pub db: Db,
+}
+
+/// The stored value of one setting, if it has one.
+async fn stored(db: &Db, key: &'static str) -> Option<String> {
+    db.read(move |c| -> Result<Option<String>, wms_db::Error> {
+        use wms_db::rusqlite::OptionalExtension;
+        let sql = "SELECT value FROM settings WHERE key = ?1";
+        Ok(c.query_row(sql, [key], |r| r.get(0)).optional()?)
+    })
+    .await
+    .unwrap_or(None)
+}
 
 impl wms_together::Switches for CoreSwitches {
     fn read(&self) -> wms_together::service::Answer<'_, wms_together::TogetherSettings> {
         Box::pin(async move {
+            let defaults = wms_together::TogetherSettings::default();
+            // The watch party switch is on unless it says 0, like every other on/off setting.
+            let syncplay = stored(&self.db, wms_together::settings::SYNCPLAY).await;
+            let syncplay = syncplay.map_or(defaults.syncplay, |v| v != "0");
             // Unreadable settings leave the features as they are by default.
-            let Ok(settings) = self.0.settings().await else { return wms_together::TogetherSettings::default() };
+            let Ok(settings) = self.core.settings().await else {
+                return wms_together::TogetherSettings { syncplay, ..defaults };
+            };
             wms_together::TogetherSettings {
-                // There is no switch for watch parties as a whole: who may start one covers it.
-                syncplay: true,
+                syncplay,
                 syncplay_create: match settings.syncplay_create {
                     wms_core::SyncplayCreate::Everyone => wms_together::WhoMayStart::Everyone,
                     wms_core::SyncplayCreate::Adults => wms_together::WhoMayStart::Adults,
@@ -66,14 +87,7 @@ struct Announced {
 
 /// The name now and whether the `lanDiscovery` setting is on (it is, unless it says 0).
 async fn announced(core: &wms_core::Core, db: &Db) -> Announced {
-    let stored = db
-        .read(|c| -> Result<Option<String>, wms_db::Error> {
-            use wms_db::rusqlite::OptionalExtension;
-            let sql = "SELECT value FROM settings WHERE key = ?1";
-            Ok(c.query_row(sql, [wms_remote::settings::LAN_DISCOVERY_KEY], |r| r.get(0)).optional()?)
-        })
-        .await
-        .unwrap_or(None);
+    let stored = stored(db, wms_remote::settings::LAN_DISCOVERY_KEY).await;
     let name = core.settings().await.map(|s| s.server_name).unwrap_or_default();
     Announced { name, on: wms_remote::settings::lan_discovery_on(stored.as_deref()) }
 }
@@ -150,6 +164,28 @@ mod tests {
         let db = Db::open(folder.path()).unwrap();
         let core = wms_core::Core::new(db.clone()).await.unwrap();
         (folder, db, core)
+    }
+
+    /// The watch party switch is read from the settings table at each question: on by default, off when it says 0.
+    #[tokio::test]
+    async fn the_watch_party_switch_is_read_each_time() {
+        use wms_together::Switches;
+        let (_folder, db, core) = rig().await;
+        let switches = CoreSwitches { core, db: db.clone() };
+        assert!(switches.read().await.syncplay, "off by default");
+        for (value, on) in [("0", false), ("1", true)] {
+            db.write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES ('syncplay', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1",
+                    [value],
+                )
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+            })
+            .await
+            .unwrap();
+            assert_eq!(switches.read().await.syncplay, on, "{value}");
+        }
     }
 
     /// A server that answers on this computer only has no network to be found on, so nothing starts.

@@ -360,14 +360,16 @@ fn a_stream_replaced_or_a_seat_lost_closes_the_channel() {
     // The first stream's handler ending mustn't make the member away: the second is open.
     w.e.unlisten(&guest.id, &guest.you, first.id);
     assert_ne!(state_of(&w.view(&host, 1), &guest.you), Some(MemberState::Away), "away, with a stream open");
-    w.e.kick(&host.id, &host.you, 1, &guest.you).unwrap();
+    w.e.kick(&host.id, &host.you, 1, &guest.you, false).unwrap();
     while second.rx.try_recv().is_ok() {}
     assert!(
         matches!(second.rx.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)),
         "the kicked seat's stream stayed open"
     );
     assert!(matches!(w.e.view(&guest.id, &guest.you, 2), Err(PartyError::NotMember)));
-    assert!(w.e.kick(&guest.id, &guest.you, 2, &host.you).is_err(), "a guest kicked the host");
+    assert!(w.e.kick(&guest.id, &guest.you, 2, &host.you, false).is_err(), "a guest kicked the host");
+    // Nobody, an administrator included, takes the host's own seat this way: they close the room instead.
+    assert!(matches!(w.e.kick(&host.id, "", 99, &host.you, true), Err(PartyError::NoMember)));
 }
 
 #[test]
@@ -377,9 +379,9 @@ fn host_transfer() {
     let a = w.join(&person(2), &host.code);
     w.pass(secs(1));
     let b = w.join(&person(3), &host.code);
-    assert!(matches!(w.e.transfer(&a.id, &a.you, 2, &b.you), Err(PartyError::NotHost)));
-    assert!(matches!(w.e.transfer(&host.id, &host.you, 1, "nobody"), Err(PartyError::NoMember)));
-    w.e.transfer(&host.id, &host.you, 1, &b.you).unwrap();
+    assert!(matches!(w.e.transfer(&a.id, &a.you, 2, &b.you, false), Err(PartyError::NotHost)));
+    assert!(matches!(w.e.transfer(&host.id, &host.you, 1, "nobody", false), Err(PartyError::NoMember)));
+    w.e.transfer(&host.id, &host.you, 1, &b.you, false).unwrap();
     let v = w.view(&host, 1);
     assert!(v.host_id == b.you && !v.can_control);
     w.e.command(&b.id, &b.you, 3, Command { position_sec: 5.0, ..c(cmd::SEEK) }).unwrap();
@@ -410,18 +412,23 @@ fn only_the_host_closes_and_an_empty_room_closes_itself() {
     let other = w.create(&person(1), &[10]);
     w.e.close(&other.id, "", 99, true).unwrap();
     assert_eq!(w.e.rooms(), 0);
-    // Everyone leaves: the room and its code last a while, then go.
+    // The last one to leave ends it at once.
+    let room = w.create(&person(1), &[10]);
+    w.e.leave(&room.id, &room.you, 1).unwrap();
+    assert_eq!(w.e.rooms(), 0, "a room everyone left stayed open");
+    assert!(matches!(w.e.join(&person(2), &room.code), Err(PartyError::NoRoom)));
+    // Emptied by a sign-in ending rather than by leaving, the room and its code last a while, then go.
     let room = w.create(&person(1), &[10]);
     w.ready(&room, 1);
     w.run(&room, 1, c(cmd::PLAY));
     w.pass(secs(30));
-    w.e.leave(&room.id, &room.you, 1).unwrap();
+    assert_eq!(w.e.drop_seats(|u| u.id == 1), 1);
     w.pass(secs(240));
     w.e.tick();
     let back = w.join(&person(3), &room.code);
     // It stopped where it was when the last person left, and its first arrival runs it.
     assert!(back.state.paused && back.state.position_sec >= 29.0 && back.host_id == back.you);
-    w.e.leave(&back.id, &back.you, 3).unwrap();
+    assert_eq!(w.e.drop_seats(|u| u.id == 3), 1);
     w.pass(secs(301));
     w.e.tick();
     assert_eq!(w.e.rooms(), 0, "an empty room stayed open");
@@ -662,9 +669,69 @@ async fn the_driver_sleeps_until_something_is_due() {
     tokio::time::sleep(secs(2)).await;
     assert_eq!(hub.with(|e| e.view(&host.id, &host.you, 1)).unwrap().members.len(), 1);
     while stream.changed().await.is_some() {}
-    // Empty, it closes after five minutes.
-    hub.with(|e| e.leave(&host.id, &host.you, 1)).unwrap();
+    // Emptied by the host's sign-in ending, it closes after five minutes.
+    assert_eq!(hub.with(|e| e.drop_seats(|u| u.id == 1)), 1);
     tokio::time::sleep(secs(301)).await;
     assert_eq!(hub.with(|e| e.rooms()), 0);
     driver.abort();
+}
+
+/// An invitation link seats one person once, runs out, and is kept only as a hash. Accounts' invitations run out too.
+#[test]
+fn invitation_links_work_once_and_run_out() {
+    let mut w = world(|c| {
+        c.max_invites = 3;
+        c.invite_ttl = secs(600);
+    });
+    w.hide(4, 10);
+    let host = w.create(&person(1), &[10]);
+    let guest = w.join(&person(3), &host.code);
+    assert!(matches!(w.e.invite_link(&guest.id, &guest.you, 3), Err(PartyError::NotHost)));
+    let (secret, until) = w.e.invite_link(&host.id, &host.you, 1).unwrap();
+    assert_eq!(until, w.ms() + 600_000);
+    assert!(secret.len() >= 40 && secret.chars().all(|c| c.is_ascii_hexdigit()), "{secret}");
+    // Someone who may not watch what is playing is refused, and the link is still good for someone who may.
+    assert!(matches!(w.e.join_link(&person(4), &secret), Err(PartyError::CantSee)));
+    let seated = w.e.join_link(&person(2), &secret).unwrap();
+    assert_eq!(seated.state.item_id, 10);
+    // Once only.
+    assert!(matches!(w.e.join_link(&person(5), &secret), Err(PartyError::NoRoom)));
+    assert!(matches!(w.e.join_link(&person(5), "not-a-secret"), Err(PartyError::NoRoom)));
+    // It runs out.
+    let (late, _) = w.e.invite_link(&host.id, &host.you, 1).unwrap();
+    w.e.invite(&host.id, &host.you, 1, &[6]).unwrap();
+    assert!(w.e.rooms_for(&person(6))[0].invited);
+    w.pass(secs(601));
+    assert!(matches!(w.e.join_link(&person(5), &late), Err(PartyError::NoRoom)));
+    assert!(w.e.rooms_for(&person(6)).is_empty(), "an invitation that ran out is still listed");
+    assert!(matches!(w.e.join(&person(6), &host.id), Err(PartyError::NoRoom)));
+    // Spent and expired ones no longer count against the limit; open ones do, of both kinds.
+    w.e.invite_link(&host.id, &host.you, 1).unwrap();
+    w.e.invite(&host.id, &host.you, 1, &[7, 8]).unwrap();
+    assert!(matches!(w.e.invite_link(&host.id, &host.you, 1), Err(PartyError::TooManyInvites)));
+    // Closing the room ends its links.
+    let other = w.create(&person(9), &[10]);
+    let (open, _) = w.e.invite_link(&other.id, &other.you, 9).unwrap();
+    w.e.close(&other.id, &other.you, 9, false).unwrap();
+    assert!(matches!(w.e.join_link(&person(2), &open), Err(PartyError::NoRoom)));
+}
+
+/// The host hands the room on or takes a seat away; an administrator may do either with no seat at all.
+#[test]
+fn an_administrator_may_kick_and_hand_over() {
+    let mut w = world(|_| {});
+    let host = w.create(&person(1), &[10]);
+    let a = w.join(&person(2), &host.code);
+    let b = w.join(&person(3), &host.code);
+    assert!(matches!(w.e.kick(&a.id, &a.you, 2, &b.you, false), Err(PartyError::NotHost)));
+    assert!(matches!(w.e.transfer(&a.id, &a.you, 2, &a.you, false), Err(PartyError::NotHost)));
+    w.e.transfer(&host.id, "", 99, &a.you, true).unwrap();
+    assert_eq!(w.view(&host, 1).host_id, a.you);
+    w.e.kick(&host.id, "", 99, &b.you, true).unwrap();
+    assert_eq!(w.view(&host, 1).members.len(), 2);
+    assert!(matches!(w.e.kick("nothing", "", 99, &b.you, true), Err(PartyError::NoRoom)));
+    // Turning watch parties off ends every room.
+    w.create(&person(5), &[10]);
+    assert_eq!(w.e.close_all("turned off"), 2);
+    assert_eq!(w.e.rooms(), 0);
 }

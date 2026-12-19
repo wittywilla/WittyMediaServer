@@ -4908,7 +4908,195 @@
         }
       }
     },
+    "/syncplay": {
+      "get": {
+        "operationId": "getSyncplay",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations.",
+        "description": "It answers while watch parties are off, saying so, so that an app can hide them. The rooms listed are those the account has a seat in or is invited to; never what any of them is playing.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "What they offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncplayInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms": {
+      "post": {
+        "operationId": "createSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Start a watch party with the caller as host. It starts paused, so the host can wait for people.",
+        "description": "The profile must be allowed to start one (the owner's syncplayCreate and the profile's own switch), its screen time must not be over, and it must be able to see every title in the queue (403 `cant_watch` otherwise). Rooms are limited per account and on the server (429 `too_many`).",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8192,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRoomDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, as its host sees it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRoom"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/join": {
+      "post": {
+        "operationId": "joinSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Take a seat in a watch party, with its code, an invitation link's secret, or its id when invited.",
+        "description": "Exactly one of code, invite and roomId. A wrong code, a used or expired invitation and a room the caller isn't invited to are all 404 `no_room`, and an account's tries are counted (429 `too_fast`, with Retry-After). A person who may not see what is playing is refused (403 `cant_watch`) and told nothing about it. Coming back from the same sign-in and window is the same seat.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncJoin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, as the new member sees it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRoom"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/syncplay/rooms/{roomId}": {
+      "get": {
+        "operationId": "getSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "The room as one of its members sees it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "The caller's seat."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRoom"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Change a room's name, who may steer it, and whether it waits for everyone. The host only.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRoomChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRoom"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "delete": {
         "operationId": "closeSyncRoom",
         "tags": [
@@ -4945,13 +5133,61 @@
         }
       }
     },
+    "/syncplay/rooms/{roomId}/events": {
+      "get": {
+        "operationId": "streamSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "A seat's stream of the room, as server-sent events. Every member keeps one open while in the room.",
+        "description": "room first, with the room as this member sees it (a SyncRoom), and again whenever it changes: a play, pause, seek or anything else anyone does reaches every member this way, with the server's time to work out where to be. A reader that is slow gets the latest room, never a backlog. closed last, with the reason the stream ended: ended (the room ended), removed (the seat was taken away or given up), replaced (another stream took the seat), signed-out, not-allowed (the profile may no longer join watch parties) or disabled (the owner turned them off). A line starting with a colon comes now and then to show the connection works. While a seat's stream is closed its member is away and the room doesn't wait for them; the seat is kept for a while for them to come back.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "The caller's seat."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/syncplay/rooms/{roomId}/leave": {
       "post": {
         "operationId": "leaveSyncRoom",
         "tags": [
           "syncplay"
         ],
-        "summary": "Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.",
+        "summary": "Leave a watch party and give up the seat. The room goes on without you; the last to leave ends it.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -4976,6 +5212,264 @@
         "responses": {
           "204": {
             "description": "Left."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/host": {
+      "post": {
+        "operationId": "handOverSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Make another member the host. The host may, and so may an administrator, who needs no seat.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncHandOver"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Handed over."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/kick": {
+      "post": {
+        "operationId": "kickSyncMember",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Take a member's seat away. The host may, and so may an administrator, who needs no seat.",
+        "description": "The host's own seat isn't taken this way (404 `no_member`): a host who wants everyone gone ends the room. The member taken out can come back with the code; a host who minds ends the room and starts another.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncKick"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken away."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/invites": {
+      "post": {
+        "operationId": "inviteToSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Invite people: an invitation link for anyone, and the accounts named, who find the room in their list. The host only.",
+        "description": "The link's secret seats one person, once, in this room, and runs out at expiresAtMs; the server keeps only its hash, so it is shown here and never again. An invited account joins by the room's id until the same time. An invitation is a way past the code, never past anyone's limits. Each room has a limit on open invitations.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 4096,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncInviteDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncInvite"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/commands": {
+      "post": {
+        "operationId": "sendSyncCommand",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "Play, pause, seek, move in the queue, change the speed or the queue, for everyone in the room.",
+        "description": "The host may, or any member where the room's policy is everyone; never a member who may not see what is playing or whose screen time is over. A new queue must be titles the caller may see. Each seat may send a few commands a second (429 `too_fast`, with Retry-After). With ifSeq, a command is refused (409 `stale`) when someone else's came first; the room as it is now arrives on the stream.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 8192,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The room, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRoom"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/report": {
+      "post": {
+        "operationId": "reportSyncState",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "A member's player says it is ready at the room's place, or buffering. Rate-limited per seat.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/syncplay/rooms/{roomId}/ping": {
+      "post": {
+        "operationId": "pingSyncRoom",
+        "tags": [
+          "syncplay"
+        ],
+        "summary": "A member's heartbeat, and a check of the clocks: the answer's three times and the time it arrives give the offset.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 1024,
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPing"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The times.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPong"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -12779,6 +13273,318 @@
           }
         }
       },
+      "SyncplayInfo": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "canStart",
+          "canJoin",
+          "limits",
+          "rooms",
+          "serverTimeMs"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the server has watch parties on."
+          },
+          "canStart": {
+            "type": "boolean",
+            "description": "Whether this profile may start one now."
+          },
+          "canJoin": {
+            "type": "boolean",
+            "description": "Whether this profile may join one now."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SyncLimits"
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncListing"
+            }
+          },
+          "serverTimeMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SyncLimits": {
+        "type": "object",
+        "required": [
+          "rooms",
+          "roomsPerAccount",
+          "members",
+          "queue",
+          "invites",
+          "inviteSec",
+          "codeLength",
+          "commandEveryMs",
+          "commandBurst",
+          "pingEverySec",
+          "awaySec",
+          "seatGraceSec",
+          "waitTimeoutSec",
+          "emptyCloseSec",
+          "minLeadMs",
+          "maxLeadMs",
+          "driftStillSec",
+          "driftSettledSec",
+          "driftSeekSec",
+          "driftRate"
+        ],
+        "properties": {
+          "rooms": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rooms open on the server at once."
+          },
+          "roomsPerAccount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rooms one account may host at once."
+          },
+          "members": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Members in one room."
+          },
+          "queue": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles in a queue."
+          },
+          "invites": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Open invitations in one room, links and accounts together."
+          },
+          "inviteSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long an invitation lasts."
+          },
+          "codeLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commandEveryMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shortest time between a seat's commands, on average."
+          },
+          "commandBurst": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many commands a seat may send at once."
+          },
+          "pingEverySec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often a member pings."
+          },
+          "awaySec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A member not heard from this long is away and doesn't hold the room up."
+          },
+          "seatGraceSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "After this long unheard the seat is given up."
+          },
+          "waitTimeoutSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long the room waits for members still loading."
+          },
+          "emptyCloseSec": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a room emptied by seats running out stays open."
+          },
+          "minLeadMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The soonest a start is set ahead."
+          },
+          "maxLeadMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "driftStillSec": {
+            "type": "number",
+            "description": "A player this close to the room is left alone."
+          },
+          "driftSettledSec": {
+            "type": "number",
+            "description": "Once nudging, a player carries on until this close."
+          },
+          "driftSeekSec": {
+            "type": "number",
+            "description": "This far off or more, a player jumps."
+          },
+          "driftRate": {
+            "type": "number",
+            "description": "How much faster or slower a player goes to catch up or fall back."
+          }
+        }
+      },
+      "SyncListing": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hostName",
+          "members"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string",
+            "description": "The caller's seat, when it has one from this sign-in."
+          },
+          "invited": {
+            "type": "boolean",
+            "description": "The account is invited, and may join by the room's id."
+          }
+        }
+      },
+      "SyncPolicy": {
+        "type": "string",
+        "description": "Who may play, pause and seek: the host only, or everyone.",
+        "enum": [
+          "host",
+          "everyone"
+        ]
+      },
+      "SyncMemberState": {
+        "type": "string",
+        "description": "ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now.",
+        "enum": [
+          "ready",
+          "loading",
+          "buffering",
+          "lagging",
+          "away",
+          "blocked",
+          "time-up"
+        ]
+      },
+      "SyncPlayerState": {
+        "type": "string",
+        "description": "ready: loaded at the room's place and able to play. buffering: stalled, or still loading.",
+        "enum": [
+          "ready",
+          "buffering"
+        ]
+      },
+      "SyncRoomDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string"
+            },
+            "description": "The queue; the first plays first."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Where in the queue to start."
+          },
+          "positionSec": {
+            "type": "number",
+            "description": "Where in that title to start."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Cut to 60 characters. Left out: named after the host."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SyncPolicy"
+          },
+          "waitForAll": {
+            "type": "boolean",
+            "description": "Whether to wait for everyone to load. Yes when left out."
+          },
+          "window": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Tells apart two windows of one sign-in, each with its own seat."
+          }
+        }
+      },
+      "SyncJoin": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The room's code. Case, spaces and dashes don't matter."
+          },
+          "invite": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "An invitation link's secret."
+          },
+          "roomId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "For an invited account, or one coming back to its seat."
+          },
+          "window": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "SyncRoomChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SyncPolicy"
+          },
+          "waitForAll": {
+            "type": "boolean"
+          }
+        }
+      },
       "SyncSeat": {
         "type": "object",
         "additionalProperties": false,
@@ -12789,6 +13595,364 @@
           "member": {
             "type": "string",
             "description": "The caller's seat in the room, as joining gave it."
+          }
+        }
+      },
+      "SyncHandOver": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "The caller's seat. An administrator needs none."
+          },
+          "to": {
+            "type": "string",
+            "description": "The member to become host."
+          }
+        }
+      },
+      "SyncKick": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "whom"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "The caller's seat. An administrator needs none."
+          },
+          "whom": {
+            "type": "string",
+            "description": "The member whose seat is taken away."
+          }
+        }
+      },
+      "SyncInviteDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member"
+        ],
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string"
+            },
+            "description": "Accounts to invite in their own list, besides the link."
+          }
+        }
+      },
+      "SyncInvite": {
+        "type": "object",
+        "required": [
+          "secret",
+          "expiresAtMs"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The invitation link's secret, for joinSyncRoom's invite. Shown only now."
+          },
+          "expiresAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the link and the accounts' invitations run out, in server milliseconds."
+          }
+        }
+      },
+      "SyncCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member",
+          "type"
+        ],
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "play, pause, seek, next, previous, select, rate or queue."
+          },
+          "positionSec": {
+            "type": "number",
+            "description": "seek: where."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "select: the place in the queue. queue: where in the new queue to start."
+          },
+          "rate": {
+            "type": "number",
+            "description": "rate: 0.5 to 2."
+          },
+          "queue": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string"
+            },
+            "description": "queue: the new queue."
+          },
+          "ifSeq": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Refuse it unless the room is still at this seq."
+          }
+        }
+      },
+      "SyncReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member",
+          "state",
+          "rev"
+        ],
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SyncPlayerState"
+          },
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The room's rev the player has caught up with."
+          }
+        }
+      },
+      "SyncPing": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member",
+          "t0"
+        ],
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "t0": {
+            "type": "number",
+            "description": "The client's clock when it sent this, in milliseconds."
+          },
+          "rttMs": {
+            "type": "number",
+            "description": "The round trip the last ping measured."
+          }
+        }
+      },
+      "SyncPong": {
+        "type": "object",
+        "required": [
+          "t0",
+          "t1",
+          "t2"
+        ],
+        "properties": {
+          "t0": {
+            "type": "number",
+            "description": "The client's time, back."
+          },
+          "t1": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The server's clock when the ping arrived."
+          },
+          "t2": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The server's clock when it answered."
+          }
+        }
+      },
+      "SyncMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "host",
+          "state",
+          "rttMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Their seat."
+          },
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "boolean"
+          },
+          "you": {
+            "type": "boolean",
+            "description": "This is the one looking."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SyncMemberState"
+          },
+          "rttMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SyncRoomState": {
+        "type": "object",
+        "required": [
+          "rev",
+          "seq",
+          "index",
+          "positionSec",
+          "atMs",
+          "paused",
+          "waiting",
+          "rate"
+        ],
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes up with every change."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes up with every command; send it back as ifSeq."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "What is playing. Left out for a member who may not see it."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The place in the queue."
+          },
+          "positionSec": {
+            "type": "number",
+            "description": "Was, or will be, the position at atMs."
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A server time. While playing, the position is positionSec plus the time since this, times rate; before it, positionSec."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "It wants to play and is holding for members still loading."
+          },
+          "rate": {
+            "type": "number"
+          }
+        }
+      },
+      "SyncRoom": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "policy",
+          "waitForAll",
+          "hostId",
+          "you",
+          "canControl",
+          "blocked",
+          "timeUp",
+          "members",
+          "queue",
+          "state",
+          "serverTimeMs",
+          "leadMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "The short code people type."
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SyncPolicy"
+          },
+          "waitForAll": {
+            "type": "boolean"
+          },
+          "hostId": {
+            "type": "string",
+            "description": "The host's seat."
+          },
+          "you": {
+            "type": "string",
+            "description": "The viewer's seat."
+          },
+          "canControl": {
+            "type": "boolean",
+            "description": "Whether the viewer may play, pause and seek."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "The viewer may not see what is playing now."
+          },
+          "timeUp": {
+            "type": "boolean",
+            "description": "The viewer's screen time is over: the room goes on without them."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncMember"
+            }
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Title ids, with an empty string for one the viewer may not see."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SyncRoomState"
+          },
+          "serverTimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leadMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How far ahead a start is set now."
           }
         }
       },

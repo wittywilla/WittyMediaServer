@@ -42,6 +42,7 @@ fn value(contract: &Value, schema: &Value) -> Value {
             None => "x".repeat(schema["minLength"].as_u64().unwrap_or(1) as usize).into(),
         },
         "integer" => schema["minimum"].as_i64().unwrap_or(1).into(),
+        "number" => schema["minimum"].as_f64().unwrap_or(1.0).into(),
         "boolean" => true.into(),
         "array" => vec![value(contract, &schema["items"]); schema["minItems"].as_u64().unwrap_or(0) as usize].into(),
         "object" => {

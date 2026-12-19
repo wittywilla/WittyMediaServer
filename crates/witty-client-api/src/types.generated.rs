@@ -8821,6 +8821,377 @@ impl Validate for NameMark {
     }
 }
 
+/// `SyncplayInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncplayInfo {
+    /// Whether the server has watch parties on.
+    pub enabled: bool,
+    /// Whether this profile may start one now.
+    #[serde(rename = "canStart")]
+    pub can_start: bool,
+    /// Whether this profile may join one now.
+    #[serde(rename = "canJoin")]
+    pub can_join: bool,
+    /// `limits`
+    pub limits: SyncLimits,
+    /// `rooms`
+    pub rooms: Vec<SyncListing>,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for SyncplayInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.limits;
+        v.validate(&format!("{at}/limits"))?;
+
+        let v = &self.rooms;
+        {
+            let at = &format!("{at}/rooms");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SyncLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncLimits {
+    /// Rooms open on the server at once.
+    pub rooms: i32,
+    /// Rooms one account may host at once.
+    #[serde(rename = "roomsPerAccount")]
+    pub rooms_per_account: i32,
+    /// Members in one room.
+    pub members: i32,
+    /// Titles in a queue.
+    pub queue: i32,
+    /// Open invitations in one room, links and accounts together.
+    pub invites: i32,
+    /// How long an invitation lasts.
+    #[serde(rename = "inviteSec")]
+    pub invite_sec: i32,
+    /// `codeLength`
+    #[serde(rename = "codeLength")]
+    pub code_length: i32,
+    /// The shortest time between a seat's commands, on average.
+    #[serde(rename = "commandEveryMs")]
+    pub command_every_ms: i32,
+    /// How many commands a seat may send at once.
+    #[serde(rename = "commandBurst")]
+    pub command_burst: i32,
+    /// How often a member pings.
+    #[serde(rename = "pingEverySec")]
+    pub ping_every_sec: i32,
+    /// A member not heard from this long is away and doesn't hold the room up.
+    #[serde(rename = "awaySec")]
+    pub away_sec: i32,
+    /// After this long unheard the seat is given up.
+    #[serde(rename = "seatGraceSec")]
+    pub seat_grace_sec: i32,
+    /// How long the room waits for members still loading.
+    #[serde(rename = "waitTimeoutSec")]
+    pub wait_timeout_sec: i32,
+    /// How long a room emptied by seats running out stays open.
+    #[serde(rename = "emptyCloseSec")]
+    pub empty_close_sec: i32,
+    /// The soonest a start is set ahead.
+    #[serde(rename = "minLeadMs")]
+    pub min_lead_ms: i32,
+    /// `maxLeadMs`
+    #[serde(rename = "maxLeadMs")]
+    pub max_lead_ms: i32,
+    /// A player this close to the room is left alone.
+    #[serde(rename = "driftStillSec")]
+    pub drift_still_sec: f64,
+    /// Once nudging, a player carries on until this close.
+    #[serde(rename = "driftSettledSec")]
+    pub drift_settled_sec: f64,
+    /// This far off or more, a player jumps.
+    #[serde(rename = "driftSeekSec")]
+    pub drift_seek_sec: f64,
+    /// How much faster or slower a player goes to catch up or fall back.
+    #[serde(rename = "driftRate")]
+    pub drift_rate: f64,
+}
+
+impl Validate for SyncLimits {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncListing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncListing {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `hostName`
+    #[serde(rename = "hostName")]
+    pub host_name: String,
+    /// `members`
+    pub members: i32,
+    /// The caller's seat, when it has one from this sign-in.
+    #[serde(rename = "memberId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_id: Option<String>,
+    /// The account is invited, and may join by the room's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited: Option<bool>,
+}
+
+impl Validate for SyncListing {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Who may play, pause and seek: the host only, or everyone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncPolicy {
+    /// `host`
+    #[serde(rename = "host")]
+    Host,
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncPolicy {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::Everyone => "everyone",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncPolicy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of host, everyone")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncMemberState {
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `loading`
+    #[serde(rename = "loading")]
+    Loading,
+    /// `buffering`
+    #[serde(rename = "buffering")]
+    Buffering,
+    /// `lagging`
+    #[serde(rename = "lagging")]
+    Lagging,
+    /// `away`
+    #[serde(rename = "away")]
+    Away,
+    /// `blocked`
+    #[serde(rename = "blocked")]
+    Blocked,
+    /// `time-up`
+    #[serde(rename = "time-up")]
+    TimeUp,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncMemberState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Loading => "loading",
+            Self::Buffering => "buffering",
+            Self::Lagging => "lagging",
+            Self::Away => "away",
+            Self::Blocked => "blocked",
+            Self::TimeUp => "time-up",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncMemberState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of ready, loading, buffering, lagging, away, blocked, time-up"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ready: loaded at the room's place and able to play. buffering: stalled, or still loading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncPlayerState {
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `buffering`
+    #[serde(rename = "buffering")]
+    Buffering,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncPlayerState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Buffering => "buffering",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncPlayerState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ready, buffering")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SyncRoomDraft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncRoomDraft {
+    /// The queue; the first plays first.
+    pub items: Vec<String>,
+    /// Where in the queue to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    /// Where in that title to start.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// Cut to 60 characters. Left out: named after the host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `policy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<SyncPolicy>,
+    /// Whether to wait for everyone to load. Yes when left out.
+    #[serde(rename = "waitForAll")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for_all: Option<bool>,
+    /// Tells apart two windows of one sign-in, each with its own seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+}
+
+impl Validate for SyncRoomDraft {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), Some(1), Some(200), &format!("{at}/items"))?;
+
+        if let Some(v) = &self.index {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/index"))?;
+        }
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.policy {
+            v.validate(&format!("{at}/policy"))?;
+        }
+        if let Some(v) = &self.window {
+            check::length(v, None, Some(64), &format!("{at}/window"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncJoin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SyncJoin {
+    /// The room's code. Case, spaces and dashes don't matter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// An invitation link's secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+    /// For an invited account, or one coming back to its seat.
+    #[serde(rename = "roomId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_id: Option<String>,
+    /// `window`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+}
+
+impl Validate for SyncJoin {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.code {
+            check::length(v, None, Some(32), &format!("{at}/code"))?;
+        }
+        if let Some(v) = &self.invite {
+            check::length(v, None, Some(128), &format!("{at}/invite"))?;
+        }
+        if let Some(v) = &self.room_id {
+            check::length(v, None, Some(64), &format!("{at}/roomId"))?;
+        }
+        if let Some(v) = &self.window {
+            check::length(v, None, Some(64), &format!("{at}/window"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncRoomChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncRoomChange {
+    /// `member`
+    pub member: String,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `policy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<SyncPolicy>,
+    /// `waitForAll`
+    #[serde(rename = "waitForAll")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for_all: Option<bool>,
+}
+
+impl Validate for SyncRoomChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.policy {
+            v.validate(&format!("{at}/policy"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `SyncSeat`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -8831,6 +9202,304 @@ pub struct SyncSeat {
 
 impl Validate for SyncSeat {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncHandOver`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncHandOver {
+    /// The caller's seat. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// The member to become host.
+    pub to: String,
+}
+
+impl Validate for SyncHandOver {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncKick`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncKick {
+    /// The caller's seat. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// The member whose seat is taken away.
+    pub whom: String,
+}
+
+impl Validate for SyncKick {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncInviteDraft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncInviteDraft {
+    /// `member`
+    pub member: String,
+    /// Accounts to invite in their own list, besides the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<String>>,
+}
+
+impl Validate for SyncInviteDraft {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.accounts {
+            check::count(v.len(), None, Some(64), &format!("{at}/accounts"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncInvite {
+    /// The invitation link's secret, for joinSyncRoom's invite. Shown only now.
+    pub secret: String,
+    /// When the link and the accounts' invitations run out, in server milliseconds.
+    #[serde(rename = "expiresAtMs")]
+    pub expires_at_ms: i64,
+}
+
+impl Validate for SyncInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncCommand`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncCommand {
+    /// `member`
+    pub member: String,
+    /// play, pause, seek, next, previous, select, rate or queue.
+    pub r#type: String,
+    /// seek: where.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// select: the place in the queue. queue: where in the new queue to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    /// rate: 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// queue: the new queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// Refuse it unless the room is still at this seq.
+    #[serde(rename = "ifSeq")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_seq: Option<i64>,
+}
+
+impl Validate for SyncCommand {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.index {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/index"))?;
+        }
+        if let Some(v) = &self.queue {
+            check::count(v.len(), None, Some(200), &format!("{at}/queue"))?;
+        }
+        if let Some(v) = &self.if_seq {
+            check::range(*v, Some(0), None, &format!("{at}/ifSeq"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncReport {
+    /// `member`
+    pub member: String,
+    /// `state`
+    pub state: SyncPlayerState,
+    /// The room's rev the player has caught up with.
+    pub rev: i64,
+}
+
+impl Validate for SyncReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        let v = &self.rev;
+        check::range(*v, Some(0), None, &format!("{at}/rev"))?;
+
+        Ok(())
+    }
+}
+
+/// `SyncPing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncPing {
+    /// `member`
+    pub member: String,
+    /// The client's clock when it sent this, in milliseconds.
+    pub t0: f64,
+    /// The round trip the last ping measured.
+    #[serde(rename = "rttMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_ms: Option<f64>,
+}
+
+impl Validate for SyncPing {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncPong`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncPong {
+    /// The client's time, back.
+    pub t0: f64,
+    /// The server's clock when the ping arrived.
+    pub t1: i64,
+    /// The server's clock when it answered.
+    pub t2: i64,
+}
+
+impl Validate for SyncPong {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncMember`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncMember {
+    /// Their seat.
+    pub id: String,
+    /// `userId`
+    #[serde(rename = "userId")]
+    pub user_id: String,
+    /// `name`
+    pub name: String,
+    /// `host`
+    pub host: bool,
+    /// This is the one looking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you: Option<bool>,
+    /// `state`
+    pub state: SyncMemberState,
+    /// `rttMs`
+    #[serde(rename = "rttMs")]
+    pub rtt_ms: i64,
+}
+
+impl Validate for SyncMember {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `SyncRoomState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncRoomState {
+    /// Goes up with every change.
+    pub rev: i64,
+    /// Goes up with every command; send it back as ifSeq.
+    pub seq: i64,
+    /// What is playing. Left out for a member who may not see it.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// The place in the queue.
+    pub index: i32,
+    /// Was, or will be, the position at atMs.
+    #[serde(rename = "positionSec")]
+    pub position_sec: f64,
+    /// A server time. While playing, the position is positionSec plus the time since this, times rate; before it, positionSec.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// `paused`
+    pub paused: bool,
+    /// It wants to play and is holding for members still loading.
+    pub waiting: bool,
+    /// `rate`
+    pub rate: f64,
+}
+
+impl Validate for SyncRoomState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncRoom`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncRoom {
+    /// `id`
+    pub id: String,
+    /// The short code people type.
+    pub code: String,
+    /// `name`
+    pub name: String,
+    /// `policy`
+    pub policy: SyncPolicy,
+    /// `waitForAll`
+    #[serde(rename = "waitForAll")]
+    pub wait_for_all: bool,
+    /// The host's seat.
+    #[serde(rename = "hostId")]
+    pub host_id: String,
+    /// The viewer's seat.
+    pub you: String,
+    /// Whether the viewer may play, pause and seek.
+    #[serde(rename = "canControl")]
+    pub can_control: bool,
+    /// The viewer may not see what is playing now.
+    pub blocked: bool,
+    /// The viewer's screen time is over: the room goes on without them.
+    #[serde(rename = "timeUp")]
+    pub time_up: bool,
+    /// `members`
+    pub members: Vec<SyncMember>,
+    /// Title ids, with an empty string for one the viewer may not see.
+    pub queue: Vec<String>,
+    /// `state`
+    pub state: SyncRoomState,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+    /// How far ahead a start is set now.
+    #[serde(rename = "leadMs")]
+    pub lead_ms: i64,
+}
+
+impl Validate for SyncRoom {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.policy;
+        v.validate(&format!("{at}/policy"))?;
+
+        let v = &self.members;
+        {
+            let at = &format!("{at}/members");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
         Ok(())
     }
 }
@@ -9757,6 +10426,23 @@ impl Validate for GetPictureQuery {
     }
 }
 
+/// What `getSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetSyncRoomQuery {
+    /// The caller's seat.
+    pub member: String,
+}
+
+impl Validate for GetSyncRoomQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.member;
+        check::length(v, Some(1), Some(64), &format!("{at}/member"))?;
+
+        Ok(())
+    }
+}
+
 /// What `closeSyncRoom` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -9768,6 +10454,23 @@ pub struct CloseSyncRoomQuery {
 
 impl Validate for CloseSyncRoomQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `streamSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamSyncRoomQuery {
+    /// The caller's seat.
+    pub member: String,
+}
+
+impl Validate for StreamSyncRoomQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.member;
+        check::length(v, Some(1), Some(64), &format!("{at}/member"))?;
+
         Ok(())
     }
 }

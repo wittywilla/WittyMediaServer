@@ -2373,9 +2373,239 @@ export interface NameMark {
   text?: string
 }
 
+export interface SyncplayInfo {
+  /** Whether the server has watch parties on. */
+  enabled: boolean
+  /** Whether this profile may start one now. */
+  canStart: boolean
+  /** Whether this profile may join one now. */
+  canJoin: boolean
+  limits: SyncLimits
+  rooms: SyncListing[]
+  serverTimeMs: number
+}
+
+export interface SyncLimits {
+  /** Rooms open on the server at once. */
+  rooms: number
+  /** Rooms one account may host at once. */
+  roomsPerAccount: number
+  /** Members in one room. */
+  members: number
+  /** Titles in a queue. */
+  queue: number
+  /** Open invitations in one room, links and accounts together. */
+  invites: number
+  /** How long an invitation lasts. */
+  inviteSec: number
+  codeLength: number
+  /** The shortest time between a seat's commands, on average. */
+  commandEveryMs: number
+  /** How many commands a seat may send at once. */
+  commandBurst: number
+  /** How often a member pings. */
+  pingEverySec: number
+  /** A member not heard from this long is away and doesn't hold the room up. */
+  awaySec: number
+  /** After this long unheard the seat is given up. */
+  seatGraceSec: number
+  /** How long the room waits for members still loading. */
+  waitTimeoutSec: number
+  /** How long a room emptied by seats running out stays open. */
+  emptyCloseSec: number
+  /** The soonest a start is set ahead. */
+  minLeadMs: number
+  maxLeadMs: number
+  /** A player this close to the room is left alone. */
+  driftStillSec: number
+  /** Once nudging, a player carries on until this close. */
+  driftSettledSec: number
+  /** This far off or more, a player jumps. */
+  driftSeekSec: number
+  /** How much faster or slower a player goes to catch up or fall back. */
+  driftRate: number
+}
+
+export interface SyncListing {
+  id: string
+  name: string
+  hostName: string
+  members: number
+  /** The caller's seat, when it has one from this sign-in. */
+  memberId?: string
+  /** The account is invited, and may join by the room's id. */
+  invited?: boolean
+}
+
+/** Who may play, pause and seek: the host only, or everyone. */
+export type SyncPolicy = 'host' | 'everyone' | (string & {})
+
+/** ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now. */
+export type SyncMemberState = 'ready' | 'loading' | 'buffering' | 'lagging' | 'away' | 'blocked' | 'time-up' | (string & {})
+
+/** ready: loaded at the room's place and able to play. buffering: stalled, or still loading. */
+export type SyncPlayerState = 'ready' | 'buffering' | (string & {})
+
+export interface SyncRoomDraft {
+  /** The queue; the first plays first. */
+  items: string[]
+  /** Where in the queue to start. */
+  index?: number
+  /** Where in that title to start. */
+  positionSec?: number
+  /** Cut to 60 characters. Left out: named after the host. */
+  name?: string
+  policy?: SyncPolicy
+  /** Whether to wait for everyone to load. Yes when left out. */
+  waitForAll?: boolean
+  /** Tells apart two windows of one sign-in, each with its own seat. */
+  window?: string
+}
+
+export interface SyncJoin {
+  /** The room's code. Case, spaces and dashes don't matter. */
+  code?: string
+  /** An invitation link's secret. */
+  invite?: string
+  /** For an invited account, or one coming back to its seat. */
+  roomId?: string
+  window?: string
+}
+
+export interface SyncRoomChange {
+  member: string
+  name?: string
+  policy?: SyncPolicy
+  waitForAll?: boolean
+}
+
 export interface SyncSeat {
   /** The caller's seat in the room, as joining gave it. */
   member: string
+}
+
+export interface SyncHandOver {
+  /** The caller's seat. An administrator needs none. */
+  member?: string
+  /** The member to become host. */
+  to: string
+}
+
+export interface SyncKick {
+  /** The caller's seat. An administrator needs none. */
+  member?: string
+  /** The member whose seat is taken away. */
+  whom: string
+}
+
+export interface SyncInviteDraft {
+  member: string
+  /** Accounts to invite in their own list, besides the link. */
+  accounts?: string[]
+}
+
+export interface SyncInvite {
+  /** The invitation link's secret, for joinSyncRoom's invite. Shown only now. */
+  secret: string
+  /** When the link and the accounts' invitations run out, in server milliseconds. */
+  expiresAtMs: number
+}
+
+export interface SyncCommand {
+  member: string
+  /** play, pause, seek, next, previous, select, rate or queue. */
+  type: string
+  /** seek: where. */
+  positionSec?: number
+  /** select: the place in the queue. queue: where in the new queue to start. */
+  index?: number
+  /** rate: 0.5 to 2. */
+  rate?: number
+  /** queue: the new queue. */
+  queue?: string[]
+  /** Refuse it unless the room is still at this seq. */
+  ifSeq?: number
+}
+
+export interface SyncReport {
+  member: string
+  state: SyncPlayerState
+  /** The room's rev the player has caught up with. */
+  rev: number
+}
+
+export interface SyncPing {
+  member: string
+  /** The client's clock when it sent this, in milliseconds. */
+  t0: number
+  /** The round trip the last ping measured. */
+  rttMs?: number
+}
+
+export interface SyncPong {
+  /** The client's time, back. */
+  t0: number
+  /** The server's clock when the ping arrived. */
+  t1: number
+  /** The server's clock when it answered. */
+  t2: number
+}
+
+export interface SyncMember {
+  /** Their seat. */
+  id: string
+  userId: string
+  name: string
+  host: boolean
+  /** This is the one looking. */
+  you?: boolean
+  state: SyncMemberState
+  rttMs: number
+}
+
+export interface SyncRoomState {
+  /** Goes up with every change. */
+  rev: number
+  /** Goes up with every command; send it back as ifSeq. */
+  seq: number
+  /** What is playing. Left out for a member who may not see it. */
+  itemId?: string
+  /** The place in the queue. */
+  index: number
+  /** Was, or will be, the position at atMs. */
+  positionSec: number
+  /** A server time. While playing, the position is positionSec plus the time since this, times rate; before it, positionSec. */
+  atMs: number
+  paused: boolean
+  /** It wants to play and is holding for members still loading. */
+  waiting: boolean
+  rate: number
+}
+
+export interface SyncRoom {
+  id: string
+  /** The short code people type. */
+  code: string
+  name: string
+  policy: SyncPolicy
+  waitForAll: boolean
+  /** The host's seat. */
+  hostId: string
+  /** The viewer's seat. */
+  you: string
+  /** Whether the viewer may play, pause and seek. */
+  canControl: boolean
+  /** The viewer may not see what is playing now. */
+  blocked: boolean
+  /** The viewer's screen time is over: the room goes on without them. */
+  timeUp: boolean
+  members: SyncMember[]
+  /** Title ids, with an empty string for one the viewer may not see. */
+  queue: string[]
+  state: SyncRoomState
+  serverTimeMs: number
+  /** How far ahead a start is set now. */
+  leadMs: number
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -2804,6 +3034,32 @@ export const LIMITS = {
   NameMark: {
     text: { maxLength: 8 },
   },
+  SyncRoomDraft: {
+    items: { minItems: 1, maxItems: 200 },
+    index: { minimum: 0 },
+    name: { maxLength: 200 },
+    window: { maxLength: 64 },
+  },
+  SyncJoin: {
+    code: { maxLength: 32 },
+    invite: { maxLength: 128 },
+    roomId: { maxLength: 64 },
+    window: { maxLength: 64 },
+  },
+  SyncRoomChange: {
+    name: { maxLength: 200 },
+  },
+  SyncInviteDraft: {
+    accounts: { maxItems: 64 },
+  },
+  SyncCommand: {
+    index: { minimum: 0 },
+    queue: { maxItems: 200 },
+    ifSeq: { minimum: 0 },
+  },
+  SyncReport: {
+    rev: { minimum: 0 },
+  },
   Task: {
     percent: { minimum: 0, maximum: 100 },
   },
@@ -2968,10 +3224,22 @@ export interface GetPictureQuery {
   height: number
 }
 
+/** What `getSyncRoom` can be asked. */
+export interface GetSyncRoomQuery {
+  /** The caller's seat. */
+  member: string
+}
+
 /** What `closeSyncRoom` can be asked. */
 export interface CloseSyncRoomQuery {
   /** The caller's seat in the room. An administrator needs none. */
   member?: string
+}
+
+/** What `streamSyncRoom` can be asked. */
+export interface StreamSyncRoomQuery {
+  /** The caller's seat. */
+  member: string
 }
 
 const search = (query: object | undefined): string => {
@@ -3599,11 +3867,54 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
+/** What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations. */
+export const getSyncplay = (http: Http, options?: Options): Promise<SyncplayInfo> => http.json('GET', '/syncplay', undefined, options)
+
+/** Start a watch party with the caller as host. It starts paused, so the host can wait for people. */
+export const createSyncRoom = (http: Http, body: SyncRoomDraft, options?: Options): Promise<SyncRoom> => http.json('POST', '/syncplay/rooms', body, options)
+
+/** Take a seat in a watch party, with its code, an invitation link's secret, or its id when invited. */
+export const joinSyncRoom = (http: Http, body: SyncJoin, options?: Options): Promise<SyncRoom> => http.json('POST', '/syncplay/join', body, options)
+
+/** The room as one of its members sees it. */
+export const getSyncRoom = (http: Http, roomId: string, query: GetSyncRoomQuery, options?: Options): Promise<SyncRoom> => http.json('GET', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/** Change a room's name, who may steer it, and whether it waits for everyone. The host only. */
+export const changeSyncRoom = (http: Http, roomId: string, body: SyncRoomChange, options?: Options): Promise<SyncRoom> => http.json('PATCH', `/syncplay/rooms/${segment(roomId)}`, body, options)
+
 /** End a watch party for everyone. The host may, and so may an administrator. */
 export const closeSyncRoom = (http: Http, roomId: string, query?: CloseSyncRoomQuery, options?: Options): Promise<void> => http.none('DELETE', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
 
-/** Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty. */
+/**
+ * A seat's stream of the room, as server-sent events. Every member keeps one open while in the room.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamSyncRoomPath = (roomId: string, query: StreamSyncRoomQuery): string => `/syncplay/rooms/${segment(roomId)}/events${search(query)}`
+
+/** A seat's stream of the room, as server-sent events. Every member keeps one open while in the room. */
+export const streamSyncRoom = (http: Http, roomId: string, query: StreamSyncRoomQuery, options?: Options): Promise<Response> => http.raw('GET', streamSyncRoomPath(roomId, query), undefined, options)
+
+/** Leave a watch party and give up the seat. The room goes on without you; the last to leave ends it. */
 export const leaveSyncRoom = (http: Http, roomId: string, body: SyncSeat, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/leave`, body, options)
+
+/** Make another member the host. The host may, and so may an administrator, who needs no seat. */
+export const handOverSyncRoom = (http: Http, roomId: string, body: SyncHandOver, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/host`, body, options)
+
+/** Take a member's seat away. The host may, and so may an administrator, who needs no seat. */
+export const kickSyncMember = (http: Http, roomId: string, body: SyncKick, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/kick`, body, options)
+
+/** Invite people: an invitation link for anyone, and the accounts named, who find the room in their list. The host only. */
+export const inviteToSyncRoom = (http: Http, roomId: string, body: SyncInviteDraft, options?: Options): Promise<SyncInvite> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/invites`, body, options)
+
+/** Play, pause, seek, move in the queue, change the speed or the queue, for everyone in the room. */
+export const sendSyncCommand = (http: Http, roomId: string, body: SyncCommand, options?: Options): Promise<SyncRoom> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/commands`, body, options)
+
+/** A member's player says it is ready at the room's place, or buffering. Rate-limited per seat. */
+export const reportSyncState = (http: Http, roomId: string, body: SyncReport, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/report`, body, options)
+
+/** A member's heartbeat, and a check of the clocks: the answer's three times and the time it arrives give the offset. */
+export const pingSyncRoom = (http: Http, roomId: string, body: SyncPing, options?: Options): Promise<SyncPong> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/ping`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

@@ -87,12 +87,17 @@ async fn world(beat: Duration) -> World {
 
 /// The same, where an account may send `burst` commands at once.
 async fn world_with(beat: Duration, burst: u32) -> World {
+    world_party(beat, burst, PartyConfig::default()).await
+}
+
+/// The same, with the watch parties' numbers chosen.
+async fn world_party(beat: Duration, burst: u32, rooms: PartyConfig) -> World {
     let (remote, party) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(true)));
     let hidden_from = Arc::new(AtomicI64::new(0));
     let limits = Limits { command_burst: burst, ..Limits::default() };
     let toggles = Toggles { remote: remote.clone(), party: party.clone() };
     let titles = Titles { hidden_from: hidden_from.clone() };
-    let service = Service::with(toggles, titles, limits, PartyConfig::default(), beat, Arc::new(SystemClock));
+    let service = Service::with(toggles, titles, limits, rooms, beat, Arc::new(SystemClock));
     service.start();
     let server = Server::start_built({
         let service = service.clone();
@@ -238,6 +243,13 @@ async fn a_server_without_the_service_says_so_everywhere() {
     is(owner.send_remote_command(id, &command(json!({ "type": "pause" }))).await, 503, "unavailable");
     is(owner.close_sync_room(id, &CloseSyncRoomQuery::default()).await, 503, "unavailable");
     is(owner.leave_sync_room(id, &SyncSeat { member: "m".into() }).await, 503, "unavailable");
+    is(owner.get_syncplay().await, 503, "unavailable");
+    is(
+        owner.join_sync_room(&SyncJoin { code: Some("ABCDEF".into()), ..SyncJoin::default() }).await,
+        503,
+        "unavailable",
+    );
+    is(owner.ping_sync_room(id, &SyncPing { member: "m".into(), t0: 1.0, rtt_ms: None }).await, 503, "unavailable");
     let token = server.token("owner").await;
     for path in ["/api/v2/remote-control/devices/x/channel", "/api/v2/remote-control/events"] {
         let (status, _, text) = server.raw("GET", path, Some(token.expose()), None).await;
@@ -620,4 +632,358 @@ async fn a_watch_party_is_ended_by_its_host_or_an_administrator_and_left_by_its_
     w.party.store(false, Ordering::SeqCst);
     is(ada.close_sync_room(&room, &query(&host)).await, 403, "disabled");
     is(ada.leave_sync_room(&room, &SyncSeat { member: host }).await, 403, "disabled");
+}
+
+/// A room of these titles, as the typed client starts one.
+fn draft(items: &[&str]) -> SyncRoomDraft {
+    SyncRoomDraft {
+        items: items.iter().map(|i| (*i).to_owned()).collect(),
+        index: None,
+        position_sec: None,
+        name: None,
+        policy: None,
+        wait_for_all: None,
+        window: None,
+    }
+}
+
+fn by_code(code: &str) -> SyncJoin {
+    SyncJoin { code: Some(code.into()), ..SyncJoin::default() }
+}
+
+fn order(member: &str, kind: &str) -> SyncCommand {
+    SyncCommand {
+        member: member.into(),
+        r#type: kind.into(),
+        position_sec: None,
+        index: None,
+        rate: None,
+        queue: None,
+        if_seq: None,
+    }
+}
+
+fn seat(member: &str) -> GetSyncRoomQuery {
+    GetSyncRoomQuery { member: member.into() }
+}
+
+fn party_path(room: &SyncRoom) -> String {
+    format!("/api/v2/syncplay/rooms/{}/events?member={}", room.id, room.you)
+}
+
+/// Reads a seat's stream until the room is as `wanted` says, passing over the rooms on the way there.
+async fn until_room(stream: &mut Stream, wanted: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        let (name, data) = stream.next().await.expect("the stream ended");
+        assert_eq!(name, "room", "{data}");
+        if wanted(&data) {
+            return data;
+        }
+    }
+}
+
+/// Reads a seat's stream to its end, which must be for `reason`.
+async fn until_closed(stream: &mut Stream, reason: &str) {
+    loop {
+        let (name, data) = stream.next().await.expect("the stream ended without saying why");
+        if name == "closed" {
+            assert_eq!(data["reason"], reason);
+            assert!(stream.next().await.is_none(), "the stream went on after closed");
+            return;
+        }
+        assert_eq!(name, "room", "{data}");
+    }
+}
+
+#[tokio::test]
+async fn a_watch_party_is_started_joined_and_left_and_ends_with_its_last_member() {
+    let w = world(LONG).await;
+    let (ada, bo) = (w.server.sign_in("ada").await, w.server.sign_in("bo").await);
+    let info = ada.get_syncplay().await.unwrap();
+    assert!(info.enabled && info.can_start && info.can_join && info.rooms.is_empty());
+    assert_eq!((info.limits.members, info.limits.queue, info.limits.code_length), (16, 200, 6));
+
+    let room = ada.create_sync_room(&SyncRoomDraft { name: Some("Test night".into()), ..draft(&["7", "6"]) }).await;
+    let room = room.unwrap();
+    assert!(room.state.paused && room.host_id == room.you && room.can_control && room.members.len() == 1);
+    assert_eq!((room.name.as_str(), room.queue.clone()), ("Test night", vec!["7".to_owned(), "6".to_owned()]));
+    assert_eq!(room.state.item_id.as_deref(), Some("7"));
+    // A code is typed however it is typed.
+    let typed = format!("{}-{}", room.code[..3].to_lowercase(), &room.code[3..]);
+    let guest = bo.join_sync_room(&by_code(&typed)).await.unwrap();
+    assert!(guest.id == room.id && guest.host_id == room.you && !guest.can_control && guest.members.len() == 2);
+    // Joining again from the same sign-in is the same seat.
+    assert_eq!(bo.join_sync_room(&by_code(&room.code)).await.unwrap().you, guest.you);
+    let listed = bo.get_syncplay().await.unwrap().rooms;
+    assert!(listed.len() == 1 && listed[0].member_id.as_deref() == Some(guest.you.as_str()), "{listed:?}");
+    assert_eq!((listed[0].host_name.as_str(), listed[0].members), ("ada", 2));
+    is(bo.join_sync_room(&by_code("ZZZZZZ")).await, 404, "no_room");
+    // A room's id alone opens nothing.
+    let id = SyncJoin { room_id: Some(room.id.clone()), ..SyncJoin::default() };
+    is(w.owner.join_sync_room(&id).await, 404, "no_room");
+    is(bo.join_sync_room(&SyncJoin::default()).await, 400, "bad_request");
+
+    bo.leave_sync_room(&room.id, &SyncSeat { member: guest.you.clone() }).await.unwrap();
+    let left = ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap();
+    assert_eq!(left.members.len(), 1);
+    is(bo.get_sync_room(&room.id, &seat(&guest.you)).await, 404, "not_member");
+    // The last one out ends it.
+    ada.leave_sync_room(&room.id, &SyncSeat { member: room.you.clone() }).await.unwrap();
+    assert_eq!(w.service.party().with(|e| e.rooms()), 0);
+    is(ada.get_sync_room(&room.id, &seat(&room.you)).await, 404, "no_room");
+    is(bo.join_sync_room(&by_code(&room.code)).await, 404, "no_room");
+    assert!(ada.get_syncplay().await.unwrap().rooms.is_empty());
+}
+
+#[tokio::test]
+async fn the_hosts_play_pause_and_seek_reach_every_member_through_the_events() {
+    let w = world(LONG).await;
+    let (ada, ada_token) = login(&w.server, "ada").await;
+    let (bo, bo_token) = login(&w.server, "bo").await;
+    let draft = SyncRoomDraft { wait_for_all: Some(false), ..draft(&["7"]) };
+    let room = ada.create_sync_room(&draft).await.unwrap();
+    let guest = bo.join_sync_room(&by_code(&room.code)).await.unwrap();
+    let mut host_stream = open(&w.server, &party_path(&room), &ada_token).await.unwrap();
+    let mut guest_stream = open(&w.server, &party_path(&guest), &bo_token).await.unwrap();
+    let first = guest_stream.expect("room").await;
+    assert_eq!((first["you"].as_str(), first["state"]["itemId"].as_str()), (Some(guest.you.as_str()), Some("7")));
+    host_stream.expect("room").await;
+
+    let played = ada.send_sync_command(&room.id, &order(&room.you, "play")).await.unwrap();
+    assert!(!played.state.paused && played.state.at_ms >= played.server_time_ms, "a start is set a moment ahead");
+    for stream in [&mut host_stream, &mut guest_stream] {
+        let seen = until_room(stream, |r| r["state"]["paused"] == false).await;
+        assert_eq!(seen["state"]["seq"], played.state.seq);
+    }
+    ada.send_sync_command(&room.id, &order(&room.you, "pause")).await.unwrap();
+    for stream in [&mut host_stream, &mut guest_stream] {
+        until_room(stream, |r| r["state"]["paused"] == true).await;
+    }
+    let seek = SyncCommand { position_sec: Some(42.5), ..order(&room.you, "seek") };
+    ada.send_sync_command(&room.id, &seek).await.unwrap();
+    for stream in [&mut host_stream, &mut guest_stream] {
+        until_room(stream, |r| r["state"]["positionSec"] == 42.5).await;
+    }
+    // A guest doesn't steer a room only its host controls, nor does someone with another's seat.
+    is(bo.send_sync_command(&room.id, &order(&guest.you, "play")).await, 403, "host_only");
+    is(bo.send_sync_command(&room.id, &order(&room.you, "play")).await, 404, "not_member");
+    is(ada.send_sync_command(&room.id, &order(&room.you, "dance")).await, 400, "bad_request");
+    is(ada.send_sync_command(&room.id, &order(&room.you, "seek")).await, 400, "bad_request");
+    // With the room open to everyone, a guest may.
+    let open_to_all =
+        SyncRoomChange { member: room.you.clone(), name: None, policy: Some(SyncPolicy::Everyone), wait_for_all: None };
+    assert_eq!(ada.change_sync_room(&room.id, &open_to_all).await.unwrap().policy, SyncPolicy::Everyone);
+    let change = SyncRoomChange { member: guest.you.clone(), ..open_to_all };
+    is(bo.change_sync_room(&room.id, &change).await, 403, "not_host");
+    bo.send_sync_command(&room.id, &order(&guest.you, "play")).await.unwrap();
+    until_room(&mut host_stream, |r| r["state"]["paused"] == false).await;
+    // A player says it is ready; a ping says the server's times.
+    let report = SyncReport { member: guest.you.clone(), state: SyncPlayerState::Ready, rev: 1000 };
+    bo.report_sync_state(&room.id, &report).await.unwrap();
+    let pong = bo.ping_sync_room(&room.id, &SyncPing { member: guest.you.clone(), t0: 5.0, rtt_ms: Some(30.0) }).await;
+    let pong = pong.unwrap();
+    assert!(pong.t0 == 5.0 && pong.t1 > 0 && pong.t2 >= pong.t1, "{pong:?}");
+    // Ending the room ends every member's stream, saying so.
+    ada.close_sync_room(&room.id, &CloseSyncRoomQuery { member: Some(room.you.clone()) }).await.unwrap();
+    until_closed(&mut guest_stream, "ended").await;
+    until_closed(&mut host_stream, "ended").await;
+}
+
+#[tokio::test]
+async fn only_the_host_or_an_administrator_takes_a_seat_away_or_hands_the_room_on() {
+    let w = world(LONG).await;
+    let (ada, ada_token) = login(&w.server, "ada").await;
+    let bo = w.server.sign_in("bo").await;
+    let room = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    let guest = bo.join_sync_room(&by_code(&room.code)).await.unwrap();
+    let hand = |member: &str, to: &str| SyncHandOver { member: Some(member.into()), to: to.into() };
+    let kick = |member: &str, whom: &str| SyncKick { member: Some(member.into()), whom: whom.into() };
+
+    is(bo.kick_sync_member(&room.id, &kick(&guest.you, &room.you)).await, 403, "not_host");
+    is(bo.hand_over_sync_room(&room.id, &hand(&guest.you, &guest.you)).await, 403, "not_host");
+    // Someone else's seat is not the caller's to use.
+    is(bo.hand_over_sync_room(&room.id, &hand(&room.you, &guest.you)).await, 404, "not_member");
+    is(ada.hand_over_sync_room(&room.id, &hand(&room.you, "nobody")).await, 404, "no_member");
+    ada.hand_over_sync_room(&room.id, &hand(&room.you, &guest.you)).await.unwrap();
+    assert_eq!(bo.get_sync_room(&room.id, &seat(&guest.you)).await.unwrap().host_id, guest.you);
+    // The host it was is a guest now.
+    is(ada.kick_sync_member(&room.id, &kick(&room.you, &guest.you)).await, 403, "not_host");
+    let mut ada_stream = open(&w.server, &party_path(&room), &ada_token).await.unwrap();
+    ada_stream.expect("room").await;
+    bo.kick_sync_member(&room.id, &kick(&guest.you, &room.you)).await.unwrap();
+    until_closed(&mut ada_stream, "removed").await;
+    is(ada.get_sync_room(&room.id, &seat(&room.you)).await, 404, "not_member");
+
+    // An administrator needs no seat for either. The host's own seat isn't taken this way.
+    let back = ada.join_sync_room(&by_code(&room.code)).await.unwrap();
+    let no_seat = |to: &str| SyncHandOver { member: None, to: to.into() };
+    w.owner.hand_over_sync_room(&room.id, &no_seat(&back.you)).await.unwrap();
+    assert_eq!(ada.get_sync_room(&room.id, &seat(&back.you)).await.unwrap().host_id, back.you);
+    let whom = |whom: &str| SyncKick { member: None, whom: whom.into() };
+    is(w.owner.kick_sync_member(&room.id, &whom(&back.you)).await, 404, "no_member");
+    w.owner.kick_sync_member(&room.id, &whom(&guest.you)).await.unwrap();
+    assert_eq!(ada.get_sync_room(&room.id, &seat(&back.you)).await.unwrap().members.len(), 1);
+    // Without a seat, someone who isn't an administrator does neither.
+    is(bo.kick_sync_member(&room.id, &whom(&back.you)).await, 404, "not_member");
+    is(bo.hand_over_sync_room(&room.id, &no_seat(&back.you)).await, 404, "not_member");
+}
+
+#[tokio::test]
+async fn an_invitation_works_once_and_runs_out() {
+    let rooms = PartyConfig { invite_ttl: Duration::from_secs(1), ..PartyConfig::default() };
+    let w = world_party(LONG, 50, rooms).await;
+    let (ada, bo) = (w.server.sign_in("ada").await, w.server.sign_in("bo").await);
+    let room = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    let invite = |accounts: Option<Vec<String>>| SyncInviteDraft { member: room.you.clone(), accounts };
+    let link = |secret: &str| SyncJoin { invite: Some(secret.into()), ..SyncJoin::default() };
+
+    let made = ada.invite_to_sync_room(&room.id, &invite(None)).await.unwrap();
+    assert!(made.expires_at_ms > room.server_time_ms && made.secret.len() >= 40);
+    let seated = bo.join_sync_room(&link(&made.secret)).await.unwrap();
+    assert_eq!(seated.id, room.id);
+    is(w.owner.join_sync_room(&link(&made.secret)).await, 404, "no_room");
+    // Only the host invites.
+    let theirs = SyncInviteDraft { member: seated.you.clone(), accounts: None };
+    is(bo.invite_to_sync_room(&room.id, &theirs).await, 403, "not_host");
+
+    // An invited account finds the room in its list and joins by its id; the link runs out unused.
+    let late = ada.invite_to_sync_room(&room.id, &invite(Some(vec![w.owner_id.to_string()]))).await.unwrap();
+    let listed = w.owner.get_syncplay().await.unwrap().rooms;
+    assert!(listed.len() == 1 && listed[0].invited == Some(true) && listed[0].member_id.is_none(), "{listed:?}");
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    is(w.owner.join_sync_room(&link(&late.secret)).await, 404, "no_room");
+    assert!(w.owner.get_syncplay().await.unwrap().rooms.is_empty(), "an invitation that ran out is still listed");
+    let id = SyncJoin { room_id: Some(room.id.clone()), ..SyncJoin::default() };
+    is(w.owner.join_sync_room(&id).await, 404, "no_room");
+    // Inside its time, the account's invitation lets it in.
+    ada.invite_to_sync_room(&room.id, &invite(Some(vec![w.owner_id.to_string()]))).await.unwrap();
+    assert_eq!(w.owner.join_sync_room(&id).await.unwrap().members.len(), 3);
+    let wrong = invite(Some(vec!["someone".into()]));
+    is(ada.invite_to_sync_room(&room.id, &wrong).await, 400, "bad_request");
+}
+
+#[tokio::test]
+async fn a_kid_cant_join_a_room_playing_something_over_their_limit() {
+    let w = world(LONG).await;
+    let new =
+        NewAccount { name: "kid".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    let kid_id = w.owner.create_account(&new).await.unwrap().id;
+    let (ada, kid) = (w.server.sign_in("ada").await, w.server.sign_in("kid").await);
+    // A child's profile starts with watch parties off.
+    let room = ada.create_sync_room(&draft(&["8"])).await.unwrap();
+    is(kid.join_sync_room(&by_code(&room.code)).await, 403, "feature_off");
+    assert!(!kid.get_syncplay().await.unwrap().can_join);
+    // A parent turns them on, with an age limit and no screen time rules. Title 8 is rated above the limit, so the
+    // library hides it from the kid.
+    use witty_client_api::types::Limits as ProfileLimits;
+    let limits = ProfileLimits {
+        ages: Some(AgeLimit { age: 12, unrated: false }),
+        off: Some(vec![]),
+        time: None,
+        ..ProfileLimits::default()
+    };
+    w.owner.set_limits(&kid_id, &limits).await.unwrap();
+    w.hidden_from.store(kid_id.parse().unwrap(), Ordering::SeqCst);
+    let kid = w.server.sign_in("kid").await;
+    let refused = is(kid.join_sync_room(&by_code(&room.code)).await, 403, "cant_watch");
+    assert!(!refused.detail.unwrap_or_default().contains("Test video 8"), "it says what is playing");
+    assert_eq!(ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap().members.len(), 1);
+    // Nor does an invitation get them past it.
+    let link = ada.invite_to_sync_room(&room.id, &SyncInviteDraft { member: room.you.clone(), accounts: None });
+    let link = SyncJoin { invite: Some(link.await.unwrap().secret), ..SyncJoin::default() };
+    is(kid.join_sync_room(&link).await, 403, "cant_watch");
+    // Nor can they start one with it.
+    is(kid.create_sync_room(&draft(&["8"])).await, 403, "cant_watch");
+
+    // In a room playing something they may watch, they're blocked, and told nothing, once it moves on to that title.
+    let ok = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    let seated = kid.join_sync_room(&by_code(&ok.code)).await.unwrap();
+    assert!(!seated.blocked && seated.state.item_id.as_deref() == Some("7"));
+    let queue = SyncCommand { queue: Some(vec!["7".into(), "8".into()]), index: Some(1), ..order(&ok.you, "queue") };
+    ada.send_sync_command(&ok.id, &queue).await.unwrap();
+    let now = kid.get_sync_room(&ok.id, &seat(&seated.you)).await.unwrap();
+    assert!(now.blocked && now.state.item_id.is_none() && now.queue == vec!["7".to_owned(), String::new()], "{now:?}");
+    is(kid.send_sync_command(&ok.id, &order(&seated.you, "pause")).await, 403, "cant_watch");
+}
+
+#[tokio::test]
+async fn with_watch_parties_off_every_operation_refuses_and_every_room_ends() {
+    let w = world(Duration::from_millis(100)).await;
+    let (ada, ada_token) = login(&w.server, "ada").await;
+    let room = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    let mut stream = open(&w.server, &party_path(&room), &ada_token).await.unwrap();
+    stream.expect("room").await;
+
+    w.party.store(false, Ordering::SeqCst);
+    until_closed(&mut stream, "disabled").await;
+    assert_eq!(w.service.party().with(|e| e.rooms()), 0, "a room outlived the switch");
+    let off = ada.get_syncplay().await.unwrap();
+    assert!(!off.enabled && !off.can_start && !off.can_join && off.rooms.is_empty());
+    let (id, me) = (room.id.as_str(), room.you.clone());
+    is(ada.create_sync_room(&draft(&["7"])).await, 403, "disabled");
+    is(ada.join_sync_room(&by_code(&room.code)).await, 403, "disabled");
+    is(ada.get_sync_room(id, &seat(&me)).await, 403, "disabled");
+    let change = SyncRoomChange { member: me.clone(), name: Some("x".into()), policy: None, wait_for_all: None };
+    is(ada.change_sync_room(id, &change).await, 403, "disabled");
+    is(ada.close_sync_room(id, &CloseSyncRoomQuery { member: Some(me.clone()) }).await, 403, "disabled");
+    is(ada.leave_sync_room(id, &SyncSeat { member: me.clone() }).await, 403, "disabled");
+    is(ada.hand_over_sync_room(id, &SyncHandOver { member: Some(me.clone()), to: me.clone() }).await, 403, "disabled");
+    is(ada.kick_sync_member(id, &SyncKick { member: Some(me.clone()), whom: me.clone() }).await, 403, "disabled");
+    let invite = SyncInviteDraft { member: me.clone(), accounts: None };
+    is(ada.invite_to_sync_room(id, &invite).await, 403, "disabled");
+    is(ada.send_sync_command(id, &order(&me, "play")).await, 403, "disabled");
+    let report = SyncReport { member: me.clone(), state: SyncPlayerState::Ready, rev: 1 };
+    is(ada.report_sync_state(id, &report).await, 403, "disabled");
+    is(ada.ping_sync_room(id, &SyncPing { member: me.clone(), t0: 1.0, rtt_ms: None }).await, 403, "disabled");
+    let (status, problem) = open(&w.server, &party_path(&room), &ada_token).await.err().unwrap();
+    assert_eq!((status, problem["code"].as_str()), (StatusCode::FORBIDDEN, Some("disabled")));
+
+    // On again, it all works.
+    w.party.store(true, Ordering::SeqCst);
+    ada.create_sync_room(&draft(&["7"])).await.unwrap();
+}
+
+#[tokio::test]
+async fn rooms_members_commands_and_tries_are_limited() {
+    let rooms = PartyConfig { max_rooms: 3, max_members: 2, ..PartyConfig::default() };
+    let w = world_party(LONG, 50, rooms).await;
+    let (ada, bo) = (w.server.sign_in("ada").await, w.server.sign_in("bo").await);
+    // Two rooms an account, and three on the server.
+    let room = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    is(ada.create_sync_room(&draft(&["7"])).await, 429, "too_many");
+    bo.create_sync_room(&draft(&["7"])).await.unwrap();
+    is(w.owner.create_sync_room(&draft(&["7"])).await, 429, "too_many");
+    // Two in a room.
+    bo.join_sync_room(&by_code(&room.code)).await.unwrap();
+    is(w.owner.join_sync_room(&by_code(&room.code)).await, 409, "full");
+
+    // A seat's commands: a dozen at once, then a few a second. However slowly the requests go, a burst is cut short.
+    let path = format!("/api/v2/syncplay/rooms/{}/commands", room.id);
+    let body = serde_json::to_string(&order(&room.you, "pause")).unwrap();
+    let token = w.server.token("ada").await;
+    let mut taken = 0;
+    let refused = loop {
+        let (status, headers, text) = post(&w.server, &token, &path, "application/json", &body).await;
+        if status != StatusCode::OK {
+            break (status, headers, text);
+        }
+        taken += 1;
+        assert!(taken < 40, "a flood of commands was never cut short");
+    };
+    let (status, headers, text) = refused;
+    assert!(taken >= 12, "only {taken} commands were taken");
+    assert_eq!((status, headers["retry-after"].to_str().unwrap()), (StatusCode::TOO_MANY_REQUESTS, "1"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["code"], "too_fast");
+
+    // An account's tries at codes and links: ten, then it must wait, right or wrong.
+    for n in 0..10 {
+        is(ada.join_sync_room(&by_code(&format!("ZZZZZ{n}"))).await, 404, "no_room");
+    }
+    let slow = is(ada.join_sync_room(&by_code(&room.code)).await, 429, "too_fast");
+    assert!(slow.detail.is_some());
+    // A message too big is refused before anything reads it.
+    let big = format!(r#"{{"member":"{}","type":"queue","queue":["{}"]}}"#, room.you, "7".repeat(9000));
+    let (status, _, _) = post(&w.server, &token, &path, "application/json", &big).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }

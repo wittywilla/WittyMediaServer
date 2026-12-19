@@ -182,7 +182,7 @@ impl App {
     }
 
     /// Where a module reads the files sent for its commands, for the host route that serves them.
-    pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::ModuleUploads> {
+    pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::UploadReader> {
         std::sync::Arc::new(self.uploads.clone())
     }
 

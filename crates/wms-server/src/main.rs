@@ -278,6 +278,8 @@ async fn start(
     let counted = core.clone();
     let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
     if let Some(m) = modules.clone() {
+        // The files sent for modules' commands are read from the upload store.
+        m.uploads(app.module_uploads());
         app = app.modules(m);
     }
     if let Some(updater) = updater {

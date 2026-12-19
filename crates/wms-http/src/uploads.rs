@@ -29,7 +29,7 @@ use wms_api::{
     Host, OPERATIONS, Problem,
     rt::{DRAIN_MOST, Upload},
 };
-use wms_modules::{ModuleUploads, UploadMeta};
+use wms_modules::{UploadMeta, UploadReader};
 
 use crate::App;
 
@@ -137,12 +137,12 @@ impl Uploads {
         NamedTempFile::new_in(dir).map_err(Refused::Io)
     }
 
-    /// Keeps a written file for its command, and answers its ticket. `meta`'s length is what the file holds.
+    /// Keeps a written file for its command, and answers its ticket. `meta`'s size is what the file holds.
     pub fn keep(&self, account: i64, op: &str, file: NamedTempFile, mut meta: UploadMeta) -> Result<String, Refused> {
         let mut bytes = [0u8; 24];
         getrandom::fill(&mut bytes).map_err(|e| Refused::Io(std::io::Error::other(e.to_string())))?;
         let ticket: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        meta.length = file.as_file().metadata().map_or(0, |m| m.len());
+        meta.size = file.as_file().metadata().map_or(0, |m| m.len());
         let mut s = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         let now = self.now();
         s.waiting.retain(|_, w| w.until > now);
@@ -171,10 +171,10 @@ impl Uploads {
             let w = s.waiting.get_mut(ticket)?;
             w.taken = true;
             w.module.clone_from(&module);
-            (None, w.file.path().to_owned(), w.meta.length)
+            (None, w.file.path().to_owned(), w.meta.size)
         } else {
             let w = s.waiting.remove(ticket)?;
-            (Some(w.file), PathBuf::new(), w.meta.length)
+            (Some(w.file), PathBuf::new(), w.meta.size)
         };
         let path = own.as_ref().map_or(path, |f| f.path().to_owned());
         Some(Taken { uploads: self.clone(), ticket: ticket.to_owned(), module, own, path, size })
@@ -215,7 +215,7 @@ impl Uploads {
     }
 }
 
-impl ModuleUploads for Uploads {
+impl UploadReader for Uploads {
     fn open_for_module(&self, module: &str, id: &str) -> Option<(File, UploadMeta)> {
         Uploads::open_for_module(self, module, id)
     }
@@ -326,7 +326,7 @@ impl App {
         out.flush().await.map_err(|e| Problem::internal(&e))?;
         drop(out);
         let name = parts.headers.get(header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).map(name_in);
-        let meta = UploadMeta { content_type: upload.kind.clone(), length: 0, file_name: name.unwrap_or_default() };
+        let meta = UploadMeta { content_type: upload.kind.clone(), size: 0, name: name.unwrap_or_default() };
         let ticket = self.uploads.keep(account, &offered.op, file, meta).map_err(refused)?;
         let json = serde_json::json!({ "upload": ticket });
         let mut answer = (StatusCode::CREATED, json.to_string()).into_response();
@@ -377,7 +377,7 @@ mod tests {
     use std::io::{Read, Write};
 
     fn meta() -> UploadMeta {
-        UploadMeta { content_type: "image/png".into(), length: 0, file_name: "a.png".into() }
+        UploadMeta { content_type: "image/png".into(), size: 0, name: "a.png".into() }
     }
 
     /// A sent file with `text` in it, kept for `op`.
@@ -403,7 +403,7 @@ mod tests {
         assert!(uploads.take(1, "pics:add", &ticket).is_none(), "still only once");
         let (file, info) = uploads.open_for_module("pics", &ticket).unwrap();
         assert_eq!(read(file), "picture");
-        assert_eq!(info, UploadMeta { length: 7, ..meta() });
+        assert_eq!(info, UploadMeta { size: 7, ..meta() });
         assert!(uploads.open_for_module("other", &ticket).is_none(), "another module can't");
         assert!(uploads.open_for_module("pics", "nonsense").is_none(), "an id nobody has");
         drop(taken);

@@ -1,0 +1,1696 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The scan job over a real database and real folders. Big files are sparse (nothing is read from them); the one test
+//! that probes makes a silent clip with the system FFmpeg and skips without it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use wms_core::{Core, LibraryDraft, LibraryKind};
+use wms_db::Db;
+use wms_library::{
+    Library, ModuleFile, ModuleInfo, ModuleItem, ScanConfig, ScanHooks, ScanMode, ScanModules, Scanner, Started, State,
+};
+
+const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+
+#[derive(Default)]
+struct Rec {
+    described: Mutex<Vec<(Vec<i64>, bool)>>,
+    finished: Mutex<u32>,
+}
+
+struct Hook(Arc<Rec>);
+
+impl ScanHooks for Hook {
+    async fn describe(&self, _library: i64, items: Vec<i64>, full: bool) {
+        self.0.described.lock().unwrap().push((items, full));
+    }
+    async fn finished(&self, _library: i64) {
+        *self.0.finished.lock().unwrap() += 1;
+    }
+}
+
+struct World {
+    dir: tempfile::TempDir,
+    db: Db,
+    core: Core,
+    library: Library,
+    rec: Arc<Rec>,
+    admin: wms_core::Viewer,
+}
+
+async fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("data")).unwrap();
+    let core = Core::new(db.clone()).await.unwrap();
+    let signed =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let admin = core.viewer(&signed.token).await.unwrap().unwrap();
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
+    World { dir, db, core, library, rec: Arc::new(Rec::default()), admin }
+}
+
+impl World {
+    fn scanner(&self, cfg: ScanConfig) -> Scanner {
+        Scanner::new(self.library.clone(), Hook(Arc::clone(&self.rec)), cfg)
+    }
+
+    fn folder(&self, name: &str) -> PathBuf {
+        let p = self.dir.path().join(name);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    async fn add(&self, kind: LibraryKind, folders: &[&Path]) -> i64 {
+        let folders = folders.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        self.core.create_library(LibraryDraft { name: "Lib".into(), kind, folders }).await.unwrap().id
+    }
+
+    async fn exec(&self, sql: String) {
+        self.db
+            .write(move |tx| {
+                tx.execute_batch(&sql)?;
+                Ok::<_, wms_library::Error>(())
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn rows(&self, sql: &'static str) -> Vec<Vec<String>> {
+        self.db
+            .read(move |c| {
+                let mut q = c.prepare(sql)?;
+                let n = q.column_count();
+                let rows = q.query_map([], |r| {
+                    (0..n)
+                        .map(|i| {
+                            r.get::<_, wms_db::rusqlite::types::Value>(i).map(|v| match v {
+                                wms_db::rusqlite::types::Value::Text(t) => t,
+                                wms_db::rusqlite::types::Value::Integer(i) => i.to_string(),
+                                wms_db::rusqlite::types::Value::Null => "-".into(),
+                                other => format!("{other:?}"),
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                })?;
+                Ok::<_, wms_library::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+            .unwrap()
+    }
+}
+
+/// A file of this size that holds nothing (sparse, so the disk isn't used).
+fn big(path: &Path, bytes: u64) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let f = std::fs::File::create(path).unwrap();
+    f.set_len(bytes).unwrap();
+}
+
+async fn scan(s: &Scanner, library: i64, mode: ScanMode) {
+    assert_eq!(s.start(library, mode).await.unwrap(), Started::Started);
+    wait(s, library).await;
+}
+
+async fn wait(s: &Scanner, library: i64) {
+    for _ in 0..1500 {
+        if !s.running(library) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the scan never ended");
+}
+
+const MB6: u64 = 6 << 20;
+
+#[tokio::test]
+async fn a_film_library_is_scanned_and_unchanged_files_are_left_alone() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("The Paper Lantern (2011)/The Paper Lantern (2011).mkv"), MB6);
+    big(&root.join("The Paper Lantern (2011)/Sample-Lantern.mkv"), MB6);
+    big(&root.join("Quiet Pier (1987)/movie.mkv"), 1000); // under 5 MB: a sample
+    big(&root.join("Quiet Pier (1987)/._movie.mkv"), MB6); // a Mac companion file
+    big(&root.join("Quiet Pier (1987)/pier.wms-converted.mkv"), MB6); // a converted copy
+    big(&root.join(".hidden/Hidden (2001).mkv"), MB6);
+    big(&root.join("extras/Bonus (2002).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT kind, title, year, sort_title FROM items ORDER BY id").await;
+    assert_eq!(rows, vec![vec!["movie", "The Paper Lantern", "2011", "Paper Lantern"]]);
+    // New items were handed to be described, and the scan said it was over.
+    assert_eq!(w.rec.described.lock().unwrap().len(), 1);
+    assert_eq!(*w.rec.finished.lock().unwrap(), 1);
+    let updated = w.rows("SELECT updated_at FROM items").await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT updated_at FROM items").await, updated, "an unchanged file is not saved again");
+    assert_eq!(w.rec.described.lock().unwrap().len(), 1, "nothing new, nothing to describe");
+    // A full rescan reads again and describes everything.
+    let read = w.rows("SELECT read_at FROM media_files").await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    scan(&s, id, ScanMode::Full).await;
+    assert_ne!(w.rows("SELECT read_at FROM media_files").await, read, "a full rescan reads every file again");
+    let d = w.rec.described.lock().unwrap().clone();
+    assert_eq!(d.len(), 2);
+    assert!(d[1].1, "the describe was a full one");
+    let all: Vec<String> = w.rows("SELECT id FROM items").await.into_iter().flatten().collect();
+    let told: Vec<String> = d[1].0.iter().map(ToString::to_string).collect();
+    assert_eq!(told, all, "every title is described again, not only the new ones");
+    assert_eq!(s.status(id).state, State::Idle);
+}
+
+#[tokio::test]
+async fn what_has_gone_is_kept_as_missing_and_comes_back() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    big(&root.join("B Film (2001).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    std::fs::rename(root.join("B Film (2001).mkv"), w.dir.path().join("B.tmp")).unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, missing FROM items ORDER BY title").await;
+    assert_eq!(rows, vec![vec!["A Film", "0"], vec!["B Film", "1"]]);
+    std::fs::rename(w.dir.path().join("B.tmp"), root.join("B Film (2001).mkv")).unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT missing FROM items").await, vec![vec!["0"], vec!["0"]]);
+}
+
+#[tokio::test]
+async fn a_folder_that_is_away_keeps_its_items() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&root).unwrap(); // an unmounted drive reads as an empty folder
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT missing FROM items").await, vec![vec!["0"]]);
+    let st = s.status(id);
+    assert!(st.problems.iter().any(|p| p.message.contains("empty or can't be reached")), "{st:?}");
+}
+
+#[tokio::test]
+async fn split_films_extras_and_moved_files() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Film (2004)/Film (2004) CD1.avi"), MB6);
+    big(&root.join("Film (2004)/Film (2004) CD2.avi"), MB6);
+    big(&root.join("Film (2004)/Trailers/teaser.mkv"), MB6);
+    big(&root.join("Film (2004)/Film (2004)-featurette.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let films = w.rows("SELECT id, title, (SELECT count(*) FROM media_files m WHERE m.item_id = items.id) FROM items WHERE kind = 'movie'").await;
+    assert_eq!(films.len(), 1, "{films:?}");
+    assert_eq!(films[0][2], "2", "two parts of one film");
+    let extras = w
+        .rows("SELECT parent_id, json_extract(extra, '$.extraType') FROM items WHERE kind = 'extra' ORDER BY id")
+        .await;
+    assert_eq!(extras.len(), 2, "{extras:?}");
+    assert!(extras.iter().all(|e| e[0] == films[0][0]), "both go with the film: {extras:?}");
+    // A moved file keeps its item.
+    let before =
+        w.rows("SELECT id FROM items WHERE kind = 'extra' AND json_extract(extra, '$.extraType') = 'trailer'").await;
+    std::fs::create_dir_all(root.join("Film (2004)/Featurettes")).unwrap();
+    std::fs::rename(root.join("Film (2004)/Trailers/teaser.mkv"), root.join("Film (2004)/Trailers/teaser2.mkv"))
+        .unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    let after = w.rows("SELECT id FROM items WHERE kind = 'extra' AND json_extract(extra, '$.extraType') = 'trailer' AND missing = 0").await;
+    assert_eq!(before, after);
+}
+
+#[tokio::test]
+async fn shows_hold_seasons_and_episodes() {
+    let w = world().await;
+    let root = w.folder("shows");
+    for f in [
+        "Harbour Lights (2002)/Season 1/Harbour Lights - S01E01 - Arrival.mkv",
+        "Harbour Lights (2002)/Season 1/Harbour Lights - S01E02-E03 - Tides.mkv",
+        "Harbour Lights (2002)/Season 2/Harbour Lights - S02E01.mkv",
+        "Harbour Lights (2002)/Specials/Harbour Lights - S00E01 - Extra.mkv",
+    ] {
+        big(&root.join(f), MB6);
+    }
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT kind, title, number, number_end FROM items ORDER BY kind, number, id").await;
+    assert!(rows.contains(&vec!["show".into(), "Harbour Lights".into(), "-".into(), "-".into()]), "{rows:?}");
+    assert!(rows.contains(&vec!["episode".into(), "Tides".into(), "2".into(), "3".into()]), "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r[0] == "season").count(), 3);
+    // The tree: every episode is under a season, every season under the show.
+    assert_eq!(w.rows("SELECT count(*) FROM items e JOIN items s ON s.id = e.parent_id JOIN items sh ON sh.id = s.parent_id WHERE e.kind = 'episode' AND sh.kind = 'show'").await, vec![vec!["4"]]);
+    // A show with no episodes left is missing too.
+    std::fs::remove_dir_all(root.join("Harbour Lights (2002)/Season 2")).unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT missing FROM items WHERE kind = 'season' AND number = 2").await, vec![vec!["1"]]);
+    assert_eq!(w.rows("SELECT missing FROM items WHERE kind = 'show'").await, vec![vec!["0"]]);
+    std::fs::remove_dir_all(root.join("Harbour Lights (2002)")).unwrap();
+    big(&root.join("Other (2010)/Season 1/Other - S01E01.mkv"), MB6);
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(
+        w.rows("SELECT missing FROM items WHERE kind = 'show' AND title = 'Harbour Lights'").await,
+        vec![vec!["1"]]
+    );
+}
+
+#[tokio::test]
+async fn music_albums_artists_and_playlists() {
+    let w = world().await;
+    let root = w.folder("music");
+    // No tags: names and folders say what the songs are.
+    for f in [
+        "Ada Lowe/First Light/01 Dawn.mp3",
+        "Ada Lowe/First Light/02 Noon.mp3",
+        "ada lowe/Second/01 Dusk.mp3",
+        "Compilation/01 One.mp3",
+        "Compilation/02 Two.mp3",
+    ] {
+        big(&root.join(f), 4096);
+    }
+    std::fs::write(
+        root.join("Mix.m3u"),
+        "Ada Lowe/First Light/02 Noon.mp3\nhttp://example.test/x.mp3\n../outside.mp3\nada lowe/Second/01 Dusk.mp3\n",
+    )
+    .unwrap();
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let artists = w.rows("SELECT title FROM items WHERE kind = 'artist' ORDER BY title COLLATE NOCASE").await;
+    assert_eq!(
+        artists.iter().filter(|a| a[0].eq_ignore_ascii_case("ada lowe")).count(),
+        1,
+        "differing only in case: one artist: {artists:?}"
+    );
+    assert_eq!(w.rows("SELECT count(*) FROM items WHERE kind = 'track'").await, vec![vec!["5"]]);
+    let one =
+        w.rows("SELECT title, number, album, album_artist FROM items WHERE kind = 'track' AND title = 'Noon'").await;
+    assert_eq!(one, vec![vec!["Noon", "2", "First Light", "Ada Lowe"]]);
+    // The playlist names only songs in the library, in order.
+    let songs =
+        w.rows("SELECT t.title FROM playlist_songs p JOIN items t ON t.id = p.item_id ORDER BY p.position").await;
+    assert_eq!(songs, vec![vec!["Noon"], vec!["Dusk"]]);
+}
+
+#[tokio::test]
+async fn one_album_folder_is_one_album_even_when_tags_split_it() {
+    let w = world().await;
+    let root = w.folder("music");
+    // Three songs in one folder, named "Moon River", and a stem that isn't a song.
+    for f in ["Dan Vale/Moon River/01 A.mp3", "Dan Vale/Moon River/02 B.mp3", "Dan Vale/Moon River/03 C.mp3"] {
+        big(&root.join(f), 4096);
+    }
+    big(&root.join("Dan Vale/Moon River/01 A.vocals.mp3"), 4096);
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    // Split the album the way different tags would.
+    w.db.write(|tx| {
+        tx.execute("UPDATE items SET album = 'moon river ' WHERE kind = 'track' AND title = 'B'", [])?;
+        tx.execute("UPDATE items SET album_artist = 'Someone Else' WHERE kind = 'track' AND title = 'C'", [])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        w.rows("SELECT count(*) FROM items WHERE kind = 'track'").await,
+        vec![vec!["3"]],
+        "the stem isn't a song"
+    );
+    scan(&s, id, ScanMode::Full).await;
+    let albums = w.rows("SELECT count(DISTINCT parent_id) FROM items WHERE kind = 'track' AND missing = 0").await;
+    assert_eq!(albums, vec![vec!["1"]]);
+}
+
+#[tokio::test]
+async fn photos_pair_a_raw_with_its_jpeg() {
+    let w = world().await;
+    let root = w.folder("photos");
+    for f in ["2020/IMG_1.jpg", "2020/IMG_1.CR2", "2020/IMG_2.jpg", "2020/IMG_2.mov", "2020/solo.png"] {
+        big(&root.join(f), 2048);
+    }
+    let id = w.add(LibraryKind::Photos, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, kind, (SELECT count(*) FROM media_files m WHERE m.item_id = items.id), json_extract(extra, '$.pair') FROM items ORDER BY title").await;
+    assert_eq!(
+        rows,
+        vec![
+            vec!["IMG_1", "photo", "2", "raw"],
+            vec!["IMG_2", "photo", "2", "motion"],
+            vec!["solo", "photo", "1", "-"],
+        ]
+    );
+}
+
+#[tokio::test]
+async fn books_in_several_formats_are_one_book() {
+    let w = world().await;
+    let root = w.folder("books");
+    let stem = "Paper Lanterns - Night Market 145 (2023) (Digital)";
+    for n in [".cbz", ".epub", ".pdf", "_lcp.epub", "_jp2.zip", "_djvu.txt"] {
+        big(&root.join("Paper Lanterns (Manga)").join(format!("{stem}{n}")), 100);
+    }
+    big(&root.join("Moby.epub"), 100);
+    let id = w.add(LibraryKind::Books, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT kind, title, number, json_extract(extra, '$.format') FROM items ORDER BY title").await;
+    assert_eq!(
+        rows,
+        vec![vec!["book", "Moby", "-", "epub"], vec!["comic", "Paper Lanterns - Night Market", "145", "cbz"]]
+    );
+}
+
+#[tokio::test]
+async fn creator_videos_know_their_creator() {
+    let w = world().await;
+    let root = w.folder("channel");
+    big(&root.join("Maker/Series/A Day Out [abc123XYZ_-].mp4"), 2000);
+    big(&root.join("Maker/Solo.mp4"), 2000);
+    let id = w.add(LibraryKind::Channels, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, artist, album FROM items ORDER BY title").await;
+    assert_eq!(rows, vec![vec!["A Day Out", "Maker", "Series"], vec!["Solo", "Maker", "-"]]);
+}
+
+#[tokio::test]
+async fn commercials_keep_small_files_and_stay_hidden() {
+    let w = world().await;
+    let root = w.folder("ads");
+    big(&root.join("2000 Hearthside Sale.mp4"), 2000);
+    let id = w.add(LibraryKind::Commercials, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title, year, hidden FROM items").await, vec![vec!["2000 Hearthside Sale", "2000", "1"]]);
+}
+
+#[tokio::test]
+async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
+    let w = world().await;
+    let root = w.folder("discs");
+    big(&root.join("Film (1999)/video_ts/VIDEO_TS.IFO"), 2000);
+    big(&root.join("Film (1999)/VIDEO_TS/VTS_01_1.VOB"), MB6);
+    big(&root.join("Notes/data.iso"), 100_000);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, json_extract(extra, '$.disc.format') FROM items").await;
+    assert_eq!(rows, vec![vec!["Film", "dvd-folder"]], "{rows:?}");
+}
+
+#[tokio::test]
+async fn a_read_only_library_is_scanned_and_nothing_is_written_beside_its_media() {
+    // LIB-001: read-only does not skip the scan (only a rig, which is the WittyRigs module's, is skipped): what the
+    // scan finds is kept, and no file is written into the library's folders.
+    let w = world().await;
+    let root = w.folder("locked");
+    big(&root.join("Film (1999).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    w.library.set_switch(id, "readOnly", true).await.unwrap();
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items WHERE kind = 'movie'").await, vec![vec!["Film"]]);
+    let files: Vec<String> =
+        std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(files, vec!["Film (1999).mkv"], "nothing was written beside the media");
+}
+
+#[tokio::test]
+async fn a_disc_in_a_shows_library_is_one_disc_with_its_menus_and_no_episodes() {
+    // LIB-100: a series on DVD is a disc, not episodes.
+    let w = world().await;
+    let root = w.folder("series");
+    big(&root.join("Harbour Nights S01/VIDEO_TS/VIDEO_TS.IFO"), 2000);
+    big(&root.join("Harbour Nights S01/VIDEO_TS/VTS_01_1.VOB"), MB6);
+    big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let discs = w.rows("SELECT kind, json_extract(extra, '$.disc.format') FROM items WHERE json_extract(extra, '$.disc.format') IS NOT NULL").await;
+    assert_eq!(discs.len(), 1, "{discs:?}");
+    assert_eq!(discs[0][1], "dvd-folder");
+    assert_ne!(discs[0][0], "episode", "the disc is not an episode");
+    let episodes = w.rows("SELECT count(*) FROM items WHERE kind = 'episode'").await;
+    assert_eq!(episodes, vec![vec!["1"]], "only the loose file is an episode");
+}
+
+#[tokio::test]
+async fn videos_copied_from_a_disc_take_the_discs_remote() {
+    // LIB-023: a VOB or M2TS copied out of a disc's folders, or a rip named for its disc, keeps the disc's kind so
+    // players give it that disc's remote. A VIDEO_TS or BDMV folder that isn't a whole disc is no disc (LIB-021).
+    let w = world().await;
+    let root = w.folder("copies");
+    big(&root.join("Film (1999)/VTS_01_1.VOB"), MB6);
+    big(&root.join("Other (2004)/00001.m2ts"), MB6);
+    big(&root.join("Third (2008) BluRay.mkv"), MB6);
+    big(&root.join("Plain (2010).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let mut rows = w.rows("SELECT title, coalesce(json_extract(extra, '$.discSource'), '-') FROM items").await;
+    rows.sort();
+    assert_eq!(
+        rows,
+        vec![vec!["Film", "dvd"], vec!["Other", "bluray"], vec!["Plain", "-"], vec!["Third", "bluray"]],
+        "{rows:?}"
+    );
+}
+
+#[tokio::test]
+async fn pause_stops_at_the_next_file_and_cancel_ends_it() {
+    let w = world().await;
+    let root = w.folder("films");
+    for i in 0..40 {
+        big(&root.join(format!("Film {i:02} (2000).mkv")), MB6);
+    }
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    // While anyone is being served the scan waits; with this it can be paused first.
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let b = Arc::clone(&busy);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || b.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::Started);
+    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::AlreadyRunning);
+    assert!(s.pause(id));
+    busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(s.status(id).state, State::Paused);
+    assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["0"]], "paused before the first file");
+    assert!(s.resume(id));
+    assert!(s.cancel(id));
+    wait(&s, id).await;
+    let st = s.status(id);
+    assert!(st.result.unwrap().contains("cancelled"));
+    assert!(w.rows("SELECT * FROM library_scans").await.is_empty(), "a cancelled scan is over");
+}
+
+#[tokio::test]
+async fn a_scan_waits_for_people_being_served_but_not_for_ever() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let a = Arc::clone(&asked);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || {
+            a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        }),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_millis(100),
+        ..ScanConfig::default()
+    });
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["1"]], "it went through in the end");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) >= 10, "it looked again and again while they were served");
+}
+
+#[tokio::test]
+async fn a_paused_scan_lets_another_library_have_its_turn() {
+    let w = world().await;
+    let (one, two) = (w.folder("one"), w.folder("two"));
+    for i in 0..5 {
+        big(&one.join(format!("First {i} (2000).mkv")), MB6);
+    }
+    big(&two.join("Second (2001).mkv"), MB6);
+    let first = w.add(LibraryKind::Movies, &[&one]).await;
+    let second = w.add(LibraryKind::Movies, &[&two]).await;
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let b = Arc::clone(&busy);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || b.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_secs(60),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(first, ScanMode::Changes).await.unwrap(), Started::Started);
+    assert!(s.pause(first));
+    busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(s.status(first).state, State::Paused);
+    // The paused scan gave up its turn, so the other library is scanned meanwhile.
+    scan(&s, second, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Second"]]);
+    assert_eq!(s.status(first).state, State::Paused);
+    assert!(s.cancel(first));
+    wait(&s, first).await;
+}
+
+#[tokio::test]
+async fn sound_formats_are_filled_for_old_titles_two_hundred_to_a_scan() {
+    let w = world().await;
+    let root = w.folder("films");
+    for i in 0..205 {
+        big(&root.join(format!("Film {i:03} (2000).mkv")), MB6);
+    }
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    // As if scanned before sound formats were kept: probed, with no format.
+    let probe =
+        r#"{"container":"matroska,webm","streams":[{"index":1,"kind":"audio","codec":"ac3","audio":{"channels":6}}]}"#;
+    w.exec(format!("UPDATE media_files SET probe = '{probe}'")).await;
+    w.exec("UPDATE items SET extra = json_set(extra, '$.container', 'matroska')".into()).await;
+    scan(&s, id, ScanMode::Changes).await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
+    assert_eq!(filled, vec![vec!["200"]], "no more than two hundred in one scan");
+    scan(&s, id, ScanMode::Changes).await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
+    assert_eq!(filled, vec![vec!["205"]], "the rest wait for the next scan");
+}
+
+#[tokio::test]
+async fn one_library_is_scanned_at_a_time_and_the_next_waits_its_turn() {
+    let w = world().await;
+    let (one, two) = (w.folder("one"), w.folder("two"));
+    big(&one.join("First (2000).mkv"), MB6);
+    big(&two.join("Second (2001).mkv"), MB6);
+    let first = w.add(LibraryKind::Movies, &[&one]).await;
+    let second = w.add(LibraryKind::Movies, &[&two]).await;
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let b = Arc::clone(&busy);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || b.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        busy_max: Duration::from_secs(60),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(first, ScanMode::Changes).await.unwrap(), Started::Started);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.start(second, ScanMode::Changes).await.unwrap(), Started::Started);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.status(second).state, State::Queued, "the second waits for the first");
+    busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    wait(&s, first).await;
+    wait(&s, second).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["2"]]);
+}
+
+/// Made-up sound at the rate the listener uses: notes that change twice a second, or noise.
+fn tone(seed: u64, sec: f64, notes: bool) -> Vec<i16> {
+    let rate = 5512usize;
+    let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut freqs = [0.0f64; 4];
+    (0..(sec * rate as f64) as usize)
+        .map(|i| {
+            if notes && i % (rate / 2) == 0 {
+                for f in &mut freqs {
+                    *f = 300.0 * 2f64.powf(next() * 2.7);
+                }
+            }
+            let t = i as f64 / rate as f64;
+            let v = if notes {
+                freqs.iter().enumerate().map(|(k, f)| (2.0 * std::f64::consts::PI * f * t).sin() / (k + 1) as f64).sum()
+            } else {
+                (next() * 2.0 - 1.0) * 0.5
+            };
+            (v * 6000.0).clamp(-32768.0, 32767.0) as i16
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once() {
+    let w = world().await;
+    let root = w.folder("shows");
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    // A fake FFmpeg that "decodes" two episodes into sound made here: both open with the same theme.
+    let bin = w.folder("bin");
+    let bytes = |parts: Vec<Vec<i16>>| -> Vec<u8> { parts.into_iter().flatten().flat_map(i16::to_le_bytes).collect() };
+    let theme = tone(1, 30.0, true);
+    std::fs::write(bin.join("a.pcm"), bytes(vec![tone(10, 8.0, false), theme.clone(), tone(11, 20.0, false)])).unwrap();
+    std::fs::write(bin.join("b.pcm"), bytes(vec![tone(20, 14.0, false), theme, tone(21, 10.0, false)])).unwrap();
+    let script = bin.join("ffmpeg");
+    wms_media::proc::write_program(
+        &script,
+        &format!(
+            "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in\n*/a.mkv) cat {d}/a.pcm; exit 0;;\n*/b.mkv) cat {d}/b.pcm; exit 0;;\nesac; done\nexit 1\n",
+            d = bin.display()
+        ),
+    )
+    .unwrap();
+    let sql = format!(
+        "INSERT INTO items (id, library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at) VALUES
+           (100, {id}, NULL, 'show', 'show', 'A Show', 'a show', NULL, 1, 1),
+           (101, {id}, 100, 'season', 'season1', 'Season 1', 'season 1', 1, 1, 1),
+           (102, {id}, 101, 'episode', 'e1', 'One', 'one', 1, 1, 1),
+           (103, {id}, 101, 'episode', 'e2', 'Two', 'two', 2, 1, 1);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES
+           (102, 0, '{r}/a.mkv', 1, 1), (103, 0, '{r}/b.mkv', 1, 1);",
+        r = root.display()
+    );
+    w.exec(sql).await;
+    let lib = w.library.clone();
+    assert_eq!(lib.shows_to_listen(id).await.unwrap(), vec![100]);
+    assert_eq!(lib.listenable(100, None).await.unwrap(), (2, 1));
+    let run =
+        wms_library::Listening { stop: Arc::new(std::sync::atomic::AtomicBool::new(false)), busy: Arc::new(|| false) };
+    let heard = lib.find_intros(100, None, script, &run, &|| {}).await.unwrap();
+    assert_eq!((heard.episodes, heard.intros), (2, 2));
+    let rows = w.rows("SELECT item_id, kind, source, start_ms / 1000 FROM markers ORDER BY item_id").await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("intro", "detected"));
+    let (a, b): (i64, i64) = (rows[0][3].parse().unwrap(), rows[1][3].parse().unwrap());
+    assert!((a - 8).abs() <= 2 && (b - 14).abs() <= 2, "the theme starts at 8 s and 14 s: {rows:?}");
+    // Every episode counts as listened to, so a scan does not listen again.
+    assert!(lib.shows_to_listen(id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_rule_makes_a_bonus_feature_only_where_the_film_is_alone_in_its_folder() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("One (2001)/One (2001).mkv"), MB6);
+    big(&root.join("One (2001)/bonus-reel.mkv"), MB6);
+    big(&root.join("Two (2002)/Two (2002).mkv"), MB6);
+    big(&root.join("Two (2002)/Two Again (2003).mkv"), MB6);
+    big(&root.join("Two (2002)/bonus-cut.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    w.exec(format!(
+        "INSERT INTO library_rules (library_id, position, pattern, lookup, tags, extra, enabled)
+         VALUES ({id}, 0, 'bonus-*', 'none', '[]', 'featurette', 1)"
+    ))
+    .await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let extras = w.rows("SELECT json_extract(extra, '$.extraType'), (SELECT title FROM items p WHERE p.id = items.parent_id) FROM items WHERE kind = 'extra'").await;
+    assert_eq!(extras, vec![vec!["featurette", "One"]], "the one beside a lone film is its bonus feature");
+    let films = w.rows("SELECT count(*) FROM items WHERE kind = 'movie'").await;
+    assert_eq!(films, vec![vec!["4"]], "beside two films it stays a film of its own");
+}
+
+#[tokio::test]
+async fn songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays() {
+    let w = world().await;
+    let (songs, videos) = (w.folder("songs"), w.folder("videos"));
+    let (m, v) = (w.add(LibraryKind::Music, &[&songs]).await, w.add(LibraryKind::MusicVideos, &[&videos]).await);
+    let item = |library: i64, id: i64, kind: &str, title: &str, artist: &str, extra: &str| {
+        format!(
+            "INSERT INTO items (id, library_id, kind, key, title, sort_title, artist, studios, extra, runtime_ms, added_at, updated_at)
+             VALUES ({id}, {library}, '{kind}', 'k{id}', '{title}', '{title}', '{artist}', '[\"{artist}\"]', '{extra}', 200000, 1, 1);"
+        )
+    };
+    w.exec(
+        [
+            item(m, 1, "track", "Harbour Lights", "The Foxes", r#"{"isrc":"GBAAA2412345"}"#),
+            item(m, 2, "track", "Quiet Rooms", "The Foxes", "{}"),
+            item(v, 3, "video", "Harbour Lights (Official Video)", "The Foxes", r#"{"isrc":"GBAAA2412345"}"#),
+            item(v, 4, "video", "Quiet Rooms", "The Foxes", "{}"),
+        ]
+        .join("\n"),
+    )
+    .await;
+
+    // The same ISRC is sure; the same artist and title, with one song that fits, is sure too.
+    let first = w.library.rematch_music().await.unwrap();
+    assert_eq!((first.tied, first.suggested), (2, 0));
+    let link = w.library.music_link(1, 3).await.unwrap().unwrap();
+    assert_eq!((link.state.as_str(), link.how.as_str(), link.by.as_str()), ("tied", "isrc", ""));
+    assert_eq!(w.library.music_link(2, 4).await.unwrap().unwrap().how, "name");
+    assert_eq!(w.library.music_links_of(3, true).await.unwrap().len(), 1);
+
+    // A person parts a pair: no round ties it again, and nothing else of theirs is touched.
+    w.library.untie_music(1, 3, "owner").await.unwrap();
+    let again = w.library.rematch_music().await.unwrap();
+    assert_eq!((again.tied, again.suggested), (1, 0));
+    assert_eq!(w.rows("SELECT state FROM music_links WHERE song_id = 1 AND video_id = 3").await, vec![vec!["untied"]]);
+    assert!(w.library.music_links_of(3, true).await.unwrap().is_empty());
+
+    // Tying by hand keeps the offset, within ten minutes either way, and a video has one song.
+    w.library.tie_music(1, 3, Some(4_500), false, "owner").await.unwrap();
+    let hand = w.library.music_link(1, 3).await.unwrap().unwrap();
+    assert_eq!((hand.state.as_str(), hand.sync_ms, hand.by.as_str()), ("tied", Some(4_500), "owner"));
+    assert!(w.library.tie_music(1, 3, Some(11 * 60 * 1000), false, "owner").await.is_err());
+    w.library.tie_music(2, 3, None, true, "owner").await.unwrap();
+    assert_eq!(w.rows("SELECT state FROM music_links WHERE song_id = 1 AND video_id = 3").await, vec![vec!["untied"]]);
+    w.library.rematch_music().await.unwrap();
+    assert_eq!(w.library.music_link(2, 3).await.unwrap().unwrap().state, "tied", "a round leaves a hand-made tie");
+
+    // Only a song and a video can be tied, and what to choose from is the other side.
+    assert!(w.library.tie_music(1, 2, None, true, "owner").await.is_err());
+    assert_eq!(w.library.music_candidates(1, "harbour", 10).await.unwrap(), vec![3]);
+    assert_eq!(w.library.music_candidates(4, "quiet", 10).await.unwrap(), vec![2]);
+    assert!(w.library.is_music_library(m).await.unwrap());
+}
+
+struct Hangs;
+
+impl ScanModules for Hangs {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _files: Vec<ModuleFile>,
+        _done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+mod wms_library_boxed {
+    pub type Boxed<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+}
+
+/// A module that says every file it is shown is a rom, and one more that is nowhere in the library.
+struct Plays(Mutex<Vec<ModuleFile>>, bool);
+
+impl ScanModules for Plays {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: self.1 })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { held.clone() } else { Vec::new() }
+        };
+        Box::pin(async move {
+            let mut items: Vec<ModuleItem> = seen
+                .iter()
+                .map(|f| ModuleItem {
+                    kind: "rom".into(),
+                    title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                    files: vec![f.path.clone()],
+                    size: f.size,
+                    mtime: f.mtime,
+                    container: "ROM".into(),
+                    ..ModuleItem::default()
+                })
+                .collect();
+            if done {
+                items.push(ModuleItem {
+                    kind: "rom".into(),
+                    title: "Elsewhere".into(),
+                    files: vec![PathBuf::from("/nowhere/else.rom")],
+                    ..ModuleItem::default()
+                });
+            }
+            Ok(items)
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_library_a_module_scans_is_kept_as_the_module_says_and_only_inside_its_folders() {
+    // LIB-001: the server walks, the module says what the files are; nothing off the library is believed, and a
+    // module that is off leaves the items as they were.
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s =
+        w.scanner(ScanConfig { modules: Some(Arc::new(Plays(Mutex::new(Vec::new()), true))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, json_extract(extra, '$.moduleKind'), identified_by FROM items").await;
+    assert_eq!(rows, vec![vec!["Harbour Run", "rom", "play"]], "{rows:?}");
+
+    let off = w
+        .scanner(ScanConfig { modules: Some(Arc::new(Plays(Mutex::new(Vec::new()), false))), ..ScanConfig::default() });
+    scan(&off, id, ScanMode::Full).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
+    assert!(off.status(id).problems.iter().any(|p| p.message.contains("isn't installed or is turned off")));
+}
+
+#[tokio::test]
+async fn a_scan_that_goes_nowhere_is_ended_as_stuck() {
+    let w = world().await;
+    let root = w.folder("games");
+    big(&root.join("a.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&root]).await;
+    let s = w.scanner(ScanConfig {
+        modules: Some(Arc::new(Hangs)),
+        stuck_after: Duration::from_millis(300),
+        stuck_check: Duration::from_millis(50),
+        ..ScanConfig::default()
+    });
+    scan(&s, id, ScanMode::Changes).await;
+    let r = s.status(id).result.unwrap();
+    assert!(r.contains("stopped as stuck"), "{r}");
+}
+
+#[tokio::test]
+async fn a_restart_carries_on_what_it_cut_short() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let gone = w.add(LibraryKind::Movies, &[&root]).await;
+    let (a, b) = (gone, id);
+    w.db.write(move |tx| {
+        tx.execute("INSERT INTO library_scans (library_id, mode, started_at, queued) VALUES (?1, 'full', 5, 0)", [a])?;
+        tx.execute("INSERT INTO library_scans (library_id, mode, started_at, queued) VALUES (?1, 'full', 6, 0)", [b])?;
+        // That library is gone: its run is dropped. (The row is kept by the foreign key, so delete the library last.)
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    w.core.delete_library(gone).await.unwrap();
+    let s = w.scanner(ScanConfig::default());
+    assert_eq!(s.resume_unfinished().await.unwrap(), 1);
+    wait(&s, id).await;
+    assert!(w.rows("SELECT * FROM library_scans").await.is_empty());
+    // It was a full rescan: everything was described again.
+    assert!(w.rec.described.lock().unwrap().iter().all(|d| d.1));
+}
+
+#[tokio::test]
+async fn the_periodic_tick_scans_every_library() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let a = w.add(LibraryKind::Movies, &[&root]).await;
+    let b = w.add(LibraryKind::Videos, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    let started = s.tick().await.unwrap();
+    assert_eq!(started.len(), 2);
+    wait(&s, a).await;
+    wait(&s, b).await;
+    assert!(w.rows("SELECT last_scan_at FROM library_options").await.len() >= 2);
+}
+
+#[tokio::test]
+async fn the_timer_carries_on_cut_short_scans_and_then_scans_every_library_each_time_it_rings() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    // A restart cut a scan short.
+    w.exec(format!("INSERT INTO library_scans (library_id, mode, started_at, queued) VALUES ({id}, 'full', 5, 0)"))
+        .await;
+    let s = w.scanner(ScanConfig::default());
+    let task = s.keep_going(Duration::from_millis(250));
+    let ended = |w: &World| *w.rec.finished.lock().unwrap();
+    // The cut-short one first, then nothing until the timer rings.
+    for _ in 0..100 {
+        if ended(&w) >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(ended(&w), 1, "the scan a restart cut short was carried on");
+    for _ in 0..200 {
+        if ended(&w) >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    task.abort();
+    assert!(ended(&w) >= 3, "every ring of the timer scanned the library again");
+    let after = ended(&w);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(ended(&w), after, "an aborted timer scans nothing more");
+}
+
+#[tokio::test]
+async fn nothing_to_scan_for_a_radio() {
+    let w = world().await;
+    let root = w.folder("radio");
+    let id = w.add(LibraryKind::Radio, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::NothingToScan);
+}
+
+#[tokio::test]
+async fn probing_gives_length_chapters_and_markers() {
+    let Some(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok() else { return };
+    let w = world().await;
+    let root = w.folder("clips");
+    let meta = root.join("chapters.txt");
+    std::fs::write(&meta, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=3000\ntitle=Story\n").unwrap();
+    let out = root.join("Clip (2015).mkv");
+    let ok = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=3:r=10", "-i"])
+        .arg(&meta)
+        .args(["-map_metadata", "1", "-an", "-c:v", "mpeg4"])
+        .arg(&out)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !ok {
+        return;
+    }
+    let id = w.add(LibraryKind::Videos, &[&root]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows(
+            "SELECT runtime_ms >= 2900, json_extract(extra, '$.width'), json_extract(extra, '$.container') FROM items",
+        )
+        .await;
+    assert_eq!(rows, vec![vec!["1", "64", "matroska"]]);
+    let m = w.rows("SELECT kind, source, start_ms, end_ms FROM markers").await;
+    assert_eq!(m, vec![vec!["intro", "chapters", "0", "1000"]]);
+    assert_eq!(w.rows("SELECT count(*) FROM media_files WHERE probe IS NOT NULL").await, vec![vec!["1"]]);
+}
+
+#[tokio::test]
+async fn a_locked_book_gives_way_to_a_format_that_opens() {
+    use std::io::Write;
+    let w = world().await;
+    let root = w.folder("books");
+    let locked = root.join("Tale.epub");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&locked).unwrap());
+    z.start_file("META-INF/encryption.xml", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(
+        b"<encryption><EncryptedData><EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#aes128-cbc\"/><CipherData><CipherReference URI=\"OEBPS/ch1.xhtml\"/></CipherData></EncryptedData></encryption>",
+    )
+    .unwrap();
+    z.finish().unwrap();
+    std::fs::write(root.join("Tale.pdf"), b"%PDF-1.4\n<< /Title (A Tale) >>\n%%EOF").unwrap();
+    std::fs::write(root.join("Other.pdf"), b"%PDF-1.4\n<< /Encrypt 1 0 R >>\n%%EOF").unwrap();
+    let id = w.add(LibraryKind::Books, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, json_extract(extra, '$.format'), json_extract(extra, '$.protected') FROM items ORDER BY title").await;
+    assert_eq!(rows, vec![vec!["A Tale", "pdf", "-"], vec!["Other", "pdf", "1"]]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_that_leaves_the_library_is_not_followed() {
+    let w = world().await;
+    let root = w.folder("films");
+    let outside = w.folder("elsewhere");
+    big(&outside.join("Secret (2001).mkv"), MB6);
+    big(&root.join("Inside (2002).mkv"), MB6);
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Inside"]]);
+}
+
+#[tokio::test]
+async fn a_cd_image_with_a_track_sheet_is_one_disc() {
+    let w = world().await;
+    let root = w.folder("music");
+    std::fs::write(
+        root.join("Album One.cue"),
+        "FILE \"Album One.bin\" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n",
+    )
+    .unwrap();
+    big(&root.join("Album One.bin"), 2352 * 100);
+    std::fs::write(root.join("Not A Disc.cue"), "hello").unwrap();
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT count(*) FROM items WHERE kind = 'track'").await;
+    assert_eq!(rows, vec![vec!["1"]], "the sheet is the disc, the raw file beside it is not another");
+    assert!(s.status(id).problems.iter().any(|p| p.path.ends_with("Not A Disc.cue")));
+}
+
+// ---------------------------------------------------------------------------------------------- more scan-side rows
+
+async fn tools() -> Option<wms_media::Tools> {
+    wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()
+}
+
+/// A silent clip made by FFmpeg; `chapters` is an FFMETADATA body. `None` when FFmpeg can't make it.
+fn clip(tools: &wms_media::Tools, out: &Path, seconds: u32, chapters: Option<&str>) -> Option<()> {
+    std::fs::create_dir_all(out.parent()?).ok()?;
+    let mut cmd = std::process::Command::new(&tools.ffmpeg);
+    cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"]).arg(format!("testsrc=s=320x240:r=25:d={seconds}"));
+    if let Some(body) = chapters {
+        let meta = out.with_extension("meta.txt");
+        std::fs::write(&meta, body).ok()?;
+        cmd.arg("-i").arg(&meta).args(["-map_metadata", "1"]);
+    }
+    cmd.args(["-an", "-c:v", "mpeg4"]).arg(out);
+    cmd.status().ok()?.success().then_some(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_that_cannot_be_read_is_skipped_and_the_scan_goes_on() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Good (2000).mkv"), MB6);
+    std::os::unix::fs::symlink(root.join("nowhere.mkv"), root.join("Broken (2001).mkv")).unwrap();
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Good"]]);
+    let r = s.status(id).result;
+    assert!(r.is_none_or(|r| !r.contains("stopped")), "the scan was not cut short");
+}
+
+#[tokio::test]
+async fn a_file_gone_since_it_was_listed_does_not_end_the_scan() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Stays (2000).mkv"), MB6);
+    big(&root.join("Goes (2001).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let hold = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let h = Arc::clone(&hold);
+    let s = w.scanner(ScanConfig {
+        busy: Arc::new(move || h.load(std::sync::atomic::Ordering::SeqCst)),
+        busy_wait: Duration::from_millis(10),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::Started);
+    tokio::time::sleep(Duration::from_millis(200)).await; // the folder is listed by now
+    std::fs::remove_file(root.join("Goes (2001).mkv")).unwrap();
+    hold.store(false, std::sync::atomic::Ordering::SeqCst);
+    wait(&s, id).await;
+    assert!(s.status(id).result.is_none_or(|r| !r.contains("stopped")));
+    scan(&s, id, ScanMode::Changes).await;
+    // Whether the listing had it or not, it is not there now, and the one that is stays.
+    assert_eq!(w.rows("SELECT title FROM items WHERE missing = 0").await, vec![vec!["Stays"]]);
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_be_probed_is_still_listed_and_a_slow_one_is_given_up() {
+    assert_eq!(ScanConfig::default().probe_timeout, Duration::from_secs(60), "the limit is 60 s");
+    let Some(tools) = tools().await else { return };
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Garbage (2000).mkv"), MB6); // zeros: no reader can make sense of it
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Garbage"]]);
+    assert!(s.status(id).problems.iter().any(|p| p.message.contains("couldn't be read")), "{:?}", s.status(id));
+    // A limit nothing can meet: the file is still listed, and the problem says it took too long.
+    let w2 = world().await;
+    let root2 = w2.folder("clips");
+    if clip(&tools, &root2.join("Slow (2000).mkv"), 2, None).is_none() {
+        return;
+    }
+    let id2 = w2.add(LibraryKind::Videos, &[&root2]).await;
+    let s2 =
+        w2.scanner(ScanConfig { tools: Some(tools), probe_timeout: Duration::from_nanos(1), ..ScanConfig::default() });
+    scan(&s2, id2, ScanMode::Changes).await;
+    assert_eq!(w2.rows("SELECT count(*) FROM items").await, vec![vec!["1"]]);
+    assert!(s2.status(id2).problems.iter().any(|p| p.message.contains("too long")), "{:?}", s2.status(id2));
+}
+
+#[tokio::test]
+async fn an_album_takes_the_cover_in_its_folder() {
+    let w = world().await;
+    let root = w.folder("music");
+    big(&root.join("Ada Lowe/First Light/01 Dawn.mp3"), 4096);
+    std::fs::write(root.join("Ada Lowe/First Light/cover.jpg"), b"\xFF\xD8\xFF\xE0 not really a picture").unwrap();
+    big(&root.join("Ada Lowe/Bare/01 Nothing.mp3"), 4096);
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT a.title, p.role, p.source, p.location FROM items a JOIN item_pictures p ON p.item_id = a.id WHERE a.kind = 'album'")
+        .await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(&rows[0][..3], ["First Light", "cover", "beside"]);
+    assert!(rows[0][3].ends_with("cover.jpg"));
+}
+
+#[tokio::test]
+async fn markers_a_person_made_or_a_detector_found_are_never_rewritten() {
+    let Some(tools) = tools().await else { return };
+    let w = world().await;
+    let root = w.folder("clips");
+    let chapters = ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=3000\ntitle=Story\n";
+    if clip(&tools, &root.join("Clip (2015).mkv"), 3, Some(chapters)).is_none() {
+        return;
+    }
+    let id = w.add(LibraryKind::Videos, &[&root]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    w.db.write(|tx| {
+        tx.execute("INSERT INTO markers (item_id, kind, source, start_ms, end_ms) SELECT id, 'intro', 'manual', 100, 900 FROM items", [])?;
+        tx.execute("INSERT INTO markers (item_id, kind, source, start_ms, end_ms) SELECT id, 'credits', 'detected', 2000, 3000 FROM items", [])?;
+        tx.execute("UPDATE markers SET end_ms = 1 WHERE source = 'chapters'", [])?; // stale: the scan puts it right again
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await; // a full rescan reads what was read before it began
+    scan(&s, id, ScanMode::Full).await;
+    let m = w.rows("SELECT kind, source, start_ms, end_ms FROM markers ORDER BY source").await;
+    assert_eq!(
+        m,
+        vec![
+            vec!["intro", "chapters", "0", "1000"],
+            vec!["credits", "detected", "2000", "3000"],
+            vec!["intro", "manual", "100", "900"],
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_file_that_ends_before_its_header_says_is_given_where_it_really_ends() {
+    let Some(tools) = tools().await else { return };
+    let w = world().await;
+    let root = w.folder("clips");
+    let file = root.join("Cut (2015).mkv");
+    if clip(&tools, &file, 20, None).is_none() {
+        return;
+    }
+    let len = std::fs::metadata(&file).unwrap().len();
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(len / 2).unwrap();
+    let id = w.add(LibraryKind::Videos, &[&root]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT runtime_ms, json_extract(extra, '$.endsEarly.endMs'), json_extract(extra, '$.endsEarly.saysMs') FROM items")
+        .await;
+    assert_eq!(rows.len(), 1);
+    let n = |i: usize| rows[0][i].parse::<i64>().unwrap_or(-1);
+    assert!(n(2) >= 19_000, "the header says about 20 s: {rows:?}");
+    assert!(n(1) > 3_000 && n(1) < 15_000, "the picture ends part way: {rows:?}");
+    assert_eq!(n(0), n(1), "the runtime is where it really ends");
+}
+
+#[tokio::test]
+async fn canvases_are_never_titles() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Film (2004)/Film (2004).mkv"), MB6);
+    big(&root.join("Film (2004)/Film (2004).canvas.mp4"), MB6);
+    big(&root.join("Film (2004)/canvas.mp4"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Film"]]);
+}
+
+#[tokio::test]
+async fn a_stuck_scan_stops_and_the_next_library_still_scans() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("a.rom"), 100);
+    let films = w.folder("films");
+    big(&films.join("A Film (2000).mkv"), MB6);
+    let stuck = w.add(LibraryKind::Games, &[&games]).await;
+    let fine = w.add(LibraryKind::Movies, &[&films]).await;
+    let s = w.scanner(ScanConfig {
+        modules: Some(Arc::new(Hangs)),
+        stuck_after: Duration::from_millis(300),
+        stuck_check: Duration::from_millis(50),
+        ..ScanConfig::default()
+    });
+    assert_eq!(s.start(stuck, ScanMode::Changes).await.unwrap(), Started::Started);
+    assert_eq!(s.start(fine, ScanMode::Changes).await.unwrap(), Started::Started);
+    wait(&s, stuck).await;
+    wait(&s, fine).await;
+    assert!(s.status(stuck).result.unwrap().contains("stopped as stuck"));
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["A Film"]], "the other one kept going");
+}
+
+#[tokio::test]
+async fn only_new_files_are_read_again() {
+    let Some(tools) = tools().await else { return };
+    let w = world().await;
+    let root = w.folder("clips");
+    if clip(&tools, &root.join("Old (2015).mkv"), 2, None).is_none() {
+        return;
+    }
+    let id = w.add(LibraryKind::Videos, &[&root]).await;
+    let s = w.scanner(ScanConfig { tools: Some(tools.clone()), lookahead: 2, ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    w.db.write(|tx| {
+        tx.execute("UPDATE media_files SET probe = '{\"kept\":true}'", [])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    clip(&tools, &root.join("New (2016).mkv"), 2, None).unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT i.title, m.probe LIKE '%kept%' FROM media_files m JOIN items i ON i.id = m.item_id ORDER BY i.title").await;
+    assert_eq!(rows, vec![vec!["New", "0"], vec!["Old", "1"]], "the old one was not read again, the new one was");
+}
+
+#[tokio::test]
+async fn mac_companion_files_beside_discs_are_no_videos() {
+    let w = world().await;
+    let root = w.folder("discs");
+    big(&root.join("Film (1999)/VIDEO_TS/VIDEO_TS.IFO"), 2000);
+    big(&root.join("Film (1999)/VIDEO_TS/VTS_01_1.VOB"), MB6);
+    big(&root.join("Film (1999)/VIDEO_TS/._VTS_01_1.VOB"), 4096);
+    big(&root.join("Film (1999)/._VIDEO_TS"), 4096);
+    big(&root.join("._Film (1999).iso"), 4096);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Film"]]);
+}
+
+#[tokio::test]
+async fn parts_of_a_film_stack_and_a_lone_part_does_not() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Two Parts (2001)/Two Parts (2001) - part1.mkv"), MB6);
+    big(&root.join("Two Parts (2001)/Two Parts (2001) - part2.mkv"), MB6);
+    big(&root.join("Lone (2002) cd1.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT title, (SELECT count(*) FROM media_files m WHERE m.item_id = items.id) FROM items ORDER BY title")
+        .await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(rows[1], vec!["Two Parts", "2"]);
+    assert_eq!(rows[0][1], "1");
+}
+
+#[tokio::test]
+async fn extras_and_versions_stay_out_of_the_film_list() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("Film (2004)/Film (2004).mkv"), MB6);
+    big(&root.join("Film (2004)/Featurettes/Making of.mkv"), MB6);
+    big(&root.join("Film (2004)/Film (2004)-trailer.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let films = w.rows("SELECT id FROM items WHERE kind = 'movie' AND parent_id IS NULL").await;
+    assert_eq!(films.len(), 1, "one film, the extras are not films: {films:?}");
+    let extras = w.rows("SELECT parent_id FROM items WHERE kind = 'extra'").await;
+    assert_eq!(extras.len(), 2);
+    let all = w.rows("SELECT id, kind, title, parent_id, key FROM items").await;
+    assert!(extras.iter().all(|e| e[0] == films[0][0]), "{all:?}");
+}
+
+#[tokio::test]
+async fn the_first_song_makes_its_album_and_artist() {
+    let w = world().await;
+    let root = w.folder("music");
+    big(&root.join("Ada Lowe/First Light/01 Dawn.mp3"), 4096);
+    big(&root.join("Ada Lowe/First Light/02 Noon.mp3"), 4096);
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT a.title, ar.title, (SELECT count(*) FROM items t WHERE t.parent_id = a.id) FROM items a JOIN items ar ON ar.id = a.parent_id WHERE a.kind = 'album'")
+        .await;
+    assert_eq!(rows, vec![vec!["First Light", "Ada Lowe", "2"]]);
+}
+
+#[tokio::test]
+async fn stems_and_canvases_are_left_out_of_a_music_scan() {
+    let w = world().await;
+    let root = w.folder("music");
+    for f in ["Ada/Alb/01 Song.mp3", "Ada/Alb/01 Song.vocals.mp3", "Ada/Alb/01 Song.drums.mp3"] {
+        big(&root.join(f), 4096);
+    }
+    big(&root.join("Ada/Alb/01 Song.canvas.mp4"), 4096);
+    big(&root.join("Ada/Alb/canvas.mp4"), 4096);
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items WHERE kind = 'track'").await, vec![vec!["Song"]]);
+}
+
+#[tokio::test]
+async fn a_rescan_drops_stems_that_were_once_listed_as_songs() {
+    let w = world().await;
+    let root = w.folder("music");
+    big(&root.join("Ada/Alb/01 Song.mp3"), 4096);
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    // An older scan took the stem for a song.
+    big(&root.join("Ada/Alb/01 Song.vocals.mp3"), 4096);
+    let stem = root.join("Ada/Alb/01 Song.vocals.mp3").to_string_lossy().into_owned();
+    w.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, parent_id, added_at, updated_at)
+             SELECT library_id, 'track', ?1, 'Song vocals', 'song vocals', parent_id, 1, 1 FROM items WHERE kind = 'track'",
+            [&stem],
+        )?;
+        tx.execute(
+            "INSERT INTO media_files (item_id, path, size, modified) SELECT id, ?1, 4096, 0 FROM items WHERE key = ?1",
+            [&stem],
+        )?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    scan(&s, id, ScanMode::Full).await;
+    assert_eq!(w.rows("SELECT title FROM items WHERE kind = 'track' AND missing = 0").await, vec![vec!["Song"]]);
+}
+
+#[tokio::test]
+async fn two_shows_in_one_library_each_have_their_own_season_one() {
+    let w = world().await;
+    let root = w.folder("shows");
+    big(&root.join("Harbour Lights (2002)/Season 1/Harbour Lights - S01E01.mkv"), MB6);
+    big(&root.join("Quiet Pier (1999)/Season 1/Quiet Pier - S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w
+        .rows("SELECT sh.title, se.key, count(e.id) FROM items se JOIN items sh ON sh.id = se.parent_id LEFT JOIN items e ON e.parent_id = se.id WHERE se.kind = 'season' GROUP BY se.id ORDER BY sh.title")
+        .await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_ne!(rows[0][1], rows[1][1], "the keys differ");
+    assert!(rows.iter().all(|r| r[1].ends_with("\nseason:1") && r[2] == "1"), "{rows:?}");
+}
+
+#[tokio::test]
+async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_give_defaults() {
+    // LIB-057: the file says which cut it was made for; another cut is not used unless someone says so; what playing
+    // takes from the files is skips, scenes, filters and where to start; a show's file is the fallback.
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("series");
+    big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let one = |sql: &'static str| {
+        let w = &w;
+        async move { w.rows(sql).await[0][0].parse::<i64>().unwrap() }
+    };
+    let episode = one("SELECT id FROM items WHERE kind = 'episode'").await;
+    let show = one("SELECT id FROM items WHERE kind = 'show'").await;
+    w.exec(format!("UPDATE items SET runtime_ms = 3000000 WHERE id = {episode}")).await;
+    w.exec(format!(
+        "UPDATE media_files SET probe = '{{\"container\":\"matroska\",\"chapters\":[{{\"startMs\":0,\"endMs\":1000,\"title\":\"Start\"}},{{\"startMs\":60000,\"endMs\":90000}}]}}' WHERE item_id = {episode}"
+    ))
+    .await;
+    let chapters = w.library.info_chapters(episode).await.unwrap();
+    assert_eq!(chapters.len(), 2);
+    assert_eq!((chapters[1].start_sec, chapters[0].title.as_str()), (60.0, "Start"));
+
+    let mut file = Archive::new("item");
+    let manifest = serde_json::json!({
+        "identity": {"durationSec": 3000},
+        "segments": [{"type": "intro", "start": 10, "end": 40}],
+        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": "10:00", "thumbnailAt": 605}],
+        "filters": [{"category": "violence", "severity": 2, "start": 100, "end": 110, "action": "mute"}],
+        "playback": {"startAt": 5, "volumeDb": 3, "subtitleMode": "forced"}
+    });
+    for (k, v) in manifest.as_object().unwrap() {
+        file.manifest.insert(k.clone(), v.clone());
+    }
+    let at = "2026-12-18T10:00:00Z";
+    w.library.info_save(wms_library::InfoTarget::Item(episode), file, "Someone", "1", at, true).await.unwrap();
+
+    // The same cut: its skips, scenes, filters and start are used.
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("same-cut", true)));
+    assert_eq!(p.segments.len(), 1);
+    assert_eq!(p.segments[0].markers[0].start_ms, 10_000);
+    assert_eq!(p.scenes.len(), 2);
+    assert_eq!((p.scenes[1].start_ms, p.scenes[1].thumbnail_ms), (600_000, Some(605_000)));
+    assert_eq!((p.filters.len(), p.filters[0].action.as_str(), p.filters[0].end_ms), (1, "mute", 110_000));
+    assert_eq!((p.start_at_ms, p.volume_db, p.subtitle_mode.as_str()), (Some(5000), Some(3.0), "forced"));
+    assert!(!p.defaults);
+
+    // Another cut gives nothing, until someone says to use it anyway.
+    w.exec(format!("UPDATE items SET runtime_ms = 3600000 WHERE id = {episode}")).await;
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    let fit = p.fit.unwrap();
+    assert_eq!((fit.result.as_str(), fit.usable), ("other-cut", false));
+    assert!(fit.message.contains("50:00") && fit.message.contains("1:00:00"), "{}", fit.message);
+    assert!(p.segments.is_empty() && p.scenes.is_empty() && p.start_at_ms.is_none());
+    w.library.set_info_force(wms_library::InfoTarget::Item(episode), true).await.unwrap();
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("forced", true)));
+    assert_eq!(p.scenes.len(), 2);
+
+    // A show's file adds times for every episode, after the episode's own.
+    let mut shows = Archive::new("show");
+    shows.manifest.insert("segments".into(), serde_json::json!([{"type": "credits", "start": 2900}]));
+    w.library.info_save(wms_library::InfoTarget::Show(show), shows, "Someone", "1", at, true).await.unwrap();
+    let infos = w.library.item_infos(episode).await.unwrap();
+    assert!(
+        infos.show.as_ref().is_some_and(|l| l.archive.is_some())
+            && infos.season.as_ref().is_some_and(|l| l.archive.is_none())
+    );
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert!(p.defaults);
+    assert_eq!(p.segments.iter().map(|l| l.source.as_str()).collect::<Vec<_>>(), vec!["wittyinfo", "wittyinfo-show"]);
+
+    // A file with things wrong is refused with everything that is wrong, each with where.
+    let bad = br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":9,"end":3}],"playback":{"volumeDb":99}}"#;
+    let error = Archive::read(bad).unwrap_err().0;
+    assert!(
+        error.contains("2 problems") && error.contains("segments[0].end") && error.contains("playback.volumeDb"),
+        "{error}"
+    );
+    let problems = wms_scan::sidecars::wittyinfo::problems_of(bad);
+    assert_eq!(
+        problems.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(),
+        vec!["segments[0].end", "playback.volumeDb"]
+    );
+}
+
+#[tokio::test]
+async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_details_checked() {
+    // LIB-057: the same container for music: Song.wittyaudio beside the file, album.wittyaudio in its folder.
+    use wms_library::InfoTarget;
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("music");
+    let album_dir = root.join("The Foxes/Harbour Lights");
+    std::fs::create_dir_all(&album_dir).unwrap();
+    let song = album_dir.join("01 Harbour Lights.flac");
+    std::fs::write(&song, b"fLaC").unwrap();
+    let lib = w.add(LibraryKind::Music, &[&root]).await;
+    w.exec(format!(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (10, {lib}, 'album', 'a', 'Harbour Lights', 'Harbour Lights', 1, 1);
+         INSERT INTO items (id, library_id, parent_id, kind, key, number, title, sort_title, runtime_ms, added_at, updated_at) VALUES (11, {lib}, 10, 'track', 't', 1, 'Harbour Lights', 'Harbour Lights', 200000, 1, 1);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES (11, 0, '{}', 4, 1);",
+        song.to_string_lossy().replace('\'', "''")
+    ))
+    .await;
+    let at = "2026-12-18T10:00:00Z";
+
+    let mut file = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    assert!(file.is_audio() && file.scope() == "song");
+    file.manifest.insert(
+        "audio".into(),
+        serde_json::json!({"artists": ["The Foxes"], "isrc": "GB-AAA-24-12345", "key": "F#m", "bpm": 120,
+        "lyrics": {"lines": [{"start": 1, "text": "Lights on the water"}, {"start": 5, "text": "Home"}]}}),
+    );
+    let saved = w.library.info_save(InfoTarget::Item(11), file, "Someone", "1", at, true).await.unwrap();
+    assert!(saved.beside);
+    let beside = album_dir.join("01 Harbour Lights.wittyaudio");
+    let read = Archive::read(&std::fs::read(&beside).unwrap()).unwrap();
+    assert!(read.is_audio() && read.manifest["audio"]["bpm"] == 120);
+
+    // Music details are checked; a .wittyinfo holds none.
+    let mut bad = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    bad.manifest.insert("audio".into(), serde_json::json!({"isrc": "nope", "trimStart": 9, "trimEnd": 3}));
+    let error = w.library.info_save(InfoTarget::Item(11), bad, "Someone", "1", at, true).await.unwrap_err().to_string();
+    assert!(error.contains("audio.isrc") && error.contains("audio.trimEnd"), "{error}");
+    let mut film = Archive::new("item");
+    film.manifest.insert("audio".into(), serde_json::json!({"album": "x"}));
+    assert!(film.problems().iter().any(|p| p.at == "audio"));
+
+    // The album's file is in its folder, and a song names it too.
+    assert_eq!(w.library.album_of(11).await.unwrap(), 10);
+    assert_eq!(w.library.album_of(10).await.unwrap(), 10);
+    let mut album = w.library.info_blank(InfoTarget::Album(10)).await.unwrap();
+    assert_eq!(album.scope(), "album");
+    album.manifest.insert("audio".into(), serde_json::json!({"album": "Harbour Lights", "albumArtist": "The Foxes"}));
+    w.library.info_save(InfoTarget::Album(10), album, "Someone", "1", at, true).await.unwrap();
+    assert!(album_dir.join("album.wittyaudio").is_file());
+    let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
+    assert!(loaded.audio && loaded.archive.is_some_and(|a| a.manifest["audio"]["albumArtist"] == "The Foxes"));
+}
+
+/// A module that claims every `.bin` and says which files belong to it, by the names a sheet spells them.
+struct Claims(Mutex<Vec<ModuleFile>>);
+
+impl ScanModules for Claims {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { held.clone() } else { Vec::new() }
+        };
+        let items: Vec<ModuleItem> = {
+            seen.iter()
+                .map(|f| {
+                    let name = f.path.file_name().unwrap().to_string_lossy().into_owned();
+                    let members = if name == "Disc.bin" {
+                        [
+                            "disc.CUE",
+                            "Disc.bin",
+                            "track02.wav",
+                            "TRACK3.WAV",
+                            "Same.wav",
+                            "gone.wav",
+                            "sub/other.wav",
+                            "../out.wav",
+                            "",
+                            "..",
+                        ]
+                        .map(String::from)
+                        .to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    ModuleItem {
+                        kind: "disc".into(),
+                        title: name,
+                        files: vec![f.path.clone()],
+                        size: f.size,
+                        mtime: f.mtime,
+                        container: "ROM".into(),
+                        members,
+                        ..ModuleItem::default()
+                    }
+                })
+                .collect()
+        };
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_not_items_of_their_own() {
+    // The rules of a module's claim: the claimed file first and then the named ones in order, in one folder; names
+    // match exactly, else the one case-insensitive match, none or two leaves the file out; members are no items.
+    let w = world().await;
+    let games = w.folder("games");
+    for name in ["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav", "Alone.bin"] {
+        big(&games.join(name), 10);
+    }
+    big(&games.join("sub/other.wav"), 10);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Claims(Mutex::default()))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+
+    let items = w.rows("SELECT title FROM items WHERE missing = 0 ORDER BY title").await;
+    let titles: Vec<&str> = items.iter().map(|r| r[0].as_str()).collect();
+    assert!(titles.contains(&"Disc.bin") && titles.contains(&"Alone.bin"), "{titles:?}");
+    for member in ["DISC.cue", "track02.wav", "Track3.wav"] {
+        assert!(!titles.contains(&member), "{member} is part of the claim, not an item: {titles:?}");
+    }
+    // The ones the claim left out are still items of their own.
+    assert!(titles.contains(&"sub/other.wav") || titles.contains(&"other.wav"), "{titles:?}");
+
+    // The claimed file first, then the named ones in order, with the names the files really have; two that differ
+    // only in case, one that isn't there, another folder and the claimed file itself are left out.
+    let files = w.rows("SELECT part, path FROM media_files WHERE item_id = (SELECT id FROM items WHERE title = 'Disc.bin') ORDER BY part").await;
+    let names: Vec<String> =
+        files.iter().map(|r| std::path::Path::new(&r[1]).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, vec!["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav"], "{files:?}");
+
+    // The files are served by index, the claimed file at 0.
+    let item = w.rows("SELECT id FROM items WHERE title = 'Disc.bin'").await[0][0].parse::<i64>().unwrap();
+    let at = |n: u32| {
+        let w = &w;
+        async move {
+            w.library
+                .item_file_at(&w.admin, item, n)
+                .await
+                .unwrap()
+                .map(|f| f.path.rsplit('/').next().unwrap().to_owned())
+        }
+    };
+    assert_eq!(at(0).await.as_deref(), Some("Disc.bin"));
+    assert_eq!(at(1).await.as_deref(), Some("DISC.cue"));
+    assert_eq!(at(3).await.as_deref(), Some("Track3.wav"));
+    assert_eq!(at(4).await, None);
+}
+
+#[tokio::test]
+async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_never_replaces_what_they_say() {
+    // RT4-162 to RT4-164: an NFO's details, a skip file and the pictures go into the title's own file; what the file
+    // says is kept; retiring renames what was taken in to .bak; a second run finds nothing to do.
+    use wms_library::{ConvertOptions, InfoTarget, StopFlag};
+    let w = world().await;
+    let root = w.folder("series");
+    let show = root.join("Harbour Nights");
+    big(&show.join("Season 1/Harbour Nights S01E01.mkv"), MB6);
+    big(&show.join("Season 1/Harbour Nights S01E02.mkv"), MB6);
+    let png = [&b"\x89PNG\r\n\x1a\n"[..], &[0u8; 64][..]].concat();
+    std::fs::write(show.join("poster.png"), &png).unwrap();
+    std::fs::write(show.join("tvshow.nfo"), "<tvshow><title>Harbour Nights</title><plot>Boats.</plot></tvshow>")
+        .unwrap();
+    let one = show.join("Season 1/Harbour Nights S01E01");
+    std::fs::write(
+        format!("{}.nfo", one.display()),
+        "<episodedetails><title>Pilot Night</title><season>1</season><episode>1</episode></episodedetails>",
+    )
+    .unwrap();
+    std::fs::write(format!("{}.skip.json", one.display()), r#"{"intro":{"start":10,"end":40}}"#).unwrap();
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let episode = w.rows("SELECT id FROM items WHERE kind = 'episode' ORDER BY id").await[0][0].parse::<i64>().unwrap();
+    let shows = w.rows("SELECT id FROM items WHERE kind = 'show'").await[0][0].parse::<i64>().unwrap();
+
+    let counts = w.library.convert_counts(&[id]).await.unwrap();
+    assert_eq!(
+        (counts.titles, counts.with_nfo, counts.with_skips, counts.shows, counts.shows_with_nfo),
+        (2, 1, 1, 1, 1)
+    );
+
+    let options = ConvertOptions {
+        retire: true,
+        beside: true,
+        author: "Someone".into(),
+        tool_version: "1".into(),
+        at: "2026-12-18T10:00:00Z".into(),
+        ..ConvertOptions::default()
+    };
+    let told = |_: usize, _: usize, _: &str| {};
+    let rep = w.library.gather_info(&[id], &options, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((rep.titles, rep.titles_converted, rep.shows_converted, rep.failed), (2, 1, 1, 0), "{rep:?}");
+    assert!(rep.retired >= 3, "the NFO, the skips and the show's files: {rep:?}");
+
+    let file = w.library.info_load(InfoTarget::Item(episode)).await.unwrap().archive.unwrap();
+    assert_eq!(file.manifest["metadata"]["title"], "Pilot Night");
+    assert_eq!(file.manifest["segments"][0]["type"], "intro");
+    let show_file = w.library.info_load(InfoTarget::Show(shows)).await.unwrap().archive.unwrap();
+    assert_eq!(show_file.manifest["metadata"]["title"], "Harbour Nights");
+    assert!(!show_file.artwork().get("poster").is_none_or(Vec::is_empty), "the poster went in");
+    // Retired: renamed, not deleted.
+    assert!(!Path::new(&format!("{}.nfo", one.display())).exists());
+    assert!(Path::new(&format!("{}.nfo.bak", one.display())).is_file());
+    assert!(!show.join("tvshow.nfo").exists() && show.join("tvshow.nfo.bak").is_file());
+
+    // Nothing left beside the media: a second run changes nothing.
+    let again = w.library.gather_info(&[id], &options, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((again.converted, again.failed), (0, 0), "{again:?}");
+}

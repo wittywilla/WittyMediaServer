@@ -203,6 +203,72 @@ pub struct Identity {
     /// The edition.
     #[serde(default)]
     pub edition: String,
+    /// Names the exact file.
+    #[serde(default)]
+    pub fingerprint: Option<Fingerprint>,
+}
+
+/// A short value that names one exact file: [`FINGERPRINT_KIND`] is the only kind made here; others are kept and not
+/// compared.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+pub struct Fingerprint {
+    /// How it was worked out.
+    pub kind: String,
+    /// The value.
+    pub value: String,
+}
+
+/// A named point in the video, as chapters are.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    /// A title.
+    #[serde(default)]
+    pub title: String,
+    /// Where it starts.
+    pub start: Seconds,
+    /// The moment to show as its picture.
+    #[serde(default)]
+    pub thumbnail_at: Option<Seconds>,
+}
+
+/// Something a viewer may not want to see or hear; their own settings decide what is done.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    /// violence, language, nudity, sex, drugs, frightening, flashing, discrimination or other.
+    pub category: String,
+    /// 1 mild, 2 moderate, 3 strong; 0 not said.
+    #[serde(default)]
+    pub severity: i64,
+    /// Start.
+    pub start: Seconds,
+    /// End.
+    pub end: Seconds,
+    /// skip, mute or warn: a suggestion.
+    #[serde(default)]
+    pub action: String,
+    /// A label.
+    #[serde(default)]
+    pub label: String,
+}
+
+/// How a video is best played; players follow what they can.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Playback {
+    /// Where playing starts the first time.
+    pub start_at: Option<Seconds>,
+    /// The audio language to prefer.
+    pub audio_language: String,
+    /// The subtitle language to prefer.
+    pub subtitle_language: String,
+    /// off, forced or always.
+    pub subtitle_mode: String,
+    /// Louder or quieter by this much.
+    pub volume_db: Option<f64>,
+    /// The picture's shape ("16:9", "2.39:1"), for a file that says it wrong.
+    pub aspect_ratio: String,
 }
 
 /// What a person replaced about a title.
@@ -245,11 +311,149 @@ pub struct Info {
     pub segments: Vec<Segment>,
     /// Segment types this video has none of.
     pub absent: Vec<String>,
+    /// Named points.
+    pub scenes: Vec<Scene>,
+    /// Content a viewer may want skipped or muted.
+    pub filters: Vec<Filter>,
+    /// How to play it.
+    pub playback: Option<Playback>,
+    /// The language the file's own text is in.
+    pub language: String,
     /// What it says about the title.
     pub metadata: Option<Metadata>,
     /// The bytes held by its other members, for the cache.
     #[serde(skip)]
     pub member_bytes: u64,
+}
+
+/// The fingerprint this version makes: SHA-256 over the file's size in decimal, a newline, its first MiB and its last
+/// MiB. It names one exact file cheaply; another encode of the same cut has another one, and the length decides.
+pub const FINGERPRINT_KIND: &str = "sha256-headtail-v1";
+
+const FINGERPRINT_CHUNK: u64 = 1 << 20;
+
+/// Works out [`FINGERPRINT_KIND`] for a file: two reads whatever its size.
+pub fn fingerprint_file(path: &Path) -> std::io::Result<Fingerprint> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Seek, SeekFrom};
+    let mut f = std::fs::File::open(path)?;
+    let size = f.metadata()?.len();
+    let mut h = Sha256::new();
+    h.update(format!("{size}\n").as_bytes());
+    let head = size.min(FINGERPRINT_CHUNK);
+    let mut buf = Vec::new();
+    f.by_ref().take(head).read_to_end(&mut buf)?;
+    h.update(&buf);
+    let tail_from = size.saturating_sub(FINGERPRINT_CHUNK).max(head);
+    f.seek(SeekFrom::Start(tail_from))?;
+    buf.clear();
+    f.take(size - tail_from).read_to_end(&mut buf)?;
+    h.update(&buf);
+    let value: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(Fingerprint { kind: FINGERPRINT_KIND.to_owned(), value })
+}
+
+/// How far a video's length may be from the one a file was made for and still be the same cut: two seconds, or half a
+/// percent for anything over 400 seconds.
+pub fn default_tolerance(duration_sec: f64) -> f64 {
+    (duration_sec * 0.005).max(2.0)
+}
+
+/// How a file made for one video fits another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fit {
+    /// The fingerprint is the same: this very file.
+    Exact,
+    /// The length agrees: another copy of the same cut.
+    SameCut,
+    /// The file doesn't say, or the video's length isn't known.
+    Unchecked,
+    /// The length is wrong: made for another cut, not used.
+    OtherCut,
+    /// Made for another cut, used anyway because someone said so.
+    Forced,
+    /// A season or show file: no one video to compare with.
+    Defaults,
+}
+
+impl Fit {
+    /// The word for it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Fit::Exact => "exact",
+            Fit::SameCut => "same-cut",
+            Fit::Unchecked => "unchecked",
+            Fit::OtherCut => "other-cut",
+            Fit::Forced => "forced",
+            Fit::Defaults => "defaults",
+        }
+    }
+}
+
+/// Whether a file made for one video fits another.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    /// How it fits.
+    pub result: Fit,
+    /// The file's times can be used on this video.
+    pub usable: bool,
+    /// Said in words, for a person.
+    pub message: String,
+    /// The video's length less the one the file was made for.
+    pub delta_sec: f64,
+}
+
+fn clock(sec: f64) -> String {
+    let ms = (sec * 1000.0).round() as i64;
+    let (h, m, s, f) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
+    let mut out = if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") };
+    if f > 0 {
+        out.push_str(format!(".{f:03}").trim_end_matches('0'));
+    }
+    out
+}
+
+impl Info {
+    /// Whether the file is for one video or one song (rather than defaults for a season or show).
+    pub fn single(&self) -> bool {
+        matches!(self.scope.as_str(), "" | "item" | "song")
+    }
+
+    /// Compares the file with the video it is about to be used on: `duration_sec` is the video's length (0 when not
+    /// known) and `fingerprint` the video's, if worked out.
+    pub fn match_video(&self, duration_sec: f64, fingerprint: Option<&Fingerprint>) -> Match {
+        let m = |result, usable, message: &str, delta: f64| Match {
+            result,
+            usable,
+            message: message.to_owned(),
+            delta_sec: (delta * 1000.0).round() / 1000.0,
+        };
+        if !self.single() {
+            return m(Fit::Defaults, true, "", 0.0);
+        }
+        let Some(id) = self.identity.as_ref() else {
+            return m(Fit::Unchecked, true, "The file doesn't say which cut it was made for.", 0.0);
+        };
+        let Some(made) = id.duration_sec.map(|d| d.0).filter(|d| *d > 0.0) else {
+            return m(Fit::Unchecked, true, "The file doesn't say which cut it was made for.", 0.0);
+        };
+        if let (Some(a), Some(b)) = (fingerprint, id.fingerprint.as_ref())
+            && a == b
+        {
+            return m(Fit::Exact, true, "", 0.0);
+        }
+        if duration_sec <= 0.0 {
+            return m(Fit::Unchecked, true, "The video's length isn't known yet, so the cut wasn't checked.", 0.0);
+        }
+        let tolerance = id.tolerance_sec.unwrap_or_else(|| default_tolerance(made));
+        let delta = duration_sec - made;
+        if delta.abs() <= tolerance {
+            return m(Fit::SameCut, true, "", delta);
+        }
+        let said =
+            format!("Made for a {} cut; this video is {} long.", clock(made.round()), clock(duration_sec.round()));
+        m(Fit::OtherCut, false, &said, delta)
+    }
 }
 
 /// The newest version of the format this reader knows.
@@ -279,7 +483,7 @@ fn le32(b: &[u8], at: usize) -> Option<u64> {
 }
 
 /// The manifest's bytes out of a ZIP archive, within the limits.
-fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
+fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64, Vec<String>), InfoError> {
     let tail_from = data.len().saturating_sub(22 + 65_535);
     let eocd = (tail_from..data.len().saturating_sub(21))
         .rev()
@@ -292,6 +496,7 @@ fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
         return Err(bad(format!("more than {MAX_MEMBERS} members")));
     }
     let mut manifest = None;
+    let mut names = Vec::new();
     let mut unpacked_total = 0u64;
     for _ in 0..count {
         let h = data
@@ -311,6 +516,7 @@ fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
         if name.starts_with('/') || name.contains("..") || name.contains('\\') {
             return Err(bad(format!("a member's name leaves the archive: {name}")));
         }
+        names.push(name.clone());
         unpacked_total += unpacked;
         if unpacked_total > 128 << 20 {
             return Err(bad("it unpacks to more than 128 MB"));
@@ -350,35 +556,56 @@ fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
     }
     let m = manifest.ok_or_else(|| bad("the archive has no manifest.json"))?;
     let len = m.len() as u64;
-    Ok((m, unpacked_total.saturating_sub(len)))
+    Ok((m, unpacked_total.saturating_sub(len), names))
 }
 
-/// Reads a `.wittyinfo`: a ZIP archive holding `manifest.json`, or a bare manifest.
-pub fn parse(data: &[u8]) -> Result<Info, InfoError> {
+/// A manifest and the names of the archive's other members, out of a file's bytes.
+fn split(data: &[u8]) -> Result<(Vec<u8>, u64, Vec<String>), InfoError> {
     if data.len() as u64 > MAX_FILE {
         return Err(bad(format!("the file is larger than {} MB", MAX_FILE >> 20)));
     }
-    let (manifest, members) = if data.starts_with(b"PK\x03\x04") {
-        zip_manifest(data)?
+    if data.starts_with(b"PK\x03\x04") {
+        zip_manifest(data)
     } else {
         if data.len() as u64 > MAX_MANIFEST {
             return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
         }
-        (data.to_vec(), 0)
-    };
-    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&manifest);
-    let mut info: Info = serde_json::from_slice(manifest).map_err(|e| bad(format!("line {}: {}", e.line(), e)))?;
-    if info.format != "wittyinfo" {
-        return Err(bad("its format is not \"wittyinfo\""));
+        Ok((data.to_vec(), 0, Vec::new()))
     }
-    info.segments.truncate(MAX_SEGMENTS);
-    for s in &info.segments {
-        let end_ok = s.end.is_none_or(|e| e.0 > s.start.0);
-        if !s.start.0.is_finite() || s.start.0 < 0.0 || s.start.0 > 7.0 * 86400.0 || !end_ok {
-            return Err(bad(format!("a {} segment has times that don't make sense", s.kind)));
+}
+
+/// Every problem in a file's manifest, with where each is (empty for a good file, or one that can't be read at all).
+pub fn problems_of(data: &[u8]) -> Vec<super::wittyinfo_check::Problem> {
+    let Ok((manifest, _, names)) = split(data) else { return Vec::new() };
+    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&manifest);
+    let Ok(serde_json::Value::Object(m)) = serde_json::from_slice(manifest) else { return Vec::new() };
+    let has: std::collections::BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    super::wittyinfo_check::check_names(&m, &|n| has.contains(n))
+}
+
+/// Reads a `.wittyinfo`: a ZIP archive holding `manifest.json`, or a bare manifest. All of it is checked.
+pub fn parse(data: &[u8]) -> Result<Info, InfoError> {
+    let (manifest, members, names) = split(data)?;
+    let mut info = parse_manifest(&manifest, &names)?;
+    info.member_bytes = members;
+    Ok(info)
+}
+
+/// Reads and checks a manifest, given the names of the archive's other members.
+pub fn parse_manifest(manifest: &[u8], names: &[String]) -> Result<Info, InfoError> {
+    let manifest = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(manifest);
+    let mut info: Info = serde_json::from_slice(manifest).map_err(|e| bad(format!("line {}: {}", e.line(), e)))?;
+    if info.format != "wittyinfo" && info.format != "wittyaudio" {
+        return Err(bad("its format is not \"wittyinfo\" or \"wittyaudio\""));
+    }
+    if let Ok(serde_json::Value::Object(m)) = serde_json::from_slice(manifest) {
+        let has: std::collections::BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        let problems = super::wittyinfo_check::check_names(&m, &|n| has.contains(n));
+        if !problems.is_empty() {
+            return Err(super::wittyinfo_edit::problems_error(&problems));
         }
     }
-    info.member_bytes = members;
+    info.segments.truncate(MAX_SEGMENTS);
     Ok(info)
 }
 
@@ -627,8 +854,8 @@ mod tests {
 
     #[test]
     fn the_kept_copy_wins_over_the_file() {
-        let file = br#"{"format":"wittyinfo","metadata":{"title":"From file"}}"#;
-        let kept = br#"{"format":"wittyinfo","metadata":{"title":"Kept"}}"#;
+        let file = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"From file"}}"#;
+        let kept = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"Kept"}}"#;
         let paths = vec![PathBuf::from("/m/a.wittyinfo"), PathBuf::from("/m/a.mkv.wittyinfo")];
         let look = |p: &Path| if p.ends_with("a.mkv.wittyinfo") { Found::File(parse(file)) } else { Found::Nothing };
         let l = load(&paths, look, None);

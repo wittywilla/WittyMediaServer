@@ -1,10 +1,129 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Pages and menus for the apps: owned by the core (RS5). Planned until it's built.
+//! Pages and menus for the apps (owned by the core, RS5, planned until built), and the pictures they show.
 
-use wms_api::server::ScreensApi;
+use std::path::PathBuf;
 
-use crate::App;
+use axum::response::{IntoResponse, Response};
+use http::{HeaderMap, HeaderValue, StatusCode, header};
+use wms_api::{Outcome, Problem, server::ScreensApi};
+use wms_library::{self as lib, ItemKind, StillOf};
+use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, sniff};
 
-impl ScreensApi for App {}
+use super::*;
+use crate::{App, Caller};
+
+/// The biggest picture file sent whole.
+const MAX_SENT: u64 = 64 << 20;
+
+impl ScreensApi for App {
+    async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        let none = || Problem::not_found().detail("There is no such picture.");
+        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail".
+        let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
+        let item = number(item).map_err(|_| none())?;
+        let role = ["poster", "backdrop", "logo", "thumbnail"].into_iter().find(|r| *r == role).ok_or_else(none)?;
+        let clamp = |n: i32| u32::try_from(n).unwrap_or(0).clamp(16, 3840);
+        let (width, height) = (query.w.map(clamp), query.h.map(clamp));
+        // Neither asked for: as stored, but never wider than the most a picture is asked at.
+        let ask_width = if width.is_none() && height.is_none() { Some(3840) } else { width };
+        let scan = self.scan()?;
+        let pictures = scan.pictures();
+
+        let file: PathBuf = match self.library.item_picture(viewer, item, role).await.map_err(library_problem)? {
+            Some(found) => {
+                let location = found.location;
+                let original = pictures.path_of(&location).ok_or_else(none)?;
+                let store = scan.pictures_handle();
+                let at = original.clone();
+                // The size it can be sent at is decided from its header; the copy is made once and kept.
+                tokio::task::spawn_blocking(move || -> Option<PathBuf> {
+                    let opened = std::fs::File::open(&at).ok()?;
+                    // Not a picture that can be measured (a drawing, or one that can't be read): sent as it is, if
+                    // it is a picture at all, which is checked below.
+                    let Ok(header) = read_header(std::io::BufReader::new(opened)) else { return Some(at) };
+                    let ask = fit_width(header.width, header.height, ask_width, height)?;
+                    if ask >= header.width {
+                        return Some(at);
+                    }
+                    match store.small(&location, ask).ok()? {
+                        SmallCopy::Made(path) => Some(path),
+                        SmallCopy::Original => Some(at),
+                    }
+                })
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
+            }
+            // A film or an episode with no picture yet shows a frame of itself, as the first server did.
+            None if matches!(role, "poster" | "thumbnail") => {
+                let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
+                let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
+                if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode) {
+                    return Err(none());
+                }
+                let store = scan.pictures_handle();
+                let mtime = lib::mtime_secs(std::path::Path::new(&of.path));
+                let still_width = snap_width(width.or(height).unwrap_or(1280), Rounding::Down);
+                tokio::task::spawn_blocking(move || {
+                    let input = vec!["-i".to_owned(), of.path.clone()];
+                    let still =
+                        StillOf { input: &input, path: &of.path, mtime, size: of.size, runtime_sec: of.runtime_sec };
+                    store.video_still(&still, still_width, &ffmpeg).ok()
+                })
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
+            }
+            None => return Err(none()),
+        };
+
+        let sent = tokio::task::spawn_blocking(move || -> Option<(Vec<u8>, i64)> {
+            let meta = std::fs::metadata(&file).ok()?;
+            if !meta.is_file() || meta.len() > MAX_SENT {
+                return None;
+            }
+            let mtime = lib::mtime_secs(&file);
+            Some((std::fs::read(&file).ok()?, mtime))
+        })
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(none)?;
+        let (bytes, mtime) = sent;
+        // Only pictures are ever sent, by what the bytes are: artwork comes from places the owner doesn't control.
+        // A drawing is cleaned of scripts, outside references and the rest first, and sent sandboxed.
+        let (mime, bytes, policy) = match sniff(&bytes) {
+            Some(kind) => (kind.mime(), bytes, "default-src 'none'; sandbox"),
+            None => {
+                let clean = wms_pictures::sanitize_svg(&bytes).map_err(|_| none())?;
+                ("image/svg+xml", clean.into_bytes(), wms_pictures::SVG_CSP)
+            }
+        };
+        // What changes the answer: which picture, how big it was asked, and the file's own length and date. A
+        // checksum of those (not of the bytes) is enough for a tag, and cheap.
+        let tag = {
+            let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{}|{mtime}", bytes.len()).bytes() {
+                sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+            format!("\"{sum:016x}\"")
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
+        // Private: the picture may belong to a title other accounts can't see.
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
+        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        let held = caller.if_none_match.as_deref().unwrap_or_default();
+        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
+        }
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+        Ok((headers, bytes).into_response().into())
+    }
+}

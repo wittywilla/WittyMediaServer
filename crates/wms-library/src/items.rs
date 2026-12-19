@@ -34,11 +34,17 @@ pub enum ItemKind {
     Video,
     /// A bonus feature of a title.
     Extra,
+    /// A picture in a photos library.
+    Photo,
+    /// A book.
+    Book,
+    /// A comic.
+    Comic,
 }
 
 impl ItemKind {
     /// Every kind.
-    pub const ALL: [ItemKind; 9] = [
+    pub const ALL: [ItemKind; 12] = [
         ItemKind::Movie,
         ItemKind::Show,
         ItemKind::Season,
@@ -48,6 +54,9 @@ impl ItemKind {
         ItemKind::Track,
         ItemKind::Video,
         ItemKind::Extra,
+        ItemKind::Photo,
+        ItemKind::Book,
+        ItemKind::Comic,
     ];
 
     /// The word kept in the database.
@@ -62,6 +71,9 @@ impl ItemKind {
             ItemKind::Track => "track",
             ItemKind::Video => "video",
             ItemKind::Extra => "extra",
+            ItemKind::Photo => "photo",
+            ItemKind::Book => "book",
+            ItemKind::Comic => "comic",
         }
     }
 
@@ -77,7 +89,17 @@ impl ItemKind {
 
     /// Whether it has a file of its own to play.
     pub fn playable(self) -> bool {
-        matches!(self, ItemKind::Movie | ItemKind::Episode | ItemKind::Track | ItemKind::Video | ItemKind::Extra)
+        matches!(
+            self,
+            ItemKind::Movie
+                | ItemKind::Episode
+                | ItemKind::Track
+                | ItemKind::Video
+                | ItemKind::Extra
+                | ItemKind::Photo
+                | ItemKind::Book
+                | ItemKind::Comic
+        )
     }
 }
 
@@ -217,7 +239,7 @@ fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
 
 /// The rows a list reads: a title, what holds it and what holds that. A tree is at most three deep (show, season,
 /// episode; artist, album, track).
-const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
+pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
 
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
@@ -237,7 +259,7 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
-fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
+pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     let clause = viewer.limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
@@ -297,6 +319,8 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         (None, Some(_)) => {}
         (None, None) => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
     }
+    // What is attached to a title (an extra, another copy) is listed under it, not beside it.
+    filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
     if let Some(words) = &query.search {
         let Some(fts) = crate::search::fts_query(words) else {
             return Ok(Page { items: vec![], total: 0, next_cursor: None });
@@ -343,7 +367,31 @@ pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Erro
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
 }
 
+/// The studios and networks of the titles the viewer may see, as (kind, name).
+pub(crate) fn brands(c: &Connection, viewer: &Viewer) -> Result<Vec<(String, String)>, Error> {
+    let (limits_sql, args) = limits(viewer);
+    let seen = "i.missing = 0 AND i.hidden = 0";
+    let sql = format!(
+        "SELECT 'studio', s.value FROM {FROM}, json_each(i.studios) s WHERE {seen} AND ({limits_sql})
+         UNION
+         SELECT 'network', json_extract(i.extra, '$.network') FROM {FROM}
+           WHERE {seen} AND ({limits_sql}) AND json_extract(i.extra, '$.network') IS NOT NULL"
+    );
+    let both: Vec<Value> = args.iter().chain(args.iter()).cloned().collect();
+    let mut stmt = c.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(&both), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 impl Library {
+    /// The studios and networks of what the viewer may see, as (kind, brand key): what a logo credit list is
+    /// narrowed to for an account with limits.
+    pub async fn visible_brands(&self, viewer: &Viewer) -> Result<std::collections::HashSet<(String, String)>, Error> {
+        let viewer = viewer.clone();
+        let found = self.db.read(move |c| brands(c, &viewer)).await?;
+        Ok(found.into_iter().map(|(kind, name)| (kind, wms_pictures::logos::brand_key(&name))).collect())
+    }
+
     /// A page of titles the viewer may see.
     pub async fn items(&self, viewer: &Viewer, query: Query) -> Result<Page, Error> {
         let viewer = viewer.clone();
@@ -354,5 +402,151 @@ impl Library {
     pub async fn item(&self, viewer: &Viewer, id: i64) -> Result<Item, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| get(c, &viewer, id)).await
+    }
+}
+
+/// Where a title's file comes from: a plain file, a disc image, or a disc's folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemSource {
+    /// `file`, `disc-image` or `disc-folder`.
+    pub source: &'static str,
+    /// For a title off a disc: `dvd` or `bluray`. Also set for a file ripped from one.
+    pub disc_kind: Option<String>,
+    /// For a disc folder, the folder that holds VIDEO_TS or BDMV.
+    pub disc_root: Option<String>,
+}
+
+impl Library {
+    /// Where a title's file comes from, as the scan saw it. Nothing for a title that has no such facts.
+    pub async fn item_source(&self, id: i64) -> Result<ItemSource, Error> {
+        self.db
+            .read(move |c| {
+                let (extra, path): (Option<String>, Option<String>) = c
+                    .query_row(
+                        "SELECT i.extra, (SELECT f.path FROM media_files f WHERE f.item_id = i.id AND f.part = 0)
+                         FROM items i WHERE i.id = ?1",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?
+                    .ok_or(Error::NotFound)?;
+                let extra: serde_json::Value =
+                    extra.and_then(|e| serde_json::from_str(&e).ok()).unwrap_or(serde_json::Value::Null);
+                let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
+                let disc = &extra["disc"];
+                let (format, how) = (text(&disc["format"]), text(&disc["source"]));
+                let kind_of = |f: &str| if f.starts_with("dvd") { "dvd" } else { "bluray" };
+                Ok(match (how.as_deref(), format) {
+                    (Some("folder"), Some(f)) => {
+                        ItemSource { source: "disc-folder", disc_kind: Some(kind_of(&f).to_owned()), disc_root: path }
+                    }
+                    (Some("image"), Some(f)) => {
+                        ItemSource { source: "disc-image", disc_kind: Some(kind_of(&f).to_owned()), disc_root: None }
+                    }
+                    _ => ItemSource { source: "file", disc_kind: text(&extra["discSource"]), disc_root: None },
+                })
+            })
+            .await
+    }
+}
+
+/// A picture of a title, as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemPicture {
+    /// `cache:NAME` for one in the image cache, else a path inside one of the library's folders.
+    pub location: String,
+    /// The role it was kept as (a backdrop that falls back to the poster says `poster`).
+    pub role: String,
+}
+
+/// The file a title is played from, for taking a frame of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemFile {
+    /// Where it is.
+    pub path: String,
+    /// Its size.
+    pub size: u64,
+    /// The title's length in seconds.
+    pub runtime_sec: f64,
+    /// What the title is.
+    pub kind: ItemKind,
+    /// What the probe found in the file, when it has been read.
+    pub info: Option<wms_media::MediaInfo>,
+}
+
+impl Library {
+    /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
+    /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
+    /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.
+    pub async fn item_picture(&self, viewer: &Viewer, id: i64, role: &str) -> Result<Option<ItemPicture>, Error> {
+        let viewer = viewer.clone();
+        let role = role.to_owned();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let wanted: &[&str] = match role.as_str() {
+                    "poster" => &["poster", "cover"],
+                    "backdrop" => &["backdrop", "poster", "cover"],
+                    "logo" => &["logo"],
+                    "thumbnail" => &["thumbnail"],
+                    _ => return Ok(None),
+                };
+                let mut roots: Vec<String> = Vec::new();
+                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
+                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
+                    roots.push(r?);
+                }
+                for want in wanted {
+                    let found: Option<String> = c
+                        .query_row(
+                            "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                            wms_db::rusqlite::params![id, want],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(location) = found else { continue };
+                    // Inside the library's folders as the disk has them now: a link out of them leads nowhere.
+                    let inside = location.starts_with("cache:")
+                        || std::fs::canonicalize(&location).is_ok_and(|real| {
+                            roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+                        });
+                    if inside {
+                        return Ok(Some(ItemPicture { location, role: (*want).to_owned() }));
+                    }
+                }
+                Ok(None)
+            })
+            .await
+    }
+
+    /// The first file of a title the viewer may see, when it has one.
+    pub async fn item_file(&self, viewer: &Viewer, id: i64) -> Result<Option<ItemFile>, Error> {
+        self.item_file_at(viewer, id, 0).await
+    }
+
+    /// The file at an index of a title the viewer may see (the first is 0; a claim's other files follow it, in the
+    /// order the module named them), when it has one.
+    pub async fn item_file_at(&self, viewer: &Viewer, id: i64, index: u32) -> Result<Option<ItemFile>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let found: Option<(String, i64, Option<String>)> = c
+                    .query_row(
+                        "SELECT path, size, probe FROM media_files WHERE item_id = ?1 AND missing = 0
+                         ORDER BY part LIMIT 1 OFFSET ?2",
+                        wms_db::rusqlite::params![id, index],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                Ok(found.map(|(path, size, probe)| ItemFile {
+                    path,
+                    size: size.max(0) as u64,
+                    runtime_sec: item.runtime_ms.unwrap_or(0) as f64 / 1000.0,
+                    kind: item.kind,
+                    info: probe.and_then(|json| serde_json::from_str(&json).ok()),
+                }))
+            })
+            .await
     }
 }

@@ -518,13 +518,21 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation { id: "listFolder", method: "GET", path: "/fs", auth: Auth::Admin, planned: false, max_body: None },
-    Operation { id: "listItems", method: "GET", path: "/items", auth: Auth::User, planned: true, max_body: None },
+    Operation { id: "listItems", method: "GET", path: "/items", auth: Auth::User, planned: false, max_body: None },
     Operation {
         id: "getItem",
         method: "GET",
         path: "/items/{itemId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getProgress",
+        method: "GET",
+        path: "/items/{itemId}/progress",
+        auth: Auth::User,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -532,9 +540,42 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/items/{itemId}/progress",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
+    Operation {
+        id: "attachItem",
+        method: "PUT",
+        path: "/items/{itemId}/link",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "detachItem",
+        method: "DELETE",
+        path: "/items/{itemId}/link",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setWatched",
+        method: "POST",
+        path: "/items/{itemId}/watched",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearWatched",
+        method: "DELETE",
+        path: "/items/{itemId}/watched",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "searchItems", method: "GET", path: "/search", auth: Auth::User, planned: false, max_body: None },
     Operation {
         id: "listLibraries",
         method: "GET",
@@ -576,11 +617,476 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation {
+        id: "getListings",
+        method: "GET",
+        path: "/listings/status",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setListings",
+        method: "PUT",
+        path: "/listings/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "refreshListings",
+        method: "POST",
+        path: "/listings/refresh",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "refreshNetworks",
+        method: "POST",
+        path: "/channels/networks/refresh",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getNetworksRefresh",
+        method: "GET",
+        path: "/channels/networks/refresh",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "detectIntros",
+        method: "POST",
+        path: "/shows/{showId}/detect-intros",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMetadataFolder",
+        method: "GET",
+        path: "/metadata-folder",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "exportMetadataFolder",
+        method: "POST",
+        path: "/metadata-folder/export",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "previewMetadataFolder",
+        method: "GET",
+        path: "/metadata-folder/preview",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "applyMetadataFolder",
+        method: "POST",
+        path: "/metadata-folder/apply",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listMusicVideos",
+        method: "GET",
+        path: "/music/videos",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMusicSuggestions",
+        method: "GET",
+        path: "/music/links",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "tieMusic",
+        method: "PUT",
+        path: "/music/links",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "untieMusic",
+        method: "DELETE",
+        path: "/music/links",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "matchMusic",
+        method: "POST",
+        path: "/music/links/match",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMusicLinks",
+        method: "GET",
+        path: "/music/links/{itemId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMusicCandidates",
+        method: "GET",
+        path: "/music/links/{itemId}/candidates",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getConvertCounts",
+        method: "GET",
+        path: "/wittyinfo/convert/counts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getConvertReport",
+        method: "GET",
+        path: "/wittyinfo/convert/report",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "convertWittyinfo",
+        method: "POST",
+        path: "/wittyinfo/convert",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getWittyinfo",
+        method: "GET",
+        path: "/wittyinfo/{target}/{id}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "putWittyinfo",
+        method: "PUT",
+        path: "/wittyinfo/{target}/{id}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(1114112),
+    },
+    Operation {
+        id: "deleteWittyinfo",
+        method: "DELETE",
+        path: "/wittyinfo/{target}/{id}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "exportWittyinfo",
+        method: "GET",
+        path: "/wittyinfo/{target}/{id}/export",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "importWittyinfo",
+        method: "POST",
+        path: "/wittyinfo/{target}/{id}/import",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(67108864),
+    },
+    Operation {
+        id: "useWittyinfoAnyway",
+        method: "POST",
+        path: "/wittyinfo/{target}/{id}/use-anyway",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "putWittyinfoImage",
+        method: "PUT",
+        path: "/wittyinfo/{target}/{id}/images/{role}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(16777216),
+    },
+    Operation {
+        id: "deleteWittyinfoImage",
+        method: "DELETE",
+        path: "/wittyinfo/{target}/{id}/images/{role}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "showWittyinfoImageFirst",
+        method: "POST",
+        path: "/wittyinfo/{target}/{id}/images/{role}/first",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "putWittyinfoSubtitle",
+        method: "PUT",
+        path: "/wittyinfo/{target}/{id}/subtitles/{name}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(2097152),
+    },
+    Operation {
+        id: "deleteWittyinfoSubtitle",
+        method: "DELETE",
+        path: "/wittyinfo/{target}/{id}/subtitles/{name}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getWittyinfoFile",
+        method: "GET",
+        path: "/wittyinfo/{target}/{id}/file",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
         id: "startScan",
         method: "POST",
         path: "/libraries/{libraryId}/scan",
         auth: Auth::Admin,
-        planned: true,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getScan",
+        method: "GET",
+        path: "/libraries/{libraryId}/scan",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setLibraryNfo",
+        method: "PUT",
+        path: "/libraries/{libraryId}/nfo",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setLibraryReadOnly",
+        method: "PUT",
+        path: "/libraries/{libraryId}/read-only",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "purgeLibraryMetadata",
+        method: "POST",
+        path: "/libraries/{libraryId}/purge-metadata",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "forgetLibraryMetadata",
+        method: "POST",
+        path: "/libraries/{libraryId}/forget-metadata",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "forgetAllMetadata",
+        method: "POST",
+        path: "/libraries/forget-metadata",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLibraryHealth",
+        method: "GET",
+        path: "/health/library",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "startHealthCheck",
+        method: "POST",
+        path: "/health/library/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "stopHealthCheck",
+        method: "DELETE",
+        path: "/health/library/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "fixLibraryHealth",
+        method: "POST",
+        path: "/health/library/fix",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getMatchRules",
+        method: "GET",
+        path: "/match/rules",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setMatchRules",
+        method: "PUT",
+        path: "/match/rules",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "tryMatchRules",
+        method: "POST",
+        path: "/match/rules/try",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLogoService",
+        method: "GET",
+        path: "/logos/status",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setLogoConsent",
+        method: "PUT",
+        path: "/logos/consent",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "lookupLogos",
+        method: "POST",
+        path: "/logos/lookup",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLogoCredits",
+        method: "GET",
+        path: "/logos/credits",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "listLogos", method: "GET", path: "/logos", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "getLogoPreview",
+        method: "GET",
+        path: "/logos/preview",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLogo",
+        method: "GET",
+        path: "/logos/{logoId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "changeLogo",
+        method: "PUT",
+        path: "/logos/{logoId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getLogoImage",
+        method: "GET",
+        path: "/logos/{logoId}/image",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listLogoCandidates",
+        method: "GET",
+        path: "/logos/{logoId}/candidates",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "uploadLogo",
+        method: "PUT",
+        path: "/logos/{logoId}/upload",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(8388608),
+    },
+    Operation {
+        id: "setLogoDrawing",
+        method: "PUT",
+        path: "/logos/{logoId}/drawing",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "uploadOwnLogoVariant",
+        method: "PUT",
+        path: "/logos/{logoId}/own/{variant}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: Some(8388608),
+    },
+    Operation {
+        id: "removeOwnLogoVariant",
+        method: "DELETE",
+        path: "/logos/{logoId}/own/{variant}",
+        auth: Auth::Admin,
+        planned: false,
         max_body: None,
     },
     Operation { id: "listModules", method: "GET", path: "/modules", auth: Auth::Admin, planned: false, max_body: None },
@@ -591,6 +1097,38 @@ pub static OPERATIONS: &[Operation] = &[
         auth: Auth::Admin,
         planned: false,
         max_body: None,
+    },
+    Operation {
+        id: "getOfflineSizes",
+        method: "GET",
+        path: "/offline/items/{itemId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "keepOffline",
+        method: "POST",
+        path: "/offline/items/{itemId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(4096),
+    },
+    Operation {
+        id: "getOfflineFile",
+        method: "GET",
+        path: "/offline/items/{itemId}/copies/{quality}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "renewOffline",
+        method: "POST",
+        path: "/offline/renew",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(65536),
     },
     Operation {
         id: "startPlayback",
@@ -678,7 +1216,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/pictures/{pictureId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -726,13 +1264,13 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
-    Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
+    Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::User, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
         id: "getTask",
         method: "GET",
         path: "/tasks/{taskId}",
-        auth: Auth::Admin,
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1031,25 +1569,29 @@ pub trait FsApi: Host {
 /// The `items` operations.
 pub trait ItemsApi: Host {
     /// Titles, filtered and sorted by the server.
-    fn list_items(&self, ctx: Self::Ctx, query: ListItemsQuery) -> impl Future<Output = Outcome<ItemPage>> + Send {
-        let _ = (ctx, query);
-        async { Err(rt::Problem::planned("listItems")) }
-    }
+    fn list_items(&self, ctx: Self::Ctx, query: ListItemsQuery) -> impl Future<Output = Outcome<ItemPage>> + Send;
     /// One title.
-    fn get_item(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<Item>> + Send {
-        let _ = (ctx, item_id);
-        async { Err(rt::Problem::planned("getItem")) }
-    }
+    fn get_item(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<Item>> + Send;
+    /// Where this account got to in a title. Nothing kept yet reads as the start.
+    fn get_progress(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<Progress>> + Send;
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
     fn save_progress(
         &self,
         ctx: Self::Ctx,
         item_id: String,
         body: ProgressInput,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, item_id, body);
-        async { Err(rt::Problem::planned("saveProgress")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+    fn attach_item(&self, ctx: Self::Ctx, item_id: String, body: LinkInput)
+    -> impl Future<Output = Outcome<()>> + Send;
+    /// Make an attached title a title of its own again.
+    fn detach_item(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+    fn set_watched(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+    fn clear_watched(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Find titles by words from their name or their people, while typing. The last word may be a start.
+    fn search_items(&self, ctx: Self::Ctx, query: SearchItemsQuery) -> impl Future<Output = Outcome<ItemPage>> + Send;
 }
 
 /// The `libraries` operations.
@@ -1069,11 +1611,342 @@ pub trait LibrariesApi: Host {
     ) -> impl Future<Output = Outcome<Library>> + Send;
     /// Remove a library from the server. Its files stay where they are.
     fn delete_library(&self, ctx: Self::Ctx, library_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Whether streaming listings are on, for which region, and which services list titles here.
+    fn get_listings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ListingStatus>> + Send;
+    /// Turn streaming listings on or off, or change the region.
+    fn set_listings(&self, ctx: Self::Ctx, body: ListingChoice) -> impl Future<Output = Outcome<ListingStatus>> + Send;
+    /// Ask the services again which titles they list.
+    fn refresh_listings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ListingStatus>> + Send;
+    /// Fill in the network and air time of shows scanned before channels existed.
+    fn refresh_networks(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NetworkFacts>> + Send;
+    /// How filling in the networks is going.
+    fn get_networks_refresh(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NetworkFacts>> + Send;
+    /// Listen to the episodes of a show and keep the intros and credits they share.
+    fn detect_intros(
+        &self,
+        ctx: Self::Ctx,
+        show_id: String,
+        body: IntroRequest,
+    ) -> impl Future<Output = Outcome<IntroStarted>> + Send;
+    /// Where the metadata folder is, what is in it, and how an export is going.
+    fn get_metadata_folder(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<MetaFolder>> + Send;
+    /// Write the folder of files for a library from the server's own records.
+    fn export_metadata_folder(
+        &self,
+        ctx: Self::Ctx,
+        body: MetaExportRequest,
+    ) -> impl Future<Output = Outcome<MetaJob>> + Send;
+    /// What applying the folder would change. Nothing is written.
+    fn preview_metadata_folder(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<MetaPreview>> + Send;
+    /// Make the changes the files say, in one batch that can be undone.
+    fn apply_metadata_folder(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<MetaApplied>> + Send;
+    /// The music videos of every music video library a person can see, with the song each is tied to.
+    fn list_music_videos(
+        &self,
+        ctx: Self::Ctx,
+        query: ListMusicVideosQuery,
+    ) -> impl Future<Output = Outcome<MusicVideoList>> + Send;
+    /// Songs and music videos that might belong together, waiting for someone to look.
+    fn get_music_suggestions(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMusicSuggestionsQuery,
+    ) -> impl Future<Output = Outcome<MusicLinkList>> + Send;
+    /// Tie a song to a music video for good.
+    fn tie_music(&self, ctx: Self::Ctx, body: MusicTie) -> impl Future<Output = Outcome<MusicLinkView>> + Send;
+    /// Part a song and a music video; no match ties them again.
+    fn untie_music(&self, ctx: Self::Ctx, query: UntieMusicQuery) -> impl Future<Output = Outcome<()>> + Send;
+    /// Match every song with every music video again now.
+    fn match_music(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<MusicMatched>> + Send;
+    /// What a song or a music video is tied to.
+    fn get_music_links(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<MusicLinks>> + Send;
+    /// The other side to choose from by hand.
+    fn get_music_candidates(
+        &self,
+        ctx: Self::Ctx,
+        item_id: String,
+        query: GetMusicCandidatesQuery,
+    ) -> impl Future<Output = Outcome<MusicSideList>> + Send;
+    /// How much there is to convert between NFO files and pictures and .wittyinfo files.
+    fn get_convert_counts(
+        &self,
+        ctx: Self::Ctx,
+        query: GetConvertCountsQuery,
+    ) -> impl Future<Output = Outcome<ConvertCountsAnswer>> + Send;
+    /// What a finished conversion did, counted by kind.
+    fn get_convert_report(
+        &self,
+        ctx: Self::Ctx,
+        query: GetConvertReportQuery,
+    ) -> impl Future<Output = Outcome<ConvertReport>> + Send;
+    /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+    fn convert_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        body: ConvertStart,
+    ) -> impl Future<Output = Outcome<ConvertStarted>> + Send;
+    /// What a title's .wittyinfo says, as used and as kept.
+    fn get_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: GetWittyinfoQuery,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Save edited details.
+    fn put_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: PutWittyinfoQuery,
+        body: WittyInfoEdit,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Forget the server's copy.
+    fn delete_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: DeleteWittyinfoQuery,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// The file in use, to save.
+    fn export_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: ExportWittyinfoQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    fn import_wittyinfo(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: ImportWittyinfoQuery,
+        body: rt::Upload,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Use a .wittyinfo made for another cut.
+    fn use_wittyinfo_anyway(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: UseWittyinfoAnywayQuery,
+        body: WittyInfoForce,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Set a picture for a role (JPEG, PNG or WebP as the body).
+    fn put_wittyinfo_image(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        role: String,
+        query: PutWittyinfoImageQuery,
+        body: rt::Upload,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Remove one picture of a role, or every one.
+    fn delete_wittyinfo_image(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        role: String,
+        query: DeleteWittyinfoImageQuery,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Show one of a role's pictures first.
+    fn show_wittyinfo_image_first(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        role: String,
+        query: ShowWittyinfoImageFirstQuery,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Add or replace a subtitle file kept in a .wittyinfo.
+    fn put_wittyinfo_subtitle(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        name: String,
+        query: PutWittyinfoSubtitleQuery,
+        body: rt::Upload,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// Remove a subtitle file kept in a .wittyinfo.
+    fn delete_wittyinfo_subtitle(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        name: String,
+        query: DeleteWittyinfoSubtitleQuery,
+    ) -> impl Future<Output = Outcome<WittyInfo>> + Send;
+    /// A picture from a title's .wittyinfo, to show.
+    fn get_wittyinfo_file(
+        &self,
+        ctx: Self::Ctx,
+        target: String,
+        id: String,
+        query: GetWittyinfoFileQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Look for new, changed and missing files.
-    fn start_scan(&self, ctx: Self::Ctx, library_id: String) -> impl Future<Output = Outcome<Task>> + Send {
-        let _ = (ctx, library_id);
-        async { Err(rt::Problem::planned("startScan")) }
-    }
+    fn start_scan(
+        &self,
+        ctx: Self::Ctx,
+        library_id: String,
+        body: ScanRequest,
+    ) -> impl Future<Output = Outcome<ScanStarted>> + Send;
+    /// How a library's scan is, or what the last one said.
+    fn get_scan(&self, ctx: Self::Ctx, library_id: String) -> impl Future<Output = Outcome<ScanStatus>> + Send;
+    /// Choose whether NFO files this server did not write are used.
+    fn set_library_nfo(
+        &self,
+        ctx: Self::Ctx,
+        library_id: String,
+        body: NfoChoice,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Mark a library read-only or writable.
+    fn set_library_read_only(
+        &self,
+        ctx: Self::Ctx,
+        library_id: String,
+        body: ReadOnlyChoice,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Delete the metadata files this server wrote beside the media.
+    fn purge_library_metadata(
+        &self,
+        ctx: Self::Ctx,
+        library_id: String,
+    ) -> impl Future<Output = Outcome<PurgeResult>> + Send;
+    /// Forget what was downloaded about one library, to match it again from its file names.
+    fn forget_library_metadata(
+        &self,
+        ctx: Self::Ctx,
+        library_id: String,
+        body: ForgetRequest,
+    ) -> impl Future<Output = Outcome<ForgetResult>> + Send;
+    /// Forget what was downloaded about every library.
+    fn forget_all_metadata(
+        &self,
+        ctx: Self::Ctx,
+        body: ForgetRequest,
+    ) -> impl Future<Output = Outcome<ForgetResult>> + Send;
+    /// The naming rules of a library, in the order they run.
+    fn get_match_rules(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMatchRulesQuery,
+    ) -> impl Future<Output = Outcome<MatchRules>> + Send;
+    /// Replace the naming rules of a library.
+    fn set_match_rules(
+        &self,
+        ctx: Self::Ctx,
+        body: MatchRulesInput,
+    ) -> impl Future<Output = Outcome<MatchRules>> + Send;
+    /// What some rules would do to the files of a library, changing nothing.
+    fn try_match_rules(
+        &self,
+        ctx: Self::Ctx,
+        body: MatchRulesInput,
+    ) -> impl Future<Output = Outcome<MatchRulesTried>> + Send;
+}
+
+/// The `health` operations.
+pub trait HealthApi: Host {
+    /// What in the libraries needs a look.
+    fn get_library_health(
+        &self,
+        ctx: Self::Ctx,
+        query: GetLibraryHealthQuery,
+    ) -> impl Future<Output = Outcome<LibraryHealth>> + Send;
+    /// Read the NFO and JSON files beside the titles, and list those that cannot be used.
+    fn start_health_check(
+        &self,
+        ctx: Self::Ctx,
+        query: StartHealthCheckQuery,
+    ) -> impl Future<Output = Outcome<HealthCheckState>> + Send;
+    /// Stop the check that is running.
+    fn stop_health_check(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Apply one fix to one problem.
+    fn fix_library_health(&self, ctx: Self::Ctx, body: HealthFix) -> impl Future<Output = Outcome<()>> + Send;
+}
+
+/// The `logos` operations.
+pub trait LogosApi: Host {
+    /// Whether logos are downloaded, from where, and how far the server has got.
+    fn get_logo_service(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<LogoService>> + Send;
+    /// Agree to downloading logos, or decline. Declining can also remove what was downloaded.
+    fn set_logo_consent(
+        &self,
+        ctx: Self::Ctx,
+        body: LogoConsentInput,
+    ) -> impl Future<Output = Outcome<LogoService>> + Send;
+    /// What to show for many names at once.
+    fn lookup_logos(&self, ctx: Self::Ctx, body: LogoLookup) -> impl Future<Output = Outcome<LogoList>> + Send;
+    /// Where every logo came from, as its licence asks.
+    fn get_logo_credits(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<LogoCredits>> + Send;
+    /// Every name the service knows, for an administrator to find one and change it.
+    fn list_logos(&self, ctx: Self::Ctx, query: ListLogosQuery) -> impl Future<Output = Outcome<LogoPage>> + Send;
+    /// A picture a source offers, fetched by the server, so a browser never talks to the source.
+    fn get_logo_preview(
+        &self,
+        ctx: Self::Ctx,
+        query: GetLogoPreviewQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// One logo, with which of its versions are an administrator's own.
+    fn get_logo(&self, ctx: Self::Ctx, logo_id: String) -> impl Future<Output = Outcome<Logo>> + Send;
+    /// Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it.
+    fn change_logo(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        body: LogoChange,
+    ) -> impl Future<Output = Outcome<Logo>> + Send;
+    /// A logo's picture.
+    fn get_logo_image(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        query: GetLogoImageQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// What a source has for this name, to choose from, and the logos already downloaded that could be used again.
+    fn list_logo_candidates(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        query: ListLogoCandidatesQuery,
+    ) -> impl Future<Output = Outcome<LogoCandidates>> + Send;
+    /// Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.
+    fn upload_logo(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        body: rt::Upload,
+    ) -> impl Future<Output = Outcome<Logo>> + Send;
+    /// How the white and dark versions are drawn. They are drawn again at once.
+    fn set_logo_drawing(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        body: LogoDrawing,
+    ) -> impl Future<Output = Outcome<Logo>> + Send;
+    /// An administrator's own white or dark version, in place of the drawn one.
+    fn upload_own_logo_variant(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        variant: String,
+        body: rt::Upload,
+    ) -> impl Future<Output = Outcome<Logo>> + Send;
+    /// Back to the drawn version.
+    fn remove_own_logo_variant(
+        &self,
+        ctx: Self::Ctx,
+        logo_id: String,
+        variant: String,
+    ) -> impl Future<Output = Outcome<Logo>> + Send;
 }
 
 /// The `modules` operations.
@@ -1087,6 +1960,32 @@ pub trait ModulesApi: Host {
         module_id: String,
         body: ModuleChange,
     ) -> impl Future<Output = Outcome<Module>> + Send;
+}
+
+/// The `offline` operations.
+pub trait OfflineApi: Host {
+    /// The sizes a title can be kept offline in, and how big each would be.
+    fn get_offline_sizes(&self, ctx: Self::Ctx, item_id: String) -> impl Future<Output = Outcome<OfflineSizes>> + Send;
+    /// Ask for a copy to keep on the device, in one of the sizes.
+    fn keep_offline(
+        &self,
+        ctx: Self::Ctx,
+        item_id: String,
+        body: KeepOffline,
+    ) -> impl Future<Output = Outcome<OfflineCopy>> + Send;
+    /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
+    fn get_offline_file(
+        &self,
+        ctx: Self::Ctx,
+        item_id: String,
+        quality: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Extend the licence of the copies a device holds.
+    fn renew_offline(
+        &self,
+        ctx: Self::Ctx,
+        body: RenewOffline,
+    ) -> impl Future<Output = Outcome<OfflineRenewals>> + Send;
 }
 
 /// The `playback` operations.
@@ -1195,10 +2094,7 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         picture_id: String,
         query: GetPictureQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, picture_id, query);
-        async { Err(rt::Problem::planned("getPicture")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Run a button's command from a page, and answer with what the app should do next.
     fn run_command(
         &self,
@@ -1239,11 +2135,11 @@ pub trait SettingsApi: Host {
 
 /// The `tasks` operations.
 pub trait TasksApi: Host {
-    /// The work the server is doing and has done lately, the newest first.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     fn list_tasks(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<TaskList>> + Send;
     /// Do one of the server's regular jobs now. 409 when it's running already.
     fn start_task(&self, ctx: Self::Ctx, body: TaskStart) -> impl Future<Output = Outcome<Task>> + Send;
-    /// One task.
+    /// One task. 404 for a task for administrators only, to anyone else.
     fn get_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     fn cancel_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
@@ -1272,7 +2168,10 @@ pub fn router<
         + FsApi
         + ItemsApi
         + LibrariesApi
+        + HealthApi
+        + LogosApi
         + ModulesApi
+        + OfflineApi
         + PlaybackApi
         + ScreensApi
         + ServerApi
@@ -1808,27 +2707,75 @@ pub fn router<
         }),
         rt::on(&OPERATIONS[70], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_progress(ctx, item_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[71], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.save_progress(ctx, item_id, body).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[71], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[72], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.attach_item(ctx, item_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[73], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.detach_item(ctx, item_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[74], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.set_watched(ctx, item_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[75], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.clear_watched(ctx, item_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[76], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.search_items(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[77], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_libraries(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[72], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[78], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.create_library(ctx, body).await?;
                 Ok(rt::json(201, reply))
             }))
         }),
-        rt::on(&OPERATIONS[73], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[79], &host, |host, ctx, call| {
             let library_id = call.path("libraryId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1836,7 +2783,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[74], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[80], &host, |host, ctx, call| {
             let library_id = call.path("libraryId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1844,7 +2791,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[75], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[81], &host, |host, ctx, call| {
             let library_id = call.path("libraryId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1852,22 +2799,509 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[76], &host, |host, ctx, call| {
-            let library_id = call.path("libraryId")?;
+        rt::on(&OPERATIONS[82], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.start_scan(ctx, library_id).await?;
+                let reply = host.get_listings(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[83], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_listings(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[84], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.refresh_listings(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[77], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[85], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.refresh_networks(ctx).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[86], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_networks_refresh(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[87], &host, |host, ctx, call| {
+            let show_id = call.path("showId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.detect_intros(ctx, show_id, body).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[88], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_metadata_folder(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[89], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.export_metadata_folder(ctx, body).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[90], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.preview_metadata_folder(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[91], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.apply_metadata_folder(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[92], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_music_videos(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[93], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_music_suggestions(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[94], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.tie_music(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[95], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.untie_music(ctx, query).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[96], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.match_music(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[97], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_music_links(ctx, item_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[98], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_music_candidates(ctx, item_id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[99], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_convert_counts(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[100], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_convert_report(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[101], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.convert_wittyinfo(ctx, body).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[102], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_wittyinfo(ctx, target, id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[103], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.put_wittyinfo(ctx, target, id, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[104], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.delete_wittyinfo(ctx, target, id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.export_wittyinfo(ctx, target, id, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.upload(&["application/octet-stream"]).await?;
+                let reply = host.import_wittyinfo(ctx, target, id, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.use_wittyinfo_anyway(ctx, target, id, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let role = call.path("role")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.upload(&["image/png", "image/jpeg", "image/webp"]).await?;
+                let reply = host.put_wittyinfo_image(ctx, target, id, role, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let role = call.path("role")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.delete_wittyinfo_image(ctx, target, id, role, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let role = call.path("role")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.show_wittyinfo_image_first(ctx, target, id, role, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let name = call.path("name")?;
+            let query = call.query()?;
+            Ok(Box::pin(async move {
+                let body = call.upload(&["application/octet-stream"]).await?;
+                let reply = host.put_wittyinfo_subtitle(ctx, target, id, name, query, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[112], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let name = call.path("name")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.delete_wittyinfo_subtitle(ctx, target, id, name, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[113], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_wittyinfo_file(ctx, target, id, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.start_scan(ctx, library_id, body).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[115], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_scan(ctx, library_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[116], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_library_nfo(ctx, library_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[117], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_library_read_only(ctx, library_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[118], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.purge_library_metadata(ctx, library_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[119], &host, |host, ctx, call| {
+            let library_id = call.path("libraryId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.forget_library_metadata(ctx, library_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[120], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.forget_all_metadata(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[121], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_library_health(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[122], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.start_health_check(ctx, query).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[123], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.stop_health_check(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[124], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.fix_library_health(ctx, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[125], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_match_rules(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_match_rules(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.try_match_rules(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_logo_service(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_logo_consent(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.lookup_logos(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_logo_credits(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_logos(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[133], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_logo_preview(ctx, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[134], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_logo(ctx, logo_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[135], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.change_logo(ctx, logo_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[136], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_logo_image(ctx, logo_id, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[137], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_logo_candidates(ctx, logo_id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[138], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            Ok(Box::pin(async move {
+                let body =
+                    call.upload(&["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]).await?;
+                let reply = host.upload_logo(ctx, logo_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[139], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_logo_drawing(ctx, logo_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[140], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            let variant = call.path("variant")?;
+            Ok(Box::pin(async move {
+                let body =
+                    call.upload(&["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]).await?;
+                let reply = host.upload_own_logo_variant(ctx, logo_id, variant, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[141], &host, |host, ctx, call| {
+            let logo_id = call.path("logoId")?;
+            let variant = call.path("variant")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_own_logo_variant(ctx, logo_id, variant).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[142], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_modules(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[78], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[143], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1875,7 +3309,39 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[79], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[144], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_offline_sizes(ctx, item_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[145], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.keep_offline(ctx, item_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            let quality = call.path("quality")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_offline_file(ctx, item_id, quality).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.renew_offline(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1883,7 +3349,7 @@ pub fn router<
                 Ok(rt::json(201, reply))
             }))
         }),
-        rt::on(&OPERATIONS[80], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1891,7 +3357,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[81], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1899,14 +3365,14 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[82], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.render_menu(ctx, body).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[83], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -1915,7 +3381,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[84], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -1924,7 +3390,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[85], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -1933,7 +3399,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[86], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1941,7 +3407,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[87], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[156], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1949,7 +3415,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[88], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[157], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1957,14 +3423,14 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[89], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[158], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.choose_look(ctx, body).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[90], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[159], &host, |host, ctx, call| {
             let picture_id = call.path("pictureId")?;
             let query = call.query()?;
             drop(call);
@@ -1973,7 +3439,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[91], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[160], &host, |host, ctx, call| {
             let op = call.path("op")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1981,84 +3447,84 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[92], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[161], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_health(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[93], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[162], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_server(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[94], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[163], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_contract(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[95], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[164], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.stream_events(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[96], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[165], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_network(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[97], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[166], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_port(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[98], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[167], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.restart_server(ctx).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[99], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[168], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_settings(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[100], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[169], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_settings(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[101], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[170], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[102], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[171], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[103], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[172], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2066,7 +3532,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[104], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[173], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2074,35 +3540,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[174], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[175], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[176], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[177], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[178], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

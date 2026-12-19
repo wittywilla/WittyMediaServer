@@ -234,14 +234,12 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn locate_starts_ffmpeg_once() {
-        use std::os::unix::fs::PermissionsExt;
         let Some((real, _)) = testing::real_tools() else { return };
         let dir = tempfile::tempdir().unwrap();
         let starts = dir.path().join("starts");
         let wrapper = dir.path().join("ffmpeg");
         let script = format!("#!/bin/sh\necho start >> '{}'\nexec '{}' \"$@\"\n", starts.display(), real.display());
-        std::fs::write(&wrapper, script).unwrap();
-        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::proc::write_program(&wrapper, &script).unwrap();
         let tools = Tools::locate(Locate { ffmpeg: Some(wrapper.clone()), ..Locate::default() }).await.unwrap();
         let v = tools.version.as_deref().unwrap();
         assert!(v.starts_with("ffmpeg version ") && !v.contains(['\r', '\n']), "{v}");

@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Copies of titles for keeping on a device, made by a real FFmpeg from a real (small, invented) video.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::time::Duration;
+
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+use wms_media::{Locate, Tools};
+
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+/// A film for everyone, one for adults, both the same real video, and FFmpeg to make copies with.
+struct Seeded {
+    server: Server,
+    open: i64,
+    adult: i64,
+    source: std::path::PathBuf,
+    _folder: tempfile::TempDir,
+}
+
+async fn seed() -> Option<Seeded> {
+    let tools = Tools::locate(Locate::from_env()).await.ok()?;
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("lantern.mp4");
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=1280x720:rate=10", "-pix_fmt", "yuv420p"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-y"])
+        .arg(&source)
+        .status()
+        .ok()?;
+    assert!(made.success());
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::new(), Some(tools)).await;
+    let path = source.to_string_lossy().into_owned();
+    let size = std::fs::metadata(&source).unwrap().len() as i64;
+    let other = folder.path().join("adult.mp4");
+    std::fs::copy(&source, &other).unwrap();
+    let other = other.to_string_lossy().into_owned();
+    let ids = server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            let mut ids = Vec::new();
+            for (n, (title, age, file)) in [("Open", 0, path), ("Adult", 18, other)].into_iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, runtime_ms, added_at,
+                       updated_at) VALUES (1, 'movie', ?1, ?1, lower(?1), ?2, 8000, ?3, 0)",
+                    wms_db::rusqlite::params![title, age, n as i64],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, ?3, 0)",
+                    wms_db::rusqlite::params![id, file, size],
+                )?;
+                ids.push(id);
+            }
+            Ok::<_, wms_db::Error>(ids)
+        })
+        .await
+        .unwrap();
+    Some(Seeded { server, open: ids[0], adult: ids[1], source, _folder: folder })
+}
+
+async fn child(server: &Server, owner: &Client<Wire>, off: bool) -> Client<Wire> {
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits {
+        ages: Some(AgeLimit { age: 7, unrated: false }),
+        off: off.then(|| vec![LimitFeature::Downloads]),
+        ..Limits::default()
+    };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    server.sign_in("Little").await
+}
+
+async fn ready(client: &Client<Wire>, item: &str, quality: &str) -> OfflineCopy {
+    for _ in 0..600 {
+        let copy = client.keep_offline(item, &KeepOffline { quality: quality.into() }).await.unwrap();
+        if copy.state == OfflineState::Ready {
+            return copy;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the copy was not made");
+}
+
+#[tokio::test]
+async fn the_sizes_come_from_the_ladder_and_the_original_is_always_there() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let sizes = owner.get_offline_sizes(&s.open.to_string()).await.unwrap().sizes;
+    assert_eq!(sizes[0].quality, "original");
+    assert!(sizes[0].ready);
+    assert_eq!(sizes[0].bytes, std::fs::metadata(&s.source).unwrap().len() as i64);
+    let small = sizes.iter().find(|s| s.quality == "360p").expect("a smaller size");
+    // Not made yet: an estimate from the rate and the length.
+    assert!(!small.ready && small.bytes > 0 && small.max_bitrate_kbps.unwrap() > 0, "{small:?}");
+    // Nobody is signed in, or may not download, or may not see the title.
+    assert_eq!(code(s.server.client().get_offline_sizes(&s.open.to_string()).await), "signed_out");
+    let off = child(&s.server, &owner, true).await;
+    assert_eq!(code(off.get_offline_sizes(&s.open.to_string()).await), "feature_off");
+    assert_eq!(code(owner.get_offline_sizes("999").await), "not_found");
+}
+
+#[tokio::test]
+async fn copies_are_made_one_at_a_time_in_order_and_come_with_a_range() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let token = s.server.token("owner").await;
+    let mut events = s.server.listen(&token, None).await;
+    let item = s.open.to_string();
+    let first = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+    let second = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
+    assert!(matches!(first.state, OfflineState::Making | OfflineState::Queued), "{first:?}");
+    assert_eq!((second.state, second.position), (OfflineState::Queued, Some(1)), "{second:?}");
+    // Asked for again, it is the same copy, not another: still next in the queue, or already moved on if the first
+    // ended in between. Another copy would wait behind it, at 2.
+    let again = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
+    assert!(
+        match again.state {
+            OfflineState::Queued => again.position == Some(1),
+            state => matches!(state, OfflineState::Making | OfflineState::Ready),
+        },
+        "{again:?}"
+    );
+    // Never two at once, until both are ready.
+    for _ in 0..600 {
+        let a = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+        let b = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
+        // Looked at in turn, so the first may have ended between: it counts only if it is still going after.
+        let a_after = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+        assert!(
+            !(a.state == OfflineState::Making
+                && b.state == OfflineState::Making
+                && a_after.state == OfflineState::Making)
+        );
+        if let Some(p) = a.progress {
+            assert!((0.0..=1.0).contains(&p));
+        }
+        if a.state == OfflineState::Ready && b.state == OfflineState::Ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let copy = ready(&owner, &item, "480p").await;
+    assert!(copy.bytes.unwrap() > 0 && copy.licence_ends_at.is_some());
+    let url = copy.url.unwrap();
+    // The live event says it is ready.
+    let mut told = false;
+    while let Some((_, event)) = events.next().await {
+        if event.kind == EventKind::Offline && event.id.as_deref() == Some(item.as_str()) {
+            told = true;
+            break;
+        }
+    }
+    assert!(told);
+    // The file answers Range requests, so a download can carry on.
+    let auth = format!("Bearer {}", token.expose());
+    let whole = s.server.send_bytes("GET", &url, &[("authorization", &auth)]).await;
+    assert_eq!(whole.0, http::StatusCode::OK);
+    assert_eq!(whole.1["accept-ranges"], "bytes");
+    assert_eq!(whole.1["content-type"], "video/mp4");
+    assert_eq!(whole.2.len() as i64, copy.bytes.unwrap());
+    let part = s.server.send_bytes("GET", &url, &[("authorization", &auth), ("range", "bytes=10-109")]).await;
+    assert_eq!(part.0, http::StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.2.as_ref(), &whole.2[10..110]);
+    assert_eq!(part.1["content-range"], format!("bytes 10-109/{}", whole.2.len()));
+    let tail = s.server.send_bytes("GET", &url, &[("authorization", &auth), ("range", "bytes=-50")]).await;
+    assert_eq!(tail.2.as_ref(), &whole.2[whole.2.len() - 50..]);
+    let past = format!("bytes={}-", whole.2.len() + 5);
+    let beyond = s.server.send_bytes("GET", &url, &[("authorization", &auth), ("range", &past)]).await;
+    assert_eq!(beyond.0, http::StatusCode::RANGE_NOT_SATISFIABLE);
+    // The original is the file itself, with Range too; one that is not made is not found.
+    let original = s
+        .server
+        .send_bytes(
+            "GET",
+            &format!("/api/v2/offline/items/{item}/copies/original"),
+            &[("authorization", &auth), ("range", "bytes=0-9")],
+        )
+        .await;
+    assert_eq!(original.0, http::StatusCode::PARTIAL_CONTENT);
+    assert_eq!(original.2.as_ref(), &std::fs::read(&s.source).unwrap()[..10]);
+    let missing = s
+        .server
+        .send_bytes("GET", &format!("/api/v2/offline/items/{item}/copies/720p"), &[("authorization", &auth)])
+        .await;
+    assert_eq!(missing.0, http::StatusCode::NOT_FOUND);
+    // A size that is not on offer is refused, and the original is ready at once.
+    assert_eq!(code(owner.keep_offline(&item, &KeepOffline { quality: "8k".into() }).await), "invalid");
+    let original = owner.keep_offline(&item, &KeepOffline { quality: "original".into() }).await.unwrap();
+    assert_eq!(original.state, OfflineState::Ready);
+}
+
+#[tokio::test]
+async fn the_licence_is_renewed_and_revoked_by_features_limits_and_a_gone_title() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let ask = |items: Vec<String>| RenewOffline { items };
+    let renewed = owner.renew_offline(&ask(vec![s.open.to_string(), "999".into(), "nonsense".into()])).await.unwrap();
+    assert!(!renewed.items[0].revoked && renewed.items[0].licence_ends_at.is_some());
+    assert_eq!((renewed.items[1].revoked, renewed.items[1].licence_ends_at.clone()), (true, None));
+    assert!(renewed.items[2].revoked);
+    // A child may keep what its limits show, and loses what they hide.
+    let kid = child(&s.server, &owner, false).await;
+    let ids = vec![s.open.to_string(), s.adult.to_string()];
+    let got = kid.renew_offline(&ask(ids.clone())).await.unwrap().items;
+    assert_eq!((got[0].revoked, got[1].revoked), (false, true));
+    // Without the feature, everything is revoked.
+    let owner_again = s.server.sign_in("owner").await;
+    let accounts = owner_again.list_accounts().await.unwrap().accounts;
+    let little = accounts.iter().find(|a| a.name == "Little").unwrap().id.clone();
+    let limits = Limits { off: Some(vec![LimitFeature::Downloads]), ..Limits::default() };
+    owner_again.set_limits(&little, &limits).await.unwrap();
+    let got = kid.renew_offline(&ask(ids)).await.unwrap().items;
+    assert!(got.iter().all(|i| i.revoked));
+}
+
+#[tokio::test]
+async fn the_cache_keeps_to_its_size_and_the_settings_say_what_it_is() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    assert_eq!(owner.get_settings().await.unwrap().offline_cache_gb, 20);
+    let set = SettingsChange { offline_cache_gb: Some(3), ..Default::default() };
+    assert_eq!(owner.change_settings(&set).await.unwrap().offline_cache_gb, 3);
+    let bad = SettingsChange { offline_cache_gb: Some(0), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&bad).await), "invalid");
+}

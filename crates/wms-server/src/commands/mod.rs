@@ -125,7 +125,6 @@ pub struct Kept {
     /// Says this run hasn't ended; removed when the server stops cleanly, so the next start can tell.
     pub _marker: Option<wms_log::crash::RunMarker>,
     /// How much this computer can take: holds back background work on a small one.
-    #[allow(dead_code, reason = "background work asks it once the server's parts are wired in")]
     pub pace: wms_diag::pace::Pace,
 }
 

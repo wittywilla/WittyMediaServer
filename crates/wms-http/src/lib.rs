@@ -6,11 +6,18 @@
 mod api;
 mod events;
 mod folders;
+mod internet;
 mod network;
+mod offline;
 mod pages;
+mod scan;
 mod serve;
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -24,19 +31,31 @@ use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
+use wms_library::Library;
 
+pub use internet::Fake;
 pub use network::Network;
+pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
     core: Core,
+    /// Titles, progress and search.
+    library: Library,
+    /// Logos of studios, networks and services.
+    logos: Arc<internet::LogoService>,
+    /// What the server asks of the internet for logos.
+    internet: internet::Internet,
+    logo_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
+    scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
@@ -58,6 +77,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The tags of the answer the caller already holds (`If-None-Match`).
+    if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
@@ -79,9 +100,56 @@ impl Caller {
 pub struct Peer(pub SocketAddr);
 
 impl App {
-    /// A server over these rules.
-    pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+    /// A server over these rules and this library. Logos are kept in `logo_dir`.
+    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let internet = internet::Internet::new();
+        let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
+        scan.give_logos(logos.clone());
+        App {
+            core,
+            library,
+            logos,
+            internet,
+            logo_dir,
+            instance,
+            network,
+            setup_from_home: false,
+            scan: Arc::new(scan),
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+        }
+    }
+
+    /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
+    /// open while it asks again.
+    #[doc(hidden)]
+    pub fn hold_health_checks(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.check_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library now and then, until the returned task is
+    /// aborted.
+    pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
+        self.scan.keep_going()
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stop_scanning(&self) {
+        self.scan.stopping();
+    }
+
+    /// Answers every ask of the internet for logos with `answer`, so tests never use the network.
+    pub fn with_fake_internet(self, answer: Fake) -> App {
+        let internet = internet::Internet::fake(answer);
+        let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
+        self.scan.give_logos(logos.clone());
+        App { logos, internet, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -167,9 +235,9 @@ impl Host for App {
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let (setup_code, range) = (header("x-setup-code"), header("range"));
+        let (setup_code, range, if_none_match) = (header("x-setup-code"), header("range"), header("if-none-match"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }
 }
 

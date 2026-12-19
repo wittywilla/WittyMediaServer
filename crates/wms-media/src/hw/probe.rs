@@ -428,15 +428,8 @@ mod tests {
     /// A stand-in FFmpeg for the tests: a shell script.
     #[cfg(unix)]
     pub(crate) fn fake_ffmpeg(dir: &Path, script: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
-        // Written under another name and renamed, then a short wait: a test forking in another thread can hold the
-        // write handle for a moment, and running the script then fails with "text file busy" on Linux.
         let p = dir.join("ffmpeg");
-        let part = dir.join("ffmpeg.part");
-        std::fs::write(&part, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::rename(&part, &p).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        crate::proc::write_program(&p, &format!("#!/bin/sh\n{script}\n")).unwrap();
         p
     }
 

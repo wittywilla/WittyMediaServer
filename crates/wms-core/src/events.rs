@@ -45,7 +45,7 @@ pub enum Change {
     /// A library was added, changed or deleted.
     Libraries(i64),
     /// How a task is doing.
-    Task(Task),
+    Task(Box<Task>),
     /// Items in a library were added, changed or removed.
     Items {
         /// The library.
@@ -56,6 +56,13 @@ pub enum Change {
         /// The account.
         account: i64,
     },
+    /// A copy for keeping on a device is ready.
+    Offline {
+        /// The account that asked for it.
+        account: i64,
+        /// The title.
+        item: i64,
+    },
 }
 
 impl Change {
@@ -65,9 +72,9 @@ impl Change {
             Change::Me(account) => *account == viewer.account.id,
             Change::Accounts => viewer.account.role.is_adult(),
             Change::Libraries(library) => viewer.limits.allows_library(*library),
-            Change::Task(_) => viewer.is_admin(),
+            Change::Task(task) => task.is_for(viewer),
             Change::Items { library } => viewer.limits.allows_library(*library),
-            Change::Progress { account } => *account == viewer.account.id,
+            Change::Progress { account } | Change::Offline { account, .. } => *account == viewer.account.id,
         }
     }
 }
@@ -309,7 +316,7 @@ mod tests {
         let hub = Hub::new("run".into());
         hub.send(Change::Accounts);
         for percent in 0..=100 {
-            hub.send(Change::Task(Task::example(7, percent)));
+            hub.send(Change::Task(Box::new(Task::example(7, percent))));
         }
         assert_eq!(numbers(&hub, "run-0"), Some(vec![1, 102]));
     }

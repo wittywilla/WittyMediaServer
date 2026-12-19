@@ -286,6 +286,12 @@ impl Call {
                 .detail("The Content-Type must be application/json.");
             return Err(refused(problem, &mut self.body).await);
         }
+        self.read().await
+    }
+
+    /// The whole body, within the operation's limit and time.
+    #[inline(never)]
+    async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
@@ -359,6 +365,15 @@ pub struct Upload {
 }
 
 impl Upload {
+    /// All of it at once, for the small files that are read whole (pictures, `.wittyinfo` files).
+    pub async fn all(mut self) -> Result<Bytes, Problem> {
+        let mut all = Vec::new();
+        while let Some(piece) = self.chunk().await? {
+            all.extend_from_slice(&piece);
+        }
+        Ok(all.into())
+    }
+
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
         loop {

@@ -169,6 +169,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("accounts", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
+    ("arrangements", USERS),
 ];
 
 /// Tables that stay out of every backup, for a reason:

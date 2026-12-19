@@ -145,11 +145,10 @@ mod tests {
     fn long_ranges_are_cut_and_lists_inside_refused() {
         let big = Range { file: "x".into(), offset: 10, length: 2 * MOST_SUBFILE + 5 };
         let parts = split(&[big]);
-        assert_eq!(parts.iter().map(|r| (r.offset, r.length)).collect::<Vec<_>>(), [
-            (10, MOST_SUBFILE),
-            (10 + MOST_SUBFILE, MOST_SUBFILE),
-            (10 + 2 * MOST_SUBFILE, 5)
-        ]);
+        assert_eq!(
+            parts.iter().map(|r| (r.offset, r.length)).collect::<Vec<_>>(),
+            [(10, MOST_SUBFILE), (10 + MOST_SUBFILE, MOST_SUBFILE), (10 + 2 * MOST_SUBFILE, 5)]
+        );
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.VOB");
         std::fs::write(&file, b"....ffconcat version 1.0\nfile 'other.vob'\n").unwrap();

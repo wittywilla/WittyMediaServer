@@ -18,8 +18,8 @@ use witty_api::{
     Problem,
     host::{
         EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
-        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue, Token,
-        TranscodeRequest, TranscodeStream,
+        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
+        Token, TranscodeRequest, TranscodeStream,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -192,7 +192,13 @@ impl HostApi for Api {
         Ok(inner.db.read(move |db| data::get(db, &c.module, &key)).await?)
     }
 
-    async fn put_store(&self, Call { claims: c, .. }: Call, key: String, q: PutStoreParams, b: StorePut) -> Result<StoreValue, Problem> {
+    async fn put_store(
+        &self,
+        Call { claims: c, .. }: Call,
+        key: String,
+        q: PutStoreParams,
+        b: StorePut,
+    ) -> Result<StoreValue, Problem> {
         data::key_fits(&key)?;
         let inner = self.inner()?;
         Ok(inner.db.write(move |tx| data::put(tx, &c.module, &key, q.if_match.as_deref(), &b.value)).await?)

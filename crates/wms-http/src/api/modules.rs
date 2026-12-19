@@ -114,7 +114,11 @@ impl App {
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
     /// for. Anyone else, and nobody signed in, is told it isn't there.
-    pub(crate) async fn module_stream(self, Path((stream, file)): Path<(String, String)>, request: Request) -> Response {
+    pub(crate) async fn module_stream(
+        self,
+        Path((stream, file)): Path<(String, String)>,
+        request: Request,
+    ) -> Response {
         let (parts, _) = request.into_parts();
         let answer = async {
             let caller = self.caller(&parts, Auth::Public).await?;

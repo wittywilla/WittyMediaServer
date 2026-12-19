@@ -558,7 +558,10 @@ async fn times(disc: &HostClient, call: &str) -> i64 {
 }
 
 fn entry(item: &str, title: Option<i64>, from: Option<f64>, to: Option<f64>) -> TranscodeRequest {
-    TranscodeRequest { playout: vec![PlayoutEntry { item: Some(item.into()), title, from, to, ..Default::default() }], ..Default::default() }
+    TranscodeRequest {
+        playout: vec![PlayoutEntry { item: Some(item.into()), title, from, to, ..Default::default() }],
+        ..Default::default()
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -600,7 +603,10 @@ async fn a_disc_modules_refusals_reach_the_module_that_asked() {
     assert_eq!(times(&disc, "media").await, 3, "each asked of the disc module");
     assert_eq!(code(tv.transcode(&entry("film-1", Some(1), None, None)).await), "WM3002", "not on a disc");
     assert_eq!(code(tv.transcode(&entry(DISC, Some(-1), None, None)).await), "WM3002");
-    let two = TranscodeRequest { playout: [entry(DISC, Some(3), None, None).playout, entry(DISC, Some(3), None, None).playout].concat(), ..Default::default() };
+    let two = TranscodeRequest {
+        playout: [entry(DISC, Some(3), None, None).playout, entry(DISC, Some(3), None, None).playout].concat(),
+        ..Default::default()
+    };
     assert_eq!(code(tv.transcode(&two).await), "WM3001");
     assert_eq!(times(&disc, "media").await, 3);
     m.stop().await;
@@ -628,12 +634,8 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     let spec = m.transcode_spec(&id).unwrap();
     assert_eq!((spec.stretch, spec.duration), (Some(2.0), 6.0), "the module's start and length");
     assert_eq!(spec.inputs.len(), 1, "one input, read from the disc's file");
-    let hw = wms_play::hls::HwChoice::software(wms_play::hls::EncoderChoice::software(
-        "h264",
-        &spec.quality,
-        None,
-        false,
-    ));
+    let hw =
+        wms_play::hls::HwChoice::software(wms_play::hls::EncoderChoice::software("h264", &spec.quality, None, false));
     let params = wms_play::hls::CommandParams {
         dir: Path::new("/t"),
         hw: &hw,
@@ -648,16 +650,21 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     assert!(list.contains(&format!("subfile,,start,0,end,{size},,:")) && list.contains("duration 12.000000"), "{list}");
 
     // FFmpeg makes it: the playlist, the start and the first segment.
-    let Served::Playlist(p) = m.transcode_file(&id, "index.m3u8", Watcher::Host).await.unwrap() else { panic!("a playlist") };
+    let Served::Playlist(p) = m.transcode_file(&id, "index.m3u8", Watcher::Host).await.unwrap() else {
+        panic!("a playlist")
+    };
     assert!(p.contains("#EXT-X-MAP:URI=\"init.mp4\"") && p.contains("seg0.m4s") && p.contains("#EXT-X-ENDLIST"), "{p}");
-    let Served::File(seg) = m.transcode_file(&id, "seg0.m4s", Watcher::Host).await.unwrap() else { panic!("a segment") };
+    let Served::File(seg) = m.transcode_file(&id, "seg0.m4s", Watcher::Host).await.unwrap() else {
+        panic!("a segment")
+    };
     assert!(std::fs::metadata(seg).unwrap().len() > 0);
     assert!(matches!(m.transcode_file(&id, "init.mp4", Watcher::Host).await, Ok(Served::File(_))));
     assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
 
     // A start and a length straight from the request, on the disc's main title.
     let raw = json!({"item": DISC, "title": 0, "start": 1.0, "length": 3.0, "profile": "auto"});
-    let other: witty_api::host::TranscodeStream = tv.0.call(&witty_api::host::TRANSCODE, &[]).json(Some(&raw)).await.unwrap();
+    let other: witty_api::host::TranscodeStream =
+        tv.0.call(&witty_api::host::TRANSCODE, &[]).json(Some(&raw)).await.unwrap();
     let spec = m.transcode_spec(other.session.as_deref().unwrap()).unwrap();
     assert_eq!((spec.stretch, spec.duration), (Some(1.0), 3.0));
 
@@ -669,7 +676,9 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     tv.end_transcode(&id).await.unwrap();
     assert!(m.transcode_spec(&id).is_none() && sessions.get(&id).is_none());
     assert_eq!(code(tv.end_transcode(&id).await), "WM4001");
-    let ended = until("transcode.ended", || async { Some(heard(&tv, "transcode.ended").await).filter(|h| !h.is_empty()) }).await;
+    let ended =
+        until("transcode.ended", || async { Some(heard(&tv, "transcode.ended").await).filter(|h| !h.is_empty()) })
+            .await;
     assert_eq!(ended, [json!({"session": id, "reason": "stopped"})]);
     assert!(heard(&disc, "transcode.ended").await.is_empty(), "the module's own");
 
@@ -713,7 +722,10 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     ] {
         assert!(tv.transcode(&wrong).await.is_err(), "{wrong:?}");
     }
-    assert_eq!(code(tv.transcode(&TranscodeRequest { input: Some("nope.mkv".into()), ..Default::default() }).await), "WM4001");
+    assert_eq!(
+        code(tv.transcode(&TranscodeRequest { input: Some("nope.mkv".into()), ..Default::default() }).await),
+        "WM4001"
+    );
     m.stop().await;
     assert!(sessions.is_empty(), "every session ends with the modules");
 }

@@ -238,7 +238,8 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
     let mut files = Vec::with_capacity(media.files.len());
     for name in &media.files {
         relative(name, "media.files")?;
-        let i = found.item.files.iter().position(|f| f.path == *name).ok_or_else(|| none(&format!("the file {name}")))?;
+        let i =
+            found.item.files.iter().position(|f| f.path == *name).ok_or_else(|| none(&format!("the file {name}")))?;
         let place = found.places.get(i).ok_or_else(|| none(&format!("the file {name}")))?;
         files.push((place, u64::try_from(found.item.files[i].size).unwrap_or(0)));
     }
@@ -252,7 +253,8 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
             .ok()
             .and_then(|f| files.get(f))
             .ok_or_else(|| mismatch(format!("media.extents[{n}] names a file that media.files doesn't have")))?;
-        let length = u64::try_from(length).map_err(|_| mismatch(format!("media.extents[{n}] has a negative length")))?;
+        let length =
+            u64::try_from(length).map_err(|_| mismatch(format!("media.extents[{n}] has a negative length")))?;
         let range = match offset {
             -1 => None,
             o if o >= 0 => {
@@ -262,7 +264,9 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
                 }
                 Some(Range { file: place.path.clone(), offset: place.offset + o, length })
             }
-            _ => return Err(mismatch(format!("media.extents[{n}] has a negative offset (-1 is a range not recorded)"))),
+            _ => {
+                return Err(mismatch(format!("media.extents[{n}] has a negative offset (-1 is a range not recorded)")));
+            }
         };
         pieces.push((length, range));
     }
@@ -276,7 +280,8 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
     let mut at = pieces.into_iter();
     let mut held: Option<(u64, Option<Range>)> = None;
     for (n, s) in media.segments.iter().enumerate() {
-        let mut want = u64::try_from(s.bytes).map_err(|_| mismatch(format!("media.segments[{n}].bytes is negative")))?;
+        let mut want =
+            u64::try_from(s.bytes).map_err(|_| mismatch(format!("media.segments[{n}].bytes is negative")))?;
         let mut ranges = Vec::new();
         while want > 0 {
             let Some((left, range)) = held.take().or_else(|| at.next()) else {
@@ -287,7 +292,8 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
                 ranges.push(Range { length: take, ..r.clone() });
             }
             if take < left {
-                held = Some((left - take, range.map(|r| Range { offset: r.offset + take, length: r.length - take, ..r })));
+                held =
+                    Some((left - take, range.map(|r| Range { offset: r.offset + take, length: r.length - take, ..r })));
             }
             want -= take;
         }
@@ -455,13 +461,24 @@ impl Inner {
     }
 
     /// The input of a plain file, from `start` for `length` seconds (None: to its end).
-    async fn file_source(&self, path: &Path, runtime: Option<f64>, start: f64, length: Option<f64>) -> Result<Source, Problem> {
+    async fn file_source(
+        &self,
+        path: &Path,
+        runtime: Option<f64>,
+        start: f64,
+        length: Option<f64>,
+    ) -> Result<Source, Problem> {
         let checked = wms_guard::check(path, None).map_err(|r| refused(&r))?;
         let total = match runtime.filter(|r| *r > 0.0) {
             Some(r) => r,
             None => {
                 let info = self.transcoding()?.tools.probe(path).await.map_err(|e| {
-                    Problem::new(422, "WM3002", "The file can't be read", e.to_string().replace(&*path.to_string_lossy(), "…"))
+                    Problem::new(
+                        422,
+                        "WM3002",
+                        "The file can't be read",
+                        e.to_string().replace(&*path.to_string_lossy(), "…"),
+                    )
                 })?;
                 info.duration_ms.unwrap_or(0) as f64 / 1000.0
             }
@@ -474,11 +491,20 @@ impl Inner {
     }
 
     /// The input of an item's file: `which` is its index or path, the first when null.
-    async fn item_source(&self, c: &Call, item: &str, which: &Value, start: f64, length: Option<f64>) -> Result<Source, Problem> {
+    async fn item_source(
+        &self,
+        c: &Call,
+        item: &str,
+        which: &Value,
+        start: f64,
+        length: Option<f64>,
+    ) -> Result<Source, Problem> {
         let found = self.found(c, item).await?;
         let i = match which {
             Value::Null => 0,
-            Value::Number(n) => n.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or_else(|| mismatch("file is an index"))?,
+            Value::Number(n) => {
+                n.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or_else(|| mismatch("file is an index"))?
+            }
             Value::String(p) => {
                 relative(p, "file")?;
                 found.item.files.iter().position(|f| f.path == *p).ok_or_else(|| none(&format!("the file {p}")))?
@@ -502,14 +528,16 @@ impl Inner {
     }
 
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
-    pub(crate) async fn transcode(
-        &self,
-        c: &Call,
-        b: TranscodeRequest,
-    ) -> Result<TranscodeStream, Problem> {
+    pub(crate) async fn transcode(&self, c: &Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let length = c.length;
-        let sources =
-            [b.item.is_some(), b.input.is_some(), !b.playout.is_empty(), b.stream.is_some(), b.feature.is_some(), b.route.is_some()];
+        let sources = [
+            b.item.is_some(),
+            b.input.is_some(),
+            !b.playout.is_empty(),
+            b.stream.is_some(),
+            b.feature.is_some(),
+            b.route.is_some(),
+        ];
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
@@ -519,7 +547,9 @@ impl Inner {
         if b.live.is_some() || b.still == Some(true) {
             return Err(later("live windows or stills"));
         }
-        if b.output.as_ref().is_some_and(|o| o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream"))
+        if b.output
+            .as_ref()
+            .is_some_and(|o| o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream"))
             || b.profile == TranscodeRequestProfile::AudioFile
         {
             return Err(later("anything but HLS to a stream"));

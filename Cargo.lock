@@ -5376,7 +5376,6 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "wms-db",
- "wms-instance",
 ]
 
 [[package]]
@@ -5436,7 +5435,6 @@ dependencies = [
  "hyper-util",
  "jiff",
  "jsonschema",
- "rcgen",
  "serde",
  "serde_json",
  "socket2",
@@ -5455,11 +5453,6 @@ dependencies = [
  "wms-diag",
  "wms-log",
  "wms-modules",
- "wms-net",
- "wms-notify",
- "wms-p2p",
- "wms-remote",
- "wms-together",
  "wms-update",
  "wms-web",
 ]
@@ -5618,27 +5611,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wms-p2p"
-version = "0.10.0-alpha"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "ed25519-dalek",
- "getrandom 0.4.4",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "wms-core",
- "wms-db",
- "zeroize",
-]
-
-[[package]]
 name = "wms-pictures"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5701,7 +5673,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
- "wms-db",
  "wms-net",
 ]
 
@@ -5743,13 +5714,11 @@ dependencies = [
  "wms-diag",
  "wms-http",
  "wms-instance",
+ "wms-library",
  "wms-log",
  "wms-media",
  "wms-modules",
  "wms-notify",
- "wms-p2p",
- "wms-remote",
- "wms-together",
  "wms-update",
 ]
 

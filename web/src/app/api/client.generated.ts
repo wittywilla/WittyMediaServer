@@ -1371,6 +1371,11 @@ export interface Health {
   instance: string
 }
 
+export interface ServerTime {
+  /** Milliseconds since 1970-01-01 UTC, read when the answer was made. */
+  ms: number
+}
+
 export interface ServerInfo {
   /** Always WittyMediaServer. */
   product: string
@@ -2440,6 +2445,9 @@ export const runCommand = (http: Http, op: string, body: CommandRequest, options
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)
+
+/** The server's clock. */
+export const getTime = (http: Http, options?: Options): Promise<ServerTime> => http.json('GET', '/time', undefined, options)
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)

@@ -2357,6 +2357,10 @@ export interface Settings {
   syncplayCreate: SyncplayCreate
   /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
   lanDiscovery: boolean
+  /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
+  ownerNotice: string
+  /** How to reach whoever runs this server. Empty for none. */
+  ownerContact: string
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2388,6 +2392,10 @@ export interface SettingsChange {
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
   lanDiscovery?: boolean
+  /** Empty takes it away. */
+  ownerNotice?: string
+  /** Empty takes it away. */
+  ownerContact?: string
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -2854,6 +2862,8 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     hwEncoders: { maxLength: 700 },
+    ownerNotice: { maxLength: 4000 },
+    ownerContact: { maxLength: 300 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },

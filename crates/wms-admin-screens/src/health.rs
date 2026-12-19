@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use serde_json::json;
-use witty_client_api::types::{BackupView, CrashList, LogSummary, MetricsNow, RemoteView, SystemFacts, UpdateStatus};
+use witty_client_api::types::{
+    BackupView, CrashList, LogSummary, MetricsNow, RemoteView, Settings, SystemFacts, UpdateStatus,
+};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
@@ -142,11 +144,12 @@ async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> 
         Ok(l) => l,
         Err(fault) => return vec![notice("legal-failed", "warning", "The Legal page can't be shown", fault.words())],
     };
-    let mut s = vec![text(
+    let mut s = owner_card(backend, ask, "legal-owner").await;
+    s.push(text(
         "legal-about",
         "body",
         "Terms of use, who's responsible for what, what leaves this server, and the notices the law or a licence asks for.",
-    )];
+    ));
     for section in &l.sections {
         s.push(heading(&format!("legal-{}-title", section.id), &section.title));
         let body: Vec<String> = section.body.iter().map(|p| paragraph(p)).collect();
@@ -176,7 +179,23 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
         Ok(n) => n,
         Err(fault) => return vec![notice("notices-failed", "warning", "The notices can't be shown", fault.words())],
     };
-    let mut s = vec![
+    let mut s = owner_card(backend, ask, "notices-owner").await;
+    s.extend([
+        text(
+            "owner-about",
+            "body",
+            "Only you see this form. What you write appears at the top of the Legal page for everyone, including people who aren't signed in, so don't write anything you want kept private. It's shown as plain text.",
+        ),
+        form(
+            "owner",
+            "Your notice for people using this server",
+            "admin.legal.save",
+            "",
+            "Save",
+            vec![list("owner-rows", "", "server.healthOwner", json!({}), "")],
+        ),
+    ]);
+    s.extend(vec![
         text(
             "notices-about",
             "body",
@@ -184,7 +203,7 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
         ),
         heading("notices-ack-title", "What you agreed to when the server was set up"),
         text("notices-ack", "body", &n.ack),
-    ];
+    ]);
     for (kind, note) in &n.notices {
         s.push(notice(&format!("notice-{kind}"), "info", &format!("Beside {}", words_of(kind)), &note.text));
         s.push(text(
@@ -194,6 +213,26 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
         ));
     }
     s
+}
+
+/// What whoever runs this server wrote for everyone, when they wrote something.
+async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_screens::Section> {
+    let Ok(s) = get::<Settings>(backend, &ask.viewer, Read::Settings).await else { return Vec::new() };
+    if s.owner_notice.is_empty() && s.owner_contact.is_empty() {
+        return Vec::new();
+    }
+    let mut words = s.owner_notice.clone();
+    if !s.owner_contact.is_empty() {
+        words = format!("{words}\n\nContact: {}", s.owner_contact);
+    }
+    vec![
+        notice(id, "info", "From this server's owner", words.trim()),
+        text(
+            &format!("{id}-who"),
+            "caption",
+            "Written by whoever runs this server, not by the WittyMediaServer project.",
+        ),
+    ]
 }
 
 /// A notice's kind in words: `searchResults` is "search results".
@@ -367,6 +406,25 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 })
                 .collect::<Vec<_>>()
                 .into()
+        }
+        "server.healthOwner" => {
+            let s: Settings = get(backend, v, Read::Settings).await?;
+            let mut contact = field("ownerContact", &s.owner_contact, "text", "");
+            contact.max_length = 300;
+            let mut words = field("ownerNotice", &s.owner_notice, "text", "");
+            (words.max_length, words.multiline) = (4000, true);
+            vec![
+                with_control(item("ownerContact", "Contact", "An address or other way to reach you. Optional."), contact),
+                with_control(
+                    item(
+                        "ownerNotice",
+                        "Your notice",
+                        "For example, house rules, who may use this server, or how to reach you about something on it. Rules that apply to you depend on where you live.",
+                    ),
+                    words,
+                ),
+            ]
+            .into()
         }
         _ => Vec::<Item>::new().into(),
     })

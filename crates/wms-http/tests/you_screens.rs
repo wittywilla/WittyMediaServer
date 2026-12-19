@@ -346,7 +346,8 @@ async fn looking_after_a_kids_profile_end_to_end() {
     assert!(status == StatusCode::CONFLICT || answer["errors"]["name"].is_string(), "{status} {answer}");
     // An adult looks after it: what it sees, what it can do and its screen time.
     let screen = format!("profiles/{id}");
-    page_on_tab(&server, &adult, &screen, "see").await;
+    let (_, see) = page_on_tab(&server, &adult, &screen, "see").await;
+    assert!(see.contains("Undo these changes"), "changes can be undone before they are saved: {see}");
     let (status, answer) = command(
         &server,
         &adult,
@@ -503,4 +504,76 @@ async fn the_legal_page_and_the_notices_are_on_health() {
     let (status, body) = page_on_tab(&server, &owner, "admin/health", "notices").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("What you agreed to"), "{body}");
+    // The owner writes a notice of their own, which tops the Legal page.
+    let (status, answer) = command(
+        &server,
+        &owner,
+        "admin.legal.save",
+        "admin/health",
+        None,
+        json!({"ownerNotice": "Please ask before sharing links.", "ownerContact": "the front desk"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (_, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
+    assert!(body.contains("From this server's owner") && body.contains("Please ask before sharing links."), "{body}");
+    // Too long is the notice control's error.
+    page_on_tab(&server, &owner, "admin/health", "notices").await;
+    let (status, answer) = command(
+        &server,
+        &owner,
+        "admin.legal.save",
+        "admin/health",
+        None,
+        json!({"ownerNotice": "x".repeat(4001), "ownerContact": ""}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(answer["errors"]["ownerNotice"].is_string(), "{answer}");
+}
+
+#[tokio::test]
+async fn devices_away_from_home_are_invited_listed_and_removed() {
+    use witty_client_api::types::{P2pDeviceNew, P2pSettingsChange};
+    let (server, _, [owner, adult, kid, _]) = household().await;
+    let client = server.sign_in("owner").await;
+    let on = P2pSettingsChange {
+        enabled: Some(true),
+        accept: Some(true),
+        port: None,
+        layers: None,
+        devices_only: None,
+        relay_kbps: None,
+        relay_for_others: None,
+        static_relays: None,
+        share_kbps: None,
+        share_max_height: None,
+        own_relays: None,
+    };
+    assert!(client.update_p2p_settings(&on).await.unwrap().running);
+    let key = wms_p2p::Seed::generate().unwrap().id();
+    let new = P2pDeviceNew { id: key.clone(), name: Some("Laptop".into()), platform: Some("desktop".into()) };
+    client.add_p2p_device(&new).await.unwrap();
+    // The owner's own devices are listed, with a button to remove each.
+    let (status, body) = page_on_tab(&server, &owner, "you/devices", "away").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Laptop") && body.contains("you.away.remove"), "{body}");
+    // Nobody else's are on their page.
+    let (_, other) = page_on_tab(&server, &adult, "you/devices", "away").await;
+    assert!(!other.contains("Laptop"), "{other}");
+    // An adult invites a device of their own: the link is in the answer, never in the page.
+    let (status, answer) = command(&server, &adult, "you.away.invite", "you/devices", None, json!({"user": ""})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let link = answer["go"]["params"]["text"].as_str().unwrap().to_owned();
+    assert_eq!(answer["replace"][0]["props"]["value"], link.as_str(), "{answer}");
+    assert!(!page_on_tab(&server, &adult, "you/devices", "away").await.1.contains(&link));
+    // A kid can't invite one.
+    page_on_tab(&server, &kid, "you/devices", "away").await;
+    let (status, answer) = command(&server, &kid, "you.away.invite", "you/devices", None, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    // Removed.
+    page_on_tab(&server, &owner, "you/devices", "away").await;
+    let (status, answer) = command(&server, &owner, "you.away.remove", "you/devices", None, json!({"id": key})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(!page_on_tab(&server, &owner, "you/devices", "away").await.1.contains("Laptop"));
 }

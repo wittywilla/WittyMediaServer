@@ -8542,6 +8542,12 @@ pub struct Settings {
     /// Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.
     #[serde(rename = "lanDiscovery")]
     pub lan_discovery: bool,
+    /// What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.
+    #[serde(rename = "ownerNotice")]
+    pub owner_notice: String,
+    /// How to reach whoever runs this server. Empty for none.
+    #[serde(rename = "ownerContact")]
+    pub owner_contact: String,
 }
 
 impl Validate for Settings {
@@ -8743,6 +8749,14 @@ pub struct SettingsChange {
     #[serde(rename = "lanDiscovery")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan_discovery: Option<bool>,
+    /// Empty takes it away.
+    #[serde(rename = "ownerNotice")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_notice: Option<String>,
+    /// Empty takes it away.
+    #[serde(rename = "ownerContact")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_contact: Option<String>,
 }
 
 impl Validate for SettingsChange {
@@ -8782,6 +8796,12 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
+        }
+        if let Some(v) = &self.owner_notice {
+            check::length(v, None, Some(4000), &format!("{at}/ownerNotice"))?;
+        }
+        if let Some(v) = &self.owner_contact {
+            check::length(v, None, Some(300), &format!("{at}/ownerContact"))?;
         }
         Ok(())
     }

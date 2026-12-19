@@ -140,7 +140,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     }
     let rest = id.strip_prefix("profiles/")?;
     if rest == "all" {
-        return Some(all(backend, ask).await);
+        return Some(all(ask));
     }
     Some(match looked_after(backend, ask, rest).await {
         Ok(account) => one(ask, &account),
@@ -150,7 +150,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
 }
 
 /// Every profile this person looks after, adding one, and the household's own settings.
-async fn all(backend: &dyn Backend, ask: &Ask) -> Page {
+fn all(ask: &Ask) -> Page {
     let admin = ask.viewer.is_admin();
     let (title, about) = if admin {
         ("Everyone on this server", "Choose a profile to change its name, password and limits.")

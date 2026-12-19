@@ -203,6 +203,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.healthDrives", "The server's drives", &[]),
     ("server.healthSystem", "The computer the server runs on", &[]),
     ("server.healthEncoders", "Hardware encoders", &[]),
+    ("server.healthOwner", "The owner's own notice", &[]),
     ("server.updateStatus", "Where updates stand", &[]),
     ("server.updateSettings", "How updates are looked for", &[]),
     ("server.remoteStatus", "How remote access stands", &[]),

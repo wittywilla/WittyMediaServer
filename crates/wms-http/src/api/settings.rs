@@ -38,6 +38,8 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
         lan_discovery: s.lan_discovery,
+        owner_notice: s.owner_notice,
+        owner_contact: s.owner_contact,
     }
 }
 
@@ -77,6 +79,8 @@ impl SettingsApi for App {
             remote_streaming,
             syncplay_create,
             lan_discovery: body.lan_discovery,
+            owner_notice: body.owner_notice,
+            owner_contact: body.owner_contact,
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

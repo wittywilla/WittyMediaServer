@@ -266,6 +266,14 @@ impl App {
                 self.change_settings(c, change).await?;
                 Ok(done("Saved."))
             }
+            "admin.legal.save" => {
+                let change: SettingsChange = body(json!({
+                    "ownerNotice": form.text("ownerNotice").unwrap_or_default(),
+                    "ownerContact": form.text("ownerContact").unwrap_or_default(),
+                }))?;
+                self.change_settings(c, change).await?;
+                Ok(done("Saved. It is at the top of the Legal page for everyone."))
+            }
             "admin.settings.clearPin" => {
                 let change: SettingsChange = body(json!({"parentsPin": ""}))?;
                 self.change_settings(c, change).await?;

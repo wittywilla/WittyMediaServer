@@ -28,6 +28,13 @@ const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
 const LAN_DISCOVERY: &str = "lanDiscovery";
+const OWNER_NOTICE: &str = "legal-owner-notice";
+const OWNER_CONTACT: &str = "legal-owner-contact";
+
+/// The most characters of the owner's own notice.
+pub const MAX_OWNER_NOTICE: usize = 4000;
+/// The most characters of the owner's contact details.
+pub const MAX_OWNER_CONTACT: usize = 300;
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -97,6 +104,10 @@ pub struct Settings {
     pub syncplay_create: SyncplayCreate,
     /// Whether apps on the home network can find this server.
     pub lan_discovery: bool,
+    /// What whoever runs this server wrote for everyone using it, as plain text. Empty for none.
+    pub owner_notice: String,
+    /// How to reach whoever runs this server. Empty for none.
+    pub owner_contact: String,
 }
 
 /// Settings to change. What's `None` stays.
@@ -132,6 +143,10 @@ pub struct SettingsChange {
     pub syncplay_create: Option<SyncplayCreate>,
     /// See [`Settings::lan_discovery`].
     pub lan_discovery: Option<bool>,
+    /// See [`Settings::owner_notice`]. Empty takes it away.
+    pub owner_notice: Option<String>,
+    /// See [`Settings::owner_contact`]. Empty takes it away.
+    pub owner_contact: Option<String>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -175,6 +190,8 @@ impl Settings {
             },
             // On unless it says 0, as finding the server reads it.
             lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
+            owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
+            owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
         })
     }
 
@@ -237,6 +254,12 @@ impl Core {
             Some(_) => return Err(Error::invalid("/parentsPin", "The PIN is four to twelve digits.")),
             None => None,
         };
+        let owner = |text: Option<String>, field: &'static str, most: usize| match text.map(|t| t.trim().to_owned()) {
+            Some(t) if t.chars().count() > most => Err(Error::invalid(field, format!("At most {most} characters."))),
+            t => Ok(t),
+        };
+        let owner_notice = owner(change.owner_notice.clone(), "/ownerNotice", MAX_OWNER_NOTICE)?;
+        let owner_contact = owner(change.owner_contact.clone(), "/ownerContact", MAX_OWNER_CONTACT)?;
         let write = self.inner.db.write(move |tx| {
             let was = Settings::read(tx)?;
             let name = match change.server_name {
@@ -323,6 +346,12 @@ impl Core {
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
+            }
+            if let Some(notice) = &owner_notice {
+                set(tx, OWNER_NOTICE, notice)?;
+            }
+            if let Some(contact) = &owner_contact {
+                set(tx, OWNER_CONTACT, contact)?;
             }
             Settings::read(tx)
         });

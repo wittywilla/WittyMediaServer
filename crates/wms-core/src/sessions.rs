@@ -283,17 +283,6 @@ impl Core {
         Ok(Some(viewer))
     }
 
-    /// Whether a sign-in (session) is still good: it hasn't been signed out, switched away from or run out. What was
-    /// started under it, such as a playback, ends with it.
-    pub async fn session_alive(&self, session: i64) -> Result<bool, Error> {
-        let now = now();
-        let read = self.inner.db.read(move |c| {
-            let mut query = c.prepare_cached("SELECT 1 FROM sessions WHERE id = ?1 AND expires_at > ?2")?;
-            Ok::<_, Error>(query.exists(params![session, now])?)
-        });
-        read.await
-    }
-
     /// The devices this account is signed in on, the newest first.
     pub async fn sessions(&self, viewer: &Viewer) -> Result<Vec<Session>, Error> {
         let account = viewer.account.id;

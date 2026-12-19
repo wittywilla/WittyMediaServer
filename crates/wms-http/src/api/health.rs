@@ -97,7 +97,11 @@ impl HealthApi for App {
             return Ok(HealthCheckState { running: true, started: Some(false) }.into());
         }
         let library_rows = self.library.clone();
+        let gate = scan.check_gate.lock().ok().and_then(|g| g.clone());
         let task = tokio::spawn(async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
             // Whatever it finds is kept for the page; a check that fails has nothing to keep.
             let _ = library_rows.health_check_sidecars(library, CHECK_FILES, CHECK_TIME).await;
         });

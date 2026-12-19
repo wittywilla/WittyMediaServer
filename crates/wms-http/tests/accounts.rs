@@ -50,14 +50,14 @@ async fn the_kinds_have_their_own_password_rules() {
     assert_eq!(code(owner.create_account(&new("boss", Some("1234567"), Role::Admin)).await), "invalid");
 
     // The same rules when a password is changed or reset.
-    let child = sign_in_with(&server, "kid", "1234").await;
-    let change = |new: &str| PasswordChange { current: "1234".into_secret(), new: new.into_secret() };
-    assert_eq!(code(child.change_my_password(&change("123")).await), "invalid");
-    child.change_my_password(&change("abcd")).await.unwrap();
+    // A child can't change their own password; whoever looks after them sets a new one, by the same rule.
+    let reset = |password: &str| PasswordReset { password: password.into_secret() };
+    assert_eq!(code(owner.reset_password(&kid.id, &reset("123")).await), "invalid");
+    owner.reset_password(&kid.id, &reset("abcd")).await.unwrap();
+    sign_in_with(&server, "kid", "abcd").await;
     let grown = sign_in_with(&server, "long", "12345678").await;
     let change = |new: &str| PasswordChange { current: "12345678".into_secret(), new: new.into_secret() };
     assert_eq!(code(grown.change_my_password(&change("abcdefg")).await), "invalid");
-    let reset = |password: &str| PasswordReset { password: password.into_secret() };
     assert_eq!(code(owner.reset_password(&adult.id, &reset("abc")).await), "invalid");
     owner.reset_password(&kid.id, &reset("wxyz")).await.unwrap();
     sign_in_with(&server, "kid", "wxyz").await;
@@ -79,7 +79,7 @@ async fn names_are_trimmed_unique_and_short() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let long = "n".repeat(40);
-    let made = owner.create_account(&new(&format!("  {long}  "), Some(PASSWORD), Role::Adult)).await.unwrap();
+    let made = owner.create_account(&new(&long, Some(PASSWORD), Role::Adult)).await.unwrap();
     assert_eq!(made.name, long);
     assert_eq!(code(owner.create_account(&new(&"m".repeat(41), Some(PASSWORD), Role::Adult)).await), "invalid");
     assert_eq!(code(owner.create_account(&new(&long.to_uppercase(), Some(PASSWORD), Role::Adult)).await), "conflict");

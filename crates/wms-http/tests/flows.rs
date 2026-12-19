@@ -161,7 +161,8 @@ async fn accounts_come_and_go() {
 
     let signed_in = server.sign_in("ada").await;
     // Another account's session looks like one that isn't there.
-    let owners = owner.list_sessions().await.unwrap().sessions.remove(0).id;
+    let all = owner.list_sessions().await.unwrap().sessions;
+    let owners = all.into_iter().find(|s| s.account_name == "owner").unwrap().id;
     assert_eq!(code(signed_in.delete_session(&owners).await), "not_found");
 
     owner.delete_account(&ada.id).await.unwrap();

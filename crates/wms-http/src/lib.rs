@@ -201,6 +201,13 @@ impl App {
         *self.play_rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// How many subtitle files are converted and kept ready (LIB-073). For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn cached_subtitles(&self) -> usize {
+        self.subtitle_cache.len()
+    }
+
     /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
     #[must_use]
     pub fn playback_idle(self, idle: std::time::Duration) -> App {

@@ -786,6 +786,18 @@ async fn subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads
     let device = web_device(&server, token).await;
     let url = |id: i64| format!("/api/v2/items/{id}/playback");
 
+    // The words beside a film are converted in the background as it starts, before anyone asks for them (LIB-073).
+    assert_eq!(server.app.cached_subtitles(), 0);
+    let (status, played) = post(&server, &url(with_sidecar), token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    for _ in 0..100 {
+        if server.app.cached_subtitles() > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(server.app.cached_subtitles(), 1);
+
     // Drawn into the picture: the plan says so, and the pieces are made.
     if can_burn(&ff) {
         let body = json!({ "device": device, "burnSubtitles": true, "subtitleTrack": 0, "forceTranscode": true });

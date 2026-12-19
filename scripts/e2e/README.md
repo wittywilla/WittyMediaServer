@@ -68,6 +68,15 @@ From the Mac: push the branch, then
 `pc-run 'D:\WittyDev\bin\wb.ps1 -Repo WittyMediaServer -Ref <branch> -Name e2e -Cmd "powershell -File scripts\e2e\windows.ps1"'`
 (`/Volumes/WittyDev2/shared/WINDOWS-PC.md`).
 
+## What the server cost
+
+Each report ends its summary with what the server cost during the run: its program size, memory and processor use
+when idle after setup, the most memory it held overall and in each scenario, and its processor time. Memory is
+measured on Linux, the way `scripts/rust/budgets.py` does it. Nothing here fails the run. The owner's rule is that
+the server must run well on low-end hardware, but never at the cost of what it has to do, so only `budgets.py`'s idle
+checks fail CI. CI's e2e server is a debug build, so its numbers are compared only with earlier runs. With
+`--release`, the report also compares them with `budgets.json` and marks any measure over its budget.
+
 ## Adding a step
 
 Steps are small functions in `scripts/e2e/scenarios/`. A step names its rows, says what a person does, and uses only

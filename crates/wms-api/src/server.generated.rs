@@ -1200,7 +1200,7 @@ pub trait ModulesApi: Host {
         let _ = (ctx, module_id, key);
         async { Err(rt::Problem::planned("removeModuleStorage")) }
     }
-    /// A module's settings: the profile's own (x-witty-scope person) or the server's, with the page to draw them on.
+    /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
     fn get_module_settings(
         &self,
         ctx: Self::Ctx,

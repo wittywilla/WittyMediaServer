@@ -1255,7 +1255,7 @@ export interface ViewSignRequest {
 export interface SignedAddress {
   /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
   url: string
-  /** When it stops working, at most an hour away. A socket that is open stays open. */
+  /** When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away. */
   expiresAt: string
 }
 
@@ -1270,8 +1270,8 @@ export interface StorageValue {
   json: string
 }
 
-/** profile is this profile's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
-export type ModuleSettingsScope = 'profile' | 'server' | (string & {})
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
 
 export interface ModuleSettings {
   /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
@@ -2499,7 +2499,7 @@ export const putModuleStorage = (http: Http, moduleId: string, key: string, body
 export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
 
 /**
- * A module's settings: the profile's own (x-witty-scope person) or the server's, with the page to draw them on.
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
  *
  * Not built yet.
  */

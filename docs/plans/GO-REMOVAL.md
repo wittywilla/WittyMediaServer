@@ -110,10 +110,10 @@ the parity pages.
 | sdui | 84 | 0 | 0 | 0 | 0 | 84 |
 | discs | 84 | 0 | 0 | 0 | 35 | 49 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
-| wittyradio | 22 | 0 | 0 | 0 | 0 | 22 |
-| **All** | **1499** | **0** | **217** | **4** | **77** | **1201** |
+| wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
+| **All** | **1499** | **22** | **217** | **4** | **77** | **1179** |
 
-By kind: route 686 unmatched of 749, setting 226 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 666 unmatched of 749, setting 224 unmatched of 245, flag 109 unmatched of 233, env 54 unmatched of 68, hostcall 57 unmatched of 134, job 15 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
 
 ### Folders
 
@@ -156,7 +156,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/bdsession` | 10 | discs | 0 | 0 | 12 | 0 | 0 | **yes** |
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 2 |  |
+| `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/dvdsession` | 7 | discs | 0 | 0 | 16 | 0 | 0 | **yes** |
@@ -206,7 +206,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/legal` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/midi` | 2 | library | 3 | 0 | 0 | 0 | 0 |  |
 | `internal/pace` | 2 | core | 2 | 1 | 5 | 0 | 2 |  |
-| `internal/server` | 2 | wittyradio | 23 | 0 | 0 | 0 | 20 |  |
+| `internal/server` | 2 | wittyradio | 23 | 0 | 0 | 0 | 0 |  |
 | `internal/totp` | 2 | core | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/zipsafe` | 2 | core | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `pkg/connectsteps` | 2 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

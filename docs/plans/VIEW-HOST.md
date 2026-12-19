@@ -1,109 +1,99 @@
 # Hosting a module's view
 
-How an app (the web app first) runs a module's API 7 view, and which routes of the server it needs. The routes are in
-[`api/client/views.yaml`](../../api/client/views.yaml), all `x-witty-status: planned` until core builds them. The view
-side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This note is a proposal for
-RS5f in [RUST-SERVER.md](RUST-SERVER.md).
+How an app (the web app first) runs a module's API 7 view, and which routes of the server it uses. The routes are in
+[`api/client/modules.yaml`](../../api/client/modules.yaml); the new ones are `x-witty-status: planned` until core
+builds them. The view side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This is
+RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
 
 ## The shape
 
-1. **Find the views.** `listViews` answers every view of the modules that are on: its display (`page` or `dialog`),
-   what a dialog gives, its SDUI fallback and the frame features it asks for, and two lists: `players` (from
-   `extends.players`: media kinds, and whether the app's own player can play the item) and `readers` (from
-   `extends.readers`: formats). Play of an item whose kind a player claims opens that player's view as `player` with
-   `{item}`; opening a book opens the reader that claims its format. The library form's Browse folders opens the dialog
-   that gives `folders`. Nothing in `modules.yaml` or `screens.yaml` said any of this, so it is new.
-2. **Open one.** `openView` answers an opening: `url`, a signed address to set as the frame's `src`; `id`, which every
-   bridge route below `/openings/{id}` takes; `params` for hello (the server makes them for a reader or a player, since
-   only it knows the book's format, start and key); `allow` for the frame's `allow` attribute; `api`; and `operations`,
-   the module's routes this person may call.
-3. **Run it.** `<iframe sandbox="allow-scripts" allow="…" src="…">`, and answer its bridge messages, below.
+1. **Find the views.** `listViews` (any signed-in person; `listModules` is for administrators) answers, for each
+   module that is on and has views: its views (display `page` or `dialog`, what a dialog gives, the SDUI fallback, the
+   frame features), its `players` (`extends.players`: media kinds, and the stream operation if it has one), its
+   `readers` (`extends.readers`: formats), the bridge version for hello, and the routes this account may call. Play of
+   an item whose kind a player claims opens that view with `{item}`; the library form's Browse folders opens the
+   dialog that gives `folders`. Nothing in `modules.yaml` said any of this before.
+2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="/api/v2/modules/{id}/views/{view}/">`. The files
+   come from the module's package, same origin, for anyone (the frame has no session); they're package content, not
+   secrets. Each answer carries the view's content rules and `Content-Security-Policy: sandbox allow-scripts`, so a
+   file opened directly gets an opaque origin too. The route is a path of any depth, so like the module proxy it is
+   in the header of `modules.yaml`, not an operation.
+3. **Answer the bridge** with the app's own session, below.
 
-The opening is stateless: a signed value naming the sign-in session, the person, the module and its version, the
-view and the item. The server keeps nothing for it and nothing needs cleaning up. Every route that takes it checks
-that it was made for the caller's session and that the module is still on. It lasts 24 hours at most, and ends with
-the sign-in.
-
-## The frame's files and content rules
-
-The frame has an opaque origin and no token, so its files are served by ticket, outside `/api/v2`
-(`/api/views/{ticket}/…`). The ticket names the module, its version and the view (not the opening), so the same view
-has the same address all day and the browser cache serves its files again. A cookie that comes with the request (the
-frame's own load is same-site) is ignored: only the ticket counts, on every frame address.
-
-Every answer of `/api/views/` carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox
-allow-scripts` (so the file is sandboxed even when opened on its own) and the view's rules:
+### The view's content rules
 
 | Directive | Allows |
 | --- | --- |
 | `default-src` | `'none'` |
-| `script-src` | the view's own files (`/api/views/{ticket}/`), `/api/kit/` |
-| `style-src` | own files, `'unsafe-inline'` (a reader's chapter keeps its styles inline in a shadow root) |
-| `font-src` | own files, `data:` |
-| `img-src` | own files, `/api/items/`, `/api/view-media/`, `blob:`, `data:`; a reader adds `/api/reader/`; `views.<name>.images` origins |
-| `media-src` | own files, `/api/items/`, `/api/view-media/`, `blob:` |
-| `connect-src` | `ws(s)://<host>/api/view-sockets/`; a reader adds `/api/reader/` |
-| `worker-src` | own files, `blob:` (pdf.js) |
+| `script-src` | `/api/v2/modules/{id}/views/{view}/`, `/api/kit/` |
+| `style-src` | the view's files, `'unsafe-inline'` |
+| `font-src` | the view's files, `data:` |
+| `img-src` | the view's files, `/api/v2/modules/{id}/` (signed media), the signed image prefix, `blob:`, `data:`, and `views.<name>.images` origins |
+| `media-src` | the view's files, `/api/v2/modules/{id}/`, the signed image prefix (motion clips), `blob:` |
+| `connect-src` | `ws(s)://<host>/api/v2/modules/{id}/` (signed sockets) |
+| `worker-src` | the view's files, `blob:` |
 | `frame-src`, `object-src`, `form-action`, `base-uri` | `'none'` |
 | `frame-ancestors` | `'self'` |
 
-The prefixes are written before the view loads, so a prefix is the finest a rule can be; the ticket in each address
-is what makes it one picture, stream, socket or page. `/api/kit/`, `/api/items/{id}/image` and `/api/reader/` are
-the addresses the SDK names. `/api/view-media/` and `/api/view-sockets/` are ours to choose.
+A prefix is the finest a rule can be; the signature in each address is what makes it one route or one picture. The
+signed image address is the server's to choose (not yet in the contract: items have no picture route), and the rules
+name its prefix.
 
 ## Each bridge method
 
 | Method | Who answers | How |
 | --- | --- | --- |
-| `hello` | app | `api`, `module`, `view`, `params` from the opening; `person`, `device`, `platform`, `theme` and `locale` are the app's own |
-| `call` | server, existing | The module proxy, `/api/v2/modules/{moduleId}{path}` (modules.yaml), with the method and path from `operations`. The app sends JSON, or the bytes for a `bytesBody` route, and answers JSON or an `ArrayBuffer` by the answer's content type (`image/*`, `audio/*`, `video/*`, `application/octet-stream`). An error is the Problem as it came |
-| `socket` | server | `openViewSocket`: `{url}` good 60 s to connect; WM2009, WM5007, WM5008, WM5009 as the SDK says |
-| `media` | server | `getViewMedia`: `{url}` about 10 minutes, Range passed through |
-| `image` | server | `getViewImage`: `{url}` at most 10 minutes, kinds poster, backdrop, logo, thumbnail, motion (WM4008), width at most 4096 |
-| `play` | app, and server for a player's stream | `{item}` opens the app's player (`startPlayback`); `{stream}` plays the address in it. In a view opened as `player` whose entry names a `stream` route, `startPlayerStream` gives the address, which lasts while used so playback goes on after the view closes |
-| `settings.get`, `.save` | server | `getMyModuleSettings`, `saveMyModuleSettings` (person-scoped, also for the app's own settings page of the module). At `/me/module-settings/`, not below `/modules/{id}/`, which is the module's own routes |
-| `on('settings')` | app | sent after a save, and when the event stream says the person's module settings changed (open question 1) |
-| `storage.*` | app | Kept on the device: VIEWS.md scopes it to the device, the person, the module and the view, says it isn't synchronised and may go with the app's data. A route would make the server keep what the SDK says it doesn't. The web app keeps it in `localStorage`, keyed by server, person, module and view, and counts the 64 KB itself (WM4021) |
-| `save` | app | Downloads the file under its name (a `blob:` link in the app's own document), or the platform's save sheet. No route: the bytes are already in the app |
-| `navigate` | app | `{view}` opens another view of the same module (`openView` again); `{page}` goes to the SDUI page |
-| `cast` | app, later | Answers `{cancelled: true}` until remote control is in the contract |
-| `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form's save checks the paths again |
-| `on('back')`, `on('control')` | app | The app asks and waits up to a second |
-| `pickImage` | app, later | Answers `null` (cancelled) until the server has logos to search and upload (LAY-046); then it needs a search of logos and an upload, which belong with that work |
-| `reader.info`, `.page`, `.file`, `.chapter`, `.search`, `.annotations.*`, `.progress`, `.settings.*` | server | The reader routes below `/openings/{id}/reader`, 403 WM4015 for a view not opened as reader. `.annotations.update`/`.remove` and `.progress`, `.settings.save` answer 204, which the app turns into `{}` |
-| `reader.report` | server, existing | `reportClientErrors` with `kind: reader` and the module and view in `page` |
-| `reader.define` | app, later | Answers WM4017: the server has no dictionary |
+| `hello` | app | `api` and `module` from `listViews`; `view`, `params` from what opened it; `person`, `device`, `platform`, `theme`, `locale` are the app's own |
+| `call` | server, the existing proxy | `/api/v2/modules/{id}{path}` with the method and path from `operations`, made by the app with its session. JSON, or bytes for a `bytesBody` route; the answer is JSON or an `ArrayBuffer` by its content type. An error is the Problem as it came |
+| `socket` | server | `signViewAddress {kind: socket, path}`; the app makes the address `ws(s):` |
+| `media` | server | `signViewAddress {kind: media, path}`; Range passed through |
+| `image` | server | `signViewAddress {kind: image, item, picture, width}`; WM4008 for motion with no clip |
+| `storage.get`, `.set`, `.remove`, `.keys` | server | `getModuleStorage`, `putModuleStorage`, `removeModuleStorage`, `listModuleStorage`. The value is carried as JSON text (`{json}`), as the contract can type only objects |
+| `settings.get`, `.save` | server | `getModuleSettings`, `saveModuleSettings` with `scope=profile`; the answer's `values` is what the bridge gives |
+| `on('settings')` | app | After a save, and when the event stream says the module's settings changed (open question 1) |
+| `save` | app | A download, or the platform's save sheet. No route: the bytes are already in the app |
+| `navigate` | app | `{view}` loads another view of the module; `{page}` goes to the SDUI page |
+| `play` | app | `{item}` opens the app's player (`startPlayback`); `{stream}` plays the address. A player's `stream` operation: later |
+| `cast` | app, later | `{cancelled: true}` until remote control is in the contract |
+| `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form checks the paths again when it saves |
+| `on('back')`, `on('control')` | app | Asked, with up to a second for the answer |
+| `pickImage` | app, later | `null` (cancelled) until there are logos to search and upload (LAY-046) |
+| `reader.*` | later | Core hasn't decided. Until then a reader view answers WM4015 to every reader call |
 
-## Light
+## Where this differs from the SDK
 
-Nothing polls. The catalogue is read once and again on an event. Addresses are made when the view asks; a running-out
-address is asked again by the view when its element fails, as the SDK says. An open socket or stream keeps the
-module's process awake; nothing else does.
+For the SDK session, so VIEWS.md and the bridge schema can follow:
 
-## What the contract can't say
+- **Storage is per account and module, on the server**, shared by the account's devices: 64 KiB a value, 1 MiB for
+  each module and account. The SDK says per device, person, module **and view**, 64 KB in all, not synchronised.
+  Two views of one module now share keys, so a view should prefix its own. WM4021 now means the 1 MiB is full.
+- **Signed addresses last up to an hour** (core's `sign_address`), with `expiresAt` in the answer. The SDK says 60
+  seconds to connect a socket and about 10 minutes for media and pictures. A view that asks again when an element
+  fails works with either.
+- **Addresses:** socket and media are the module's own route under `/api/v2/modules/{id}/`, signed, not a separate
+  prefix; the SDK's `/api/items/{id}/image` becomes the server's signed image address. Only `/api/kit/` stays as the
+  SDK writes it.
+- **Settings scope is called `profile`** here and `person` (`x-witty-scope: person`) in the SDK.
+- **`signViewAddress` takes a filled-in `path`**, not an operationId and maps: the app fills the route from
+  `operations`, as it does for `call`.
 
-- **The signed frame addresses** are not operations: the frame loads them, not the app. They're described in the
-  header of `views.yaml`, as `modules.yaml` describes the module proxy.
-- **Size in bytes** (params 16 KB, settings 64 KB, reader settings 16 KB, ink 256 KB) can only be a description and
-  `x-witty-max-body`; the server checks the written-out size.
-- **Path and query maps** of `ViewRouteRequest` are plain objects; the server checks them against the module's routes
-  document.
-- **Times:** the bridge gives an annotation's `created` in milliseconds; the contract's rule is RFC 3339, so the app
-  converts.
+## Later questions
+
+- **Readers**: the whole `reader.*` group (pages, file, chapters, search, annotations, progress, settings, define,
+  report). Core hasn't decided where they go.
+- **A player's stream**: an address the app's own player can play an item from after the view closes, lasting while
+  it is used, as a playback's does.
+- **Opening a view with server-made params**: a reader needs its book's format, start and key, which only the server
+  knows. Without an opening, the app has to read them from the item.
+- **pickImage** and **cast**, with logos and remote control.
 
 ## Open questions for core
 
-1. **Events.** `EventKind` has nothing for modules. Proposed: `modules` (a module turned on or off, installed or
-   removed: read `listViews` again) and `moduleSettings` with the module as `id`, to this person only (feeds
-   `on('settings')`).
-2. **`hello.person.id` is an integer** in the bridge schema, and our ids are strings. Change the SDK to a string, or
-   have the server give the view a number?
-3. **Where frame addresses live.** Follow the SDK's `/api/kit/`, `/api/items/{id}/image` and `/api/reader/` as
-   written, or move all of them under one prefix (`/api/frame/…`) and change VIEWS.md to match?
-4. **Which player or reader wins** when two claim a kind or format: the order of `listViews`, chosen by an
-   administrator, or the most recently turned on?
-5. **How a page places a view.** SDUI's `NativeView` is for the app's own views. Placing a module's view in a page
-   (with `params`) needs a WittyScreens component; until then views open from actions, players, readers, the folders
-   dialog and `navigate`.
-6. **Who may open which view.** Today any signed-in person may open any view of a module that is on, and the module's
-   routes say what they may do. Should a view, like a menu entry, be able to say `admin`?
+1. **Events.** `EventKind` has nothing for modules. Proposed: `modules` (one turned on or off, installed or removed:
+   read `listViews` again) and module settings changed, with the module as `id`.
+2. **Reserved names under the proxy.** `views`, `settings` and `storage` under `/modules/{id}/` are now the server's,
+   so a module's own route can't start with them. Should `witty check` refuse such routes?
+3. **`hello.person.id`** is an integer in the bridge schema; our ids are strings.
+4. **Which player or reader wins** when two claim the same kind or format: proposed, the order of `listViews`.
+5. **The view's files are public.** Fine as package content, but anyone can read the files of a module that is on.
+   The alternative is a signed address for the frame's `src`, which breaks the browser's cache per address.

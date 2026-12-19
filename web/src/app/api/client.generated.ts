@@ -1235,8 +1235,8 @@ export interface ViewList {
   modules: ModuleViews[]
 }
 
-/** socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
-export type ViewSignKind = 'socket' | 'media' | 'image' | (string & {})
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
 
 /** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
 export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
@@ -1255,7 +1255,7 @@ export interface ViewSignRequest {
 export interface SignedAddress {
   /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
   url: string
-  /** When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away. */
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
   expiresAt: string
 }
 
@@ -1507,13 +1507,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -2471,14 +2472,14 @@ export const listViews = (http: Http, options?: Options): Promise<ViewList> => h
 export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
 
 /**
- * The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
  *
  * Not built yet.
  */
 export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
 
 /**
- * One value this account keeps for a module. 404 when there is none.
+ * One value this person keeps for a module. 404 when there is none.
  *
  * Not built yet.
  */

@@ -9,7 +9,10 @@
 #   made by the app with its own session; a signed address from signViewAddress opens a route here without one.
 #   views, settings and storage are the server's, not the module's.
 # - GET /modules/{moduleId}/views/{viewName}/{path} is a file of the view, from views.<name>.root in the module's
-#   package (index.html when path is empty), for anyone (x-witty-auth public): the app's frame has no session. Each
+#   package (index.html when path is empty), with the person's session. The frame has none of its own: its requests
+#   come from an opaque origin, so the SameSite=Strict cookie doesn't go with them. So the app asks signViewAddress
+#   for kind files and sets the frame's src to the answer: the same files under a signed prefix, bound to this person,
+#   module and view, for at most an hour (the frame's own scripts and styles load under it). Each
 #   answer carries the view's content rules, Content-Security-Policy: sandbox allow-scripts (so even a file opened on
 #   its own has an opaque origin), frame-ancestors 'self' and nosniff. docs/plans/VIEW-HOST.md has the rules.
 paths:
@@ -53,8 +56,9 @@ paths:
       summary: The views of every module that is on, which of them open items and books, and the routes a view may call.
       description: >-
         For every signed-in person, as listModules is for administrators. An app reads it once, and again when the
-        modules change. A module with no views isn't in it. When two players or readers claim the same kind or format,
-        the first in the list is the one to open.
+        modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they
+        were installed: when two players or readers claim the same kind or format, the first in the list is the one to
+        open.
       x-witty-auth: user
       x-witty-status: planned
       responses:
@@ -99,7 +103,7 @@ paths:
     get:
       operationId: listModuleStorage
       tags: [modules]
-      summary: 'The keys this account keeps for a module (a view''s witty.storage.keys), and how much they take.'
+      summary: 'The keys this person keeps for a module (a view''s witty.storage.keys), and how much they take.'
       x-witty-auth: user
       x-witty-status: planned
       parameters:
@@ -115,8 +119,8 @@ paths:
     get:
       operationId: getModuleStorage
       tags: [modules]
-      summary: 'One value this account keeps for a module. 404 when there is none.'
-      description: Kept per account and module, on the server, so every device of the account sees the same.
+      summary: 'One value this person keeps for a module. 404 when there is none.'
+      description: Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.
       x-witty-auth: user
       x-witty-status: planned
       parameters:
@@ -311,8 +315,8 @@ components:
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleViews' } }
     ViewSignKind:
       type: string
-      description: 'socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item''s picture.'
-      enum: [socket, media, image]
+      description: 'files: the view''s own files, for the frame''s src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item''s picture.'
+      enum: [files, socket, media, image]
     ViewPicture:
       type: string
       description: 'The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo''s clip, for a muted video.'
@@ -337,7 +341,7 @@ components:
           description: >-
             Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to
             the view. Whoever has it can use it, so don't log or share it.
-        expiresAt: { type: string, format: date-time, description: 'When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away.' }
+        expiresAt: { type: string, format: date-time, description: 'When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away.' }
     StorageKeys:
       type: object
       required: [keys, bytes]

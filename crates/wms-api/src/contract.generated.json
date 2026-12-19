@@ -2743,7 +2743,7 @@
           "modules"
         ],
         "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
-        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change. A module with no views isn't in it. When two players or readers claim the same kind or format, the first in the list is the one to open.",
+        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
         "x-witty-auth": "user",
         "x-witty-status": "planned",
         "responses": {
@@ -2828,7 +2828,7 @@
         "tags": [
           "modules"
         ],
-        "summary": "The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.",
+        "summary": "The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.",
         "x-witty-auth": "user",
         "x-witty-status": "planned",
         "parameters": [
@@ -2866,8 +2866,8 @@
         "tags": [
           "modules"
         ],
-        "summary": "One value this account keeps for a module. 404 when there is none.",
-        "description": "Kept per account and module, on the server, so every device of the account sees the same.",
+        "summary": "One value this person keeps for a module. 404 when there is none.",
+        "description": "Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.",
         "x-witty-auth": "user",
         "x-witty-status": "planned",
         "parameters": [
@@ -8179,8 +8179,9 @@
       },
       "ViewSignKind": {
         "type": "string",
-        "description": "socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
         "enum": [
+          "files",
           "socket",
           "media",
           "image"
@@ -8246,7 +8247,7 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away."
+            "description": "When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away."
           }
         }
       },
@@ -9061,7 +9062,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).",
         "enum": [
           "resync",
           "me",
@@ -9070,7 +9071,9 @@
           "libraries",
           "tasks",
           "items",
-          "progress"
+          "progress",
+          "module",
+          "moduleSettings"
         ]
       },
       "ServerEvent": {
@@ -9087,6 +9090,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/Task"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModuleSettingsScope"
           }
         }
       },

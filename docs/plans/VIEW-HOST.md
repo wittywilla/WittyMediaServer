@@ -14,7 +14,7 @@ RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
    an item whose kind a player claims opens that view with `{item}`; the library form's Browse folders opens the
    dialog that gives `folders`. Nothing in `modules.yaml` said any of this before.
 2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="/api/v2/modules/{id}/views/{view}/">`. The files
-   come from the module's package, same origin, for anyone (the frame has no session); they're package content, not
+   come from the module's package, same origin, under a signed `files` address (decided 5, below); they're package content, not
    secrets. Each answer carries the view's content rules and `Content-Security-Policy: sandbox allow-scripts`, so a
    file opened directly gets an opaque origin too. The route is a path of any depth, so like the module proxy it is
    in the header of `modules.yaml`, not an operation.
@@ -50,7 +50,7 @@ name its prefix.
 | `image` | server | `signViewAddress {kind: image, item, picture, width}`; WM4008 for motion with no clip |
 | `storage.get`, `.set`, `.remove`, `.keys` | server | `getModuleStorage`, `putModuleStorage`, `removeModuleStorage`, `listModuleStorage`. The value is carried as JSON text (`{json}`), as the contract can type only objects |
 | `settings.get`, `.save` | server | `getModuleSettings`, `saveModuleSettings` with `scope=person`; the answer's `values` is what the bridge gives |
-| `on('settings')` | app | After a save, and when the event stream says the module's settings changed (open question 1) |
+| `on('settings')` | app | After a save, and when the event stream says the module's settings changed (decided 1) |
 | `save` | app | A download, or the platform's save sheet. No route: the bytes are already in the app |
 | `navigate` | app | `{view}` loads another view of the module; `{page}` goes to the SDUI page |
 | `play` | app | `{item}` opens the app's player (`startPlayback`); `{stream}` plays the address. A player's `stream` operation: later |
@@ -64,8 +64,8 @@ name its prefix.
 
 For the SDK session, so VIEWS.md and the bridge schema can follow:
 
-- **Storage is per account and module, on the server**, shared by the account's devices: 64 KiB a value, 1 MiB for
-  each module and account. The SDK says per device, person, module **and view**, 64 KB in all, not synchronised.
+- **Storage is per person and module, on the server**, shared by the person's devices and the module's views: 64 KiB a value, 1 MiB for
+  each module and person. The SDK says per device, person, module **and view**, 64 KB in all, not synchronised.
   Two views of one module now share keys, so a view should prefix its own. WM4021 now means the 1 MiB is full.
 - **Signed addresses last up to an hour** (core's `sign_address`), with `expiresAt` in the answer. The SDK says 60
   seconds to connect a socket and about 10 minutes for media and pictures. A view that asks again when an element
@@ -87,13 +87,18 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
   knows. Without an opening, the app has to read them from the item.
 - **pickImage** and **cast**, with logos and remote control.
 
-## Open questions for core
+## Decided with core and the module SDK
 
-1. **Events.** `EventKind` has nothing for modules. Proposed: `modules` (one turned on or off, installed or removed:
-   read `listViews` again) and module settings changed, with the module as `id`.
-2. **Reserved names under the proxy.** `views`, `settings` and `storage` under `/modules/{id}/` are now the server's,
-   so a module's own route can't start with them. Should `witty check` refuse such routes?
-3. **`hello.person.id`** is an integer in the bridge schema; our ids are strings.
-4. **Which player or reader wins** when two claim the same kind or format: proposed, the order of `listViews`.
-5. **The view's files are public.** Fine as package content, but anyone can read the files of a module that is on.
-   The alternative is a signed address for the frame's `src`, which breaks the browser's cache per address.
+1. **Events.** `EventKind` gains `module` (installed, removed, turned on or off, updated: read `listViews` again)
+   and `moduleSettings` (with `scope`; a view hears its person's own as `on('settings')`), with the module as `id`.
+2. **Reserved names under the proxy.** `witty check` already refuses module routes under `views/`, `storage/`,
+   `files/` and `settings/` (WM1032).
+3. **`hello.person.id`** is a string; the module SDK changes the bridge schema.
+4. **Which player or reader wins:** the first in `listViews`, which is install order for now.
+5. **The view's files need the person's session.** The frame can't carry one: its requests come from an opaque
+   origin, so the `SameSite=Strict` session cookie doesn't go with them, and it has no token. So the app asks
+   `signViewAddress` for kind `files` and sets the frame's `src` to that signed prefix (bound to the person, module and
+   view, at most an hour); the view's own scripts and styles load under it, and its CSP names it. A frame left open
+   longer is opened again with a new address.
+6. **Storage** is per person and module; **the settings scope** is `person`; **a socket address** lasts 60 s and is
+   good for one connection; media, image and files addresses up to an hour.

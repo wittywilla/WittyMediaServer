@@ -78,7 +78,7 @@ impl Refused {
             Refused::NotFolder => "That's a file, not a folder.",
             Refused::NotText => "That path has characters that can't be shown.",
             Refused::Unreadable => "The server isn't allowed to open that folder.",
-            Refused::Hidden => "That path goes through a name that starts with a dot, which the list never shows.",
+            Refused::Hidden => "That's a name that starts with a dot, which the list never shows.",
         }
     }
 }
@@ -140,21 +140,23 @@ fn mark(kind: DiscKind) -> Disc {
     }
 }
 
-/// A folder or file an administrator picked from a listing, whole, under the same rules: an absolute path, through no
-/// name that starts with a dot, that exists and can be shown.
+/// A folder or file an administrator picked from a listing, whole, under the same rules: an absolute path that exists
+/// and can be shown, and not a name that starts with a dot, which a listing never shows. A folder it's in may have one,
+/// as a listing may be asked for anywhere.
 pub(crate) fn pick(path: &str) -> Result<PathBuf, Refused> {
     let asked = Path::new(path);
     if !asked.is_absolute() {
         return Err(Refused::NotAbsolute);
     }
-    let hidden = |c: Component<'_>| matches!(c, Component::Normal(n) if n.to_str().is_none_or(|n| n.starts_with('.')));
-    if asked.components().any(|c| hidden(c) || matches!(c, Component::ParentDir)) {
-        return Err(Refused::Hidden);
-    }
     let canonical = fs::canonicalize(asked).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => Refused::Missing,
         _ => Refused::Unreadable,
     })?;
+    let dotted = |p: &Path| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+    let last_asked = asked.components().next_back().filter(|c| matches!(c, Component::Normal(_)));
+    if dotted(&canonical) || last_asked.is_some_and(|c| dotted(Path::new(c.as_os_str()))) {
+        return Err(Refused::Hidden);
+    }
     let shown = plain(canonical.to_str().ok_or(Refused::NotText)?);
     Ok(PathBuf::from(shown))
 }
@@ -406,9 +408,15 @@ mod tests {
         let canonical = fs::canonicalize(root.path()).unwrap();
         assert_eq!(pick("relative.iso").unwrap_err(), Refused::NotAbsolute);
         assert_eq!(pick(root.path().join(".secret").to_str().unwrap()).unwrap_err(), Refused::Hidden);
-        assert_eq!(pick(root.path().join("plain/../disc.iso").to_str().unwrap()).unwrap_err(), Refused::Hidden);
         assert_eq!(pick(root.path().join("gone.iso").to_str().unwrap()).unwrap_err(), Refused::Missing);
-        assert_eq!(pick(root.path().join("disc.iso").to_str().unwrap()).unwrap(), canonical.join("disc.iso"));
+        let shown = PathBuf::from(plain(canonical.join("disc.iso").to_str().unwrap()));
+        assert_eq!(pick(root.path().join("disc.iso").to_str().unwrap()).unwrap(), shown);
+        // Inside a folder with a dot, as a listing may be asked for anywhere; and through `..`, made whole.
+        fs::create_dir_all(root.path().join(".secret").join("inner")).unwrap();
+        fs::write(root.path().join(".secret").join("inner").join("disc.iso"), "x").unwrap();
+        let inner = root.path().join(".secret").join("inner").join("..").join("inner").join("disc.iso");
+        let shown = PathBuf::from(plain(canonical.join(".secret").join("inner").join("disc.iso").to_str().unwrap()));
+        assert_eq!(pick(inner.to_str().unwrap()).unwrap(), shown);
     }
 
     #[test]

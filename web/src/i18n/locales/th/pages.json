@@ -802,8 +802,6 @@
   "Converting while someone watches: quality and hardware.": "การแปลงขณะที่มีคนดู: คุณภาพและฮาร์ดแวร์",
   "Library transcoding": "การแปลงรหัสคลังสื่อ",
   "Converting your files ahead of time, with what can go wrong.": "การแปลงไฟล์ล่วงหน้า และสิ่งที่อาจผิดพลาด",
-  "Using Tdarr": "การใช้ Tdarr",
-  "Connecting your own Tdarr server, and what it can and can’t do here.": "การเชื่อมต่อเซิร์ฟเวอร์ Tdarr ของคุณเอง และสิ่งที่ทำได้และทำไม่ได้ที่นี่",
   "Looking after the server": "การดูแลเซิร์ฟเวอร์",
   "Installing and updating": "การติดตั้งและอัปเดต",
   "Each system’s installer, and what each program is.": "ตัวติดตั้งของแต่ละระบบ และแต่ละโปรแกรมคืออะไร",

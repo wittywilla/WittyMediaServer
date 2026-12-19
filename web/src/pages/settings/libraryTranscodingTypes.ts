@@ -59,9 +59,3 @@ export type FileRow = {
   sizeBefore: number; sizeAfter: number; estBytes: number; estSec: number; finalPath?: string; keptPath?: string; plan?: Plan
 }
 
-export type TdarrWorker = { id: string; file: string; percent: number; mode: string; fps: number; eta: string }
-export type TdarrNode = { id: string; name: string; paused: boolean; workers: TdarrWorker[] }
-export type TdarrLibrary = { id: string; name: string; folder: string }
-export type TdarrReport = { ok: boolean; error?: string; version?: string; status?: string; nodes: TdarrNode[]; libraries: TdarrLibrary[] }
-export type TdarrMapping = { libraryId: number; tdarrId: string; from: string; to: string }
-export type TdarrSettings = { enabled: boolean; url: string; keySet: boolean; mappings: TdarrMapping[] }

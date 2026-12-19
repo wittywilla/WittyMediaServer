@@ -5425,38 +5425,6 @@
   "foot": ""
  },
  {
-  "key": "tdarr",
-  "eyebrow": "Settings · Transcoding",
-  "title": "Tdarr",
-  "lead": "Connection and nodes.",
-  "sections": [
-   {
-    "kind": "rows",
-    "h": "Tdarr",
-    "items": [
-     {
-      "title": "Connection",
-      "value": "Connected",
-      "on": true
-     },
-     {
-      "title": "Nodes",
-      "value": "2",
-      "on": false
-     }
-    ]
-   },
-   {
-    "kind": "note",
-    "h": "",
-    "text": "What it does shows in the activity panel.",
-    "tone": false
-   }
-  ],
-  "actions": [],
-  "foot": ""
- },
- {
   "key": "transcode",
   "eyebrow": "Settings · Transcoding",
   "title": "Live and library transcoding",

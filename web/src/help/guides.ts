@@ -71,7 +71,6 @@ export const GROUPS: GuideGroup[] = [
   { title: tk('Converting video'), guides: [
     { file: 'TRANSCODING', title: tk('Live transcoding'), about: tk('Converting while someone watches: quality and hardware.') },
     { file: 'LIBRARY-TRANSCODING', title: tk('Library transcoding'), about: tk('Converting your files ahead of time, with what can go wrong.') },
-    { file: 'TDARR', title: tk('Using Tdarr'), about: tk('Connecting your own Tdarr server, and what it can and can’t do here.') },
   ] },
   { title: tk('Looking after the server'), guides: [
     { file: 'INSTALL', title: tk('Installing and updating'), about: tk('Each system’s installer, and what each program is.') },

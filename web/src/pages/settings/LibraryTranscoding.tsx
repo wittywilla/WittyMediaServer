@@ -9,7 +9,6 @@ import { IconCheck, IconInfo, IconPause, IconPlay, IconRefresh, IconStop, IconTr
 import { Button, Chip, Chips, EmptyState, Field, Input, LoadError, Notice, Progress, Segmented, Select, Spinner, ask, toast } from '../../ui'
 import { PageHead, Row, SaveBar, Section, Switch } from './ui'
 import './librarytranscoding.css'
-import TdarrSection from './TdarrSection'
 import SpecPage from '../../spec/SpecPage'
 import { handledIds } from '../../spec/model'
 import { runPatch, runSettingsSpec } from '../../spec/specs/libtranscode'
@@ -50,7 +49,6 @@ export default function LibraryTranscoding() {
       {libs.length === 0
         ? <Section title={tk('Your libraries')}><EmptyState title={t('No video libraries yet')} text={t('Add a library of films or shows, and it will be here.')} /></Section>
         : <Libraries libs={libs} setLibs={setLibs} options={options} settings={settings} />}
-      <TdarrSection libs={libs} />
     </>
   )
 }

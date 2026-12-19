@@ -95,7 +95,7 @@ const GROUPS: { title: string; pages: Page[] }[] = [
     { to: 'playback', label: tk('Playback'), icon: <IconPlay />, admin: true, hint: tk('Player, skipping and streaming') },
     { to: 'channels', label: tk('Library channels & WittyTV'), icon: <IconChannels />, admin: true, hint: tk('Library channels and WittyTV options') },
     { to: 'transcoding', label: tk('Live transcoding'), icon: <IconFilm />, admin: true, hint: tk('While someone watches: quality, hardware and formats') },
-    { to: 'library-transcoding', label: tk('Library transcoding'), icon: <IconFilm />, admin: true, hint: tk('Convert files ahead of time, and connect Tdarr') },
+    { to: 'library-transcoding', label: tk('Library transcoding'), icon: <IconFilm />, admin: true, hint: tk('Convert files ahead of time') },
     { to: 'network', label: tk('Network'), icon: <IconNetwork />, admin: true, hint: tk('The port this server answers on at home') },
     { to: 'data-folder', label: tk('Data folder'), icon: <IconDrive />, admin: true, hint: tk('Where settings, the database and artwork are kept, and moving them') },
     { to: 'remote', label: tk('Remote access'), icon: <IconGlobe />, admin: true, hint: tk('Reaching your server away from home') },

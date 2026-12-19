@@ -5377,7 +5377,6 @@ dependencies = [
  "unicode-general-category",
  "wms-db",
  "wms-instance",
- "wms-media",
 ]
 
 [[package]]
@@ -5460,6 +5459,7 @@ dependencies = [
  "wms-notify",
  "wms-p2p",
  "wms-remote",
+ "wms-settings",
  "wms-together",
  "wms-update",
  "wms-web",
@@ -5752,6 +5752,16 @@ dependencies = [
  "wms-remote",
  "wms-together",
  "wms-update",
+]
+
+[[package]]
+name = "wms-settings"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "wms-media",
 ]
 
 [[package]]

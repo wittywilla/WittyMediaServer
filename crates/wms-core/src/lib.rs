@@ -14,7 +14,6 @@ mod password;
 pub mod ratings;
 mod screen_time;
 mod sessions;
-mod setting_table;
 mod settings;
 mod setup;
 mod tasks;
@@ -34,7 +33,6 @@ pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as
 pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
-pub use setting_table::{Def, GPU_PATHS, Kind, TABLE as SETTING_TABLE, find as find_setting};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};

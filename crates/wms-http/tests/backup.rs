@@ -392,3 +392,71 @@ async fn undoing_and_bringing_back_a_copy_need_a_copy_and_the_password() {
     assert!(answer.unwrap().restarting);
     tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_reset_needs_the_word_a_confirmed_session_and_waits_for_the_restart() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ask = |word: &str, delete: Option<bool>| ResetRequest { confirm: word.into(), delete };
+    assert_eq!(code(owner.reset_server(&ask("reset please", None)).await), "invalid", "the word is checked first");
+    assert_eq!(code(owner.reset_server(&ask("RESET", None)).await), "confirm_needed");
+    assert!(!server.data.join("reset-request.json").exists());
+    confirm(&owner).await;
+    assert!(owner.reset_server(&ask("RESET", None)).await.unwrap().restarting);
+    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
+    assert!(kept.contains("keep-copy"), "a copy is kept unless it is asked not to: {kept}");
+    tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
+    // Asking again with delete replaces what waits.
+    owner.reset_server(&ask("RESET", Some(true))).await.unwrap();
+    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
+    assert!(kept.contains("\"delete\""), "{kept}");
+}
+
+#[tokio::test]
+async fn backups_start_off_with_the_documented_parts_and_the_schedule_is_range_checked() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let view = owner.get_backup().await.unwrap();
+    let ids: Vec<&str> = view.parts.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "library",
+            "settings",
+            "users",
+            "history",
+            "channels",
+            "artwork",
+            "modules",
+            "metadatafiles",
+            "lyrics",
+            "recordings"
+        ]
+    );
+    let on: Vec<&str> = view.parts.iter().filter(|p| p.default).map(|p| p.id.as_str()).collect();
+    assert_eq!(on, ["library", "settings", "users", "history", "channels", "artwork", "modules", "metadatafiles"]);
+    let needs = |id: &str| view.parts.iter().find(|p| p.id == id).unwrap().needs.clone();
+    assert_eq!(needs("history"), ["library", "users"]);
+    assert_eq!(needs("channels"), ["library"]);
+    let s = &view.schedule;
+    assert_eq!((s.frequency, s.hour, s.keep, s.protected), (BackupFrequency::Off, 3, 7, false));
+    let change = |hour, weekday, keep| BackupScheduleChange {
+        frequency: BackupFrequency::Daily,
+        hour,
+        weekday,
+        keep,
+        parts: None,
+        password: None,
+        clear_password: None,
+    };
+    for (hour, weekday, keep) in [(24, 0, 7), (-1, 0, 7), (3, 7, 7), (3, 0, 0), (3, 0, 366)] {
+        assert_eq!(
+            code(owner.set_backup_schedule(&change(hour, weekday, keep)).await),
+            "invalid",
+            "{hour} {weekday} {keep}"
+        );
+    }
+    let daily = owner.set_backup_schedule(&change(23, 6, 365)).await.unwrap();
+    assert_eq!((daily.frequency, daily.hour, daily.weekday, daily.keep), (BackupFrequency::Daily, 23, 6, 365));
+    assert_eq!(daily.parts, on, "no parts named means the default ones");
+}

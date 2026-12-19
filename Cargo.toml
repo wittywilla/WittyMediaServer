@@ -41,6 +41,7 @@ wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-modules = { path = "crates/wms-modules" }
+wms-settings = { path = "crates/wms-settings" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }

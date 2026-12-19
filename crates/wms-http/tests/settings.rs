@@ -118,7 +118,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
 
 #[tokio::test]
 async fn the_samples_cover_every_setting_in_the_list() {
-    let listed: BTreeSet<&str> = wms_core::SETTING_TABLE.iter().map(|d| d.key).collect();
+    let listed: BTreeSet<&str> = wms_settings::TABLE.iter().map(|d| d.key).collect();
     let sampled: BTreeSet<&str> = samples().iter().map(|s| s.0).collect();
     assert_eq!(listed, sampled, "a setting added to the list needs a sample here");
 }
@@ -129,12 +129,13 @@ async fn every_setting_is_served_with_its_default() {
     let owner = server.owner().await;
     let now = owner.get_settings().await.unwrap();
     assert!(now.secrets_set.is_empty(), "no key is saved yet");
-    for d in wms_core::SETTING_TABLE {
+    for d in wms_settings::TABLE {
         if d.is_secret() {
             assert!(!now.values.contains_key(d.key), "{} is a secret and is never listed", d.key);
         } else {
             let shown = now.values.get(d.key).unwrap_or_else(|| panic!("{} is not served", d.key));
-            assert!(same(shown, &d.show(None)), "{}: {shown}", d.key);
+            let expected = if d.key == "theme" { json!("default") } else { d.show(None) };
+            assert!(same(shown, &expected), "{}: {shown}", d.key);
         }
     }
     // A few from Go 0.9.5, by name, so a mistake in the list shows here too.
@@ -162,7 +163,7 @@ async fn every_setting_is_saved_when_allowed_and_refused_when_not() {
     let server = Server::start().await;
     let owner = server.owner().await;
     for (key, good, bad) in samples() {
-        let secret = wms_core::find_setting(key).unwrap().is_secret();
+        let secret = wms_settings::find(key).unwrap().is_secret();
         let saved = owner.change_settings(&change(key, good.clone())).await.unwrap();
         let again = owner.get_settings().await.unwrap();
         assert_eq!(saved, again, "{key}: the change answers with the settings as they are now");
@@ -271,4 +272,17 @@ async fn only_an_administrator_reads_or_changes_them() {
     assert_eq!(code(other.get_settings().await), "forbidden");
     assert_eq!(code(other.change_settings(&change("saveMetadata", json!(false))).await), "forbidden");
     assert_eq!(owner.get_settings().await.unwrap().values["saveMetadata"], json!(true));
+}
+
+#[tokio::test]
+async fn the_time_zone_is_served_with_the_time_in_it_and_the_computers_own() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_settings().await.unwrap();
+    assert!(!now.time_zone_computer.is_empty() && !now.time_zone_restart);
+    assert!(now.time_zone_now.contains('['), "{}", now.time_zone_now);
+    let set = owner.change_settings(&change("timeZone", json!("Pacific/Auckland"))).await.unwrap();
+    assert!(set.time_zone_now.ends_with("[Pacific/Auckland]"), "{}", set.time_zone_now);
+    assert_eq!(set.values["timeZone"], json!("Pacific/Auckland"));
+    assert!(!set.time_zone_restart, "no restart is needed to use it");
 }

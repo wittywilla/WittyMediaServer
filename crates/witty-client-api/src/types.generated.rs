@@ -2078,6 +2078,26 @@ impl Validate for BackupUndo {
     }
 }
 
+/// `ResetRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetRequest {
+    /// The word RESET, typed to be sure.
+    pub confirm: String,
+    /// Keep no copy, and remove earlier copies too. Off by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<bool>,
+}
+
+impl Validate for ResetRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.confirm;
+        check::length(v, None, Some(20), &format!("{at}/confirm"))?;
+
+        Ok(())
+    }
+}
+
 /// `Restarting`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Restarting {
@@ -8360,6 +8380,15 @@ pub struct Settings {
     /// The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown.
     #[serde(rename = "secretsSet")]
     pub secrets_set: Vec<String>,
+    /// The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London].
+    #[serde(rename = "timeZoneNow")]
+    pub time_zone_now: String,
+    /// The name of the computer's own time zone, such as Europe/London.
+    #[serde(rename = "timeZoneComputer")]
+    pub time_zone_computer: String,
+    /// Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it.
+    #[serde(rename = "timeZoneRestart")]
+    pub time_zone_restart: bool,
 }
 
 impl Validate for Settings {

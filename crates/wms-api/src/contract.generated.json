@@ -1420,6 +1420,42 @@
         }
       }
     },
+    "/reset": {
+      "post": {
+        "operationId": "resetServer",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session.",
+        "description": "Everything moves into a copy inside the data folder, unless delete is true, which removes it for good with the earlier copies. Refused with 409 when the install can't be reset as it is set up: someone's media or the program itself is inside the data folder.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/reset/restore": {
       "post": {
         "operationId": "restoreResetCopy",
@@ -6995,6 +7031,24 @@
           }
         }
       },
+      "ResetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The word RESET, typed to be sure."
+          },
+          "delete": {
+            "type": "boolean",
+            "description": "Keep no copy, and remove earlier copies too. Off by default."
+          }
+        }
+      },
       "Restarting": {
         "type": "object",
         "required": [
@@ -12442,7 +12496,10 @@
           "remoteStreaming",
           "syncplayCreate",
           "values",
-          "secretsSet"
+          "secretsSet",
+          "timeZoneNow",
+          "timeZoneComputer",
+          "timeZoneRestart"
         ],
         "properties": {
           "serverName": {
@@ -12512,6 +12569,18 @@
               "type": "string"
             },
             "description": "The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown."
+          },
+          "timeZoneNow": {
+            "type": "string",
+            "description": "The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London]."
+          },
+          "timeZoneComputer": {
+            "type": "string",
+            "description": "The name of the computer's own time zone, such as Europe/London."
+          },
+          "timeZoneRestart": {
+            "type": "boolean",
+            "description": "Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it."
           }
         }
       },

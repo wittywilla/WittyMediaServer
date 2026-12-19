@@ -516,6 +516,34 @@ impl BackupApi for App {
         Ok(Restarting { restarting: true }.into())
     }
 
+    async fn reset_server(&self, caller: Caller, body: ResetRequest) -> Outcome<Restarting> {
+        let service = self.backups()?;
+        if body.confirm != "RESET" {
+            let message = "Type RESET to be sure.".to_owned();
+            return Err(problem(core::Error::Invalid { field: "/confirm".into(), message }));
+        }
+        caller.viewer()?.confirmed().map_err(problem)?;
+        // Someone's media or the program inside the data folder would be moved with it, so that stops the reset.
+        let folders = service.folders();
+        let libraries = backup::commands::library_folders(&folders.data);
+        let reset_folders = backup::reset::Folders {
+            data: folders.data.clone(),
+            others: vec![folders.images.clone()],
+            program: std::env::current_exe().ok(),
+            config: None,
+        };
+        let outside = backup::reset::check(&reset_folders, &libraries).map_err(|e| {
+            Problem::new(StatusCode::CONFLICT, "conflict", "This install can't be reset as it is set up")
+                .detail(e.to_string())
+        })?;
+        let mode = if body.delete == Some(true) { backup::reset::Mode::Delete } else { backup::reset::Mode::KeepCopy };
+        backup::reset::ask(&folders.data, backup::reset::Request::new(mode, outside))
+            .map_err(|e| Problem::internal(&e))?;
+        tracing::warn!(?mode, by = caller.viewer()?.account.id, "the server was asked to reset");
+        self.restart_soon();
+        Ok(Restarting { restarting: true }.into())
+    }
+
     async fn restore_reset_copy(&self, caller: Caller, body: BackupUndo) -> Outcome<Restarting> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;

@@ -361,6 +361,7 @@ impl App {
             stereo3d: None,
             filters: None,
             aspect_ratio: None,
+            volume_milli_db: None,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
                 detail: "A disc is converted as it plays.".to_owned(),
@@ -506,7 +507,8 @@ impl PlaybackApi for App {
         let item = number(&item_id)?;
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
         let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
-        let mut playback = self.start_one(caller, item_id.clone(), body, info.start_at_ms).await?.into_value();
+        let mut playback =
+            self.start_one(caller, item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info)).await?.into_value();
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
         let stored = self.library.markers(item).await.map_err(library_problem)?;
         let merged = merge_markers(&info, &stored, playback.runtime_ms);
@@ -526,6 +528,7 @@ impl PlaybackApi for App {
                 .collect(),
         );
         playback.aspect_ratio = (!info.aspect_ratio.is_empty()).then(|| info.aspect_ratio.clone());
+        playback.volume_milli_db = info.volume_db.map(|db| (db * 1000.0).round().clamp(-60_000.0, 60_000.0) as i32);
         // Scenes stand in for the video's chapters when the title has some; otherwise the file's own.
         if !info.scenes.is_empty() {
             let end = playback.runtime_ms.unwrap_or(0);
@@ -537,6 +540,7 @@ impl PlaybackApi for App {
                     start_ms: s.start_ms,
                     end_ms: info.scenes.get(n + 1).map_or(end.max(s.start_ms), |next| next.start_ms),
                     title: (!s.title.is_empty()).then(|| s.title.clone()),
+                    thumbnail_ms: Some(s.thumbnail_ms.unwrap_or(s.start_ms)),
                     picture: None,
                 })
                 .collect();
@@ -552,6 +556,7 @@ impl PlaybackApi for App {
                         start_ms: start,
                         end_ms: file.get(n + 1).map_or(end.max(start), |next| (next.start_sec * 1000.0) as i64),
                         title: (!c.title.is_empty()).then(|| c.title.clone()),
+                        thumbnail_ms: Some(start),
                         picture: None,
                     }
                 })
@@ -825,7 +830,13 @@ fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
     info.map(|i| {
         i.chapters
             .iter()
-            .map(|c| PlaybackChapter { start_ms: c.start_ms, end_ms: c.end_ms, title: c.title.clone(), picture: None })
+            .map(|c| PlaybackChapter {
+                start_ms: c.start_ms,
+                end_ms: c.end_ms,
+                title: c.title.clone(),
+                thumbnail_ms: Some(c.start_ms),
+                picture: None,
+            })
             .collect()
     })
     .unwrap_or_default()
@@ -882,6 +893,7 @@ impl App {
         item_id: String,
         body: PlaybackRequest,
         start_at_ms: Option<i64>,
+        prefs: FilePrefs,
     ) -> Outcome<Playback> {
         let viewer = caller.viewer()?;
         let item = self.library.item(viewer, number(&item_id)?).await.map_err(library_problem)?;
@@ -909,6 +921,7 @@ impl App {
                 stereo3d: None,
                 filters: None,
                 aspect_ratio: None,
+                volume_milli_db: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
@@ -950,6 +963,7 @@ impl App {
                 stereo3d: None,
                 filters: None,
                 aspect_ratio: None,
+                volume_milli_db: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(address(&id, "file")),
                 mime_type: mime.to_owned(),
@@ -980,14 +994,9 @@ impl App {
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
-        let wished = body.subtitle_track;
-        let wish = match wished {
-            Some(n) if n >= 0 && (n as usize) < embedded.len() => SubtitleWish::Track(n as u32),
-            Some(_) => SubtitleWish::Off,
-            None => SubtitleWish::Auto,
-        };
-        let sidecar_chosen = wished.and_then(|n| usize::try_from(n).ok()).filter(|n| *n >= embedded.len());
-        let request = PlanRequest {
+        let mut wished = body.subtitle_track;
+        let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
+        let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
             position_ms: body.position_ms.or(start_at_ms.filter(|_| saved.is_none())).map(|p| p.max(0) as u64),
             saved: saved.map(|p| SavedProgress {
@@ -999,8 +1008,19 @@ impl App {
             max_bitrate_kbps: body.max_bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
             audio_track: body.audio_track.and_then(|n| u32::try_from(n).ok()),
             subtitle: wish,
-            audio_language: body.audio_language.clone().unwrap_or_default(),
-            subtitle_language: body.subtitle_language.clone().unwrap_or_default(),
+            // What the title's own file prefers counts only where the viewer didn't say.
+            audio_language: body
+                .audio_language
+                .clone()
+                .filter(|l| !l.is_empty())
+                .or_else(|| body.audio_track.is_none().then(|| prefs.audio_language.clone()).filter(|l| !l.is_empty()))
+                .unwrap_or_default(),
+            subtitle_language: body
+                .subtitle_language
+                .clone()
+                .filter(|l| !l.is_empty())
+                .or_else(|| Some(prefs.subtitle_language.clone()).filter(|l| !l.is_empty()))
+                .unwrap_or_default(),
             remote: !caller.origin.home,
             force_transcode: body.force_transcode.unwrap_or(false),
             burn_subtitle: body.burn_subtitles.unwrap_or(false),
@@ -1020,7 +1040,28 @@ impl App {
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),
         };
-        let chosen = plan::plan(&info, &device, &request);
+        let mut chosen = plan::plan(&info, &device, &request);
+        // The title's own file may say when to show subtitles, for a viewer who didn't pick a track (LIB2-033 neighbours: Go's subtitleByMode).
+        if wished.is_none() && !prefs.subtitle_mode.is_empty() {
+            let audio_language = chosen
+                .audio_track
+                .and_then(|t| info.audio().nth(t.ordinal as usize))
+                .and_then(|s| s.language.clone())
+                .unwrap_or_default();
+            let all: Vec<(String, bool)> = embedded
+                .iter()
+                .map(|s| (s.language.clone().unwrap_or_default(), s.forced))
+                .chain(sides.iter().map(|b| (b.language.clone().unwrap_or_default(), b.forced)))
+                .collect();
+            let now = chosen.subtitle_track.map(|t| t.ordinal as i32).unwrap_or(-1);
+            let by_mode = subtitle_by_mode(&prefs, &all, &audio_language, now);
+            if by_mode != now {
+                wished = Some(by_mode);
+                let (wish, sidecar) = subtitle_wish(wished, embedded.len());
+                (request.subtitle, sidecar_chosen) = (wish, sidecar);
+                chosen = plan::plan(&info, &device, &request);
+            }
+        }
 
         // Every subtitle track, as the player will count them.
         let mut subtitles: Vec<Subtitle> = embedded
@@ -1254,6 +1295,7 @@ impl App {
                 stereo3d: stereo(Some(&info)),
                 filters: None,
                 aspect_ratio: None,
+                volume_milli_db: None,
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -1281,6 +1323,7 @@ impl App {
             stereo3d: stereo(Some(&info)),
             filters: None,
             aspect_ratio: None,
+            volume_milli_db: None,
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),
@@ -1351,5 +1394,87 @@ fn segment(m: &wms_scan::markers::Marker) -> PlaybackSegment {
         }),
         source: Some(m.source.as_str().to_owned()),
         label: (!m.label.is_empty()).then(|| m.label.clone()),
+    }
+}
+
+/// What a title's own `.wittyinfo` prefers about the tracks, where the viewer didn't pick.
+#[derive(Debug, Clone, Default)]
+struct FilePrefs {
+    audio_language: String,
+    subtitle_language: String,
+    /// off, forced or always.
+    subtitle_mode: String,
+}
+
+impl FilePrefs {
+    fn of(info: &wms_library::InfoPlayback) -> Self {
+        Self {
+            audio_language: info.audio_language.clone(),
+            subtitle_language: info.subtitle_language.clone(),
+            subtitle_mode: info.subtitle_mode.clone(),
+        }
+    }
+}
+
+/// What a viewer's subtitle track number asks for: the plan's wish, and a track beside the file when it is one.
+fn subtitle_wish(wished: Option<i32>, embedded: usize) -> (SubtitleWish, Option<usize>) {
+    let wish = match wished {
+        Some(n) if n >= 0 && (n as usize) < embedded => SubtitleWish::Track(n as u32),
+        Some(_) => SubtitleWish::Off,
+        None => SubtitleWish::Auto,
+    };
+    (wish, wished.and_then(|n| usize::try_from(n).ok()).filter(|n| *n >= embedded))
+}
+
+/// The subtitle track a file's `subtitleMode` picks, or `now` (what was chosen) when it says nothing more. -1 is none.
+/// `off` shows none; `forced` shows a forced track in the sound's language, else any forced one; `always` keeps the
+/// chosen track, else the first in the preferred language, else the first.
+fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language: &str, now: i32) -> i32 {
+    let index = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    match prefs.subtitle_mode.as_str() {
+        "off" => -1,
+        "forced" => {
+            let forced = || tracks.iter().enumerate().filter(|(_, (_, f))| *f);
+            forced()
+                .find(|(_, (l, _))| wms_play::plan::same_language(l, audio_language))
+                .or_else(|| forced().next())
+                .map_or(-1, |(n, _)| index(n))
+        }
+        "always" if now >= 0 => now,
+        "always" => tracks
+            .iter()
+            .position(|(l, _)| {
+                prefs.subtitle_language.is_empty() || wms_play::plan::same_language(l, &prefs.subtitle_language)
+            })
+            .or_else(|| (!tracks.is_empty()).then_some(0))
+            .map_or(now, index),
+        _ => now,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FilePrefs, subtitle_by_mode};
+
+    fn prefs(mode: &str, language: &str) -> FilePrefs {
+        FilePrefs { audio_language: String::new(), subtitle_language: language.into(), subtitle_mode: mode.into() }
+    }
+
+    /// A file's own say about subtitles, for a viewer who picked none: off, forced in the sound's language, always.
+    #[test]
+    fn a_files_subtitle_mode_picks_the_track() {
+        let tracks = [("fra".to_owned(), false), ("deu".to_owned(), true), ("eng".to_owned(), true)];
+        assert_eq!(subtitle_by_mode(&prefs("off", ""), &tracks, "eng", 0), -1);
+        // Forced: the sound's language first, else any forced track, else none.
+        assert_eq!(subtitle_by_mode(&prefs("forced", ""), &tracks, "en", -1), 2);
+        assert_eq!(subtitle_by_mode(&prefs("forced", ""), &tracks, "jpn", -1), 1);
+        assert_eq!(subtitle_by_mode(&prefs("forced", ""), &tracks[..1], "eng", -1), -1);
+        // Always: what was chosen stays; else the language asked for; else the first.
+        assert_eq!(subtitle_by_mode(&prefs("always", "deu"), &tracks, "eng", 0), 0);
+        assert_eq!(subtitle_by_mode(&prefs("always", "de"), &tracks, "eng", -1), 1);
+        assert_eq!(subtitle_by_mode(&prefs("always", "jpn"), &tracks, "eng", -1), 0);
+        assert_eq!(subtitle_by_mode(&prefs("always", ""), &[], "eng", -1), -1);
+        // Nothing said: the plan's choice stands.
+        assert_eq!(subtitle_by_mode(&prefs("", ""), &tracks, "eng", 1), 1);
     }
 }

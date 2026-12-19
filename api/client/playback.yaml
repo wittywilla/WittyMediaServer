@@ -381,6 +381,7 @@ components:
         next: { $ref: '#/components/schemas/NextUp' }
         filters: { type: array, items: { $ref: '#/components/schemas/PlaybackFilter' }, description: 'Content filters from the title''s .wittyinfo. Empty when there are none.' }
         aspectRatio: { type: string, description: 'The picture''s shape, for a file that says it wrong, from its .wittyinfo.' }
+        volumeMilliDb: { type: integer, format: int32, description: 'Louder or quieter by this much, in thousandths of a decibel, from the title''s .wittyinfo. Left out when it says nothing.' }
         segments: { type: array, items: { $ref: '#/components/schemas/PlaybackSegment' }, description: 'Intro, recap, credits and preview, from the title''s stored markers. Empty when there are none.' }
         stereo3d: { $ref: '#/components/schemas/Stereo3d' }
         route: { type: string, description: 'Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server''s address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.' }
@@ -412,6 +413,7 @@ components:
         startMs: { type: integer, format: int64 }
         endMs: { type: integer, format: int64 }
         title: { type: string }
+        thumbnailMs: { type: integer, format: int64, description: 'The moment to picture the chapter by: where a .wittyinfo says, else where it starts.' }
         picture: { type: string, description: 'The picture id of a still of the chapter, when there is one.' }
     SegmentKind:
       type: string

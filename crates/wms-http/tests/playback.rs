@@ -1884,9 +1884,9 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
     let mut file = Archive::new("item");
     let manifest = json!({
         "segments": [{"type": "intro", "start": 0.2, "end": 0.6}],
-        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": 1}],
+        "scenes": [{"title": "One", "start": 0, "thumbnailAt": 0.4}, {"title": "Two", "start": 1}],
         "filters": [{"category": "violence", "severity": 2, "start": 1, "end": 2, "action": "mute"}],
-        "playback": {"startAt": 1}
+        "playback": {"startAt": 1, "volumeDb": -3, "subtitleMode": "always", "subtitleLanguage": "eng"}
     });
     for (k, v) in manifest.as_object().unwrap() {
         file.manifest.insert(k.clone(), v.clone());
@@ -1914,8 +1914,16 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
         (chapters.len(), chapters[1]["title"].as_str(), chapters[1]["startMs"].as_i64()),
         (2, Some("Two"), Some(1000))
     );
+    // A chapter is pictured by the moment its file says, else where it starts.
+    assert_eq!((chapters[0]["thumbnailMs"].as_i64(), chapters[1]["thumbnailMs"].as_i64()), (Some(400), Some(1000)));
     assert_eq!(played["filters"][0]["action"], "mute", "{played}");
     assert_eq!(played["positionMs"], 1000, "{played}");
+    // How loud it plays, and the subtitles it asks to be shown with, when nobody picked a track.
+    assert_eq!(
+        (played["volumeMilliDb"].as_i64(), played["subtitleTrack"].as_i64()),
+        (Some(-3000), Some(0)),
+        "{played}"
+    );
     // Next time, where this account got to counts instead.
     let (status, _, text) = server
         .raw(

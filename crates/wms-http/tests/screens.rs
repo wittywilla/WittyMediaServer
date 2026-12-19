@@ -136,3 +136,21 @@ async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], 
     let (status, _, bytes) = server.bytes(method, path, None, &headers, body.to_owned().into()).await;
     (status.as_u16(), (), String::from_utf8(bytes.to_vec()).unwrap())
 }
+
+#[tokio::test]
+async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
+    use witty_client_api::types::{NewAccount, Role};
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let password = support::IntoSecret::into_secret(support::PASSWORD);
+    owner.create_account(&NewAccount { name: "adult".into(), password: Some(password), role: Role::Adult, picture: None }).await.unwrap();
+    let token = format!("Bearer {}", server.token("adult").await.expose());
+    let auth = [("authorization", token.as_str())];
+    let path = "/api/v2/screens/home/personal?for=everyone";
+    let (status, _, said) = call(&server, "PUT", path, &auth, r#"{"personal":{"density":"compact"}}"#).await;
+    assert_eq!(status, 403, "{said}");
+    assert_eq!(call(&server, "DELETE", path, &auth, "").await.0, 403);
+    assert_eq!(call(&server, "GET", path, &auth, "").await.0, 403);
+    // Their own is theirs.
+    assert_eq!(call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await.0, 200);
+}

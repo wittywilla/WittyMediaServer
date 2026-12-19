@@ -23,6 +23,10 @@ const MOST: usize = 16 << 10;
 impl Core {
     /// The arrangement kept for `page`, as JSON, or `None` when nothing is changed.
     pub async fn arrangement(&self, viewer: &Viewer, page: &str, whose: ArrangedFor) -> Result<Option<String>, Error> {
+        // Everyone's is read only where it can be changed: by an administrator. A person sees it on the page itself.
+        if whose == ArrangedFor::Everyone {
+            allowed(viewer, whose)?;
+        }
         let (owner, page) = (owner(viewer, whose), page.to_owned());
         let read = self.inner.db.read(move |c| {
             c.query_row(

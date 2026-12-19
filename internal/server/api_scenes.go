@@ -6,6 +6,7 @@ package server
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -20,10 +21,16 @@ import (
 // so twice that covers a sharp screen and keeps each picture near 15 KB.
 const sceneThumbWidth = 320
 
+// thumbSlots limits how many pictures are made at once, so a page full of them doesn't swamp
+// a small server.
+var thumbSlots = make(chan struct{}, 2)
+
+var errNoPicture = errors.New("no picture in this title")
+
 // GET /api/items/{id}/scene/{sec}: a small picture of a video file at a whole second, for its
-// scene picker and the preview over the seek bar (discs have /disc/thumb). One key frame is
+// scene picker and the preview over the seek bar. One key frame is
 // read with no other decoding, so it costs about as much as opening the file; pictures are kept
-// and at most two are made at once (thumbSlots, shared with discs), so a scene list of fifty
+// and at most two are made at once (thumbSlots), so a scene list of fifty
 // doesn't start fifty FFmpegs on a small server. The player asks only for the tiles on screen.
 func (s *Server) handleSceneThumb(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(r, "id")

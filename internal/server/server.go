@@ -22,13 +22,11 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/bufpool"
 	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/diagnose"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/identity"
@@ -51,7 +49,6 @@ type Server struct {
 	// parental is what parental controls remember between requests (parental.go).
 	parental parentalState
 
-	cds     cdDiscs
 	Cfg     *config.Config
 	DB      *db.DB
 	Log     *slog.Logger
@@ -60,8 +57,6 @@ type Server struct {
 	Scanner *library.Scanner
 	Auth    *auth.Service
 	HLS     *hls.Manager
-	DVD     *dvdsession.Manager
-	BD      *bdsession.Manager
 	Themes  *themes.Manager
 	Web     fs.FS
 	Version string
@@ -380,7 +375,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/items/{id}/poster", a(s.handlePoster))
 	m.Handle("GET /api/items/{id}/artwork", s.requireAdmin(s.handleArtwork))
 	m.Handle("GET /api/items/{id}/recommend", a(s.handleRecommend))
-	m.Handle("GET /api/items/{id}/disc/thumb/{ttn}/{n}", a(s.handleDiscThumb))
 	m.Handle("GET /api/items/{id}/scene/{sec}", a(s.handleSceneThumb))
 	m.Handle("GET /api/artwork/preview", s.requireAdmin(s.handleArtPreview))
 	m.Handle("GET /api/prefs", a(s.handlePrefs))
@@ -419,8 +413,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/items/{id}/play", a(s.handlePlayInfo))
 	m.Handle("GET /api/items/{id}/file", a(s.handleFile))
 	m.Handle("GET /api/items/{id}/stream", a(s.handleAudioStream))
-	s.cdRoutes(s.needing("wittycd", m))
-	m.Handle("GET /api/cd-covers/{release}", s.requireAdmin(s.handleCDCover))
 	m.Handle("GET /api/items/{id}/book", a(s.handleBookInfo))
 	m.Handle("GET /api/items/{id}/page/{n}", a(s.handleComicPage))
 	m.Handle("GET /api/items/{id}/epub/{file...}", a(s.handleEPUBFile))
@@ -462,20 +454,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("POST /api/podcasts/{id}/refresh", s.requireAdmin(s.handleRefreshPodcast))
 	m.Handle("DELETE /api/podcasts/{id}", s.requireAdmin(s.handleUnsubscribe))
 	m.Handle("POST /api/items/{id}/download", s.requireAdmin(s.handleDownloadEpisode))
-	m.Handle("POST /api/items/{id}/dvd", a(s.handleDVDOpen))
-	m.Handle("GET /api/dvd/{sid}", a(s.handleDVDGet))
-	m.Handle("POST /api/dvd/{sid}/action", a(s.handleDVDAction))
-	m.Handle("DELETE /api/dvd/{sid}", a(s.handleDVDClose))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/overlay.png", a(s.handleDVDOverlay))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/highlight/{n}", a(s.handleDVDHighlight))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/effect/{n}", a(s.handleDVDEffect))
-	m.Handle("GET /api/dvd/{sid}/sound/{n}", a(s.handleDVDSound))
-	m.Handle("GET /api/dvd/{sid}/bdj", a(s.handleBDJPoll))
-	m.Handle("GET /api/dvd/{sid}/bdj/frame/{n}", a(s.handleBDJFrame))
-	m.Handle("GET /api/bdj/status", s.requireAdmin(s.handleBDJStatus))
-	m.Handle("GET /api/dvd/{sid}/still/{name}", a(s.handleDVDStill))
-	m.Handle("GET /api/dvd/{sid}/subs", a(s.handleDVDSubs))
-	m.Handle("GET /api/dvd/{sid}/sub/{name}", a(s.handleDVDSub))
 	m.Handle("GET /api/hls/{id}/master.m3u8", a(s.handleHLSMaster))
 	m.Handle("GET /api/hls/{id}/subs/{file}", a(s.handleHLSSubtitle))
 	m.Handle("GET /api/hls/{id}/playlist.m3u8", a(s.handleHLSPlaylist))
@@ -789,8 +767,8 @@ func (s *Server) logRequest(r *http.Request, id string, sw *statusWriter, start 
 	s.Log.Log(ctx, lv, "http", args...)
 }
 
-// mediaSession is sessionFromPath, except that a disc's streams log under the
-// disc's session, and their requests should show up beside the rest of it.
+// mediaSession is sessionFromPath, except that a stream logs under its HLS session,
+// and its requests should show up beside the rest of it.
 func (s *Server) mediaSession(p string) string {
 	sess := sessionFromPath(p)
 	if strings.HasPrefix(p, "/api/hls/") && s.HLS != nil {
@@ -804,7 +782,7 @@ func (s *Server) mediaSession(p string) string {
 // sessionFromPath finds the session a media address belongs to, so the requests
 // of a playback show up beside everything else about it.
 func sessionFromPath(p string) string {
-	for _, prefix := range []string{"/api/hls/", "/api/dvd/"} {
+	for _, prefix := range []string{"/api/hls/"} {
 		if rest, ok := strings.CutPrefix(p, prefix); ok {
 			if i := strings.IndexByte(rest, '/'); i >= 0 {
 				rest = rest[:i]
@@ -1168,6 +1146,15 @@ func readJSONUpTo(r *http.Request, v any, limit int64) error {
 		return err
 	}
 	return nil
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func pathInt(r *http.Request, name string) (int64, bool) {

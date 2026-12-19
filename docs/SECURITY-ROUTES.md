@@ -171,7 +171,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/search` | Signed-in | limits: only libraries the account may open are searched, and each card is read through the account's limits (ratings, blocked titles); people only with a title it may see |
 | `GET /api/search/recent` | Signed-in | own: the account's own recent searches |
 | `DELETE /api/search/recent` | Signed-in | own: forgets the account's own recent searches |
-| `GET /api/items/{id}/disc/thumb/{ttn}/{n}` | Signed-in; ticket; address token | limits. Item is a disc and not scrambled. Title and chapter exist |
 | `GET /api/items/{id}/scene/{sec}` | Signed-in; ticket; address token | limits. Video file. Time within its length |
 | `GET /api/artwork/preview` | Admin; address token | Web address, cache name, or a picture inside a library |
 | `GET /api/prefs` | Signed-in | Nothing: server-wide playback defaults |
@@ -204,10 +203,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/items/{id}/play` | Signed-in | limits. Item is a video inside a library |
 | `GET /api/items/{id}/file` | Signed-in; ticket; address token | limits. Video or book. Plain file inside a library once links are followed. Type from a fixed list. Limit for viewers away from home |
 | `GET /api/items/{id}/stream` | Signed-in; ticket; address token | limits. Audio item. Plain file inside a library, or a feed address through the internet-only client. Limit for viewers away from home |
-| `GET /api/cd/{id}` | Signed-in; ticket | limits. Disc image inside a library |
-| `GET /api/cd/{id}/audio` | Signed-in; ticket | limits. Disc image inside a library. Format, tracks, start. Limit for viewers away from home |
-| `GET /api/cd/{id}/graphics` | Signed-in; ticket | limits. Disc image inside a library. Sector range |
-| `GET /api/cd-covers/{release}` | Admin | Release id looked up by the scanner |
 | `GET /api/items/{id}/book` | Signed-in | limits. Book, plain file inside a library |
 | `GET /api/items/{id}/page/{n}` | Signed-in; address token | limits. Book inside a library. Page exists. Restrictive content policy |
 | `GET /api/items/{id}/epub/{file...}` | Signed-in; address token | limits. EPUB inside a library. Name cleaned and looked up in the archive. Restrictive content policy |
@@ -249,20 +244,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/podcasts/{id}/refresh` | Admin | Podcast exists |
 | `DELETE /api/podcasts/{id}` | Admin | Podcast exists |
 | `POST /api/items/{id}/download` | Admin | Audio item |
-| `POST /api/items/{id}/dvd` | Signed-in | limits. Item is a disc. Opens a session with a random id |
-| `GET /api/dvd/{sid}` | Signed-in | Session exists. An account with limits is checked against what it plays |
-| `POST /api/dvd/{sid}/action` | Signed-in | Session exists. An account with limits is checked against what it plays |
-| `DELETE /api/dvd/{sid}` | Signed-in | Session id. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/menu/{serial}/overlay.png` | Signed-in; ticket; address token | Session exists, and for a ticket is of the ticket's item. Menu picture exists. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/menu/{serial}/highlight/{n}` | Signed-in; ticket; address token | Session exists, and for a ticket is of the ticket's item. Picture exists. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/menu/{serial}/effect/{n}` | Signed-in; address token | Session exists. Picture exists. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/sound/{n}` | Signed-in | Session exists. Sound exists. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/bdj` | Signed-in | Blu-ray session exists. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/bdj/frame/{n}` | Signed-in | Blu-ray session exists. An account with limits is checked against what it plays |
-| `GET /api/bdj/status` | Admin | Nothing further |
-| `GET /api/dvd/{sid}/still/{name}` | Signed-in; ticket; address token | Session exists, and for a ticket is of the ticket's item. Still is one the session made. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/subs` | Signed-in; address token | Session exists. Time window of at most 600 seconds. An account with limits is checked against what it plays |
-| `GET /api/dvd/{sid}/sub/{name}` | Signed-in; ticket; address token | Session exists, and for a ticket is of the ticket's item. Picture exists. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/master.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/subs/{file}` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. Name is 'n.m3u8' or 'n.vtt' and the track exists. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/playlist.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
@@ -534,8 +515,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `PUT /api/recording-rules/{id}` | Tuner channels | own, and every account's for an administrator. Padding up to an hour before and three after; keep 0 to 1000 |
 | `DELETE /api/recording-rules/{id}` | Tuner channels | own, and every account's for an administrator |
 | `GET /api/diagnose/targets` | Admin | Nothing further |
-| `GET /api/diagnose/browse` | Admin | Path resolved inside the allowed places |
-| `POST /api/diagnose/disc` | Admin | Path resolved inside the allowed places |
 | `POST /api/diagnose/storage` | Admin | Targets from the server's own list |
 | `GET /api/diagnose/jobs` | Admin | Nothing further |
 | `GET /api/diagnose/jobs/{id}` | Admin | Job exists |
@@ -569,8 +548,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/channels/bumpers` | Admin | A video that exists |
 | `POST /api/channels/bumpers/upload` | Admin | Name cleaned, video extension, first bytes checked, never replaces a file. At most 2 GB and 30 minutes. Keeps room free on the disk. Read as a video before it is kept |
 | `DELETE /api/channels/bumpers/item/{id}` | Admin | Bumper exists. A file is deleted only in the bumpers folder |
-| `GET /api/channels/discs` | Admin | Nothing further |
-| `POST /api/channels/clip-preview` | Admin | A disc that exists. Title exists. Encrypted discs are refused |
 | `GET /api/backup` | An admin, or before any account exists this machine or the setup code | Backups kept, what's going on, and a restore waiting. Before any account exists: no folder, schedule or settings |
 | `GET /api/backup/estimate` | Admin | Nothing further |
 | `POST /api/backup/create` | Admin | Known parts, and what each needs. A password of at least 8 characters, if given. One job at a time. The file stays on the server until a download asks for the password |

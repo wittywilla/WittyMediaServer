@@ -142,8 +142,8 @@ async fn an_upload_a_page_did_not_offer_is_refused() {
     let server = Server::start().await;
     let token = owner_token(&server).await;
     let headers = [("authorization", token.as_str()), ("content-type", "image/png")];
-    let (status, _, body) = server.bytes("POST", "/api/v2/uploads?action=home/picture", None, &headers, b"png".to_vec().into()).await;
+    let (status, _, body) =
+        server.bytes("POST", "/api/v2/uploads?action=home/picture", None, &headers, b"png".to_vec().into()).await;
     assert_eq!(status.as_u16(), 403, "{}", String::from_utf8_lossy(&body));
     assert!(String::from_utf8_lossy(&body).contains("not_offered"));
-
 }

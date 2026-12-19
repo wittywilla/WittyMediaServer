@@ -3207,6 +3207,51 @@
         }
       }
     },
+    "/uploads": {
+      "post": {
+        "operationId": "uploadFile",
+        "tags": [
+          "screens"
+        ],
+        "summary": "Send a file for a page's upload action, before running its command.",
+        "description": "action is the page and the action's name, as `<screen>/<name>`; the page this device was last sent has to have offered it (403 not_offered otherwise). The body is the file, of a type the action accepts (415 otherwise) and no bigger than its maxMb (413). The answer is a ticket: the action's command takes it as params.upload, once, within an hour, from this account only.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 268435456,
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 130
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "*/*": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The ticket.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/commands/{op}": {
       "post": {
         "operationId": "runCommand",
@@ -8058,6 +8103,31 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "UploadTicket": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "upload",
+          "size",
+          "expiresAt"
+        ],
+        "properties": {
+          "upload": {
+            "type": "string",
+            "description": "What the command takes as params.upload."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The bytes kept."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "After this the file is gone."
           }
         }
       },

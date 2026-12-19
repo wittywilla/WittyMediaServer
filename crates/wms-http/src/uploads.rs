@@ -90,7 +90,8 @@ impl Uploads {
     /// Takes a waiting file, once: only for the account that sent it, and only for the command it was sent for.
     pub fn take(&self, account: i64, op: &str, ticket: &str) -> Option<Taken> {
         let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let fits = s.waiting.get(ticket).is_some_and(|w| w.account == account && w.op == op && w.until > Instant::now());
+        let fits =
+            s.waiting.get(ticket).is_some_and(|w| w.account == account && w.op == op && w.until > Instant::now());
         if !fits {
             return None;
         }

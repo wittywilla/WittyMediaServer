@@ -1305,6 +1305,15 @@ export interface Track {
   url?: string
 }
 
+export interface UploadTicket {
+  /** What the command takes as params.upload. */
+  upload: string
+  /** The bytes kept. */
+  size: number
+  /** After this the file is gone. */
+  expiresAt: string
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -2011,6 +2020,11 @@ export interface GetPictureQuery {
   height: number
 }
 
+/** What `uploadFile` can be asked. */
+export interface UploadFileQuery {
+  action: string
+}
+
 const search = (query: object | undefined): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -2394,6 +2408,9 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  * Not built yet.
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
+
+/** Send a file for a page's upload action, before running its command. */
+export const uploadFile = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: '*/*', query: UploadFileQuery, options?: Options): Promise<UploadTicket> => http.upload('POST', `/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as UploadTicket)
 
 /** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)

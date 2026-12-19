@@ -508,6 +508,16 @@ impl<T: Transport> Client<T> {
         with_query(path(&["pictures", picture_id])?, query)
     }
 
+    /// Send a file for a page's upload action, before running its command.
+    pub async fn upload_file(
+        &self,
+        query: &UploadFileQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<UploadTicket, Error> {
+        self.upload(Method::POST, with_query(path(&["uploads"])?, query)?, content_type, body).await
+    }
+
     /// Run a button's command from a page, and answer with what the app should do next.
     pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await

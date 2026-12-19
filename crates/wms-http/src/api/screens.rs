@@ -95,14 +95,20 @@ impl ScreensApi for App {
         let (screen, name) = query.action.rsplit_once('/').ok_or_else(not_offered)?;
         let action = self.screens.upload_offered(viewer.session, screen, name).ok_or_else(not_offered)?;
         if !action.takes(&body.kind) {
-            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
-                .detail(format!("Send one of: {}.", action.accept.join(", "))));
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "This kind of file isn't taken here",
+            )
+            .detail(format!("Send one of: {}.", action.accept.join(", "))));
         }
         body.at_most(usize::try_from(action.max_bytes).unwrap_or(usize::MAX))?;
         let account = viewer.account.id;
         let refused = |r: crate::uploads::Refused| match r {
-            crate::uploads::Refused::TooMany => Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many files are waiting")
-                .detail("Finish what the files sent already are for, or wait an hour."),
+            crate::uploads::Refused::TooMany => {
+                Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many files are waiting")
+                    .detail("Finish what the files sent already are for, or wait an hour.")
+            }
             crate::uploads::Refused::Io(e) => Problem::internal(&e),
         };
         let file = self.uploads.file(account).map_err(refused)?;
@@ -140,8 +146,9 @@ impl ScreensApi for App {
                     tracing::info!(op, bytes = t.size, file = %t.path().display(), "a command takes the file sent for it");
                 }
                 Some(taken.ok_or_else(|| {
-                    Problem::new(StatusCode::GONE, "upload_gone", "The file sent for this isn't here any more")
-                        .detail("Send the file again: a file waits an hour, for the account and the command it was sent for.")
+                    Problem::new(StatusCode::GONE, "upload_gone", "The file sent for this isn't here any more").detail(
+                        "Send the file again: a file waits an hour, for the account and the command it was sent for.",
+                    )
                 })?)
             }
         };

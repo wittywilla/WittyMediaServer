@@ -31,7 +31,10 @@ impl Offered {
     pub fn record(&self, session: i64, screen: &str, page: &Value) {
         let (mut ops, mut uploads) = (Vec::new(), Vec::new());
         crate::commands(page, &mut ops, &mut uploads);
-        let offer = Offer { ops: ops.into_iter().collect(), uploads: uploads.into_iter().map(|u| (u.name.clone(), u)).collect() };
+        let offer = Offer {
+            ops: ops.into_iter().collect(),
+            uploads: uploads.into_iter().map(|u| (u.name.clone(), u)).collect(),
+        };
         let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let key = (session, screen.to_owned());
         if s.offers.insert(key.clone(), offer).is_none() {

@@ -4845,6 +4845,25 @@ impl Validate for Track {
     }
 }
 
+/// `UploadTicket`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadTicket {
+    /// What the command takes as params.upload.
+    pub upload: String,
+    /// The bytes kept.
+    pub size: i64,
+    /// After this the file is gone.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for UploadTicket {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `CommandRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -6711,6 +6730,23 @@ impl Validate for GetPictureQuery {
 
         let v = &self.height;
         check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/height"))?;
+
+        Ok(())
+    }
+}
+
+/// What `uploadFile` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadFileQuery {
+    /// `action`
+    pub action: String,
+}
+
+impl Validate for UploadFileQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        check::length(v, Some(3), Some(130), &format!("{at}/action"))?;
 
         Ok(())
     }

@@ -157,6 +157,7 @@ impl Server {
         Server::start_all(false, None, false, None, None, None, true, None).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn start_all(
         setup_from_home: bool,
         fake: Option<wms_http::Fake>,

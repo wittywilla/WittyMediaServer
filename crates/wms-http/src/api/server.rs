@@ -37,11 +37,19 @@ impl ServerApi for App {
 
     async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
         if !self.asks.allow(caller.origin.address) {
-            return Err(Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many asks. Wait a minute."));
+            return Err(wms_api::Problem::new(
+                http::StatusCode::TOO_MANY_REQUESTS,
+                "too_many",
+                "Too many asks. Wait a minute.",
+            ));
         }
         let signature = self.core.prove(&body.nonce).ok_or_else(|| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The nonce must be base64 of 16 to 64 bytes")
-                .field("/nonce")
+            wms_api::Problem::new(
+                http::StatusCode::BAD_REQUEST,
+                "invalid",
+                "The nonce must be base64 of 16 to 64 bytes",
+            )
+            .field("/nonce")
         })?;
         Ok(IdentityProof {
             server_id: self.core.server_id().into(),

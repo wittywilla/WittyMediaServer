@@ -995,3 +995,15 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
 async fn owner_token(server: &Server) -> witty_client_api::Secret {
     server.token("owner").await
 }
+
+/// A player reads the server's clock to keep in step with other devices; only someone signed in can.
+#[tokio::test]
+async fn the_server_tells_its_clock_to_those_signed_in() {
+    let server = Server::start().await;
+    let before = jiff::Timestamp::now().as_millisecond();
+    let time = server.owner().await.get_time().await.unwrap();
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert!((before..=after).contains(&time.ms), "{before} <= {} <= {after}", time.ms);
+    let (status, _, _) = server.raw("GET", "/api/v2/time", None, None).await;
+    assert_eq!(status.as_u16(), 401);
+}

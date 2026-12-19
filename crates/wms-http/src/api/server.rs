@@ -16,6 +16,10 @@ impl ServerApi for App {
         Ok(Health { ok: true, instance: self.instance.clone() }.into())
     }
 
+    async fn get_time(&self, _: Caller) -> Outcome<ServerTime> {
+        Ok(ServerTime { ms: jiff::Timestamp::now().as_millisecond() }.into())
+    }
+
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
         let settings = self.core.settings().await.map_err(problem)?;
         let info = ServerInfo {

@@ -43,9 +43,25 @@
     "covered-by": "WittyDVD: Nav::current, answered by GET /sessions/{sid} (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall flac": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, FLAC made by the module + WittyCD: flac_from_a_sample, crates/wittycd/src/tests/stream.rs",
+    "differs": "The module encodes FLAC itself and streams it; there is no start/next/stop call sequence."
+  },
+  "hostcall flacnext": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, FLAC streamed in one response + WittyCD: flac_from_a_sample, crates/wittycd/src/tests/stream.rs",
+    "differs": "One streamed response replaces asking for the next FLAC block."
+  },
+  "hostcall flacstop": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, encoder ends when the response is dropped, with a cap on concurrent encodes + WittyCD: too_many_flac_streams_are_refused, crates/wittycd/src/tests/stream.rs",
+    "differs": "Dropping the response stops the encoder; there is no explicit stop call."
+  },
   "hostcall goUp": {
     "covered-by": "WittyDVD: Nav::go_up, reached by the return key (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall graphics": {
+    "covered-by": "WittyCD: GET /cds/{id}/graphics (crates/wittycd/src/routes.rs) over WittyDisc Disc::read_graphics (crates/witty-disc-image/src/graphics.rs) + WittyDisc: cdg_sidecar, crates/witty-disc-image/src/tests/wittycd.rs",
+    "differs": "CD+G packets are read by the module from the image or its .cdg sidecar; the server no longer asks for them."
   },
   "hostcall menu": {
     "covered-by": "WittyDVD: menu pictures built by Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
@@ -83,6 +99,10 @@
     "covered-by": "WittyDVD: file extents cut across disc files (crates/witty-dvd/src/open.rs) + WittyDVD: slice_extents_cuts_across_files, crates/witty-dvd/src/open.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
   },
+  "hostcall read": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), byte ranges of the stream + WittyCD: pcm_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
+    "differs": "Ranges are answered by the module's own route rather than by host calls per chunk."
+  },
   "hostcall resume": {
     "covered-by": "WittyDVD: Nav::resume (crates/witty-dvd/src/nav.rs) + WittyDVD: call_ss_resume_cell, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
@@ -118,6 +138,10 @@
   "hostcall stepPGC": {
     "covered-by": "WittyDVD: Nav::step_pgc and Nav::pgc_of (crates/witty-dvd/src/nav.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall stream": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), WAV and PCM made from the disc image in-process + WittyCD: wav_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
+    "differs": "The module streams its own audio from the image; the server no longer asks a module process to open a stream."
   },
   "hostcall subs": {
     "covered-by": "WittyDVD: a cell's sub-pictures (crates/witty-dvd/src/player/pictures.rs) + WittyDVD: real_disc_subtitles, crates/witty-dvd/src/player/tests.rs",

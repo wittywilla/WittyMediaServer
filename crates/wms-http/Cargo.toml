@@ -55,6 +55,7 @@ tokio = { workspace = true, features = ["io-util"] }
 rcgen.workspace = true
 wms-db.workspace = true
 ed25519-dalek.workspace = true
+wms-instance.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true
 wms-log.workspace = true

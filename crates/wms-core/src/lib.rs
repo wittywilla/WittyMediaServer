@@ -181,6 +181,18 @@ impl Core {
     pub fn fingerprint(&self) -> String {
         self.inner.identity.fingerprint()
     }
+
+    /// The server's public key, in base64: what an app pins.
+    pub fn public_key(&self) -> String {
+        self.inner.identity.public_key()
+    }
+
+    /// Signs an app's challenge with the server's key, so the app can check it's the server it pinned. The nonce must
+    /// be base64 of 16 to 64 bytes.
+    pub fn prove(&self, nonce: &str) -> Option<String> {
+        wms_instance::identity::check_nonce(nonce).ok()?;
+        Some(self.inner.identity.sign(nonce))
+    }
 }
 
 /// The settings rows the identity is kept in, read and written inside the transaction that starts the server.

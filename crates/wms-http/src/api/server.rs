@@ -35,6 +35,31 @@ impl ServerApi for App {
         Ok(info.into())
     }
 
+    async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
+        if !self.asks.allow(caller.origin.address) {
+            return Err(wms_api::Problem::new(
+                http::StatusCode::TOO_MANY_REQUESTS,
+                "too_many",
+                "Too many asks. Wait a minute.",
+            ));
+        }
+        let signature = self.core.prove(&body.nonce).ok_or_else(|| {
+            wms_api::Problem::new(
+                http::StatusCode::BAD_REQUEST,
+                "invalid",
+                "The nonce must be base64 of 16 to 64 bytes",
+            )
+            .field("/nonce")
+        })?;
+        Ok(IdentityProof {
+            server_id: self.core.server_id().into(),
+            public_key: self.core.public_key(),
+            fingerprint: self.core.fingerprint(),
+            signature,
+        }
+        .into())
+    }
+
     async fn get_contract(&self, _: Caller) -> Outcome<Response> {
         let json = [(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))];
         Ok((json, wms_api::CONTRACT).into_response().into())

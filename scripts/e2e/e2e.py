@@ -28,7 +28,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
-from harness import media, parity, report  # noqa: E402
+from harness import media, parity, report, resources  # noqa: E402
 from harness.scenario import SCENARIOS, Run, Step  # noqa: E402
 from harness.server import Server  # noqa: E402
 import scenarios  # noqa: E402,F401 - registers them
@@ -73,6 +73,8 @@ def list_steps():
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--server", required=True, help="the wittymediaserver program")
+    p.add_argument("--release", action="store_true",
+                   help="the server is a release build: compare what it costs with scripts/rust/budgets.json")
     p.add_argument("--packages", help="folder of module packages and packages.json, from build-modules.py")
     p.add_argument("--media", default=None, help="where the generated media is kept between runs")
     p.add_argument("--work", default=None, help="the run's folder (default: a new temporary one, removed after)")
@@ -128,6 +130,7 @@ def main():
         print(f"The server couldn't start: {e}", file=sys.stderr)
         return 2
     ctx.server = server
+    watch = resources.Watch(server, a.server, release=a.release).start()
     if not a.quiet:
         print(f"Server on 127.0.0.1:{server.port}, data in {server.data}", flush=True)
 
@@ -142,6 +145,7 @@ def main():
             blocked = down or next((f"needs the {n} scenario, which didn't pass" for n in sc.needs
                                     if n == "accounts" and outcomes.get(n) is False and "admin" not in shared), None)
             run = Run(sc, ctx, shared, known, blocked_by=blocked)
+            watch.scenario(sc.name)
             try:
                 sc.fn(run)
             except SystemExit:
@@ -152,6 +156,8 @@ def main():
                 run.steps.append(s)
             steps += run.steps
             outcomes[sc.name] = all(s.outcome == "passed" for s in run.steps)
+            if sc.name == "accounts" and server.alive():
+                watch.measure_idle()
             if not down and not server.alive():
                 s = Step(sc.name, [], "the server stays up", "core")
                 s.outcome, s.detail = "failed", f"exit {server.process.returncode}; see server.log"
@@ -159,6 +165,7 @@ def main():
                 down = f"the server stopped during the {sc.name} scenario"
                 print("The server stopped during the run", file=sys.stderr)
     finally:
+        watch.stop()
         server.stop()
 
     meta = {
@@ -168,6 +175,7 @@ def main():
         "modules": ", ".join(f"{m['id']} {m.get('version', '')} ({m['rev'][:9]})"
                              for m in (ctx.packages or {}).get("built", [])),
     }
+    meta["resources"] = watch.summary()
     if a.preview:
         meta["preview"] = json.loads(pathlib.Path(a.preview).read_text())
     _, text = report.write(ctx.report_dir, meta, steps, known)

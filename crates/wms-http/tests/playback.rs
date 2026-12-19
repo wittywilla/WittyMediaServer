@@ -1516,6 +1516,14 @@ async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(!server.app.writing(&output), "it ended when it was stopped");
+    // Stopping lets the read of the module go; it may take a moment to be told.
+    for _ in 0..100 {
+        let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
+        if fake.released.load(std::sync::atomic::Ordering::SeqCst) == opened {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
     assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), opened, "every read was let go");
 }

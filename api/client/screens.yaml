@@ -50,7 +50,6 @@ paths:
       summary: How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
       description: For me is this person's own; for everyone is what every profile starts from.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
@@ -68,7 +67,6 @@ paths:
       summary: Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
       description: For everyone takes an administrator. Sends the event me, or server for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
@@ -85,7 +83,6 @@ paths:
       tags: [screens]
       summary: Put a page back as it was, for me or (an administrator) for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
@@ -98,7 +95,6 @@ paths:
       tags: [screens]
       summary: How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
@@ -115,7 +111,6 @@ paths:
       summary: Arrange the main menu. Only what the menu allows is kept.
       description: For everyone takes an administrator. Sends the event me, or server for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
       requestBody:
@@ -131,7 +126,6 @@ paths:
       tags: [screens]
       summary: Put the main menu back as it was, for me or (an administrator) for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
       responses:

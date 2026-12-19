@@ -8,10 +8,15 @@ use std::collections::BTreeMap;
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
-use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest};
+use witty_client_api::types::{
+    CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, PersonalChange, PersonalFor,
+    ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
+    ScreenRequest,
+};
+use wms_core::ArrangedFor;
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};
-use wms_screens::{Ask, Error, Rendered};
+use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
 
 use crate::api::problem;
 use crate::{App, Caller};
@@ -25,6 +30,44 @@ impl ScreensApi for App {
     async fn render_menu(&self, caller: Caller, body: ScreenRequest) -> Outcome<Response> {
         let menu = self.screens.menu(ask(&caller, body)?).await.map_err(screen_problem)?;
         Ok(answer(&caller, menu).into())
+    }
+
+    async fn get_page_personal(&self, caller: Caller, screen_id: String, query: GetPagePersonalQuery) -> Outcome<Response> {
+        self.arrangement(&caller, &screen_id, query.r#for).await
+    }
+
+    async fn save_page_personal(
+        &self,
+        caller: Caller,
+        screen_id: String,
+        query: SavePagePersonalQuery,
+        body: PersonalChange,
+    ) -> Outcome<()> {
+        let page = page_id(&screen_id)?;
+        let viewer = caller.viewer()?;
+        self.screens.arrange(viewer, page, whose(query.r#for), body.personal).await.map_err(screen_problem)?;
+        Ok(().into())
+    }
+
+    async fn reset_page_personal(&self, caller: Caller, screen_id: String, query: ResetPagePersonalQuery) -> Outcome<()> {
+        let page = page_id(&screen_id)?;
+        self.core.put_back(caller.viewer()?, page, whose(query.r#for)).await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn get_menu_personal(&self, caller: Caller, query: GetMenuPersonalQuery) -> Outcome<Response> {
+        self.arrangement(&caller, MENU_PAGE, query.r#for).await
+    }
+
+    async fn save_menu_personal(&self, caller: Caller, query: SaveMenuPersonalQuery, body: PersonalChange) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        self.screens.arrange(viewer, MENU_PAGE, whose(query.r#for), body.personal).await.map_err(screen_problem)?;
+        Ok(().into())
+    }
+
+    async fn reset_menu_personal(&self, caller: Caller, query: ResetMenuPersonalQuery) -> Outcome<()> {
+        self.core.put_back(caller.viewer()?, MENU_PAGE, whose(query.r#for)).await.map_err(problem)?;
+        Ok(().into())
     }
 
     async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
@@ -47,6 +90,15 @@ impl ScreensApi for App {
 }
 
 impl App {
+    /// The arrangement kept for a page or the menu, as JSON: an empty object when nothing is changed.
+    async fn arrangement(&self, caller: &Caller, page: &str, whose_: PersonalFor) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        let page = if page == MENU_PAGE { page } else { page_id(page)? };
+        let kept = self.core.arrangement(viewer, page, whose(whose_)).await.map_err(problem)?;
+        let json = kept.unwrap_or_else(|| "{}".into());
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+    }
+
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
     async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
@@ -154,7 +206,24 @@ fn screen_problem(error: Error) -> Problem {
         Error::NotFound => Problem::not_found(),
         Error::Core(e) => problem(e),
         Error::Failed(why) => Problem::internal(&why),
+        Error::Invalid(wrong) => wrong.into_iter().fold(
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That arrangement isn't right"),
+            |p, (field, detail)| p.wrong(field, detail),
+        ),
     }
+}
+
+fn whose(of: PersonalFor) -> ArrangedFor {
+    match of {
+        PersonalFor::Me => ArrangedFor::Me,
+        PersonalFor::Everyone => ArrangedFor::Everyone,
+    }
+}
+
+/// A page's ID as the address gave it: the catalogue's IDs are short words.
+fn page_id(id: &str) -> Result<&str, Problem> {
+    let fine = !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    if fine { Ok(id) } else { Err(Problem::not_found()) }
 }
 
 #[cfg(test)]

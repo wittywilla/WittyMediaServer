@@ -143,7 +143,15 @@ async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let password = support::IntoSecret::into_secret(support::PASSWORD);
-    owner.create_account(&NewAccount { name: "adult".into(), password: Some(password), role: Role::Adult, picture: None }).await.unwrap();
+    owner
+        .create_account(&NewAccount {
+            name: "adult".into(),
+            password: Some(password),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
     let token = format!("Bearer {}", server.token("adult").await.expose());
     let auth = [("authorization", token.as_str())];
     let path = "/api/v2/screens/home/personal?for=everyone";

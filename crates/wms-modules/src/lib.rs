@@ -415,7 +415,7 @@ impl Modules {
             .await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            self.0.halt(&id, &r).await;
+            self.0.halt(id, &r).await;
         }
         // Tokens it had are no good now: what it may do changed.
         self.0.signer.revoke(id);
@@ -542,7 +542,7 @@ impl Modules {
         self.get(id).await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            self.0.halt(&id, &r).await;
+            self.0.halt(id, &r).await;
         }
         self.0.signer.revoke(id);
         let row = id.to_owned();

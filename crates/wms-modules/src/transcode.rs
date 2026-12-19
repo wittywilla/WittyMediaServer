@@ -484,7 +484,7 @@ impl Inner {
             }
         };
         let length = length.unwrap_or(total - start);
-        if !(length > 0.0) || (total > 0.0 && start >= total) {
+        if length.is_nan() || length <= 0.0 || (total > 0.0 && start >= total) {
             return Err(Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end"));
         }
         Ok(Source { input: Input::file(checked), start, length, lists: None, deinterlace: false })

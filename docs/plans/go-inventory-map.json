@@ -1,4 +1,8 @@
 {
+  "job task-type:guide": {
+    "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
+    "differs": "refreshing a guide is the guide-source module's own task; WittyTV keeps what it puts, and gives up on a stalled one (ingest_test.rs::stalled_guide_is_given_up_on)"
+  },
   "job task-type:recording": {
     "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"
   },

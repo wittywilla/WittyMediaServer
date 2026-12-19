@@ -63,3 +63,32 @@ export function playFromSearch(search: string): { atMs: number | undefined; mini
   const atMs = q.get('at') !== null && Number.isFinite(at) && at >= 0 ? Math.round(at * 1000) : q.get('from') === 'start' ? 0 : undefined
   return { atMs, mini: q.get('mini') === '1' }
 }
+
+/** A stream's own page: its address (a path of this server, serverStream) in the route, so each stream is a page. */
+export const streamRoute = (url: string) => `/stream/${encodeURIComponent(url)}`
+
+/** Where a stream plays in the app: its page, with its title, muted when asked, and `?mini=1` for the corner. */
+export function streamPath(url: string, o: { title?: string; muted?: boolean } = {}, mini = false): string {
+  const q = new URLSearchParams()
+  if (o.title) q.set('title', o.title)
+  if (o.muted) q.set('muted', '1')
+  if (mini) q.set('mini', '1')
+  const s = q.toString()
+  return streamRoute(url) + (s ? `?${s}` : '')
+}
+
+/** What a stream page's address asks for. */
+export function streamFromSearch(search: string): { title?: string; muted: boolean; mini: boolean } {
+  const q = new URLSearchParams(search)
+  const title = q.get('title')?.trim().slice(0, 200)
+  return { ...(title ? { title } : {}), muted: q.get('muted') === '1', mini: q.get('mini') === '1' }
+}
+
+/**
+ * A stream played as it is, in the shape the player plays an answer from the server: no session to tell, no place to
+ * keep, no tracks to choose. HLS when its address says .m3u8 (hls.js where the browser doesn't play HLS itself).
+ */
+export function streamPlayback(url: string): Playback {
+  const hls = /\.m3u8$/i.test(url.split('?')[0])
+  return { id: '', method: 'direct', reasons: [], url, mimeType: hls ? 'application/vnd.apple.mpegurl' : '', positionMs: 0, audioTracks: [], subtitleTracks: [] }
+}

@@ -21,6 +21,7 @@ import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
 import { useSession } from '../session'
 import { playFor } from '../views/catalog'
+import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -87,6 +88,8 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
       void playFor(http, step.item, step.resume, kind).then((to) => nav(to))
       return
     }
+    // A stream the server gives by address (plan checked it is this server's), in the app's own player.
+    if (step.do === 'stream') { nav(streamPath(step.url, { ...(step.title ? { title: step.title } : {}), muted: step.muted })); return }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
   }, [nav, http])

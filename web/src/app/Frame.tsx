@@ -30,6 +30,7 @@ const ViewRoute = lazy(() => import('./views/ViewRoute'))
 // A module's dialog views, over the page: loaded only once one opens.
 const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
 const PlayRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute')) : null
+const StreamRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.StreamRoute }))) : null
 // Built in only once the server draws pages (__SERVER_SCREENS__): until then none of the renderer or its frame code
 // is in the app the server embeds.
 const ServerFrame = __SERVER_SCREENS__ ? lazy(() => import('./screens/ServerFrame')) : null
@@ -97,6 +98,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Route path="switch" element={<Switch />} />
         <Route path="play/disc/:module/:item" element={<DiscRoute />} />
         {PlayRoute && <Route path="play/:item" element={<PlayRoute />} />}
+        {StreamRoute && <Route path="stream/:url" element={<StreamRoute />} />}
         <Route path="views/:module/:view" element={<ViewRoute />} />
         <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
       </Routes>

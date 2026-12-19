@@ -6,7 +6,7 @@
 import { lazy, Suspense } from 'react'
 import type { Http } from '../api/http'
 import { Spinner } from '../ui/parts'
-import { playPath, playRoute } from './media'
+import { playPath, playRoute, streamPath, streamRoute } from './media'
 import type { PlayerSpec } from './PlayerHost'
 
 const MediaPlayer = lazy(() => import('./MediaPlayer'))
@@ -19,6 +19,14 @@ export function mediaSpec(http: Http, item: string, atMs: number | undefined, to
   return {
     kind: 'media', id: item, route: playRoute(item),
     to: to ?? playPath(item, atMs === undefined ? {} : { at: atMs / 1000 }),
-    render: (view) => <Suspense fallback={view.docked ? null : <Spinner />}><MediaPlayer http={http} itemId={item} atMs={atMs} view={view} /></Suspense>,
+    render: (view) => <Suspense fallback={view.docked ? null : <Spinner />}><MediaPlayer http={http} source={{ item, atMs }} view={view} /></Suspense>,
+  }
+}
+
+/** The player of a stream this server gives by address (serverStream): its own page, its title, muted when asked. */
+export function streamSpec(http: Http, url: string, o: { title?: string; muted?: boolean } = {}): PlayerSpec {
+  return {
+    kind: 'media', id: url, route: streamRoute(url), to: streamPath(url, o),
+    render: (view) => <Suspense fallback={view.docked ? null : <Spinner />}><MediaPlayer http={http} source={{ stream: url, ...o }} view={view} /></Suspense>,
   }
 }

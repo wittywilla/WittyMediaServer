@@ -20,8 +20,9 @@ import {
   type ModuleViews, type View,
 } from '../api/client.generated'
 import { BASE, Failed } from '../api/http'
-import { playPath } from '../player/media'
-import { mediaSpec } from '../player/mediaSpec'
+import { playPath, streamPath } from '../player/media'
+import { mediaSpec, streamSpec } from '../player/mediaSpec'
+import { serverStream } from '../../sdui/routes'
 import { usePlayerHostActions } from '../player/PlayerHost'
 import { shownName } from '../profiles'
 import { useSession } from '../session'
@@ -30,7 +31,7 @@ import { openViewDialog } from './open'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import {
-  badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, notYet, pagePath, platformOf,
+  badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, pagePath, platformOf,
   themeFrom, viewPath, wholeAddress, isBackKeyName, type Bridge, type ControlParams, type Handlers, type Problem, type Theme,
 } from './bridge'
 
@@ -213,7 +214,15 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       // The app's own player. Without at it resumes where the person got to; at is seconds in (0, the start). mini plays
       // it in the corner and the person stays on the view; otherwise the player's own page opens.
       play: (p) => {
-        if (p.stream !== undefined) throw notYet(t('The app can’t play a stream address yet. Play an item instead.'))
+        if (p.stream !== undefined) {
+          // A whole address, as the bridge gives it: played only when it is this server's, under /api/v2/.
+          const at = new URL(p.stream, window.location.href)
+          const url = at.origin === window.location.origin ? serverStream(at.pathname + at.search) : null
+          if (!url) throw misfit('stream is an address of this server, under /api/v2/')
+          if (p.mini) live.current.player.register(streamSpec(http, url))
+          else live.current.nav(streamPath(url))
+          return
+        }
         const item = p.item ?? ''
         if (p.mini) live.current.player.register(mediaSpec(http, item, p.at === undefined ? undefined : Math.round(p.at * 1000)))
         else live.current.nav(playPath(item, p.at === undefined ? {} : { at: p.at }))

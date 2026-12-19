@@ -4,7 +4,8 @@
 // what this browser plays), plays the answer (the file as it is, or HLS through hls.js where the browser doesn't play
 // HLS itself), keeps the person's place (saveProgress) and tells the server when it stops (stopPlayback). The host
 // (PlayerHost) draws it full screen on its own page, or as a small bar in the corner elsewhere, as the same element.
-// Loaded only when something plays: hls.js only when a stream needs it.
+// Loaded only when something plays: hls.js only when a stream needs it. It also plays a stream the server gives by
+// address (a play action's url, a view's play({stream})): as it is, with no session, place or tracks.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { t } from '../../i18n'
@@ -14,7 +15,7 @@ import type { Http } from '../api/http'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, trackName } from './media'
+import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { isBackKey } from '../../ui/spatial'
 import './player.css'
@@ -28,8 +29,17 @@ const FORWARD_S = 30
 const HIDE_AFTER_MS = 3000
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-/** `atMs` is where to start: undefined for where the person got to, 0 for the start. */
-export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; itemId: string; atMs: number | undefined; view: PlayerView }) {
+/**
+ * What plays: an item, from `atMs` (undefined for where the person got to, 0 for the start), or a stream of this server
+ * by its address, with a title to show and muted when asked.
+ */
+export type Source = { item: string; atMs: number | undefined } | { stream: string; title?: string; muted?: boolean }
+
+export default function MediaPlayer({ http, source, view }: { http: Http; source: Source; view: PlayerView }) {
+  const itemId = 'item' in source ? source.item : null
+  const stream = 'stream' in source ? source : null
+  const playing = itemId ?? stream!.stream
+  const atMs = 'item' in source ? source.atMs : undefined
   const video = useRef<HTMLVideoElement | null>(null)
   const hls = useRef<Hls | null>(null)
   const [item, setItem] = useState<Item | null>(null)
@@ -56,8 +66,8 @@ export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; 
     setFailed(null)
     const was = current.current
     try {
-      const p = await startPlayback(http, itemId, { device: thisDevice(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen })
-      if (was) void stopPlayback(http, was.id).catch(() => {})
+      const p = itemId ? await startPlayback(http, itemId, { device: thisDevice(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
+      if (was?.id) void stopPlayback(http, was.id).catch(() => {})
       current.current = p
       setPlayback(p)
       setShownSub(p.subtitleTrack ?? p.subtitleTracks.find((s) => s.default && s.url)?.index ?? null)
@@ -66,6 +76,7 @@ export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; 
       hls.current?.destroy()
       hls.current = null
       v.removeAttribute('src')
+      if (stream) v.muted = stream.muted === true
       if (isHls(p) && !v.canPlayType('application/vnd.apple.mpegurl')) {
         const { default: Hls } = await import('hls.js')
         const h = new Hls({ startPosition: p.positionMs / 1000 }) as unknown as Hls
@@ -79,30 +90,30 @@ export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; 
       }
       void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
     } catch (e) { setFailed(e) }
-  }, [http, itemId])
+  }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The title and the first answer; when it goes, the server is told it stopped and where it got to.
   useEffect(() => {
     let on = true
-    getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
+    if (itemId) getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
     void start(atMs)
     return () => {
       on = false
       const v = video.current
-      if (v && current.current) void saveProgress(http, itemId, progressOf(v.currentTime, v.duration)).catch(() => {})
-      if (current.current) void stopPlayback(http, current.current.id).catch(() => {})
+      if (v && itemId && current.current) void saveProgress(http, itemId, progressOf(v.currentTime, v.duration)).catch(() => {})
+      if (current.current?.id) void stopPlayback(http, current.current.id).catch(() => {})
       current.current = null
       hls.current?.destroy()
       hls.current = null
     }
-  }, [http, itemId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Where it is, for the controls, and the person's place kept every so often, on pause and at the end.
   useEffect(() => {
     const v = video.current
     if (!v) return
     const keep = (force: boolean) => {
-      if (!current.current || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return
+      if (!itemId || !current.current || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return
       lastSave.current = Date.now()
       void saveProgress(http, itemId, progressOf(v.currentTime, v.duration)).catch(() => {})
     }
@@ -114,7 +125,7 @@ export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; 
     const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
-  }, [http, itemId])
+  }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Subtitles the browser draws (a sidecar WebVTT): shown or hidden here, with no new request.
   useEffect(() => {
@@ -166,7 +177,7 @@ export default function MediaPlayer({ http, itemId, atMs, view }: { http: Http; 
     else if (onPicture && e.key === 'ArrowRight') { e.preventDefault(); seekBy(FORWARD_S) }
   }
 
-  const title = item?.title || t('Playing')
+  const title = (itemId ? item?.title : stream?.title) || t('Playing')
   const sound = soundOnly(item?.kind)
   const words = { track: (n: number) => t('Track {n}', { n }), forced: t('forced') }
   const left = Math.max(0, time.duration - time.now)

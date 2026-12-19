@@ -8,8 +8,11 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { useSession } from '../session'
-import { playFromSearch } from './media'
-import { mediaSpec } from './mediaSpec'
+import { t } from '../../i18n'
+import { serverStream } from '../../sdui/routes'
+import { LoadFailed } from '../ui/parts'
+import { playFromSearch, streamFromSearch } from './media'
+import { mediaSpec, streamSpec } from './mediaSpec'
 import { usePlayerHost } from './PlayerHost'
 
 export default function PlayRoute() {
@@ -31,4 +34,28 @@ export default function PlayRoute() {
     host.dock()
   }, [mini, item, host])
   return null
+}
+
+/**
+ * A stream's page (/stream/:url): a stream this server gives by address, played by the app's own player. An address
+ * that isn't this server's (serverStream) plays nothing and says so.
+ */
+export function StreamRoute() {
+  const { url: raw = '' } = useParams()
+  const { search } = useLocation()
+  const { http } = useSession()
+  const host = usePlayerHost()
+  const url = serverStream(raw)
+  const { title, muted, mini } = streamFromSearch(search)
+  useEffect(() => {
+    if (!url) return
+    host.register(streamSpec(http, url, { ...(title ? { title } : {}), muted }))
+  })
+  const docked = useRef(false)
+  useEffect(() => {
+    if (!url || !mini || docked.current || host.playing?.id !== url || host.playing.docked) return
+    docked.current = true
+    host.dock()
+  }, [url, mini, host])
+  return url ? null : <LoadFailed what={title || t('Playing')} why={t('That isn’t something this server plays.')} />
 }

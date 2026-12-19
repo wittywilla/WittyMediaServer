@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, isHls, playFromSearch, playPath, progressOf, soundOnly } from './media.ts'
+import { clock, isHls, playFromSearch, playPath, progressOf, soundOnly, streamFromSearch, streamPath, streamPlayback, streamRoute } from './media.ts'
 
 test('HLS is told by its type', () => {
   assert.equal(isHls({ mimeType: 'application/vnd.apple.mpegurl' }), true)
@@ -47,4 +47,21 @@ test('a play can start at a time, and in the corner', () => {
   assert.deepEqual(playFromSearch('?at=90.5&mini=1'), { atMs: 90500, mini: true })
   assert.deepEqual(playFromSearch('?at=nope'), { atMs: undefined, mini: false })
   assert.deepEqual(playFromSearch(new URL('http://x' + playPath('7', { at: 3.25 }, true)).search), { atMs: 3250, mini: true })
+})
+
+test('a stream has a page of its own, with its title, muted and the corner in the address', () => {
+  const url = '/api/v2/scenes/1/index.m3u8?t=2'
+  assert.equal(streamRoute(url), '/stream/%2Fapi%2Fv2%2Fscenes%2F1%2Findex.m3u8%3Ft%3D2')
+  const path = streamPath(url, { title: 'A scene', muted: true }, true)
+  assert.ok(path.startsWith(streamRoute(url) + '?'))
+  assert.deepEqual(streamFromSearch(path.slice(path.indexOf('?'))), { title: 'A scene', muted: true, mini: true })
+  assert.deepEqual(streamFromSearch(''), { muted: false, mini: false })
+  assert.equal(decodeURIComponent(streamRoute(url).slice('/stream/'.length)), url)
+})
+
+test('a stream plays as it is: HLS when its address says so, no session, place or tracks', () => {
+  const p = streamPlayback('/api/v2/s/index.m3u8?t=1')
+  assert.ok(isHls(p))
+  assert.deepEqual([p.id, p.positionMs, p.audioTracks.length, p.subtitleTracks.length], ['', 0, 0, 0])
+  assert.equal(isHls(streamPlayback('/api/v2/s/clip.mp4')), false)
 })

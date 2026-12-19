@@ -99,10 +99,17 @@ pub enum Error {
     },
     /// The database failed.
     #[error(transparent)]
-    Database(#[from] wms_db::rusqlite::Error),
+    Database(wms_db::rusqlite::Error),
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+}
+
+impl From<wms_db::rusqlite::Error> for Error {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        Error::Database(error)
+    }
 }
 
 impl Error {

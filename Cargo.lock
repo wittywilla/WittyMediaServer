@@ -458,7 +458,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4630,6 +4630,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "webpki-roots"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
+dependencies = [
+ "rustls-pki-types",
+]
+
+[[package]]
 name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4673,7 +4682,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5421,6 +5430,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-hlsgate"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "data-encoding",
+ "futures-util",
+ "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "if-addrs",
+ "percent-encoding",
+ "rustls",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tower",
+ "tracing",
+ "url",
+ "webpki-roots",
+ "wms-mpegts",
+]
+
+[[package]]
 name = "wms-http"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5567,6 +5602,10 @@ dependencies = [
  "wms-db",
  "zip",
 ]
+
+[[package]]
+name = "wms-mpegts"
+version = "0.10.0-alpha"
 
 [[package]]
 name = "wms-net"

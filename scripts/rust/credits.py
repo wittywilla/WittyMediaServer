@@ -63,11 +63,15 @@ OTHERS = [
     ("CGATS001Compat ICC profile (inside pdf.js)", "CC0-1.0", "https://github.com/mozilla/pdf.js", CC0_NOTE, "native"),
 ]
 # Separate programs in the release archives: the licence text ships with each program, the source is offered here.
+X264 = "b35605ace3ddf7c1a5d67a2eb553f034aef41d55"
 PROGRAMS = [
-    ("FFmpeg", "GPL-2.0-or-later", "https://ffmpeg.org/download.html", "Run as a separate program. Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"),
-    ("libx264 (inside FFmpeg)", "GPL-2.0-or-later", "https://www.videolan.org/developers/x264.html", "Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"),
-    ("LAME (inside FFmpeg)", "LGPL-2.1-or-later", "https://lame.sourceforge.io", "Full text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"),
-    ("Opus (inside FFmpeg)", "BSD-3-Clause", "https://opus-codec.org", ""),
+    ("FFmpeg", "9.0.2", "GPL-2.0-or-later", "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+     "Run as a separate program; versions as pinned in scripts/ffmpeg.lock and scripts/build-ffmpeg-static.sh. The 32-bit Linux builds (johnvansickle.com) are the same FFmpeg line.", "GPL-2.0-or-later.txt"),
+    ("libx264 (inside FFmpeg)", "stable " + X264[:8], "GPL-2.0-or-later",
+     f"https://code.videolan.org/videolan/x264/-/archive/{X264}/x264-{X264}.tar.gz", "", "GPL-2.0-or-later.txt"),
+    ("LAME (inside FFmpeg)", "3.100", "LGPL-2.1-or-later",
+     "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz", "", "LGPL-2.1-or-later.txt"),
+    ("Opus (inside FFmpeg)", "1.5.2", "BSD-3-Clause", "https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz", "", None),
 ]
 
 
@@ -271,9 +275,10 @@ def build(problems):
             files = []
         comps.append({"kind": kind, "name": name, "version": "", "license": licence, "source": source, "files": files,
                       "standard": own is None, "inline": own if isinstance(own, str) else None})
-    for name, licence, source, note in PROGRAMS:
-        comps.append({"kind": "native", "name": name, "version": "", "license": licence, "source": source, "files": [], "note": note,
-                      "standard": licence == "BSD-3-Clause", "external": licence != "BSD-3-Clause"})
+    for name, version, licence, source, note, text in PROGRAMS:
+        files = [ROOT / "scripts/rust/licences" / text] if text else []
+        comps.append({"kind": "native", "name": name, "version": version, "license": licence, "source": source, "files": files,
+                      "note": note, "standard": not text})
 
     texts = {}  # id -> text
 

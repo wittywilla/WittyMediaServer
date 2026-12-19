@@ -1,4 +1,9 @@
 {
+  "hostcall analyze": {
+    "covered-by": "WittyDVD: title ranking on GET and POST /discs/{item}/analysis (crates/wittydvd/src/routes.rs, crates/witty-dvd/src/heuristics.rs) + WittyDVD: analysis_and_choice, crates/wittydvd/src/tests.rs",
+    "differs": "the module ranks the disc itself and the page shows the ranking; the server asks for no analysis call"
+  },
+  "hostcall capabilities": "compat",
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -7,17 +12,81 @@
     "covered-by": "WittyDVD: Nav::cell_ended (crates/witty-dvd/src/nav.rs) + WittyDVD: link_next_pg_at_last_program, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall chapters": {
+    "covered-by": "WittyBluray: Playlist::chapters (crates/witty-bluray/src/chapters.rs) + WittyBluray: chapters_across_play_items, crates/witty-bluray/src/tests/robust.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall clip": {
+    "covered-by": "WittyBluray: clip info read from CLPI files (crates/witty-bluray/src/clpi.rs) + WittyBluray: entry_point_map_times, crates/witty-bluray/src/tests/robust.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall cliplead": {
+    "covered-by": "WittyBluray: clip lead scan (crates/witty-bluray/src/ts.rs) + WittyBluray: scan_lead_cases, crates/witty-bluray/src/tests/lead.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
   "hostcall clone": {
     "covered-by": "WittyDVD: Nav is Clone, for the what-if copy (crates/witty-dvd/src/nav.rs) + WittyDVD: clone_is_independent, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall consistency": {
+    "covered-by": "WittyBluray: Disc::consistency (crates/witty-bluray/src/consistency.rs) + WittyBluray: backup_fallback_and_repair, crates/witty-bluray/src/tests/robust.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
   },
   "hostcall current": {
     "covered-by": "WittyDVD: Nav::current, answered by GET /sessions/{sid} (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall extents": {
+    "covered-by": "WittyBluray: file extents of a clip (crates/wittybluray/src/reader.rs) + WittyBluray: the_reader_reads_by_range, crates/wittybluray/src/tests.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall forbids": {
+    "covered-by": "WittyBluray: Nav::forbids and the locked actions (crates/witty-bluray/src/nav.rs, session/mod.rs) + WittyBluray: locked_actions_are_refused_unless_ignored, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
   "hostcall goUp": {
     "covered-by": "WittyDVD: Nav::go_up, reached by the return key (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall javaclose": {
+    "covered-by": "WittyBluray: Java menus run in a separate BD-J process the module starts and watches (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: closing_the_session_ends_java, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javafind": {
+    "covered-by": "WittyBluray: finding the Java the administrator named (crates/witty-bluray/src/java_link.rs) + WittyBluray: java_is_found_where_told, crates/witty-bluray/src/tests/bdj.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javaframe": {
+    "covered-by": "WittyBluray: BD-J graphics frame on GET /sessions/{sid}/bdj/frame (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javaprobe": {
+    "covered-by": "WittyBluray: Java status probe behind GET /bdj/status (crates/witty-bluray/src/java_link.rs) + WittyBluray: a_probe_over_the_link_says_what_java_said, crates/witty-bluray/src/tests/link.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javasend": {
+    "covered-by": "WittyBluray: Java menus run in a separate BD-J process the module starts and watches (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javastart": {
+    "covered-by": "WittyBluray: Java menus run in a separate BD-J process the module starts and watches (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: remote_java_runs_a_title_over_the_link, crates/witty-bluray/src/tests/link.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javasync": {
+    "covered-by": "WittyBluray: Java menus run in a separate BD-J process the module starts and watches (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: remote_java_runs_a_title_over_the_link, crates/witty-bluray/src/tests/link.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall javatitle": {
+    "covered-by": "WittyBluray: Java menus run in a separate BD-J process the module starts and watches (crates/witty-bluray/src/session/bdj.rs) + WittyBluray: remote_java_runs_a_title_over_the_link, crates/witty-bluray/src/tests/link.rs",
+    "differs": "the module owns the Java process and talks to it over its own link, not through the server"
+  },
+  "hostcall loopsatend": {
+    "covered-by": "WittyBluray: Nav::loops_at_end (crates/witty-bluray/src/nav.rs) + WittyBluray: loop_detection, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall main": {
+    "covered-by": "WittyBluray: Ranking::main for the disc's feature (crates/witty-bluray/src/heuristics.rs) + WittyBluray: rank_scenarios_simple_movie, crates/witty-bluray/src/tests/heuristics.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
   },
   "hostcall menu": {
     "covered-by": "WittyDVD: menu pictures built by Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
@@ -27,9 +96,17 @@
     "covered-by": "WittyDVD: Nav::menu_key (crates/witty-dvd/src/nav.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall menucall": {
+    "covered-by": "WittyBluray: Nav::menu_call (crates/witty-bluray/src/nav.rs) + WittyBluray: resume_keeps_choices, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
   "hostcall nav": {
     "covered-by": "WittyDVD: Nav::new with NavOptions (crates/witty-dvd/src/nav.rs) + WittyDVD: random_pgc, crates/witty-dvd/src/nav_tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall navtimerfired": {
+    "covered-by": "WittyBluray: Nav::nav_timer_fired (crates/witty-bluray/src/nav.rs) + WittyBluray: action_tick_changes_nothing_until_the_timer_runs_out, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
   },
   "hostcall next": {
     "covered-by": "WittyDVD: Nav::next_chapter (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
@@ -43,9 +120,29 @@
     "covered-by": "WittyDVD: Nav::play_title, reached by the title and chapter actions (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall playlist": {
+    "covered-by": "WittyBluray: playlist tables read from MPLS files (crates/witty-bluray/src/mpls.rs) + WittyBluray: playlist_modes, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall playlistended": {
+    "covered-by": "WittyBluray: Nav::playlist_ended (crates/witty-bluray/src/nav.rs) + WittyBluray: playlist_modes, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall playplaylist": {
+    "covered-by": "WittyBluray: Nav::play_playlist (crates/witty-bluray/src/nav.rs) + WittyBluray: stream_selection_and_chapters, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall playtitle": {
+    "covered-by": "WittyBluray: Nav::play_title, reached by the title action (crates/witty-bluray/src/nav.rs) + WittyBluray: action_title_plays_a_playlist_from_a_chapter, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
   "hostcall press": {
     "covered-by": "WittyDVD: Nav::press_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall pressbutton": {
+    "covered-by": "WittyBluray: Nav::press_button (crates/witty-bluray/src/nav.rs) + WittyBluray: button_jumps_and_calls, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
   },
   "hostcall prev": {
     "covered-by": "WittyDVD: Nav::prev_chapter (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
@@ -54,6 +151,14 @@
   "hostcall range": {
     "covered-by": "WittyDVD: file extents cut across disc files (crates/witty-dvd/src/open.rs) + WittyDVD: slice_extents_cuts_across_files, crates/witty-dvd/src/open.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall ranking": {
+    "covered-by": "WittyBluray: Disc::analyze ranks playlists (crates/witty-bluray/src/heuristics.rs), served on GET /discs/{item}/analysis (crates/wittybluray/src/routes.rs) + WittyBluray: rank_scenarios_tv_disc_with_play_all, crates/witty-bluray/src/tests/heuristics.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall readStats": {
+    "covered-by": "WittyDVD: ReadStats counts unreadable sectors (crates/witty-dvd/src/open.rs) + WittyDVD: bad_sectors_are_padded, crates/witty-dvd/src/open.rs",
+    "differs": "the count stays in the module and goes into its own analysis and checks"
   },
   "hostcall resume": {
     "covered-by": "WittyDVD: Nav::resume (crates/witty-dvd/src/nav.rs) + WittyDVD: call_ss_resume_cell, crates/witty-dvd/src/nav_tests.rs",
@@ -79,6 +184,34 @@
     "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: subtitles_change_colour_and_move, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
   },
+  "hostcall setangle": {
+    "covered-by": "WittyBluray: Nav::set_angle, reached by the angle action (crates/witty-bluray/src/nav.rs) + WittyBluray: action_angle_records_the_choice_and_changes_the_stream, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall setaudio": {
+    "covered-by": "WittyBluray: Nav::set_audio (crates/witty-bluray/src/nav.rs) + WittyBluray: stream_selection_and_chapters, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall setchapter": {
+    "covered-by": "WittyBluray: Nav::set_chapter, reached by the chapter action (crates/witty-bluray/src/nav.rs) + WittyBluray: action_chapter_steps_items_and_leaves_a_continuous_film, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall setmenustate": {
+    "covered-by": "WittyBluray: Nav::set_menu_state, kept as the viewer moves the highlight (crates/witty-bluray/src/nav.rs) + WittyBluray: keys_up_down_left_right_follow_the_links, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall setsubtitle": {
+    "covered-by": "WittyBluray: Nav::set_subtitle, reached by the subtitle action (crates/witty-bluray/src/nav.rs) + WittyBluray: locked_actions_are_refused_unless_ignored, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall settime": {
+    "covered-by": "WittyBluray: Nav::set_time, kept as the viewer's position moves (crates/witty-bluray/src/nav.rs) + WittyBluray: resume_keeps_choices, crates/witty-bluray/src/tests/quirks/nav.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
+  "hostcall skipitem": {
+    "covered-by": "WittyBluray: Nav::skip_item, reached by the next and prev keys (crates/witty-bluray/src/nav.rs) + WittyBluray: keys_next_and_prev_step_the_items, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
+  },
   "hostcall spu": {
     "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -94,6 +227,10 @@
   "hostcall subs": {
     "covered-by": "WittyDVD: a cell's sub-pictures (crates/witty-dvd/src/player/pictures.rs) + WittyDVD: real_disc_subtitles, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall subtitles": {
+    "covered-by": "WittyBluray: picture subtitle windows (crates/witty-bluray/src/pg.rs), served on GET /sessions/{sid}/subs + WittyBluray: a_films_picture_subtitles_come_with_their_times_and_pictures, crates/witty-bluray/src/tests/subtitles.rs",
+    "differs": "the engine runs inside the module, so the server makes no call for it"
   },
   "hostcall syncCell": {
     "covered-by": "WittyDVD: Nav::sync_title_cell, called when the viewer's position moves (crates/witty-dvd/src/player/session.rs) + WittyDVD: chained_feature_plays_as_one_film, crates/witty-dvd/src/player/tests.rs",

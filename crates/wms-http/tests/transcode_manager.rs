@@ -142,11 +142,12 @@ async fn files_are_sent_in_the_managers_terms_and_only_an_administrator_may() {
     owner.set_transcode_manager(&body).await.unwrap();
     let sent = owner.send_to_transcode_manager(&send(ids.clone())).await.unwrap();
     assert!(sent.message.contains("Sent 1 files") && sent.message.contains("1 couldn't"), "{}", sent.message);
-    let seen = fake.seen.lock().unwrap();
-    let said: serde_json::Value = serde_json::from_slice(seen.last().unwrap().body.as_ref().unwrap()).unwrap();
-    assert_eq!(said["data"]["scanConfig"]["arrayOrPath"][0], "/m/films/Lantern (2011).mkv");
-    assert_eq!(said["data"]["scanConfig"]["dbID"], "L1");
-    drop(seen);
+    {
+        let seen = fake.seen.lock().unwrap();
+        let said: serde_json::Value = serde_json::from_slice(seen.last().unwrap().body.as_ref().unwrap()).unwrap();
+        assert_eq!(said["data"]["scanConfig"]["arrayOrPath"][0], "/m/films/Lantern (2011).mkv");
+        assert_eq!(said["data"]["scanConfig"]["dbID"], "L1");
+    }
 
     // Nothing chosen asks it to look through the library's first folder.
     let all = owner.send_to_transcode_manager(&send(vec![])).await.unwrap();

@@ -117,9 +117,9 @@ components:
       properties:
         id: { type: string }
         file: { type: string }
-        percent: { type: number, format: double }
+        percent: { type: number }
         mode: { type: string }
-        fps: { type: number, format: double }
+        fps: { type: number }
         eta: { type: string }
     TranscodeManagerNode:
       type: object

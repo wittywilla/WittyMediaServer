@@ -19,7 +19,8 @@ import type { Action, Document } from '../../sdui/screens'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
-import { playPath } from '../player/media'
+import { useSession } from '../session'
+import { playFor } from '../views/catalog'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -36,6 +37,7 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
   const { user } = useHost()
   const nav = useNavigate()
   const loc = useLocation()
+  const { http } = useSession()
   const key = JSON.stringify(params)
   const [doc, setDoc] = useState<Document | null>(() => kept(page, device, params))
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -78,10 +80,16 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
       return
     }
     if (step.do === 'refresh') { setN((x) => x + 1); return }
-    if (step.do === 'play') { nav(playPath(step.item, step.resume)); return }
+    // A module's player view when one claims the item's kind (a game), else the app's own player. The action may say
+    // the kind (params.kind); else playFor asks the item, and only when some module plays anything.
+    if (step.do === 'play') {
+      const kind = typeof a?.params?.kind === 'string' ? a.params.kind : undefined
+      void playFor(http, step.item, step.resume, kind).then((to) => nav(to))
+      return
+    }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
-  }, [nav])
+  }, [nav, http])
 
   const handlers = useMemo<Handlers>(() => ({
     act, more,

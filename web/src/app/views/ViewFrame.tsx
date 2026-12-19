@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+// A module's view in the app: its files in a sandboxed frame with an opaque origin (allow-scripts, never
+// allow-same-origin), and the app's end of the bridge (bridge.ts) answering it with the app's own session. The frame
+// holds no token: it asks, and the app makes the call as the person looking.
+//
+// The bridge goes over a MessagePort the app hands the frame on each load ({witty: 7}, as the SDK's bridge.js waits
+// for). Only that frame's window is given the port, so nothing else on the page can speak on it, and nothing arrives
+// on the window's own message events. The frame has no origin to name, so the handshake is posted to '*'.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { language, t } from '../../i18n'
+import { ROUTES } from '../../sdui/routes'
+import { useDevice } from '../../sdui/useDevice'
+import { toast, type ToastOptions } from '../../ui/Toast'
+import {
+  getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, signViewAddress,
+  type ModuleViews, type View,
+} from '../api/client.generated'
+import { BASE, Failed } from '../api/http'
+import { playPath } from '../player/media'
+import { shownName } from '../profiles'
+import { useSession } from '../session'
+import {
+  badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, notYet, pagePath, platformOf,
+  themeFrom, viewPath, wholeAddress, type Bridge, type Handlers, type Problem, type Theme,
+} from './bridge'
+
+/** What the page around a frame can ask of the view. */
+export type ViewControl = {
+  /** The person went back: true when the view handled it (within a second), and the page stays. */
+  back: () => Promise<boolean>
+}
+
+type Props = {
+  module: ModuleViews
+  view: View
+  /** What opened the view: hello's params. */
+  params: Record<string, unknown>
+  /** Fills the page around it; otherwise its height is what the view asks for with resize. */
+  fill?: boolean
+  /** The view closed itself, with what it gives when it gives something. */
+  onClose: (result: unknown) => void
+  control?: MutableRefObject<ViewControl | null>
+}
+
+const seg = encodeURIComponent
+
+/** The address of a view's files, which the server gives anyone: the frame has no session. */
+export const viewSource = (module: string, view: string) => `${BASE}/modules/${seg(module)}/views/${seg(view)}/`
+
+// What the manifest's features become: frame permissions, and pointer lock, which only the sandbox can allow.
+const ALLOW: Record<string, string> = { fullscreen: 'fullscreen', gamepad: 'gamepad', autoplay: 'autoplay', 'clipboard-write': 'clipboard-write' }
+const TONE: Record<string, ToastOptions['tone']> = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' }
+
+/** The app's look as the bridge's tokens. Colours are made plain rgb() so the view can use them as they come. */
+export function readTheme(): Theme {
+  const root = document.documentElement
+  const css = getComputedStyle(root)
+  const probe = document.createElement('span')
+  probe.hidden = true
+  document.body.append(probe)
+  try {
+    const read = (name: string) => {
+      const raw = css.getPropertyValue(name).trim()
+      if (!raw || name === '--radius' || name === '--font') return raw
+      probe.style.color = ''
+      probe.style.color = raw
+      return probe.style.color ? getComputedStyle(probe).color : raw
+    }
+    const scheme = css.colorScheme || ''
+    return themeFrom(read, /\blight\b/.test(scheme) && !/\bdark\b/.test(scheme) ? 'light' : 'dark')
+  } finally {
+    probe.remove()
+  }
+}
+
+/** Puts a file the view made in the person's downloads, from this document: the frame can't download anything. */
+function download(name: string, type: string, data: string | ArrayBuffer | Blob) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.hidden = true
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+/** A route's failure as the module or server gave it: the whole problem, for the view's WittyError. */
+async function problemFrom(answer: Response): Promise<Problem> {
+  const said = await answer.json().catch(() => null) as Partial<Problem> | null
+  return {
+    status: answer.status,
+    code: typeof said?.code === 'string' ? said.code : String(answer.status),
+    title: typeof said?.title === 'string' ? said.title : answer.statusText || t('The module refused'),
+    ...(typeof said?.detail === 'string' ? { detail: said.detail } : {}),
+    ...(typeof said?.fix === 'string' ? { fix: said.fix } : {}),
+    ...(typeof said?.type === 'string' ? { type: said.type } : {}),
+  }
+}
+
+export function ViewFrame({ module, view, params, fill, onClose, control }: Props) {
+  const { http, me } = useSession()
+  const nav = useNavigate()
+  const device = useDevice()
+  const frame = useRef<HTMLIFrameElement | null>(null)
+  const bridge = useRef<Bridge | null>(null)
+  const port = useRef<MessagePort | null>(null)
+  const [height, setHeight] = useState<number | null>(null)
+  // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
+  const live = useRef({ module, view, params, device, me, nav, onClose })
+  live.current = { module, view, params, device, me, nav, onClose }
+
+  const handlers = useMemo<Handlers>(() => {
+    const id = () => live.current.module.module
+    const name = () => live.current.view.name
+    const sign = async (kind: 'socket' | 'media', p: { operationId: string; path?: Record<string, string | number>; query?: Record<string, string | number | boolean> }) => {
+      const op = findOperation(live.current.module, p.operationId, kind)
+      const signed = await signViewAddress(http, id(), name(), { kind, path: fillRoute(op.path, p.path, p.query) })
+      return { url: wholeAddress(signed.url, window.location.href, kind === 'socket') }
+    }
+    return {
+      hello: () => {
+        const { me: who, device: d, params: opened } = live.current
+        if (!who) throw new BridgeError({ status: 401, code: 'signed_out', title: t('Nobody is signed in') })
+        return buildHello({
+          module: live.current.module, view: name(), params: opened,
+          person: { id: who.id, name: shownName(who), admin: who.role === 'admin' },
+          device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: readTheme(), locale: language(),
+        })
+      },
+      theme: readTheme,
+      // The module's own route, through the server's proxy, with the app's session. Not through http: a body may be
+      // bytes, an answer may be bytes, and a failure goes to the view as the whole problem the module gave.
+      call: async (p) => {
+        const op = findOperation(live.current.module, p.operation, 'call')
+        const headers: Record<string, string> = { Accept: 'application/json' }
+        let body: BodyInit | undefined
+        if (p.body !== undefined) {
+          if (op.bytesBody) {
+            if (!isBytes(p.body)) throw misfit(`${op.id} takes bytes: an ArrayBuffer or a Blob`)
+            headers['Content-Type'] = 'application/octet-stream'
+            body = p.body
+          } else {
+            if (isBytes(p.body)) throw misfit(`${op.id} takes JSON, not bytes`)
+            headers['Content-Type'] = 'application/json'
+            body = JSON.stringify(p.body)
+          }
+        }
+        let answer: Response
+        try {
+          answer = await fetch(`${BASE}/modules/${seg(id())}${fillRoute(op.path, p.path, p.query)}`, { method: op.method.toUpperCase(), headers, body, credentials: 'same-origin' })
+        } catch {
+          throw new BridgeError({ status: 0, code: 'unreachable', title: t('Can’t reach your server.') })
+        }
+        if (!answer.ok) throw new BridgeError(await problemFrom(answer))
+        if (answer.status === 204) return null
+        const type = answer.headers.get('Content-Type')
+        if (isBinaryType(type)) return answer.arrayBuffer()
+        if (/json/i.test(type ?? '')) return answer.json()
+        return answer.text()
+      },
+      socket: (p) => sign('socket', p),
+      media: (p) => sign('media', p),
+      image: async (p) => {
+        const picture = p.kind ?? 'poster'
+        const signed = await signViewAddress(http, id(), name(), { kind: 'image', item: p.item, picture, ...(p.width && picture !== 'motion' ? { width: p.width } : {}) })
+        return { url: wholeAddress(signed.url, window.location.href, false) }
+      },
+      navigate: (p) => {
+        if ('view' in p) {
+          if (!live.current.module.views.some((v) => v.name === p.view)) throw misfit(`The module has no view ${p.view}`)
+          live.current.nav(viewPath(id(), p.view, p.params))
+        } else {
+          live.current.nav(pagePath(p.page, p.params, ROUTES))
+        }
+      },
+      // The app's own player (PlayRoute). It resumes where the person got to; at 0 starts over. Another start and the
+      // corner mode wait for the player to take them.
+      play: (p) => {
+        if (p.stream !== undefined) throw notYet(t('The app can’t play a stream address yet. Play an item instead.'))
+        live.current.nav(playPath(p.item ?? '', p.at !== 0))
+      },
+      notify: (p) => toast(p.text, { tone: TONE[p.tone ?? 'info'] }),
+      resize: (p) => setHeight(p.height),
+      close: (p) => {
+        const bad = badResult(live.current.view.gives, p.result)
+        if (bad) throw misfit(bad)
+        // After the answer has gone, so the view hears that its close was taken.
+        setTimeout(() => live.current.onClose(p.result))
+      },
+      save: async (p) => {
+        download(p.name, p.type, p.data)
+        return { saved: true }
+      },
+      storageGet: async (key) => {
+        try {
+          return JSON.parse((await getModuleStorage(http, id(), key)).json) as unknown
+        } catch (e) {
+          if (e instanceof Failed && e.status === 404) return undefined
+          throw e
+        }
+      },
+      storageSet: (key, value) => putModuleStorage(http, id(), key, { json: JSON.stringify(value) }),
+      storageRemove: (key) => removeModuleStorage(http, id(), key),
+      storageKeys: async () => (await listModuleStorage(http, id())).keys,
+      settingsGet: async () => (await getModuleSettings(http, id(), { scope: 'person' })).values,
+      settingsSave: async (values) => {
+        const now = (await saveModuleSettings(http, id(), { values }, { scope: 'person' })).values
+        // Heard by every listener of the view, after the answer to the save.
+        setTimeout(() => bridge.current?.tell('settings', { values: now }))
+        return now
+      },
+    }
+  }, [http])
+
+  // Each load of the frame gets a port of its own: a view that loads again starts over.
+  const connect = useCallback(() => {
+    const win = frame.current?.contentWindow
+    if (!win) return
+    bridge.current?.end()
+    port.current?.close()
+    const channel = new MessageChannel()
+    const mine = channel.port1
+    const b = createBridge(handlers, ({ message, transfer }) => mine.postMessage(message, transfer))
+    mine.onmessage = (e) => { void b.receive(e.data) }
+    bridge.current = b
+    port.current = mine
+    win.postMessage({ witty: 7 }, '*', [channel.port2])
+    // Keys go to the view at once, so a remote or a keyboard drives it.
+    frame.current?.focus()
+  }, [handlers])
+
+  useEffect(() => () => {
+    bridge.current?.end()
+    port.current?.close()
+    bridge.current = null
+    port.current = null
+  }, [])
+
+  useEffect(() => {
+    if (!control) return
+    control.current = { back: () => bridge.current?.ask('back') ?? Promise.resolve(false) }
+    return () => { control.current = null }
+  }, [control])
+
+  // Told to the view: the look when it changes, and whether the page is seen.
+  useEffect(() => {
+    let last = JSON.stringify(readTheme())
+    let timer = 0
+    const check = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const theme = readTheme()
+        const now = JSON.stringify(theme)
+        if (now === last) return
+        last = now
+        bridge.current?.tell('theme.changed', theme as unknown as Record<string, unknown>)
+      }, 50)
+    }
+    const watch = new MutationObserver(check)
+    watch.observe(document.documentElement, { attributes: true })
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true })
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)')
+    scheme.addEventListener('change', check)
+    const seen = () => bridge.current?.tell('visibility', { visible: !document.hidden })
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      window.clearTimeout(timer)
+      watch.disconnect()
+      scheme.removeEventListener('change', check)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [])
+
+  const features = view.features ?? []
+  const sandbox = ['allow-scripts', features.includes('pointer-lock') && 'allow-pointer-lock'].filter(Boolean).join(' ')
+  const allow = features.map((f) => ALLOW[f]).filter(Boolean).join('; ')
+  const title = t('{view}, from {module}', { view: view.title || view.name, module: module.name || module.module })
+  return (
+    <iframe
+      ref={frame}
+      className={'view-frame' + (fill ? ' fill' : '')}
+      src={viewSource(module.module, view.name)}
+      sandbox={sandbox}
+      allow={allow || undefined}
+      allowFullScreen={features.includes('fullscreen') || undefined}
+      referrerPolicy="no-referrer"
+      title={title}
+      onLoad={connect}
+      style={!fill && height !== null ? { height } : undefined}
+    />
+  )
+}

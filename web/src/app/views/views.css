@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* A module's view: over the whole window as the full player is, a slim bar with Back and its name, and the frame
+   filling the rest. Tokens only; the frame draws itself with the tokens the bridge gives it. */
+
+.view-page { position: fixed; inset: 0; z-index: var(--z-fullscreen); display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+.view-bar { display: flex; flex: none; align-items: center; gap: var(--sp-3); min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--bg); }
+.view-bar .btn svg { flex: none; }
+.view-title { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); font-weight: 600; }
+.view-from { flex: none; font-size: var(--text-sm); }
+.view-frame { display: block; width: 100%; border: 0; background: var(--bg); }
+.view-frame.fill { flex: 1 1 auto; min-height: 0; height: 100%; }
+.view-frame:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: calc(-1 * var(--focus-width, 2px)); }
+/* Back is towards the start of the line, so its arrow turns with it. */
+[dir="rtl"] .view-bar .btn svg { transform: scaleX(-1); }

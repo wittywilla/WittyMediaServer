@@ -46,6 +46,8 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
+      - name: No other product is named (scripts/no-product-names.mjs)
+        run: node scripts/no-product-names.mjs
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   test:

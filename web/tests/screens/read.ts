@@ -25,6 +25,20 @@ const points = (pixels: number, pt: number) => Math.round(pixels / pt)
 // Chrome's roles in the words the golden cases use.
 const ROLES: Record<string, string> = { link: 'button', generic: 'none', presentation: 'none', '': 'none', image: 'img', splitter: 'separator', paragraph: 'text', StaticText: 'text' }
 
+// A row's control in words, as the golden layout has it: its kind, what it holds and how it stands ("switch on",
+// "secret password set", "field Sam", "slider 40 %"). A secret says only whether one is set.
+function controlWords(c: HTMLElement): string {
+  const box = c.closest<HTMLElement>('.sdui-control')
+  const kind = box?.dataset.kind || ''
+  const v = c as HTMLInputElement
+  const on = (c.getAttribute('aria-checked') ?? String(!!v.checked)) === 'true'
+  const held = kind === 'switch' || kind === 'check' || kind === 'radio' ? (on ? 'on' : 'off')
+    : kind === 'secret' ? (box!.dataset.set !== undefined || v.value ? 'set' : 'empty')
+      : v.value ?? ''
+  const off = v.disabled || c.getAttribute('aria-disabled') === 'true'
+  return [kind, box?.dataset.input || '', held, box?.dataset.unit || '', v.required ? 'required' : '', off ? 'disabled' : ''].filter(Boolean).join(' ')
+}
+
 // Where a component's role and name are, when it isn't the component's own element.
 const LISTS = new Set(['Shelf', 'Carousel', 'Grid', 'List', 'NumberedRow', 'TrackList'])
 const COLLECTIONS = new Set(['Shelf', 'Carousel', 'Grid'])
@@ -128,7 +142,11 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
       // A form is saved once something in it has changed.
       const form = el.closest('form')!
       const change = Array.from(form.querySelectorAll<HTMLElement>('[role=switch], input, select')).find((c) => !c.closest('[data-acts]'))
-      change?.click()
+      // A switch or a tick box changes when pressed; a field (a password, a name) when something is typed into it.
+      if (change instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color'].includes(change.type)) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(change, change.inputMode === 'numeric' ? '1234' : 'changed')
+        change.dispatchEvent(new Event('input', { bubbles: true }))
+      } else change?.click()
       await frame()
       acted.take()
       el.click()
@@ -182,7 +200,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     if (sayRole === 'heading') e.role = `heading ${at.tagName.slice(1)}`
     if (type === 'Text' && e.role !== 'text' && sayRole !== 'heading') e.role = 'text'
     if (type === 'ListItem' && sayRole === 'generic') e.role = 'text'
-    if (control) e.role = el.dataset.acts !== undefined ? 'button' : 'text'
+    // A row with a control is that control to assistive technology: a switch, a text box, a choice, a slider.
+    if (control) { e.role = ROLES[sayRole] ?? sayRole; e.control = controlWords(control) }
     // A grid the profile sees as a list is drawn as rows, not columns.
     const rows = type === 'Grid' && !!list && getComputedStyle(list).display !== 'grid'
     if (type === 'Grid' && !rows && e.role === 'list' && (formFactor === 'web' || formFactor === 'desktop' || page.dataset.focusEngine !== undefined)) e.role = 'grid'

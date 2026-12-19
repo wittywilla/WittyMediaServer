@@ -27,6 +27,11 @@ pub const STEPS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
 /// The name of this crate's tables in the database.
 pub const AREA: &str = "notify";
 
+/// This crate's area of the database.
+pub fn area() -> wms_db::Area {
+    wms_db::Area::new(AREA, STEPS)
+}
+
 /// Why a notification could not be kept or sent.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

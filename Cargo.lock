@@ -5777,6 +5777,7 @@ dependencies = [
  "wms-diag",
  "wms-http",
  "wms-instance",
+ "wms-library",
  "wms-log",
  "wms-media",
  "wms-modules",

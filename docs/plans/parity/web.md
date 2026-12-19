@@ -170,7 +170,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-160 | Audio library Playlists tab | four built-in lists; Shuffle not offered here | web/src/pages/AudioLibrary.tsx:324-349 | none | web | todo |  |
 | WEB-161 | Audio library Playlists tab | user lists only (system lists hidden); empty state explains the Add to playlist menu and smart playlists | web/src/pages/AudioLibrary.tsx:351-361 | none | web | todo |  |
 | WEB-162 | Album or book page (AlbumPage, `/album/:lib?artist=&album=`) | Play or Continue (books resume at the first unfinished chapter; podcasts show Play newest) | web/src/pages/AudioLibrary.tsx:404-471 | none | web | partial | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
-| WEB-163 | Album page | one link per disc still present | web/src/pages/AudioLibrary.tsx:437,472 | none | module WittyCD | todo |  |
+| WEB-163 | Album page | one link per disc still present | web/src/pages/AudioLibrary.tsx:437,472 | none | module WittyCD | done | replaced: a CD is one item of kind cd (its sheet and files, LIB-022) that opens in WittyCD's player, so there are no CD tracks on an album page to link from and no link to a disc whose image is gone (the scan no longer finds it); wittycd scan_host::a_sheet_and_its_image_are_one_disc_that_plays; wittycd tests::api::the_disc_for_a_player (404 for an item that isn't a disc) |
 | WEB-164 | Album page | Shuffle (music) | web/src/pages/AudioLibrary.tsx:473 | none | web | todo |  |
 | WEB-165 | Album page | Station (start a radio from the first track) (music) | web/src/pages/AudioLibrary.tsx:474 | none | web | todo |  |
 | WEB-166 | Album page | queues all tracks; toast confirms | web/src/pages/AudioLibrary.tsx:475-476 | none | web | todo |  |

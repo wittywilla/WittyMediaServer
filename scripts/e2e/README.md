@@ -68,6 +68,15 @@ From the Mac: push the branch, then
 `pc-run 'D:\WittyDev\bin\wb.ps1 -Repo WittyMediaServer -Ref <branch> -Name e2e -Cmd "powershell -File scripts\e2e\windows.ps1"'`
 (`/Volumes/WittyDev2/shared/WINDOWS-PC.md`).
 
+## What the server cost
+
+Each report ends its summary with what the server cost during the run: its program size, memory and processor use
+when idle after setup, the most memory it held overall and in each scenario, and its processor time. Memory is
+measured on Linux, the way `scripts/rust/budgets.py` does it. Nothing here fails the run. The owner's rule is that
+the server must run well on low-end hardware, but never at the cost of what it has to do, so only `budgets.py`'s idle
+checks fail CI. CI's e2e server is a debug build, so its numbers are compared only with earlier runs. With
+`--release`, the report also compares them with `budgets.json` and marks any measure over its budget.
+
 ## Adding a step
 
 Steps are small functions in `scripts/e2e/scenarios/`. A step names its rows, says what a person does, and uses only
@@ -95,7 +104,7 @@ server's module host is built against.
 
 ## The preview runs
 
-CI also runs the scenarios on **preview** builds, one per group in `preview.json` (now `preview-library`). Each is
+CI also runs the scenarios on **preview** builds, one per group in `preview.json` (now `preview-library`, and `preview-screens` for the server-drawn pages of #1166). Each is
 the base with that group's open branches merged at their pinned commits, so their pieces are tested end to end before
 they land. Groups keep apart branches that can't go into one build. When a group empties, take its leg out of the
 workflow's `variant` lists. Within a group, a branch that doesn't merge cleanly is left out and named in the report.

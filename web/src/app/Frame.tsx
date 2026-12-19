@@ -2,7 +2,6 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { t } from '../i18n'
 import { toast } from '../ui/Toast'
 import { Failed } from './api/http'
 import { useChanges } from './events'

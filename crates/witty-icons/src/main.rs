@@ -340,36 +340,54 @@ mod tests {
         assert_eq!(out, "{\n  \"a\": [\n    \"x\\u0026y\"\n  ],\n  \"b\": 1\n}");
     }
 
+    /// Renders SVG text with resvg at `px` pixels square: premultiplied RGBA.
+    fn render_svg(svg: &str, px: u32) -> Vec<u8> {
+        let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &resvg::usvg::Options::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px).unwrap_or_else(|| panic!("no pixmap"));
+        let scale = px as f32 / tree.size().width();
+        resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        pixmap.data().to_vec()
+    }
+
     #[test]
     fn every_module_renders_as_svg_and_png() {
         let k = kit();
         let modules = built_in_modules().unwrap_or_default();
         assert!(modules.len() >= 18);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/modules");
         for (id, cat) in &modules {
+            // What the tool writes now is what is committed.
             let svg = k.module_art(id, cat).map(|a| a.svg()).unwrap_or_default();
-            let text = String::from_utf8_lossy(&svg);
+            let text = String::from_utf8_lossy(&svg).into_owned();
             assert!(quick_xml_check(&text), "{id}: the SVG does not parse");
+            let committed = std::fs::read_to_string(dir.join(format!("{id}.svg"))).unwrap_or_default();
+            assert_eq!(committed, text, "{id}: assets/icons/modules/{id}.svg is out of date");
+
             let png = k.module_icon(id, cat, 1024).map(|i| image::encode_png(&i)).unwrap_or_default();
             let (w, h, _) = image::decode_png(&png).unwrap_or_default();
             assert_eq!((w, h), (1024, 1024), "{id}");
 
-            // The mark is the last path of the SVG: it must hold outlines, and drawn at 256 pixels it must cover the
-            // same pixels as the mark's distance field, which is what the PNG renderer draws.
-            let mark = text.rsplit("<path ").next().unwrap_or_default();
+            // The mark is the last path of the SVG, and it holds outlines.
+            let (head, mark) = text.rsplit_once("<path ").unwrap_or_default();
             let d = mark.split("d=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or_default();
-            let path = parse_path(d);
-            assert!(!path.subs.is_empty(), "{id}: the mark's path is empty");
-            let art = art::Art {
-                w: 128.0,
-                h: 128.0,
-                layers: vec![art::Layer { path, paint: art::fill(art::Colour::hex("#ffffff")) }],
-            };
-            let drawn = art.image(256, 256);
-            let Some(field) = modules::module_mark(id) else { panic!("{id} has no mark") };
+            assert!(d.starts_with('M') && d.len() > 100, "{id}: the mark's path is empty");
+
+            // Drawn by a real SVG renderer at 256 pixels, the whole icon agrees with the PNG renderer's.
+            let svg_px = render_svg(&text, 256);
+            let Some(png_img) = k.module_icon(id, cat, 256) else { panic!("{id} has no icon") };
+            let total: u64 = svg_px.iter().zip(&png_img.pix).map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
+            let mean = total as f64 / svg_px.len() as f64;
+            assert!(mean < 3.0, "{id}: the SVG and the PNG differ by {mean:.2} a channel");
+
+            // The mark's pixels, found by drawing the SVG without it, agree with the PNG's mark (its distance field).
+            let field = modules::module_mark(id).unwrap_or_else(|| panic!("{id} has no mark"));
+            let without = render_svg(&format!("{head}</svg>"), 256);
             let (mut both, mut either) = (0_u32, 0_u32);
             for y in 0..256 {
                 for x in 0..256 {
-                    let svg_on = drawn.at(x, y)[3] >= 128;
+                    let i = (y * 256 + x) * 4;
+                    let svg_on = (0..3).any(|c| svg_px[i + c].abs_diff(without[i + c]) > 60);
                     let png_on = field((x as f64 + 0.5) / 2.0, (y as f64 + 0.5) / 2.0) < 0.0;
                     both += u32::from(svg_on && png_on);
                     either += u32::from(svg_on || png_on);
@@ -379,56 +397,6 @@ mod tests {
             let iou = f64::from(both) / f64::from(either);
             assert!(iou >= 0.95, "{id}: the SVG mark agrees with the PNG mark on only {iou:.3} of its pixels");
         }
-    }
-
-    /// Reads the `M`, `L`, `C` and `Z` path data `Path::d` writes.
-    fn parse_path(d: &str) -> geom::Path {
-        let mut subs: Vec<geom::Sub> = Vec::new();
-        let mut cmd = ' ';
-        let mut nums: Vec<f64> = Vec::new();
-        let flush = |cmd: char, nums: &mut Vec<f64>, subs: &mut Vec<geom::Sub>| {
-            let p = |i: usize| geom::pt(nums[i], nums[i + 1]);
-            match cmd {
-                'M' => subs.push(geom::Sub { start: p(0), elems: Vec::new() }),
-                'L' => {
-                    if let Some(s) = subs.last_mut() {
-                        s.elems.push(geom::Elem { curve: false, c1: p(0), c2: p(0), to: p(0) });
-                    }
-                }
-                'C' => {
-                    if let Some(s) = subs.last_mut() {
-                        s.elems.push(geom::Elem { curve: true, c1: p(0), c2: p(2), to: p(4) });
-                    }
-                }
-                _ => {}
-            }
-            nums.clear();
-        };
-        let mut word = String::new();
-        let finish_number = |word: &mut String, nums: &mut Vec<f64>| {
-            if let Ok(v) = word.parse::<f64>() {
-                nums.push(v);
-            }
-            word.clear();
-        };
-        for c in d.chars() {
-            if c.is_ascii_alphabetic() {
-                finish_number(&mut word, &mut nums);
-                if !nums.is_empty() {
-                    flush(cmd, &mut nums, &mut subs);
-                }
-                cmd = c;
-            } else if c == ' ' {
-                finish_number(&mut word, &mut nums);
-            } else {
-                word.push(c);
-            }
-        }
-        finish_number(&mut word, &mut nums);
-        if !nums.is_empty() {
-            flush(cmd, &mut nums, &mut subs);
-        }
-        geom::Path { subs }
     }
 
     /// Whether `text` is well-formed XML: tags nest and close, and attribute quotes pair up.

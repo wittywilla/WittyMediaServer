@@ -17,3 +17,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 quick-xml.workspace = true
+# Draws the module SVGs in the tests, to compare them with the PNG renderer (no text, no raster images).
+resvg = { version = "0.45", default-features = false }

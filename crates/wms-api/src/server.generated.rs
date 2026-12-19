@@ -1918,6 +1918,38 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation {
+        id: "getTranscodeManager",
+        method: "GET",
+        path: "/libtranscode/manager",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setTranscodeManager",
+        method: "PUT",
+        path: "/libtranscode/manager",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "testTranscodeManager",
+        method: "POST",
+        path: "/libtranscode/manager/test",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "sendToTranscodeManager",
+        method: "POST",
+        path: "/libtranscode/manager/send",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "getUpdate", method: "GET", path: "/update", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
         id: "checkForUpdate",
@@ -2683,6 +2715,26 @@ pub trait LibrariesApi: Host {
         ctx: Self::Ctx,
         body: MatchRulesInput,
     ) -> impl Future<Output = Outcome<MatchRulesTried>> + Send;
+    /// The connection to a separately installed transcode manager.
+    fn get_transcode_manager(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<TranscodeManager>> + Send;
+    /// Save the connection to the transcode manager.
+    fn set_transcode_manager(
+        &self,
+        ctx: Self::Ctx,
+        body: TranscodeManagerSave,
+    ) -> impl Future<Output = Outcome<TranscodeManager>> + Send;
+    /// Look at a transcode manager: its state, workers and libraries.
+    fn test_transcode_manager(
+        &self,
+        ctx: Self::Ctx,
+        body: TranscodeManagerTest,
+    ) -> impl Future<Output = Outcome<TranscodeManagerLook>> + Send;
+    /// Send files of a library to the transcode manager, or ask it to look through the library.
+    fn send_to_transcode_manager(
+        &self,
+        ctx: Self::Ctx,
+        body: TranscodeManagerSend,
+    ) -> impl Future<Output = Outcome<TranscodeManagerSent>> + Send;
 }
 
 /// The `health` operations.
@@ -5366,32 +5418,60 @@ pub fn router<
         rt::on(&OPERATIONS[257], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_update(ctx).await?;
+                let reply = host.get_transcode_manager(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[258], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_transcode_manager(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[259], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.test_transcode_manager(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[260], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.send_to_transcode_manager(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[261], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_update(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[262], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[259], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[263], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[260], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[264], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[261], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[265], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

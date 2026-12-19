@@ -728,8 +728,8 @@
     "differs": "the tests prove a disc's own insert effect reaching its play route; the module-wide default is read by the same code but has no test of its own"
   },
   "setting insertSound": {
-    "covered-by": "WittyCD: insertSound in the disc view, saved through the module's own preferences route (crates/wittycd/src/routes.rs) + WittyCD: the_disc_for_a_player, crates/wittycd/src/tests/api.rs + WittyCD: settings_pass_through, crates/wittycd/src/tests/api.rs",
-    "differs": "it is WittyCD's preference; the tests prove the default and that a saved value reaches the server, not the disc view with it off"
+    "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",
+    "differs": "A module preference read for each disc view instead of a server setting; in WittyCD #45 (f3f869f)."
   },
   "setting menuLanguage": {
     "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",

@@ -2335,6 +2335,82 @@ export interface TaskList {
   tasks: Task[]
 }
 
+export interface TranscodeManagerMapping {
+  libraryId: number
+  /** Its library; empty for none yet. */
+  managerId: string
+  /** The folder here. */
+  from: string
+  /** What the transcode manager calls it. */
+  to: string
+}
+
+export interface TranscodeManager {
+  enabled: boolean
+  url: string
+  /** A key is saved. It is never given back. */
+  keySet: boolean
+  mappings: TranscodeManagerMapping[]
+}
+
+export interface TranscodeManagerSave {
+  enabled: boolean
+  url: string
+  mappings: TranscodeManagerMapping[]
+  /** A new key. */
+  apiKey?: string
+  /** Forget the saved key. */
+  clearKey?: boolean
+}
+
+export interface TranscodeManagerTest {
+  url?: string
+  apiKey?: string
+}
+
+export interface TranscodeManagerWorker {
+  id: string
+  file: string
+  percent: number
+  mode: string
+  fps: number
+  eta: string
+}
+
+export interface TranscodeManagerNode {
+  id: string
+  name: string
+  paused: boolean
+  workers: TranscodeManagerWorker[]
+}
+
+export interface TranscodeManagerLibrary {
+  id: string
+  name: string
+  folder: string
+}
+
+export interface TranscodeManagerLook {
+  /** It answered. */
+  ok: boolean
+  /** What went wrong. */
+  error?: string
+  version?: string
+  status?: string
+  nodes: TranscodeManagerNode[]
+  libraries: TranscodeManagerLibrary[]
+}
+
+export interface TranscodeManagerSend {
+  libraryId: number
+  /** The files (titles) to send; none asks the transcode manager to look through the library. */
+  items: number[]
+}
+
+export interface TranscodeManagerSent {
+  message: string
+}
+
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
 
@@ -2738,6 +2814,25 @@ export const LIMITS = {
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
+  },
+  TranscodeManagerMapping: {
+    libraryId: { minimum: 1 },
+    managerId: { maxLength: 256 },
+    from: { maxLength: 2048 },
+    to: { maxLength: 2048 },
+  },
+  TranscodeManagerSave: {
+    url: { maxLength: 2048 },
+    mappings: { maxItems: 256 },
+    apiKey: { maxLength: 512 },
+  },
+  TranscodeManagerTest: {
+    url: { maxLength: 2048 },
+    apiKey: { maxLength: 512 },
+  },
+  TranscodeManagerSend: {
+    libraryId: { minimum: 1 },
+    items: { maxItems: 10000 },
   },
 } as const
 
@@ -3762,6 +3857,18 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** The connection to a separately installed transcode manager. */
+export const getTranscodeManager = (http: Http, options?: Options): Promise<TranscodeManager> => http.json('GET', '/libtranscode/manager', undefined, options)
+
+/** Save the connection to the transcode manager. */
+export const setTranscodeManager = (http: Http, body: TranscodeManagerSave, options?: Options): Promise<TranscodeManager> => http.json('PUT', '/libtranscode/manager', body, options)
+
+/** Look at a transcode manager: its state, workers and libraries. */
+export const testTranscodeManager = (http: Http, body: TranscodeManagerTest, options?: Options): Promise<TranscodeManagerLook> => http.json('POST', '/libtranscode/manager/test', body, options)
+
+/** Send files of a library to the transcode manager, or ask it to look through the library. */
+export const sendToTranscodeManager = (http: Http, body: TranscodeManagerSend, options?: Options): Promise<TranscodeManagerSent> => http.json('POST', '/libtranscode/manager/send', body, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

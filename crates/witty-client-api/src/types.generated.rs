@@ -9163,6 +9163,279 @@ impl Validate for TaskList {
     }
 }
 
+/// `TranscodeManagerMapping`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscodeManagerMapping {
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: i64,
+    /// Its library; empty for none yet.
+    #[serde(rename = "managerId")]
+    pub manager_id: String,
+    /// The folder here.
+    pub from: String,
+    /// What the transcode manager calls it.
+    pub to: String,
+}
+
+impl Validate for TranscodeManagerMapping {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.library_id;
+        check::range(*v, Some(1), None, &format!("{at}/libraryId"))?;
+
+        let v = &self.manager_id;
+        check::length(v, None, Some(256), &format!("{at}/managerId"))?;
+
+        let v = &self.from;
+        check::length(v, None, Some(2048), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::length(v, None, Some(2048), &format!("{at}/to"))?;
+
+        Ok(())
+    }
+}
+
+/// `TranscodeManager`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManager {
+    /// `enabled`
+    pub enabled: bool,
+    /// `url`
+    pub url: String,
+    /// A key is saved. It is never given back.
+    #[serde(rename = "keySet")]
+    pub key_set: bool,
+    /// `mappings`
+    pub mappings: Vec<TranscodeManagerMapping>,
+}
+
+impl Validate for TranscodeManager {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mappings;
+        {
+            let at = &format!("{at}/mappings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscodeManagerSave {
+    /// `enabled`
+    pub enabled: bool,
+    /// `url`
+    pub url: String,
+    /// `mappings`
+    pub mappings: Vec<TranscodeManagerMapping>,
+    /// A new key.
+    #[serde(rename = "apiKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<Secret>,
+    /// Forget the saved key.
+    #[serde(rename = "clearKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_key: Option<bool>,
+}
+
+impl Validate for TranscodeManagerSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.url;
+        check::length(v, None, Some(2048), &format!("{at}/url"))?;
+
+        let v = &self.mappings;
+        check::count(v.len(), None, Some(256), &format!("{at}/mappings"))?;
+        {
+            let at = &format!("{at}/mappings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.api_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/apiKey"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerTest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TranscodeManagerTest {
+    /// `url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// `apiKey`
+    #[serde(rename = "apiKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<Secret>,
+}
+
+impl Validate for TranscodeManagerTest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.url {
+            check::length(v, None, Some(2048), &format!("{at}/url"))?;
+        }
+        if let Some(v) = &self.api_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/apiKey"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerWorker`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManagerWorker {
+    /// `id`
+    pub id: String,
+    /// `file`
+    pub file: String,
+    /// `percent`
+    pub percent: f64,
+    /// `mode`
+    pub mode: String,
+    /// `fps`
+    pub fps: f64,
+    /// `eta`
+    pub eta: String,
+}
+
+impl Validate for TranscodeManagerWorker {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerNode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManagerNode {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `paused`
+    pub paused: bool,
+    /// `workers`
+    pub workers: Vec<TranscodeManagerWorker>,
+}
+
+impl Validate for TranscodeManagerNode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.workers;
+        {
+            let at = &format!("{at}/workers");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerLibrary`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManagerLibrary {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `folder`
+    pub folder: String,
+}
+
+impl Validate for TranscodeManagerLibrary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerLook`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManagerLook {
+    /// It answered.
+    pub ok: bool,
+    /// What went wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `version`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// `status`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `nodes`
+    pub nodes: Vec<TranscodeManagerNode>,
+    /// `libraries`
+    pub libraries: Vec<TranscodeManagerLibrary>,
+}
+
+impl Validate for TranscodeManagerLook {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.nodes;
+        {
+            let at = &format!("{at}/nodes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.libraries;
+        {
+            let at = &format!("{at}/libraries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerSend`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscodeManagerSend {
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: i64,
+    /// The files (titles) to send; none asks the transcode manager to look through the library.
+    pub items: Vec<i64>,
+}
+
+impl Validate for TranscodeManagerSend {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.library_id;
+        check::range(*v, Some(1), None, &format!("{at}/libraryId"))?;
+
+        let v = &self.items;
+        check::count(v.len(), None, Some(10000), &format!("{at}/items"))?;
+
+        Ok(())
+    }
+}
+
+/// `TranscodeManagerSent`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodeManagerSent {
+    /// `message`
+    pub message: String,
+}
+
+impl Validate for TranscodeManagerSent {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UpdatePhase {

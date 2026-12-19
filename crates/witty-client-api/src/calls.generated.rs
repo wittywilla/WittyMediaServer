@@ -1042,6 +1042,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
     }
 
+    /// The connection to a separately installed transcode manager.
+    pub async fn get_transcode_manager(&self) -> Result<TranscodeManager, Error> {
+        self.send(Method::GET, path(&["libtranscode", "manager"])?, None::<&()>).await
+    }
+
+    /// Save the connection to the transcode manager.
+    pub async fn set_transcode_manager(&self, body: &TranscodeManagerSave) -> Result<TranscodeManager, Error> {
+        self.send(Method::PUT, path(&["libtranscode", "manager"])?, Some(body)).await
+    }
+
+    /// Look at a transcode manager: its state, workers and libraries.
+    pub async fn test_transcode_manager(&self, body: &TranscodeManagerTest) -> Result<TranscodeManagerLook, Error> {
+        self.send(Method::POST, path(&["libtranscode", "manager", "test"])?, Some(body)).await
+    }
+
+    /// Send files of a library to the transcode manager, or ask it to look through the library.
+    pub async fn send_to_transcode_manager(&self, body: &TranscodeManagerSend) -> Result<TranscodeManagerSent, Error> {
+        self.send(Method::POST, path(&["libtranscode", "manager", "send"])?, Some(body)).await
+    }
+
     /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
     pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
         self.send(Method::GET, path(&["update"])?, None::<&()>).await

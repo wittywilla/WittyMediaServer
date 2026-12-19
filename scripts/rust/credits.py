@@ -365,7 +365,7 @@ def main():
         kinds = {}
         for c in data["entries"]:
             kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
-        print(f"{len(data['components'])} components {kinds}, {len(new_json)} bytes of JSON")
+        print(f"{len(data['entries'])} components {kinds}, {len(new_json)} bytes of JSON")
     return 1 if problems else 0
 
 

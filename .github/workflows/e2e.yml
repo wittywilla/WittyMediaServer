@@ -130,7 +130,7 @@ jobs:
     # A preview whose branches don't merge or build is reported, not a failed check: only the base is gating.
     continue-on-error: ${{ matrix.variant != 'base' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60  # the release build links the whole program at once (lto = "fat")
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -156,10 +156,20 @@ jobs:
       - uses: ./.github/actions/frame-wasm
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
-      # The preview's merged Cargo.lock may need settling; the base must build exactly as locked.
-      - run: cargo build ${{ matrix.variant == 'base' && '--locked' || '' }} -p wms-server
+      # The base is the server as it ships: built for release, exactly as locked, so "What the server cost" is what a
+      # user's machine sees and is compared with scripts/rust/budgets.json on every run. The previews stay debug builds
+      # (quicker, and for finding bugs), and their merged Cargo.lock may need settling.
+      - name: The server
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          if [ "$VARIANT" = base ]; then
+            cargo build --locked --release -p wms-server && mkdir -p bin && cp target/release/wittymediaserver bin/
+          else
+            cargo build -p wms-server && mkdir -p bin && cp target/debug/wittymediaserver bin/
+          fi
       - run: cd scripts/e2e/disc-maker && cargo build --release
-      - run: mkdir -p bin && cp target/debug/wittymediaserver scripts/e2e/disc-maker/target/release/e2e-disc-maker scripts/e2e/disc-maker/target/release/e2e-bluray-maker bin/
+      - run: cp scripts/e2e/disc-maker/target/release/e2e-disc-maker scripts/e2e/disc-maker/target/release/e2e-bluray-maker bin/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: server-${{ matrix.variant }}
@@ -228,9 +238,9 @@ jobs:
         env:
           VARIANT: ${{ matrix.variant }}
         run: |
-          preview=()
-          if [ "$VARIANT" != base ]; then preview=(--preview bin/preview.json); fi
-          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report --client client "${preview[@]}"
+          more=(--release)  # the base is a release build: its costs are compared with the budgets
+          if [ "$VARIANT" != base ]; then more=(--preview bin/preview.json); fi
+          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report --client client "${more[@]}"
       - name: The report
         if: always()
         run: test -f e2e-report/e2e-report.md && cat e2e-report/e2e-report.md >> "$GITHUB_STEP_SUMMARY" || true

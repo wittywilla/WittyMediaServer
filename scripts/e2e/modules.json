@@ -17,14 +17,14 @@
       "id": "wittybluray",
       "repo": "wittywilla/WittyBluray",
       "branch": "rust-0.10",
-      "rev": "ea727f669517bb07053d177430774cac5b0f3e01",
+      "rev": "f9515b15b8d91480e9c30556b8342a7167ed8758",
       "owner": "discs"
     },
     {
       "id": "wittycd",
       "repo": "wittywilla/WittyCD",
       "branch": "rust-0.10",
-      "rev": "d00eed0c6c82fc38533476b8b907af29bbe00c6b",
+      "rev": "2a6ac9c5b3a510a604b04bd4197c3a5c01e2e366",
       "owner": "discs"
     },
     {

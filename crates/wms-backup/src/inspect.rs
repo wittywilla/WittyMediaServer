@@ -162,12 +162,6 @@ fn read_manifest(archive: &mut ZipArchive<fs::File>) -> Result<Manifest, Error> 
         }
         _ => {}
     }
-    if !value.get("areas").is_some_and(serde_json::Value::is_object) {
-        return Err(refused_whole(
-            "it was made by a WittyMediaServer before 0.10, which this version can't restore. Restore it on the \
-             version that made it, and move to this one from there",
-        ));
-    }
     serde_json::from_value(value)
         .map_err(|_| refused(MANIFEST_NAME, "it isn't readable, so this isn't a backup or it's damaged"))
 }

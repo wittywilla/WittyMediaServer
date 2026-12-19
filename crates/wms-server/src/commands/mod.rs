@@ -8,14 +8,12 @@
 mod account;
 mod config;
 pub mod diag;
-mod gone;
 mod update;
 
 use wms_config::{Config, Options};
 use wms_core::Db;
 
 pub use config::ConfigCommand;
-pub use gone::Gone;
 pub use update::Updating;
 
 /// Every command.
@@ -57,18 +55,6 @@ pub enum Command {
         #[arg(allow_hyphen_values = true, trailing_var_arg = true, num_args = 0.., value_name = "OPTIONS")]
         args: Vec<String>,
     },
-    /// Gone: the disc tools are in the disc modules' own projects.
-    #[command(hide = true)]
-    Disc(Gone),
-    /// Gone: the disc tools are in the disc modules' own projects.
-    #[command(hide = true)]
-    Dvd(Gone),
-    /// Gone: the disc tools are in the disc modules' own projects.
-    #[command(hide = true)]
-    Bluray(Gone),
-    /// Gone: the disc tools are in the disc modules' own projects.
-    #[command(hide = true)]
-    Cd(Gone),
 }
 
 /// Why a command failed.
@@ -98,19 +84,15 @@ pub enum Error {
     /// The server can't start: what was wrong has been said, and the program ends with this code.
     #[error("")]
     Exit(i32),
-    /// A command that has gone.
-    #[error("{0}")]
-    Gone(String),
     /// The system refused something.
     #[error("The system refused something the server needs: {0}")]
     System(#[from] std::io::Error),
 }
 
 impl Error {
-    /// The exit code: 2 for a command that isn't there any more, as for a misspelt one, 1 otherwise.
+    /// The exit code: what the program ends with.
     pub fn code(&self) -> u8 {
         match self {
-            Error::Gone(_) => 2,
             Error::Exit(code) => u8::try_from(*code).unwrap_or(1),
             _ => 1,
         }
@@ -160,10 +142,6 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             println!("wittymediaserver {}", env!("CARGO_PKG_VERSION"));
             return Ok(Outcome::Done);
         }
-        Some(Command::Disc(_)) => return Err(gone::refuse("disc")),
-        Some(Command::Dvd(_)) => return Err(gone::refuse("dvd")),
-        Some(Command::Bluray(_)) => return Err(gone::refuse("bluray")),
-        Some(Command::Cd(_)) => return Err(gone::refuse("cd")),
         // Writes the starter file where the config would be found, so it needs no config.
         Some(Command::Config(ConfigCommand::Init { portable })) => {
             config::init(*portable)?;

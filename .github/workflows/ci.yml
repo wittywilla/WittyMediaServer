@@ -681,6 +681,9 @@ jobs:
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
       - name: In-app Help reads the guides
         run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
+      # The Python port of internal/docscheck, which the Go copy leaves with the rest of the Go.
+      - name: The guides and Help agree (links, listing, pictures, footers)
+        run: python3 scripts/docs-check.py
       - name: Every test that reads the docs
         run: |
           go test -count=1 ./internal/docscheck/ ./internal/legal/ ./internal/remote/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/

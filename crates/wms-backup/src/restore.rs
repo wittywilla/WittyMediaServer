@@ -345,25 +345,25 @@ impl Inspection {
                 // Whoever is signed in keeps that only if accounts aren't being replaced.
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current && !chosen.contains(&"users") {
-                    copy_from_current(&c, &t, "")?;
+                    copy_from_current(&c, &t)?;
                 }
             } else if part.is_none() {
                 // Tables no backup holds stay as they are here.
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current {
-                    copy_from_current(&c, &t, "")?;
+                    copy_from_current(&c, &t)?;
                 }
             } else if part.is_some_and(|p| chosen.contains(&p)) {
                 // From the archive, as it is.
             } else if t == "settings" {
-                c.execute("DELETE FROM settings WHERE key NOT LIKE 'schema.%'", [])?;
+                c.execute("DELETE FROM settings", [])?;
                 if have_current {
-                    copy_from_current(&c, &t, " WHERE key NOT LIKE 'schema.%'")?;
+                    copy_from_current(&c, &t)?;
                 }
             } else {
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current && part.is_some_and(keep_current) {
-                    copy_from_current(&c, &t, "")?;
+                    copy_from_current(&c, &t)?;
                 }
             }
         }
@@ -381,7 +381,7 @@ impl Inspection {
     }
 }
 
-fn copy_from_current(c: &Connection, table: &str, filter: &str) -> Result<(), Error> {
+fn copy_from_current(c: &Connection, table: &str) -> Result<(), Error> {
     let columns = |schema: &str| -> Result<Vec<String>, Error> {
         let mut q = c.prepare(&format!("SELECT name FROM pragma_table_info(?1, '{schema}')"))?;
         Ok(q.query_map([table], |r| r.get(0))?.collect::<Result<_, _>>()?)
@@ -397,7 +397,7 @@ fn copy_from_current(c: &Connection, table: &str, filter: &str) -> Result<(), Er
         return Ok(());
     }
     c.execute_batch(&format!(
-        "INSERT OR REPLACE INTO main.\"{table}\"({list}) SELECT {list} FROM cur.\"{table}\"{filter}"
+        "INSERT OR REPLACE INTO main.\"{table}\"({list}) SELECT {list} FROM cur.\"{table}\""
     ))?;
     Ok(())
 }

@@ -5445,6 +5445,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "witty-client-api",
+ "witty-screens",
  "wms-api",
  "wms-backup",
  "wms-config",
@@ -5453,6 +5454,7 @@ dependencies = [
  "wms-diag",
  "wms-log",
  "wms-modules",
+ "wms-screens",
  "wms-update",
  "wms-web",
 ]
@@ -5693,6 +5695,19 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "wms-media",
+]
+
+[[package]]
+name = "wms-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "witty-screens",
+ "wms-core",
 ]
 
 [[package]]

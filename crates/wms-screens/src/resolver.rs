@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Answers a page's data sources while it renders, on its blocking thread.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use tokio::runtime::Handle;
+use witty_screens as ws;
+use wms_core::Library;
+
+use crate::{Ask, Source, Titles, ask::library_kind};
+
+/// What a page asks while it renders, passed to the sources the areas registered.
+pub(crate) struct Bridge<'a> {
+    pub handle: Handle,
+    pub ask: &'a Ask,
+    pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
+    pub titles: Option<&'a dyn Titles>,
+    pub libraries: &'a [Library],
+}
+
+/// A source the server doesn't answer yet: the section says it failed, and the rest of the page is shown.
+fn not_served(what: &str) -> ws::SourceError {
+    ws::SourceError::Failed(format!("This server doesn't answer {what} yet."))
+}
+
+impl ws::Resolver for Bridge<'_> {
+    fn items(&self, req: &ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
+        let source = self.sources.get(kind).ok_or_else(|| not_served(kind))?;
+        self.handle.block_on(source.items(self.ask, req.clone()))
+    }
+
+    fn each(&self, over: &str, kinds: &[String], limit: usize) -> Result<Vec<ws::Each>, ws::SourceError> {
+        match over {
+            "libraries" => Ok(self
+                .libraries
+                .iter()
+                .filter(|l| kinds.is_empty() || kinds.iter().any(|k| k == library_kind(l.kind)))
+                .take(limit)
+                .map(|l| ws::Each {
+                    key: l.id.to_string(),
+                    label: l.name.clone(),
+                    kind: library_kind(l.kind).into(),
+                    id: String::new(),
+                })
+                .collect()),
+            other => Err(not_served(other)),
+        }
+    }
+
+    fn subject(&self) -> Result<ws::Item, ws::SourceError> {
+        let titles = self.titles.ok_or_else(|| not_served("titles"))?;
+        self.handle.block_on(titles.subject(self.ask)).map(|s| s.item)
+    }
+
+    fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {
+        let titles = self.titles.ok_or_else(|| not_served("seasons"))?;
+        self.handle.block_on(titles.seasons(self.ask, show.to_owned()))
+    }
+
+    fn facets(&self, library: &str, fields: &[String]) -> Result<Vec<ws::Facet>, ws::SourceError> {
+        let titles = self.titles.ok_or_else(|| not_served("filters"))?;
+        self.handle.block_on(titles.facets(self.ask, library.to_owned(), fields.to_vec()))
+    }
+}

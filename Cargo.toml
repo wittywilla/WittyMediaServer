@@ -30,8 +30,11 @@ witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac20
 witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+# Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3", default-features = false }
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-client-api = { path = "crates/witty-client-api" }
+wms-screens = { path = "crates/wms-screens" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
 wms-config = { path = "crates/wms-config" }

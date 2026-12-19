@@ -72,6 +72,47 @@ export function stepsOf(answer: Answer): Step[] {
   return out
 }
 
+/**
+ * Only the named sections of a page read again: each comes from the fresh page, and everything else stays as it is drawn
+ * (rows filled in further down, another form's values being typed). A section the fresh page no longer has goes; one it
+ * has that isn't drawn yet is left for the next whole read, since there is no telling where it goes.
+ */
+export function refreshSections(drawn: Node, fresh: Node, ids: string[]): Node {
+  let out = drawn
+  for (const id of ids) {
+    if (!has(out, id)) continue
+    const now = find(fresh, id)
+    out = now ? swap(out, id, now) : drop(out, id)
+  }
+  return out
+}
+
+const find = (n: Node, id: string): Node | null => {
+  if (n.id === id) return n
+  for (const c of n.children || []) { const hit = find(c, id); if (hit) return hit }
+  return null
+}
+const has = (n: Node, id: string) => find(n, id) !== null
+const swap = (n: Node, id: string, now: Node): Node => {
+  if (n.id === id) return now
+  if (!n.children?.length) return n
+  let changed = false
+  const kids = n.children.map((c) => { const r = swap(c, id, now); if (r !== c) changed = true; return r })
+  return changed ? { ...n, children: kids } : n
+}
+const drop = (n: Node, id: string): Node => {
+  if (!n.children?.length) return n
+  let changed = false
+  const kids: Node[] = []
+  for (const c of n.children) {
+    if (c.id === id) { changed = true; continue }
+    const r = drop(c, id)
+    if (r !== c) changed = true
+    kids.push(r)
+  }
+  return changed ? { ...n, children: kids } : n
+}
+
 /** The section of the page a node is in: the page's own child that holds it (the server checks the command is offered there). */
 export function sectionOf(root: Node, id: string): string | undefined {
   const holds = (n: Node): boolean => n.id === id || (n.children || []).some(holds)

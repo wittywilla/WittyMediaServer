@@ -12,7 +12,7 @@ use std::{
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use wms_db::rusqlite::Connection;
+use wms_db::{Area, rusqlite::Connection};
 use zip::ZipArchive;
 
 use crate::{
@@ -110,6 +110,8 @@ pub struct Inspection {
     pub notes: Vec<String>,
     /// Disk space needed to unpack it.
     pub needed: u64,
+    /// The areas of the database this server knows, which the restore builds the new database from.
+    pub(crate) areas: Vec<Area>,
     pub(crate) man: Manifest,
     pub(crate) zip_path: PathBuf,
     pub(crate) work: tempfile::TempDir,
@@ -160,7 +162,7 @@ fn read_manifest(archive: &mut ZipArchive<fs::File>) -> Result<Manifest, Error> 
         }
         _ => {}
     }
-    if !value.get("schema").is_some_and(serde_json::Value::is_i64) {
+    if !value.get("areas").is_some_and(serde_json::Value::is_object) {
         return Err(refused_whole(
             "it was made by a WittyMediaServer before 0.10, which this version can't restore. Restore it on the \
              version that made it, and move to this one from there",
@@ -173,7 +175,13 @@ fn read_manifest(archive: &mut ZipArchive<fs::File>) -> Result<Manifest, Error> 
 /// Checks an archive from end to end. It verifies, and touches nothing outside its own work folder. A bad archive
 /// returns [`Error::Refused`], a wrong password [`Error::WrongPassword`]. A protected archive with no password is
 /// [`Error::PasswordNeeded`].
-pub fn inspect(archive: &Path, password: Option<&str>, f: &Folders, hooks: &Hooks) -> Result<Inspection, Error> {
+pub fn inspect(
+    archive: &Path,
+    password: Option<&str>,
+    f: &Folders,
+    areas: &[Area],
+    hooks: &Hooks,
+) -> Result<Inspection, Error> {
     let meta = fs::symlink_metadata(archive)?;
     if !meta.is_file() {
         return Err(refused_whole("it isn't an ordinary file"));
@@ -219,23 +227,14 @@ pub fn inspect(archive: &Path, password: Option<&str>, f: &Folders, hooks: &Hook
     }
     // A plain archive can say what it likes about itself. Nothing checks this, so nothing is believed.
     man.protected = protected;
-    let current = stage_db::current_schema()?;
-    if man.schema > current {
-        return Err(refused_whole(format!(
-            "its database is from a newer version ({}). Update this server first",
-            text::line(&man.server_version, 80)
-        )));
-    }
-    if man.schema < 1 {
-        return Err(refused_whole("it was made before this version's database existed, so it can't be restored here"));
-    }
+    let older = stage_db::check_areas(&man.areas, areas)?;
     let mut inspection = Inspection {
         name: archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         size: meta.len(),
         server_version: text::line(&man.server_version, 80),
         created: man.created,
         protected,
-        older: man.schema != current,
+        older,
         parts: vec![],
         accounts: vec![],
         libraries: vec![],
@@ -245,12 +244,13 @@ pub fn inspect(archive: &Path, password: Option<&str>, f: &Folders, hooks: &Hook
         problems: vec![],
         notes: vec![],
         needed: 0,
+        areas: areas.to_vec(),
         man,
         zip_path,
         work,
     };
     verify_contents(&mut inspection, hooks)?;
-    inspect_database(&mut inspection, f)?;
+    inspect_database(&mut inspection, f, areas)?;
     inspection.hand_edited.sort();
     Ok(inspection)
 }
@@ -447,7 +447,7 @@ fn check_special_files(
 }
 
 /// Builds the clean database in the work folder, and describes it.
-fn inspect_database(inn: &mut Inspection, f: &Folders) -> Result<(), Error> {
+fn inspect_database(inn: &mut Inspection, f: &Folders, areas: &[Area]) -> Result<(), Error> {
     if !inn.man.files.iter().any(|e| e.path == DB_ENTRY)
         && !inn.man.parts.iter().any(|p| parts::part_by_id(&p.id).is_some_and(|p| p.has_tables))
     {
@@ -472,8 +472,7 @@ fn inspect_database(inn: &mut Inspection, f: &Folders) -> Result<(), Error> {
     }
     drop(entry);
     let clean_dir = inn.work.path().join("clean");
-    let step = stage_db::copy_into_clean(&raw, &clean_dir, inn.man.schema)?;
-    inn.man.schema = step;
+    inn.man.areas = stage_db::copy_into_clean(&raw, &clean_dir, &inn.man.areas, areas)?;
     let _ = fs::remove_file(&raw);
     let c = Connection::open(clean_dir.join(wms_db::FILE))?;
     let mut said = Said::default();

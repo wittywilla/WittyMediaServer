@@ -46,13 +46,22 @@ async fn make(owner: &Client<Wire>, password: Option<&str>) -> BackupFile {
         parts: parts(&["library", "settings", "users"]),
         password: password.map(IntoSecret::into_secret),
     };
+    let before: Vec<String> = owner.get_backup().await.unwrap().files.into_iter().map(|f| f.name).collect();
     let task = owner.create_backup(&body).await.unwrap();
     assert_eq!(task.state, TaskState::Running);
-    let view = idle(owner).await;
-    assert_eq!(view.job.error, None, "{:?}", view.job);
-    assert_eq!(view.job.kind, Some(BackupJobKind::Create));
-    assert!(view.job.result.unwrap().starts_with("Backed up"));
-    view.files.into_iter().next().unwrap()
+    // The job may not have started when the first look comes, and then the last job's finished view is what's
+    // seen: wait for the new file, and pick it by name rather than by where the list puts it.
+    for _ in 0..600 {
+        let view = idle(owner).await;
+        if let Some(file) = view.files.iter().find(|f| !before.contains(&f.name)) {
+            assert_eq!(view.job.error, None, "{:?}", view.job);
+            assert_eq!(view.job.kind, Some(BackupJobKind::Create));
+            assert!(view.job.result.as_deref().unwrap_or_default().starts_with("Backed up"));
+            return file.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no new backup was listed");
 }
 
 #[tokio::test]
@@ -394,10 +403,10 @@ async fn undoing_and_bringing_back_a_copy_need_a_copy_and_the_password() {
     tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
 }
 
-/// Every table of a server with its library, other than a derived one such as the search index, is in a part of a
-/// backup or is never in one. The backup's own test sees only the core's tables.
+/// Every table of a full server, other than a derived one such as a search index, is in a part of a backup or is never
+/// in one. The backup's own test sees only the core's tables.
 #[tokio::test]
-async fn every_table_of_the_library_is_in_a_part_of_a_backup_or_never() {
+async fn every_table_of_a_full_server_is_in_a_part_of_a_backup_or_never() {
     let server = Server::start().await;
     let c = wms_db::rusqlite::Connection::open(server.data.join(wms_db::FILE)).unwrap();
     let names = |sql: &str| -> Vec<String> {

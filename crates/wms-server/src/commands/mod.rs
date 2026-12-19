@@ -197,7 +197,7 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
     // waits for its next start.
     if let Some(Command::Backup(backup)) = command {
         let folders = backup_folders(&config);
-        return exit(backup.run(&folders, env!("CARGO_PKG_VERSION")));
+        return exit(backup.run(&folders, env!("CARGO_PKG_VERSION"), &areas()));
     }
     if let Some(Command::Reset(reset)) = &command {
         let libraries = wms_backup::commands::library_folders(&config.data_dir);
@@ -343,6 +343,12 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
     Ok(started)
 }
 
+/// Every area of the database this server keeps, the core's first. A backup is restored into a database built from
+/// these, so a crate that keeps tables is listed here and nowhere else needs to know.
+pub fn areas() -> Vec<wms_db::Area> {
+    vec![wms_db::core_area(), wms_library::area(), wms_modules::area(), wms_notify::area()]
+}
+
 /// The folders a backup reads and writes.
 pub fn backup_folders(config: &Config) -> wms_backup::Folders {
     let mut folders = wms_backup::Folders::new(config.data_dir.clone());
@@ -375,4 +381,46 @@ fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
 /// Ends a command with its exit code: 0 is done, anything else has been explained already.
 fn exit(code: i32) -> Result<Outcome, Error> {
     if code == 0 { Ok(Outcome::Done) } else { Err(Error::Exit(code)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::areas;
+
+    /// Every table any area of this server keeps is in a part of a backup, or is never in one, so that a backup
+    /// doesn't silently leave a table out. Every area is built here, so a new one is held to this too.
+    #[test]
+    fn every_table_of_every_area_is_in_a_part_of_a_backup_or_never() {
+        let dir = tempfile::tempdir().expect("folder");
+        drop(wms_db::Db::open(dir.path()).expect("database"));
+        wms_db::bring_up(dir.path(), &areas()).expect("every area");
+        let c = wms_db::rusqlite::Connection::open(dir.path().join(wms_db::FILE)).expect("open");
+        let mut q = c.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table'").expect("prepare");
+        let tables: Vec<(String, String)> =
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).expect("query").map(|r| r.expect("row")).collect();
+        let derived: Vec<&str> =
+            tables.iter().filter(|(_, sql)| sql.starts_with("CREATE VIRTUAL")).map(|(n, _)| n.as_str()).collect();
+        assert!(!derived.is_empty(), "the library has a search index, so this checks the derived tables too");
+        for (table, _) in &tables {
+            if derived.iter().any(|d| table == d || table.starts_with(&format!("{d}_"))) || table.starts_with("sqlite_")
+            {
+                continue;
+            }
+            assert!(
+                wms_backup::TABLE_PARTS.iter().any(|(t, _)| t == table)
+                    || wms_backup::NEVER_TABLES.contains(&table.as_str()),
+                "{table} isn't in any part of a backup and isn't marked as never: choose one in wms-backup's parts.rs"
+            );
+        }
+    }
+
+    #[test]
+    fn the_areas_are_listed_once_each_with_the_core_first() {
+        let list = areas();
+        assert_eq!(list[0].name, wms_db::CORE);
+        let mut names: Vec<&str> = list.iter().map(|a| a.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), list.len());
+    }
 }

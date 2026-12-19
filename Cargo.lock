@@ -5694,6 +5694,7 @@ dependencies = [
 name = "wms-scan"
 version = "0.10.0-alpha"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "quick-xml",
  "regex-lite",
@@ -5731,6 +5732,7 @@ dependencies = [
  "wms-log",
  "wms-media",
  "wms-modules",
+ "wms-notify",
  "wms-update",
 ]
 

@@ -5,9 +5,10 @@ import type { Action, ComponentProps, Control, Node } from './screens'
 
 export const controlOf = (n: Node): Control | undefined => (n.props as Partial<ComponentProps['ListItem']> | undefined)?.control
 
-// The action a changed control runs outside a Form: the row's own, with the new value added to its params (a switch's is already there).
+// The action a changed control runs outside a Form: the row's own, with the new value added to its params (a switch's, a tick
+// box's or a radio's is already there).
 export const withValue = (a: Action | undefined, c: Control, v: unknown): Action | undefined =>
-  a && (c.type === 'switch' ? a : { ...a, params: { ...(a.params || {}), value: v } })
+  a && (c.type === 'switch' || c.type === 'check' || c.type === 'radio' ? a : { ...a, params: { ...(a.params || {}), value: v } })
 
 // What Save runs: the Form's command with every named control's value under its name.
 export const saveAction = (a: Action | undefined, values: Record<string, unknown>): Action | undefined => a && { ...a, params: { ...(a.params || {}), ...values } }
@@ -21,7 +22,8 @@ export function formValues(nodes: Node[] | undefined, changed: Record<string, un
   const walk = (list: Node[] | undefined) => {
     for (const n of list || []) {
       const c = controlOf(n)
-      if (c?.name) { if (c.value !== undefined) out[c.name] = c.value; if (c.type === 'field' && c.input === 'number') numbers.add(c.name) }
+      // A secret's stored value never reaches the page, and an untouched one sends nothing.
+      if (c?.name) { if (c.value !== undefined && c.type !== 'secret') out[c.name] = c.value; if (c.type === 'field' && c.input === 'number') numbers.add(c.name) }
       walk(n.children)
     }
   }

@@ -38,6 +38,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Item' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/lyrics:
+    get:
+      operationId: getItemLyrics
+      tags: [items]
+      summary: A song's words, timed when they can be.
+      description: >-
+        Looked for in this order: a .lrc or .txt file beside the song, then the words in the song's own tags, then,
+        only when the owner has turned online lyrics on, a free lyrics service. What the service answers is kept on
+        this server and never shared. 404 is a title the person may not see, one that isn't a song, or a song with no
+        words anywhere.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The words.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lyrics' }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/progress:
     get:
       operationId: getProgress
@@ -67,6 +87,31 @@ paths:
             schema: { $ref: '#/components/schemas/ProgressInput' }
       responses:
         '204': { description: Kept. }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/stream:
+    get:
+      operationId: streamItemAudio
+      tags: [items]
+      summary: The sound of a song, as the file holds it, for a player that asks for pieces.
+      description: >-
+        For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked
+        for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time,
+        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.
+          content:
+            audio/mpeg: {}
+            audio/flac: {}
+            audio/mp4: {}
+            audio/aac: {}
+            audio/ogg: {}
+            audio/wav: {}
+            application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/link:
     put:
@@ -228,6 +273,24 @@ components:
         mainId: { type: string, description: The title this is attached to. }
         extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
         label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
+    Lyrics:
+      type: object
+      required: [source]
+      properties:
+        synced:
+          type: array
+          description: Each line with the time it starts at. Left out when the words have no times.
+          items: { $ref: '#/components/schemas/LyricLine' }
+        plain: { type: string, description: 'The words without times. Left out when there are timed lines.' }
+        source:
+          type: string
+          description: 'Where the words came from: sidecar (a file beside the song), embedded (the song''s tags), or online (a lyrics service).'
+    LyricLine:
+      type: object
+      required: [startMs, text]
+      properties:
+        startMs: { type: integer, format: int64, minimum: 0 }
+        text: { type: string }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

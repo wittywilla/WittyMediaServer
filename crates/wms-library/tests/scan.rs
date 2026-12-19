@@ -946,6 +946,15 @@ async fn nothing_to_scan_for_a_radio() {
 }
 
 #[tokio::test]
+async fn games_come_from_the_rig_not_from_folders() {
+    let w = world().await;
+    let root = w.folder("games");
+    let id = w.add(LibraryKind::Games, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::NothingToScan);
+}
+
+#[tokio::test]
 async fn probing_gives_length_chapters_and_markers() {
     let Some(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok() else { return };
     let w = world().await;

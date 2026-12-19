@@ -4,7 +4,7 @@
 //! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
 //! files that runs on its own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -357,11 +357,15 @@ pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
     pub(crate) shared: Arc<Shared>,
+    /// What the lyrics service answered, kept here and never shared.
+    lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// For tests: a check waits on this before it reads anything, so a test can hold one open.
     pub(crate) check_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// Ends the search for suggestions that is running, if one is.
+    pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
     /// Copies for keeping on devices.
     offline: Arc<crate::offline::Offline>,
 }
@@ -406,7 +410,16 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
+        Scan {
+            scanner,
+            shared,
+            lyrics_dir: metadata_dir.join("lyrics"),
+            pictures,
+            check: Mutex::new(None),
+            check_gate: Mutex::new(None),
+            suggesting: Mutex::new(None),
+            offline,
+        }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -433,6 +446,40 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// Where a song's online lyrics are kept.
+    pub(crate) fn lyrics_dir(&self) -> &Path {
+        &self.lyrics_dir
+    }
+
+    /// One look-up on a web service for its JSON, through the guarded transport. The status, and the body when it was 200.
+    pub(crate) async fn fetch_json(&self, url: &str, max: usize) -> Option<(u16, Vec<u8>)> {
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(12))
+            .max_bytes(max)
+            .header("User-Agent", "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)")
+            .header("Accept", "application/json");
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        Some((res.status, res.body))
+    }
+
+    /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).
+    pub(crate) async fn fetch_picture(&self, url: &str) -> Option<String> {
+        use wms_pictures::{MAX_PICTURE_BYTES, store_fetched, web_address};
+        let url = web_address(url).ok()?;
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(20))
+            .max_bytes(MAX_PICTURE_BYTES + 1);
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        if res.status != 200 {
+            return None;
+        }
+        let (cache, body) = (self.shared.images.clone(), res.body);
+        tokio::task::spawn_blocking(move || store_fetched(&cache, &body, true).ok().map(|p| p.reference))
+            .await
+            .ok()
+            .flatten()
     }
 
     /// The pictures served: the image cache, small copies and video stills.
@@ -486,5 +533,53 @@ impl Scan {
 impl std::fmt::Debug for Scan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Scan")
+    }
+}
+
+/// Where a title can be watched, asked of the metadata services through the scan's way out.
+pub struct WatchOffers(pub Arc<Scan>);
+
+impl std::fmt::Debug for WatchOffers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WatchOffers")
+    }
+}
+
+impl wms_library_screens::WatchLookup for WatchOffers {
+    fn offers<'a>(
+        &'a self,
+        target: wms_library::ListingTarget,
+    ) -> wms_screens::BoxFuture<'a, Option<(String, Vec<wms_library_screens::WatchOffer>)>> {
+        Box::pin(async move {
+            use wms_metadata::listings::OfferKind;
+            use wms_metadata::merge::TitleKind;
+            let meta = self.0.sources().await.ok()?.meta;
+            let kind = if target.show { TitleKind::Show } else { TitleKind::Film };
+            let (tv, id, _) = meta
+                .check_listing(kind, &target.title, target.year, target.provider, target.no_match, &target.region)
+                .await
+                .ok()?;
+            if id.is_empty() {
+                return None;
+            }
+            let all = meta.watch_offers(tv == "tv", &id, &target.region).await.ok()?;
+            let offers = all
+                .offers
+                .into_iter()
+                .map(|o| wms_library_screens::WatchOffer {
+                    name: o.name,
+                    logo: o.logo,
+                    how: match o.kind {
+                        OfferKind::Stream => "Stream",
+                        OfferKind::Free => "Free",
+                        OfferKind::Ads => "Ads",
+                        OfferKind::Rent => "Rent",
+                        OfferKind::Buy => "Buy",
+                    }
+                    .into(),
+                })
+                .collect();
+            Some((all.link, offers))
+        })
     }
 }

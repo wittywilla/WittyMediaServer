@@ -165,6 +165,16 @@ async fn accounts_come_and_go() {
 }
 
 #[tokio::test]
+async fn an_account_number_is_never_given_twice() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    owner.delete_account(&ada.id).await.unwrap();
+    let bob = add(&owner, "Bob", Role::Adult).await;
+    assert_ne!(ada.id, bob.id, "the number of a deleted account is not reused");
+}
+
+#[tokio::test]
 async fn libraries() {
     let server = Server::start().await;
     let owner = server.owner().await;

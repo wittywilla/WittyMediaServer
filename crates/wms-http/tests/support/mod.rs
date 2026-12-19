@@ -24,15 +24,6 @@ use wms_http::App;
 /// A password that's fine, and easy to look for where it shouldn't be.
 pub const PASSWORD: &str = "correct-horse-battery";
 
-/// What a few tests start a server with besides the usual.
-#[derive(Default)]
-struct Extra {
-    /// The logs, system facts and statistics.
-    diag: bool,
-    /// How the server reaches a transcode manager.
-    manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
-}
-
 pub struct Server {
     pub address: SocketAddr,
     /// The app itself, for what only code in the server calls.
@@ -128,55 +119,64 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None, None, Extra::default()).await
+        Server::start_opts(Opts { setup_from_home, ..Opts::default() }).await
+    }
+
+    /// A server that can convert video, or nothing where this machine has no FFmpeg.
+    pub async fn start_media() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
+    }
+
+    /// As `start_media`, with playbacks that go after `idle` without being asked for.
+    pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), idle: Some(idle), ..Opts::default() }).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None, None, Extra::default()).await
+        Server::start_opts(Opts { fake: Some(answer), ..Opts::default() }).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None, None, Extra::default()).await
+        Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None, None, Extra::default()).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), ..Opts::default() }).await
+    }
+
+    /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
+    pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tvmaze: true, ..Opts::default() }).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools, None, Extra::default()).await
-    }
-
-    /// Reaching a transcode manager through `transport`.
-    pub async fn start_managing(transport: std::sync::Arc<dyn wms_play::convert::manager::Transport>) -> Server {
-        Server::start_all(false, None, false, None, None, None, Extra { manager: Some(transport), ..Extra::default() })
-            .await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_all(false, None, false, None, None, Some(updater), Extra::default()).await
+        Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
+    }
+
+    /// Reaching a transcode manager through `transport`.
+    pub async fn start_managing(transport: std::sync::Arc<dyn wms_play::convert::manager::Transport>) -> Server {
+        Server::start_opts(Opts { manager: Some(transport), ..Opts::default() }).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_all(false, None, false, None, None, None, Extra { diag: true, ..Extra::default() }).await
+        Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
-    async fn start_all(
-        setup_from_home: bool,
-        fake: Option<wms_http::Fake>,
-        scanning: bool,
-        fetch: Option<wms_metadata::FixtureFetch>,
-        tools: Option<wms_media::Tools>,
-        updater: Option<wms_update::Updater>,
-        extra: Extra,
-    ) -> Server {
+    async fn start_opts(opts: Opts) -> Server {
+        let Opts { setup_from_home, fake, scanning, fetch, tools, tvmaze, idle, updater, diag: with_diag, manager } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -192,13 +192,19 @@ impl Server {
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
         let base = wms_metadata::Config {
-            tvmaze_on: false,
+            tvmaze_on: tvmaze,
             wikidata_on: false,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
         // Uploads leave a megabyte free, so that a test drive is never "full".
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
@@ -211,18 +217,28 @@ impl Server {
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
-        if extra.diag {
+        if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
         }
-        if let Some(transport) = extra.manager {
+        if let Some(transport) = manager {
             app = app.with_manager_transport(transport);
         }
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }
+        let mut app = app;
+        app = match tools {
+            Some(tools) if !scanning => {
+                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+            }
+            _ => app,
+        };
+        if let Some(idle) = idle {
+            app = app.playback_idle(idle);
+        }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, app, core, db, network, data: folder.path().to_path_buf(), _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.
@@ -304,6 +320,21 @@ impl Server {
             Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
         (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
     /// The same, with the answer's body as it came.
@@ -439,4 +470,19 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
         roomy: false,
     };
     wms_diag::service::Diag::start(setup).await.unwrap()
+}
+
+/// What a test server is started with.
+#[derive(Default)]
+struct Opts {
+    setup_from_home: bool,
+    fake: Option<wms_http::Fake>,
+    scanning: bool,
+    fetch: Option<wms_metadata::FixtureFetch>,
+    tools: Option<wms_media::Tools>,
+    tvmaze: bool,
+    idle: Option<std::time::Duration>,
+    updater: Option<wms_update::Updater>,
+    diag: bool,
+    manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
 }

@@ -6,10 +6,12 @@
 mod api;
 mod events;
 mod folders;
+mod host_media;
 mod internet;
 mod network;
 mod offline;
 mod pages;
+mod play;
 mod scan;
 mod serve;
 
@@ -33,8 +35,14 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use api::StartedDisc;
+pub use host_media::{
+    Backoff, FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError,
+    StartedStream,
+};
 pub use internet::Fake;
 pub use network::Network;
+pub use play::Playback;
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
@@ -54,8 +62,6 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
-    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
-    scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
@@ -66,6 +72,16 @@ pub struct App {
     modules: Option<wms_modules::Modules>,
     /// How the server reaches a transcode manager.
     manager_net: Arc<dyn wms_play::convert::manager::Transport>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
+    /// What is playing.
+    playbacks: Arc<play::Playbacks>,
+    /// What converts video, when the server has FFmpeg.
+    engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    /// How routes of modules are read, for the streams that come from one.
+    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
+    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
+    scan: Arc<Scan>,
 }
 
 /// What a handler is told about the caller.
@@ -79,7 +95,7 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
-    /// The tags of the answer the caller already holds (`If-None-Match`).
+    /// The entity tags the device already has, for a 304.
     if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
@@ -95,6 +111,11 @@ impl Caller {
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
     }
+
+    /// What the request's Range header says, if it has one.
+    fn range(&self) -> Option<&str> {
+        self.range.as_deref()
+    }
 }
 
 /// The address a connection came from. [`serve`] adds it to every request.
@@ -104,6 +125,11 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let scan = Arc::new(scan);
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -116,8 +142,12 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
+            playbacks: Arc::default(),
+            engine: Arc::default(),
+            module_reader: Arc::default(),
             modules: None,
+            screens,
             updater: None,
             backup: None,
             diag: None,
@@ -158,6 +188,9 @@ impl App {
     /// Reaches the transcode manager through `transport`, so tests never leave the machine.
     pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
         App { manager_net: transport, ..self }
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -168,6 +201,33 @@ impl App {
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the server convert video. Without it, only what a device can play as it is can be played. Needs a runtime.
+    #[must_use]
+    pub fn with_playback(self, playback: Playback) -> App {
+        self.enable_playback(playback);
+        self
+    }
+
+    /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
+    /// server is answering. Needs a runtime.
+    pub fn enable_playback(&self, playback: Playback) {
+        let _ = self.engine.get_or_init(|| Arc::new(play::Engine::start(playback)));
+    }
+
+    /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
+    #[must_use]
+    pub fn playback_idle(self, idle: std::time::Duration) -> App {
+        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
+    }
+
+    /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
+    /// finished, and nothing when no hardware encoder is allowed.
+    pub fn working_encoders(&self) -> Vec<String> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        let (status, _) = engine.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -243,7 +303,9 @@ impl Host for App {
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let (setup_code, range, if_none_match) = (header("x-setup-code"), header("range"), header("if-none-match"));
+        let (setup_code, if_none_match) = (header("x-setup-code"), header("if-none-match"));
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = header("range").filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }
@@ -329,7 +391,13 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
 
 /// Headers that go on every answer.
 async fn every_answer(request: Request, next: Next) -> Response {
+    // A playback's address is a credential, so the log never has it.
+    let note = tracing::enabled!(target: "wms_http::request", tracing::Level::DEBUG)
+        .then(|| (request.method().clone(), play::redact(request.uri().path()).into_owned()));
     let mut response = next.run(request).await.into_response();
+    if let Some((method, path)) = note {
+        tracing::debug!(target: "wms_http::request", %method, %path, status = response.status().as_u16(), "answered");
+    }
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

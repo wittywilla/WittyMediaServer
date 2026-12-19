@@ -176,7 +176,7 @@ async fn a_corrected_match_survives_refresh_and_rescan() {
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     w.library.match_apply(id, Source::Tmdb, "12", None, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await, (Some("12".into()), "manual".into()));
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await.0.as_deref(), Some("12"));
     // A rescan rewrites the item row from the file name.
     w.db.write(move |tx| {
@@ -200,7 +200,7 @@ async fn locked_fields_survive_everything() {
     let mut ch = BTreeMap::new();
     ch.insert("overview".to_string(), "Mine.".to_string());
     w.library.edit_item(id, ch, true, None).await.unwrap();
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "Mine.");
     w.db.write(move |tx| {
         Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = 'Other' WHERE id = ?1", [id])?)
@@ -1245,7 +1245,7 @@ async fn the_describe_futures_stay_small() {
     let sizes = [
         ("describe_items", std::mem::size_of_val(&w.library.describe_items(1, &[1], false, &s))),
         ("match_apply", std::mem::size_of_val(&w.library.match_apply(1, Source::Tmdb, "1", None, None, &s))),
-        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, &s))),
+        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, None, &s))),
     ];
     for (name, size) in sizes {
         assert!(size <= LIMIT, "{name} is {size} bytes as a future");

@@ -91,6 +91,11 @@ pub struct Reply<T> {
 }
 
 impl<T> Reply<T> {
+    /// What it answers with, for a handler that builds its answer from another's.
+    pub fn into_value(self) -> T {
+        self.value
+    }
+
     /// Adds a header.
     pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
         self.headers.append(name, value);
@@ -122,8 +127,17 @@ impl Problem {
             fix: None,
             field: None,
             errors: None,
+            current: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
+    }
+
+    /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
+    pub fn stale_queue(current: types::Queue) -> Self {
+        let mut problem =
+            Problem::new(StatusCode::PRECONDITION_FAILED, "stale_queue", "The queue was changed since you last looked");
+        problem.body.current = Some(current);
+        problem
     }
 
     /// Adds more about it, fit to show.

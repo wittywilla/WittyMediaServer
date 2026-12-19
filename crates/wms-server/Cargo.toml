@@ -33,6 +33,9 @@ wms-remote.workspace = true
 wms-together.workspace = true
 wms-update.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 mimalloc.workspace = true
 

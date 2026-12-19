@@ -806,19 +806,16 @@ impl Validate for CornerChoice {
     }
 }
 
-/// `UiChoice`
+/// `UiDocument`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UiChoice {
-    /// `value`
-    pub value: String,
+pub struct UiDocument {
+    /// The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write.
+    pub document: serde_json::Map<String, serde_json::Value>,
 }
 
-impl Validate for UiChoice {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.value;
-        check::length(v, None, Some(16384), &format!("{at}/value"))?;
-
+impl Validate for UiDocument {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

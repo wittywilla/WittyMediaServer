@@ -571,6 +571,16 @@ impl Core {
         read.await
     }
 
+    /// How many sign-ins have crossed the internet without encryption and haven't ended.
+    pub async fn plain_sessions(&self) -> Result<u32, Error> {
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT count(*) FROM sessions WHERE plain_away = 1 AND expires_at > ?1";
+            Ok::<_, Error>(c.query_row(sql, [now], |r| r.get::<_, u32>(0))?)
+        });
+        read.await
+    }
+
     /// Signs out every sign-in whose token crossed the internet without encryption, and says how many it ended.
     pub async fn end_plain_away(&self, viewer: &Viewer) -> Result<usize, Error> {
         if !viewer.is_admin() {

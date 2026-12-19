@@ -71,13 +71,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["me", "corner"])?, Some(body)).await
     }
 
-    /// What the apps kept of this account's interface choices.
-    pub async fn get_my_ui(&self) -> Result<UiChoice, Error> {
+    /// What the apps kept of this account's interface choices, as one JSON object.
+    pub async fn get_my_ui(&self) -> Result<UiDocument, Error> {
         self.send(Method::GET, path(&["me", "ui"])?, None::<&()>).await
     }
 
-    /// Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it.
-    pub async fn set_my_ui(&self, body: &UiChoice) -> Result<UiChoice, Error> {
+    /// Keep the apps' interface choices for this account, replacing what was kept.
+    pub async fn set_my_ui(&self, body: &UiDocument) -> Result<UiDocument, Error> {
         self.send(Method::PUT, path(&["me", "ui"])?, Some(body)).await
     }
 

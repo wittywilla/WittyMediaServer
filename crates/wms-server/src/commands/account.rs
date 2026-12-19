@@ -147,6 +147,33 @@ pub fn forget_setup_code(folder: &std::path::Path) {
     }
 }
 
+/// Why a command that writes to the server's data can't run as this account, if it can't: it is root, and the files
+/// belong to someone else. What root writes (the database's journal files) would belong to root, and the server,
+/// which runs as that someone, couldn't open them.
+fn owner_refusal(root: bool, owner: Option<u32>, folder: &std::path::Path) -> Option<String> {
+    let owner = owner.filter(|uid| root && *uid != 0)?;
+    let folder = folder.display();
+    Some(format!(
+        "The server's files belong to the account with number {owner}, and this is running as root, which would stop the server opening them. Run it as that account, for example: sudo -u '#{owner}' wittymediaserver <command> --data {folder}"
+    ))
+}
+
+/// Refuses to write to the data of a server that runs as another account, when this is root. Elsewhere there is
+/// nothing to check: Windows has no such account that can write files others can't open.
+pub fn data_owner_ok(folder: &std::path::Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        let root = rustix::process::getuid().is_root();
+        let owner = rustix::fs::stat(folder.join(wms_db::FILE)).ok().map(|s| s.st_uid);
+        if let Some(words) = owner_refusal(root, owner, folder) {
+            return Err(Error::Refused(words));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
+    Ok(())
+}
+
 /// `reset-password` on the terminal.
 pub async fn reset_password_here(db: Db, args: ResetPassword) -> Result<(), Error> {
     let stdin = std::io::stdin();
@@ -199,6 +226,15 @@ mod tests {
         let mut input = input.as_bytes();
         let done = reset_password(db.clone(), args, &mut input, &mut out, || Ok("typed password".into())).await;
         (done, String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn root_may_not_write_to_the_files_of_another_account() {
+        let folder = std::path::Path::new("/data");
+        assert!(owner_refusal(true, Some(1000), folder).is_some_and(|w| w.contains("1000") && w.contains("/data")));
+        assert!(owner_refusal(true, Some(0), folder).is_none(), "root's own");
+        assert!(owner_refusal(false, Some(1000), folder).is_none(), "not root");
+        assert!(owner_refusal(true, None, folder).is_none(), "no database to belong to anyone");
     }
 
     #[test]

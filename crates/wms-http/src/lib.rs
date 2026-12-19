@@ -251,6 +251,12 @@ impl Host for App {
             if let Err(error) = self.core.touch(viewer.session, &origin, streaming).await {
                 tracing::warn!(%error, "a sign-in's use couldn't be noted");
             }
+            // A sign-in used through the helper remembers which device it was used from.
+            if let Some(trust::DeviceKey(key)) = request.extensions.get::<trust::DeviceKey>()
+                && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
+            {
+                tracing::warn!(%error, "a device of a sign-in couldn't be noted");
+            }
         }
         let allowed = match (operation.auth, &viewer) {
             (Auth::Public, _) => true,

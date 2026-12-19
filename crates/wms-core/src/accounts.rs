@@ -339,10 +339,24 @@ impl Core {
         let display_name = display_name.map(|n| clean_name_within(&n, "/displayName", MAX_DISPLAY_NAME)).transpose()?;
         let viewer = viewer.clone();
         let write = self.inner.db.write(move |tx| {
-            let account = if id == viewer.account.id && viewer.account.role.is_adult() {
-                viewer.account
-            } else {
-                looked_after(tx, &viewer, id)?
+            // Whoever looks after the account may change anything. Anyone else changes only their own look, when their
+            // limits allow it, and the name they sign in with only when they're grown up: kids and guests keep the
+            // name they were given.
+            let account = match looked_after(tx, &viewer, id) {
+                Ok(account) => account,
+                Err(Error::NotFound) if id == viewer.account.id => {
+                    let mine = viewer.account.clone();
+                    if !viewer.limits.can(crate::Feature::EditProfile) {
+                        return Err(Error::NotAllowed("Your limits don't let you change your own name or picture."));
+                    }
+                    if !mine.role.is_adult() && mine.name != name {
+                        return Err(Error::NotAllowed(
+                            "The names of this profile are looked after by the adults of this server.",
+                        ));
+                    }
+                    mine
+                }
+                Err(other) => return Err(other),
             };
             let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE name_key = ?1 AND id <> ?2)";
             if tx.query_row(sql, params![name_key(&name), id], |r| r.get(0))? {
@@ -392,28 +406,49 @@ impl Core {
         Ok(account)
     }
 
-    /// What the apps keep of the signed-in account's interface choices. Empty until they keep something.
-    pub async fn my_ui(&self, viewer: &Viewer) -> Result<String, Error> {
+    /// What the apps keep of the signed-in account's interface choices: one JSON object, empty until they keep
+    /// something.
+    pub async fn my_ui(&self, viewer: &Viewer) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
         let id = viewer.account.id;
         let read = self.inner.db.read(move |c| {
             Ok::<String, Error>(c.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?)
         });
-        read.await
+        Ok(serde_json::from_str(&read.await?).unwrap_or_default())
     }
 
-    /// Keeps the apps' interface choices for the signed-in account, as given. The server doesn't read them.
-    pub async fn set_my_ui(&self, viewer: &Viewer, ui: String) -> Result<(), Error> {
-        if ui.len() > MAX_UI {
-            return Err(Error::invalid("/value", "That is more than 16 KB."));
+    /// Keeps the apps' interface choices for the signed-in account in place of what was kept. The server doesn't read
+    /// them, except that the keys it writes through operations of their own (`sdui`, `modules` and `themePersonal`)
+    /// are left as they are, so an app writing back what it read a moment ago can't undo what another device just
+    /// saved there, or set them unchecked. Says what is kept now.
+    pub async fn set_my_ui(
+        &self,
+        viewer: &Viewer,
+        mut ui: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
+        const OWNED: [&str; 3] = ["sdui", "modules", "themePersonal"];
+        let too_big = || Error::invalid("/document", "That is more than 16 KB.");
+        for key in OWNED {
+            ui.remove(key);
+        }
+        if serde_json::to_string(&ui).map_err(|_| too_big())?.len() > MAX_UI {
+            return Err(too_big());
         }
         let id = viewer.account.id;
         let write = self.inner.db.write(move |tx| {
-            tx.execute("UPDATE accounts SET ui = ?1 WHERE id = ?2", params![ui, id])?;
-            Ok::<_, Error>(())
+            let kept: String = tx.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?;
+            let mut kept: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&kept).unwrap_or_default();
+            for key in OWNED {
+                if let Some(own) = kept.remove(key) {
+                    ui.insert(key.into(), own);
+                }
+            }
+            let text = serde_json::to_string(&ui).map_err(|e| Error::Kept(e.to_string()))?;
+            tx.execute("UPDATE accounts SET ui = ?1 WHERE id = ?2", params![text, id])?;
+            Ok::<_, Error>(ui)
         });
-        write.await?;
+        let ui = write.await?;
         self.account_changed(id);
-        Ok(())
+        Ok(ui)
     }
 
     /// Takes the password away from a kids' or guest account this person looks after, so that it signs in with a tap

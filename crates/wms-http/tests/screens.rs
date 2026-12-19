@@ -109,7 +109,8 @@ async fn a_page_is_arranged_for_me_and_for_everyone_and_put_back() {
     assert_eq!((kept["hidden"][0].as_str(), kept["pinned"][0].as_str()), (Some("foryou"), Some("nextup")));
     let (_, _, home) = server.json("/api/v2/screens/home", &auth, WEB).await;
     let home: serde_json::Value = serde_json::from_str(&home).unwrap();
-    let hidden = home["personal"]["sections"].as_array().unwrap().iter().any(|s| s["id"] == "foryou" && s["hidden"] == true);
+    let hidden =
+        home["personal"]["sections"].as_array().unwrap().iter().any(|s| s["id"] == "foryou" && s["hidden"] == true);
     assert!(hidden, "{home}");
 
     let wrong = r#"{"personal":{"hidden":["not an id!"]}}"#;

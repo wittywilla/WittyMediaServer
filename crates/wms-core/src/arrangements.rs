@@ -33,7 +33,7 @@ impl Core {
             .optional()
             .map_err(Error::from)
         });
-        Ok(read.await?)
+        read.await
     }
 
     /// The arrangement a page is drawn with for this person: their own, or else everyone's.
@@ -49,11 +49,17 @@ impl Core {
             .optional()
             .map_err(Error::from)
         });
-        Ok(read.await?)
+        read.await
     }
 
     /// Keeps an arrangement the caller checked, in place of what was kept. Tells the person's devices, or everyone's.
-    pub async fn arrange(&self, viewer: &Viewer, page: &str, whose: ArrangedFor, personal: String) -> Result<(), Error> {
+    pub async fn arrange(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        whose: ArrangedFor,
+        personal: String,
+    ) -> Result<(), Error> {
         allowed(viewer, whose)?;
         if personal.len() > MOST {
             return Err(Error::Invalid { field: "/personal".into(), message: "is too long".into() });
@@ -64,9 +70,10 @@ impl Core {
                 "DELETE FROM arrangements WHERE ifnull(account_id, 0) = ifnull(?1, 0) AND page = ?2",
                 params![owner, page],
             )?;
-            tx.execute("INSERT INTO arrangements (account_id, page, personal) VALUES (?1, ?2, ?3)", params![
-                owner, page, personal
-            ])?;
+            tx.execute(
+                "INSERT INTO arrangements (account_id, page, personal) VALUES (?1, ?2, ?3)",
+                params![owner, page, personal],
+            )?;
             Ok::<_, Error>(())
         });
         write.await?;

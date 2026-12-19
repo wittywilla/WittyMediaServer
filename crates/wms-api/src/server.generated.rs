@@ -622,7 +622,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -630,7 +630,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -638,7 +638,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -646,7 +646,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -654,7 +654,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -662,7 +662,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -1125,10 +1125,7 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         screen_id: String,
         query: GetPagePersonalQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, screen_id, query);
-        async { Err(rt::Problem::planned("getPagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
     fn save_page_personal(
         &self,
@@ -1136,48 +1133,33 @@ pub trait ScreensApi: Host {
         screen_id: String,
         query: SavePagePersonalQuery,
         body: PersonalChange,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, screen_id, query, body);
-        async { Err(rt::Problem::planned("savePagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Put a page back as it was, for me or (an administrator) for everyone.
     fn reset_page_personal(
         &self,
         ctx: Self::Ctx,
         screen_id: String,
         query: ResetPagePersonalQuery,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, screen_id, query);
-        async { Err(rt::Problem::planned("resetPagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
     fn get_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: GetMenuPersonalQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, query);
-        async { Err(rt::Problem::planned("getMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Arrange the main menu. Only what the menu allows is kept.
     fn save_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: SaveMenuPersonalQuery,
         body: PersonalChange,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, query, body);
-        async { Err(rt::Problem::planned("saveMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Put the main menu back as it was, for me or (an administrator) for everyone.
     fn reset_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: ResetMenuPersonalQuery,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, query);
-        async { Err(rt::Problem::planned("resetMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
     fn choose_look(&self, ctx: Self::Ctx, body: LookChoice) -> impl Future<Output = Outcome<()>> + Send {
         let _ = (ctx, body);

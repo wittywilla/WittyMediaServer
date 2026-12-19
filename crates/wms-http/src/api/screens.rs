@@ -13,9 +13,9 @@ use witty_client_api::types::{
     ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
     ScreenRequest,
 };
-use wms_core::ArrangedFor;
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};
+use wms_core::ArrangedFor;
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
 
 use crate::api::problem;
@@ -32,7 +32,12 @@ impl ScreensApi for App {
         Ok(answer(&caller, menu).into())
     }
 
-    async fn get_page_personal(&self, caller: Caller, screen_id: String, query: GetPagePersonalQuery) -> Outcome<Response> {
+    async fn get_page_personal(
+        &self,
+        caller: Caller,
+        screen_id: String,
+        query: GetPagePersonalQuery,
+    ) -> Outcome<Response> {
         self.arrangement(&caller, &screen_id, query.r#for).await
     }
 
@@ -49,7 +54,12 @@ impl ScreensApi for App {
         Ok(().into())
     }
 
-    async fn reset_page_personal(&self, caller: Caller, screen_id: String, query: ResetPagePersonalQuery) -> Outcome<()> {
+    async fn reset_page_personal(
+        &self,
+        caller: Caller,
+        screen_id: String,
+        query: ResetPagePersonalQuery,
+    ) -> Outcome<()> {
         let page = page_id(&screen_id)?;
         self.core.put_back(caller.viewer()?, page, whose(query.r#for)).await.map_err(problem)?;
         Ok(().into())
@@ -59,7 +69,12 @@ impl ScreensApi for App {
         self.arrangement(&caller, MENU_PAGE, query.r#for).await
     }
 
-    async fn save_menu_personal(&self, caller: Caller, query: SaveMenuPersonalQuery, body: PersonalChange) -> Outcome<()> {
+    async fn save_menu_personal(
+        &self,
+        caller: Caller,
+        query: SaveMenuPersonalQuery,
+        body: PersonalChange,
+    ) -> Outcome<()> {
         let viewer = caller.viewer()?;
         self.screens.arrange(viewer, MENU_PAGE, whose(query.r#for), body.personal).await.map_err(screen_problem)?;
         Ok(().into())
@@ -215,8 +230,9 @@ fn screen_problem(error: Error) -> Problem {
 
 fn whose(of: PersonalFor) -> ArrangedFor {
     match of {
-        PersonalFor::Me => ArrangedFor::Me,
         PersonalFor::Everyone => ArrangedFor::Everyone,
+        // The contract's check lets only the two words through.
+        _ => ArrangedFor::Me,
     }
 }
 

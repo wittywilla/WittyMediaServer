@@ -414,7 +414,11 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
-These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+**Budgets warn; they don't veto features (2026-12-19).** Idle memory, idle processor and the processor with devices
+listening fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
+warns, and the pull request whose feature needs more raises the budget in budgets.json with a one-line reason. Nothing
+is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, thin LTO, one
+codegen unit), not size.
 
 **The program size is measured, not limited (2026-12-19).** The owner: "the whole server can be bigger than 18mb. I
 never told you to set that target." What counts on a low-end machine is memory and processor, and those budgets stay

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Measures the Rust server against its budgets (budgets.json beside this file), and fails when one is broken.
+"""Measures the Rust server against its budgets (budgets.json beside this file).
+
+Idling well costs no feature, so the idle budgets fail the build. The rest are alarms: going over one warns, and the
+pull request that needs more raises the budget with a reason. No feature is dropped, shrunk or put off to fit a number
+(the owner, 2026-12-19).
 
   cargo build --release -p wms-server
   python3 scripts/rust/budgets.py target/release/wittymediaserver
@@ -73,6 +77,9 @@ def call(connection, method, path, body=None, token=None):
     return answer.status, answer.read()
 
 
+# The budgets that fail a build: an idle server uses next to no memory and no processor.
+FAILING = {"idleMB", "idleCpuPercent", "listeningCpuPercent"}
+
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
@@ -142,13 +149,18 @@ def main():
             assert server.wait(20) == 0, "the server didn't stop cleanly"
 
     print(f"{'size':7}{'programMB':16}{size:10.2f}  measured, not limited")
-    broken = [name for name, limit in budgets.items() if found[name] > limit]
+    over = [name for name, limit in budgets.items() if found[name] > limit]
+    broken = [name for name in over if name in FAILING]
     for name, limit in budgets.items():
-        print(f"{'BROKEN' if name in broken else 'ok':7}{name:16}{found[name]:10.2f}  budget {limit}")
+        said = "BROKEN" if name in broken else "OVER" if name in over else "ok"
+        print(f"{said:7}{name:16}{found[name]:10.2f}  budget {limit}")
+        if name in over and name not in broken:
+            print(f"::warning::{name} is {found[name]:.2f}, over its budget of {limit}: raise it in budgets.json, with why")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
             f.write("| Budget | Measured | Limit |\n|---|---|---|\n")
-            f.writelines(f"| {'❌ ' if n in broken else ''}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
+            mark = lambda n: "❌ " if n in broken else "⚠️ " if n in over else ""
+            f.writelines(f"| {mark(n)}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
             f.write(f"| program size (MB) | {size:.2f} | measured, not limited |\n")
     sys.exit(bool(broken))
 

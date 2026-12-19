@@ -61,7 +61,7 @@ witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/Wit
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
 base64 = "0.22"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 bytes = "1"
@@ -71,7 +71,7 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 encoding_rs = "0.8"
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
-flate2 = "1"
+flate2 = { version = "1", features = ["zlib-rs"] }  # zlib-rs: the fastest deflate, in Rust
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 # Reads and writes pictures. Only the four formats a poster comes in, and none of the rest (no threads, no colour tables).
@@ -82,8 +82,8 @@ http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
 instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
-hyper = { version = "1", features = ["http1", "server"] }
-hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "http2", "server", "server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
 mimalloc = { version = "0.1", default-features = false }
@@ -126,28 +126,15 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
-# Optimised for size: it has to fit a small PC (scripts/rust/budgets.json). Measured on the library's build, "z" is
-# about 30% smaller than 3 and uses less memory, with requests still well within the p95 budget. The crates where speed
-# shows are optimised for speed below, each kept only while the budgets job shows it pays.
-opt-level = "z"
-# Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
-lto = "fat"
+# Optimised for speed: what a low-end PC feels is processor and memory, not a few megabytes of disk (the owner,
+# 2026-12-19; size is measured, not limited). Thin LTO across the crates with one codegen unit each gets most of fat
+# LTO's speed for a much shorter release build.
+opt-level = 3
+lto = "thin"
 codegen-units = 1
-# Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
-# (scripts/rust/budgets.json).
+# Without the symbol table, which nothing reads at run time; a panic still says its file and line. Panics unwind (no
+# panic = "abort"): the doctor's checks, storage jobs and picture work catch them and carry on.
 strip = "symbols"
-
-# Signing in hashes passwords on purpose slowly; sessions and backups hash and encrypt; SQLite runs every query.
-[profile.release.package.argon2]
-opt-level = 3
-[profile.release.package.blake2]
-opt-level = 3
-[profile.release.package.chacha20poly1305]
-opt-level = 3
-[profile.release.package.sha2]
-opt-level = 3
-[profile.release.package.libsqlite3-sys]
-opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

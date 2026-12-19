@@ -245,8 +245,11 @@ least somewhat implemented. 0.10.x adds two rows to it:
    Every part has a memory and CPU budget, measured in CI on a low-end reference profile (a few cores, little RAM,
    no GPU, a slow disk). Idle costs next to nothing: modules start on demand and stop when idle. Work streams
    instead of loading whole files, buffers are bounded, and caches have limits. Heavy work (transcoding, scanning)
-   degrades gracefully instead of failing. A change that breaks a budget doesn't merge. The program's file size is
-   measured and shown, not limited (the owner, 2026-12-19): memory and processor are what a low-end machine feels.
+   degrades gracefully instead of failing. **Budgets warn; they don't veto features** (the owner, 2026-12-19: "I still
+   want it to run WELL on low end hardware, but not at the deterement of what I'm attempting to accomplish"). Idling
+   well costs nothing, so idle memory and idle processor fail a build. Busy memory, processor and answer times are
+   alarms: a pull request whose feature needs more raises the budget with a one-line reason and keeps the feature.
+   Nobody drops, shrinks or puts off a feature to fit a number. The program's file size is measured, not limited.
 8. **No copyrighted names** of media, products or brands in code, docs, commits, pull requests or fixtures.
 9. **Licences:** the server and modules AGPL-3.0-or-later, client apps GPL-3.0-or-later, third-party licences
    shown.

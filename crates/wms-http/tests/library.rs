@@ -11,6 +11,7 @@ use bytes::Bytes;
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
 
+#[track_caller]
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     match result {
         Err(Error::Problem(problem)) => problem.code,

@@ -267,16 +267,15 @@ impl Call {
     }
 
     /// A body of bytes of one of these types, read as it comes, within the operation's limit and time.
-    pub async fn upload(self, types: &[&str]) -> Result<Upload, Problem> {
+    pub async fn upload(mut self, types: &[&str]) -> Result<Upload, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
         if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
-            return Err(Problem::new(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "wrong_type",
-                "This kind of file isn't taken here",
-            )
-            .detail(format!("Send one of: {}.", types.join(", "))));
+            let problem =
+                Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
+                    .detail(format!("Send one of: {}.", types.join(", ")));
+            self.drain().await;
+            return Err(problem);
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
@@ -294,11 +293,13 @@ impl Call {
 
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
     #[inline(never)]
-    async fn read_json(self) -> Result<axum::body::Bytes, Problem> {
+    async fn read_json(mut self) -> Result<axum::body::Bytes, Problem> {
         // Anything but JSON is refused: a form on another site can send text, but not this type.
         if self.content_type() != "application/json" {
-            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
-                .detail("The Content-Type must be application/json."));
+            let problem = Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
+                .detail("The Content-Type must be application/json.");
+            self.drain().await;
+            return Err(problem);
         }
         self.read().await
     }
@@ -307,6 +308,22 @@ impl Call {
     fn content_type(&self) -> String {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
+    }
+
+    /// Reads and drops what a refused request has sent, a little of it. An answer given while the sender is still
+    /// sending ends the connection with unread data in it, and some systems (Windows) then reset it, which throws
+    /// away the answer before the sender has read it. Only so much and so long: a body that goes on is cut off.
+    async fn drain(&mut self) {
+        let mut left = 1usize << 20;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            while let Some(Ok(frame)) = self.body.frame().await {
+                left = left.saturating_sub(frame.into_data().map_or(0, |d| d.len()));
+                if left == 0 {
+                    break;
+                }
+            }
+        })
+        .await;
     }
 
     /// The whole body, within the operation's limit and time.

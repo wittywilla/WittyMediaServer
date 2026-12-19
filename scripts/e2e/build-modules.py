@@ -113,7 +113,7 @@ def sdk_rev(folder):
 
 
 def bump(pins):
-    """Every pin to its branch's head. The disc maker follows WittyDVD."""
+    """Every pin to its branch's head. The disc makers follow WittyDVD and WittyBluray."""
     for m in pins["modules"]:
         if not m.get("branch"):
             continue
@@ -136,9 +136,12 @@ def bump(pins):
             print(f"preview {b['branch']}: {b['rev'][:9]} -> {line.split()[0][:9]}")
             b["rev"] = line.split()[0]
     (HERE / "preview.json").write_text(json.dumps(preview, indent=2) + "\n")
-    dvd = next(m for m in pins["modules"] if m["id"] == "wittydvd")
     cargo = HERE / "disc-maker" / "Cargo.toml"
-    cargo.write_text(re.sub(r'(WittyDVD", rev = ")[0-9a-f]+', rf"\g<1>{dvd['rev']}", cargo.read_text()))
+    text = cargo.read_text()
+    for mid, repo in (("wittydvd", "WittyDVD"), ("wittybluray", "WittyBluray")):
+        rev = next(m for m in pins["modules"] if m["id"] == mid)["rev"]
+        text = re.sub(rf'({repo}", rev = ")[0-9a-f]+', rf"\g<1>{rev}", text)
+    cargo.write_text(text)
 
 
 def main():
@@ -166,9 +169,16 @@ def main():
     tools.mkdir(parents=True, exist_ok=True)
     sdk = pins["sdk"]
     witty = pathlib.Path(a.witty) if a.witty else witty_cli(sdk["repo"], sdk["rev"], tools)
-    key = out / "e2e-key.pem"
-    if not key.exists():
-        run([str(witty), "keygen", str(key)])
+    keys = {}
+
+    def key_for(cli, rev):
+        """A key made by this CLI, so it is in the form this SDK reads (newer SDKs refuse the old PEM form, WM6007).
+        Every key is made for this run only."""
+        if rev not in keys:
+            keys[rev] = out / f"e2e-key-{rev[:12]}"
+            if not keys[rev].exists():
+                run([str(cli), "keygen", str(keys[rev])])
+        return keys[rev]
 
     result = {"built": [], "failed": [], "pending": [], "witty": pins["sdk"]["rev"]}
     logs = out / "logs"
@@ -199,6 +209,7 @@ def main():
                 rev_sdk = sdk_rev(folder) or sdk["rev"]
                 cli = witty if rev_sdk == sdk["rev"] else witty_cli(sdk["repo"], rev_sdk, tools, log, folder, env)
                 # From the module's folder, so the CLI sees the module's own toolchain.
+                key = key_for(cli, rev_sdk)
                 said = run([str(cli), "-C", str(folder), "--json", "pack", "--key", str(key)], cwd=folder, env=env,
                            log=log)
                 made = json.loads(said)["packages"]
@@ -219,9 +230,9 @@ def main():
             env = dict(os.environ)
             env.setdefault("CARGO_TARGET_DIR", str(out / ".target" / "disc-maker"))
             run(["cargo", "build", "--release", "--quiet"], cwd=HERE / "disc-maker", env=env)
-            shutil.copy(pathlib.Path(env["CARGO_TARGET_DIR"]) / "release" / f"e2e-disc-maker{EXE}",
-                        out / f"e2e-disc-maker{EXE}")
-            result["discMaker"] = f"e2e-disc-maker{EXE}"
+            for key, name in (("discMaker", "e2e-disc-maker"), ("blurayMaker", "e2e-bluray-maker")):
+                shutil.copy(pathlib.Path(env["CARGO_TARGET_DIR"]) / "release" / f"{name}{EXE}", out / f"{name}{EXE}")
+                result[key] = f"{name}{EXE}"
         except Exception as e:  # noqa: BLE001
             print(f"disc maker: FAILED ({e})", flush=True)
 

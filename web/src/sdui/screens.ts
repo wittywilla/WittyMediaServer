@@ -29,6 +29,30 @@ export interface Document {
   meta?: Meta;
 }
 
+/** What an app does when a node is activated. */
+export interface Action {
+  /** navigate, play, native, external, back or command. */
+  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command';
+  /** The route (navigate) or the app's own screen (native). */
+  to?: string;
+  /** The title to play, or to act on. */
+  item?: string;
+  /** The web address (external). */
+  url?: string;
+  /** The command. */
+  op?: string;
+  /** More values, by kind: {"resume": true} for play; {"text"} for copy; {"filename"} for download; {"name", "accept", "maxMb"} for upload, whose `name` is its name on its screen (the app sends the file to the server's uploads route with `action=<screen>/<name>`). */
+  params?: Record<string, unknown>;
+  /** "layer" shows the place over the screen. */
+  as?: string;
+  /** A question asked before it is carried out. */
+  confirm?: string;
+  /** password or passwordAndCode: the person's password, and their sign-in code, are asked for first and sent as `params.confirm` {password, code}. */
+  reauth?: string;
+  /** What someone must type before it can be carried out, such as the server's name. */
+  phrase?: string;
+}
+
 /** Which page a document is. */
 export interface PageInfo {
   /** The page's ID. */
@@ -57,7 +81,7 @@ export interface NodeBase {
   id: string;
   /** What is in it, in display order. */
   children?: Node[];
-  /** What activating it does. */
+  /** What activating it does. Boxed: a node keeps its size small whether it has one or not. */
   action?: Action;
   /** Its place in the focus order. */
   focus?: Focus;
@@ -113,26 +137,6 @@ export type Node =
   | NodeOf<'QR'>
   | NodeOf<'NativeView'>
   | NodeOf<'Frame'>;
-
-/** What an app does when a node is activated. */
-export interface Action {
-  /** navigate, play, native, external, back or command. */
-  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command';
-  /** The route (navigate) or the app's own screen (native). */
-  to?: string;
-  /** The title to play, or to act on. */
-  item?: string;
-  /** The web address (external). */
-  url?: string;
-  /** The command. */
-  op?: string;
-  /** More values, by kind: {"resume": true} for play. */
-  params?: Record<string, unknown>;
-  /** "layer" shows the place over the screen. */
-  as?: string;
-  /** A question asked before it is carried out. */
-  confirm?: string;
-}
 
 /** A node's place in the focus order. */
 export interface Focus {
@@ -549,7 +553,7 @@ export interface CardProps {
   /** On next */
   next?: Programme;
   /** For tiles and chips without a picture. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Count */
   count?: number;
   /** Facts */
@@ -583,7 +587,7 @@ export interface TabProps {
   /** The tab's name. */
   label?: string;
   /** One of the built-in icons. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Shown now */
   selected?: boolean;
 }
@@ -774,6 +778,10 @@ export interface TrackListProps {
   showDuration?: boolean;
   /** Made by the server: how many discs the songs are on, when more than one. Head each disc's songs with "Disc <n>" (its tracks' disc prop); numbers start at 1 on each. */
   discs?: number;
+  /** A tick box above the tracks, for all of them: ticked when every track with a tick box is, mixed when some are. Pressing it runs this; the app decides what it does (tick every track, or none when all are). */
+  tickAll?: Action;
+  /** What the list's tick box says and is read as, such as "Copy every track". Else "Select every track". */
+  tickAllLabel?: string;
   /** Tracks */
   count?: number;
   /** Length in seconds */
@@ -824,6 +832,18 @@ export interface TrackProps {
   disc?: number;
   /** The song's own artist when it isn't the album's (a guest, a compilation): shown under the title whatever showArtist says. */
   credit?: string;
+  /** It is the one playing: a playing mark where its number is. */
+  playing?: boolean;
+  /** A short result after its length: "Done", "40%", "3 bad sectors". */
+  note?: string;
+  /** Sent, true or false, for a track with a tick box at its start, which is a stop of its own. */
+  checked?: boolean;
+  /** What pressing the tick box does, or Space while it has the focus. */
+  toggle?: Action;
+  /** What the tick box is read as, such as "Copy track 3, Title". Else "Select track 3, Title". */
+  tickLabel?: string;
+  /** What F2 does while the row has the focus. */
+  rename?: Action;
 }
 
 /** One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick). */
@@ -835,7 +855,7 @@ export interface BannerProps {
   /** Picture */
   image?: Picture;
   /** One of the built-in icons. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Style */
   style?: 'promo' | 'compact';
   /** The button's label. */
@@ -873,7 +893,7 @@ export interface NoticeProps {
   /** Text */
   text?: string;
   /** One of the built-in icons. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Button */
   buttonLabel?: string;
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -941,7 +961,7 @@ export interface ButtonProps {
   /** Label */
   label?: string;
   /** One of the built-in icons. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Look */
   variant?: 'primary' | 'secondary' | 'ghost';
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -1017,7 +1037,7 @@ export interface ListItemProps {
   /** Subtitle */
   subtitle?: string;
   /** One of the built-in icons. */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Text at the end */
   trailing?: string;
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -1190,10 +1210,10 @@ export interface LegendKey {
   label: string;
 }
 
-/** The control a list row carries: a switch, a select, a field or a slider. */
+/** The control a list row carries: a switch, a select, a field, a secret (a password or a pin, always masked), a slider, a check, a radio, a path or a colour. */
 export interface Control {
   /** Kind */
-  type: 'switch' | 'select' | 'field' | 'slider';
+  type: 'switch' | 'select' | 'field' | 'secret' | 'slider' | 'check' | 'radio' | 'path' | 'colour';
   /** Name inside its Form */
   name?: string;
   /** Value: bool, string or number by kind */
@@ -1214,8 +1234,14 @@ export interface Control {
   maxLength?: number;
   /** Field takes lines */
   multiline?: boolean;
-  /** Field input */
-  input?: 'text' | 'number' | 'url' | 'search';
+  /** A field's kind of text; a secret's kind: password (the default) or pin. */
+  input?: 'text' | 'number' | 'url' | 'search' | 'email' | 'time' | 'date' | 'password' | 'pin';
+  /** Fill-in hint: current-password, new-password or one-time-code */
+  autocomplete?: 'current-password' | 'new-password' | 'one-time-code';
+  /** A secret is stored */
+  hasValue?: boolean;
+  /** A secret may be shown while typed */
+  reveal?: boolean;
   /** Dimmed and out of focus */
   disabled?: boolean;
   /** Why it is disabled */
@@ -1239,7 +1265,7 @@ export interface ActionButton {
   /** Words */
   label: string;
   /** Icon */
-  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'close' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'expand' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'signout' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** The controller key it is drawn with */
   glyph?: 'a' | 'b' | 'x' | 'y';
   /** The main button */
@@ -1527,6 +1553,10 @@ export interface EnumOption {
   value: string;
   /** What is shown. */
   label: string;
+  /** A line under it, saying more. */
+  hint?: string;
+  /** It can't be chosen now. */
+  disabled?: boolean;
 }
 
 /** One required value as an app is told it. */
@@ -1539,6 +1569,26 @@ export interface RequiredPart {
   by?: string;
   /** When, RFC 3339. */
   at?: string;
+}
+
+/** What a command answers. An app does what it says, in this order: shows `errors` by their controls and stops there; sets controls (`set`); swaps nodes (`replace`); asks for the page or sections again (`refresh`); runs `go`; closes the layer (`close`); shows `message`. */
+export interface Answer {
+  /** What is wrong, by the name of the control it is about. */
+  errors?: Record<string, string>;
+  /** Values for the controls of the page under it, by name: a picker's choice. */
+  set?: Record<string, unknown>;
+  /** Nodes that take the place of the page's nodes with the same IDs. */
+  replace?: Node[];
+  /** true: the whole page again; a list of section IDs: those again. */
+  refresh?: unknown;
+  /** What to do next: a follow-up form, as a layer. */
+  go?: Action;
+  /** Closes the layer it was asked from. */
+  close?: boolean;
+  /** A short note shown for a moment: "Saved". */
+  message?: string;
+  /** The note's tone: info, success, warning or error. */
+  tone?: string;
 }
 
 /** What one profile changed about one page for itself. */

@@ -5,7 +5,6 @@
 //! shifting timing, and a small cache for warming conversions in the background.
 
 mod cache;
-mod codepages;
 mod convert;
 mod find;
 mod lang;

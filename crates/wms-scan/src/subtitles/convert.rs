@@ -655,16 +655,19 @@ mod tests {
         )
         .expect("converts");
         assert!(cz.contains("Příšerná želva"), "{cz}");
-        // Windows-1251.
-        let ru =
-            convert_as("srt", b"1\n00:00:01,000 --> 00:00:02,000\n\xCF\xF0\xE8\xE2\xE5\xF2\n", Some("windows-1251"))
-                .expect("converts");
-        assert!(ru.contains("Привет"), "{ru}");
+        // Shift_JIS.
+        let ja = convert_as(
+            "srt",
+            b"1\n00:00:01,000 --> 00:00:02,000\n\x82\xB1\x82\xF1\x82\xC9\x82\xBF\x82\xCD\n",
+            Some("shift_jis"),
+        )
+        .expect("converts");
+        assert!(ja.contains("こんにちは"), "{ja}");
         // A TTML file that declares its own charset needs no hint.
-        let mut x = b"<?xml version=\"1.0\" encoding=\"windows-1251\"?><tt><body><p begin=\"1s\" end=\"2s\">".to_vec();
-        x.extend(b"\xCF\xF0\xE8");
+        let mut x = b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><tt><body><p begin=\"1s\" end=\"2s\">".to_vec();
+        x.extend(b"\x82\xB1\x82\xF1");
         x.extend(b"</p></body></tt>");
-        assert!(convert("ttml", &x).expect("converts").contains("При"));
+        assert!(convert("ttml", &x).expect("converts").contains("こん"));
     }
 
     #[test]

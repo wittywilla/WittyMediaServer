@@ -135,6 +135,7 @@ impl App {
     /// not a reason to refuse the change.
     pub(super) async fn scan_after_change(&self, library: i64) {
         let Ok(scan) = self.scan() else { return };
+        scan.rewatch();
         if let Err(error) = scan.scanner.start(library, lib::ScanMode::Changes).await {
             tracing::warn!(%error, library, "the scan of a changed library couldn't be started");
         }
@@ -155,6 +156,36 @@ impl App {
         // What an NFO said is taken out or brought back by reading every file again.
         scan.scanner.start(id, lib::ScanMode::Full).await.map_err(library_problem)?;
         Ok(())
+    }
+
+    /// Whether a library's folders are watched, and if not, why (LIB-008).
+    pub(super) async fn watch_of(&self, library: &str) -> Result<api::WatchStatus, Problem> {
+        let id = number(library)?;
+        let on = self.library.switches(id).await.map_err(library_problem)?.watch;
+        let state = self.scan()?.watch.state(id);
+        let (word, folders) = match &state {
+            lib::WatchState::Watching { folders } => {
+                (api::WatchState::Watching, Some(i64::try_from(*folders).unwrap_or(i64::MAX)))
+            }
+            lib::WatchState::Off => (api::WatchState::Off, None),
+            lib::WatchState::Periodic(_) => (api::WatchState::Periodic, None),
+        };
+        Ok(api::WatchStatus { watch: on, state: word, folders, reason: state.reason() })
+    }
+
+    /// Turns watching a library's folders on or off, and says how it is now.
+    pub(super) async fn choose_watch(&self, library: &str, on: bool) -> Result<api::WatchStatus, Problem> {
+        let id = number(library)?;
+        self.library.set_switch(id, "watch", on).await.map_err(library_problem)?;
+        self.scan()?.watch.refresh().await.map_err(library_problem)?;
+        self.watch_of(library).await
+    }
+
+    /// Sets the watches up again once a library is gone.
+    pub(super) fn library_gone(&self) {
+        if let Ok(scan) = self.scan() {
+            scan.rewatch();
+        }
     }
 
     pub(super) async fn choose_read_only(&self, library: &str, read_only: bool) -> Result<(), Problem> {

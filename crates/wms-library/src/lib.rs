@@ -19,6 +19,7 @@ mod progress;
 mod rules;
 mod scan;
 mod search;
+mod watch;
 mod wittyinfo;
 mod wittyinfo_play;
 
@@ -50,10 +51,11 @@ pub use rules::TRY_FILES;
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
     Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
-    rescan_due,
+    Scanner, Scope, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title,
+    protection, rescan_due,
 };
 pub use search::fts_query;
+pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;

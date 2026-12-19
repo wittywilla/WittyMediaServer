@@ -31,4 +31,4 @@ pub use hooks::{NoHooks, ScanHooks};
 pub use job::Scanner;
 pub use modules::{ModuleFile, ModuleInfo, ModuleItem, ScanModules, own_scan};
 pub use schedule::{RESCAN_EVERY, rescan_due};
-pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Started, State, Status};
+pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Scope, Started, State, Status};

@@ -55,6 +55,7 @@ impl LibrariesApi for App {
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {
         self.core.delete_library(number(&library_id)?).await.map_err(problem)?;
+        self.library_gone();
         Ok(().into())
     }
 
@@ -319,6 +320,14 @@ impl LibrariesApi for App {
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
         self.choose_nfo(&library_id, body.r#use).await?;
         Ok(().into())
+    }
+
+    async fn get_library_watch(&self, _: Caller, library_id: String) -> Outcome<WatchStatus> {
+        Ok(self.watch_of(&library_id).await?.into())
+    }
+
+    async fn set_library_watch(&self, _: Caller, library_id: String, body: WatchChoice) -> Outcome<WatchStatus> {
+        Ok(self.choose_watch(&library_id, body.watch).await?.into())
     }
 
     async fn set_library_read_only(&self, _: Caller, library_id: String, body: ReadOnlyChoice) -> Outcome<()> {

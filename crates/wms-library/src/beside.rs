@@ -100,8 +100,7 @@ impl Library {
 
     async fn wrote(&self, path: &Path, module: &str) -> Result<bool, Error> {
         let (key, module) = (path.to_string_lossy().into_owned(), module.to_owned());
-        Ok(self
-            .db
+        self.db
             .read(move |c| {
                 Ok::<_, Error>(
                     c.query_row(
@@ -113,7 +112,7 @@ impl Library {
                     .is_some(),
                 )
             })
-            .await?)
+            .await
     }
 
     /// Writes a file beside an item. A new file is created; a file this module wrote is replaced; any other file that is

@@ -9008,6 +9008,10 @@ pub struct Playback {
     #[serde(rename = "aspectRatio")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aspect_ratio: Option<String>,
+    /// Louder or quieter by this much, in thousandths of a decibel, from the title's .wittyinfo. Left out when it says nothing.
+    #[serde(rename = "volumeMilliDb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_milli_db: Option<i32>,
     /// Intro, recap, credits and preview, from the title's stored markers. Empty when there are none.
     pub segments: Vec<PlaybackSegment>,
     /// `stereo3d`
@@ -9180,6 +9184,10 @@ pub struct PlaybackChapter {
     /// `title`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The moment to picture the chapter by: where a .wittyinfo says, else where it starts.
+    #[serde(rename = "thumbnailMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_ms: Option<i64>,
     /// The picture id of a still of the chapter, when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,

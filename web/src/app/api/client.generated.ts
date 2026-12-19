@@ -2361,6 +2361,8 @@ export interface Playback {
   filters?: PlaybackFilter[]
   /** The picture's shape, for a file that says it wrong, from its .wittyinfo. */
   aspectRatio?: string
+  /** Louder or quieter by this much, in thousandths of a decibel, from the title's .wittyinfo. Left out when it says nothing. */
+  volumeMilliDb?: number
   /** Intro, recap, credits and preview, from the title's stored markers. Empty when there are none. */
   segments: PlaybackSegment[]
   stereo3d?: Stereo3d
@@ -2391,6 +2393,8 @@ export interface PlaybackChapter {
   startMs: number
   endMs: number
   title?: string
+  /** The moment to picture the chapter by: where a .wittyinfo says, else where it starts. */
+  thumbnailMs?: number
   /** The picture id of a still of the chapter, when there is one. */
   picture?: string
 }

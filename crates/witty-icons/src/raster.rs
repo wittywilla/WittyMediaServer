@@ -5,7 +5,8 @@
 //! arithmetic: signed-area accumulation, in 9-bit fixed point up to 512 pixels across and in `f32` beyond. The same
 //! numbers in, the same pixels out.
 
-const ALMOST_65536: f32 = 65535.99488;
+/// `math.Float32bits(almost65536)` is `0x477fffff`.
+const ALMOST_65536: f32 = f32::from_bits(0x477f_ffff);
 const PHI: u32 = 9;
 const FX_ONE: i32 = 1 << PHI;
 const FX_ONE_AND_A_HALF: i32 = (1 << PHI) + (1 << (PHI - 1));
@@ -264,11 +265,25 @@ impl Rasterizer {
     fn mask16(&mut self) -> Vec<u32> {
         let mut out = vec![0_u32; self.w * self.h];
         if self.float_math {
-            let mut acc = 0.0_f32;
-            for (o, v) in out.iter_mut().zip(&self.buf_f32) {
-                acc += *v;
-                let a = acc.abs().min(1.0);
-                *o = (ALMOST_65536 * a) as u32;
+            let src = &self.buf_f32;
+            let mut offset = 0.0_f32;
+            let body = src.len() & !3;
+            for i in (0..body).step_by(4) {
+                // The SSE4.1 routine Go uses on amd64 adds each group of four as a prefix sum, so the float sums
+                // associate as it does: (s0, s0+s1, (s1+s2)+s0, (s2+s3)+(s0+s1)), then the carry.
+                let (s0, s1, s2, s3) = (src[i], src[i + 1], src[i + 2], src[i + 3]);
+                let x = [s0, s1 + s0, s2 + s1, s3 + s2];
+                let x = [x[0], x[1], x[2] + x[0], x[3] + x[1]];
+                let x = [x[0] + offset, x[1] + offset, x[2] + offset, x[3] + offset];
+                for k in 0..4 {
+                    out[i + k] = (ALMOST_65536 * x[k].abs().min(1.0)) as u32;
+                }
+                offset = x[3];
+            }
+            for i in body..src.len() {
+                let x = src[i] + offset;
+                offset = x;
+                out[i] = (ALMOST_65536 * x.abs().min(1.0)) as u32;
             }
         } else {
             let mut acc: i32 = 0;
@@ -291,15 +306,7 @@ impl Rasterizer {
     /// The coverage of every pixel as 8 bits, as Go's `Draw` onto an empty `image.Alpha` gives it.
     pub(crate) fn coverage8(&mut self) -> Vec<u8> {
         if self.float_math {
-            let mut out = vec![0_u8; self.w * self.h];
-            let mut acc = 0.0_f32;
-            for (o, v) in out.iter_mut().zip(&self.buf_f32) {
-                acc += *v;
-                let a = acc.abs().min(1.0);
-                let mask_a = (ALMOST_65536 * a) as u32;
-                *o = (mask_a >> 8) as u8;
-            }
-            out
+            self.mask16().into_iter().map(|m| (m >> 8) as u8).collect()
         } else {
             self.mask16().into_iter().map(|m| (m >> 8) as u8).collect()
         }

@@ -501,6 +501,22 @@ impl App {
 }
 
 impl PlaybackApi for App {
+    async fn get_canvas(&self, caller: Caller, item_id: String) -> Outcome<Canvas> {
+        self.canvas_info(caller, item_id).await
+    }
+
+    async fn make_canvas(&self, caller: Caller, item_id: String, body: CanvasRequest) -> Outcome<Task> {
+        self.canvas_make(caller, item_id, body).await
+    }
+
+    async fn delete_canvas(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        self.canvas_delete(caller, item_id).await
+    }
+
+    async fn get_canvas_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        self.canvas_file_answer(caller, item_id).await
+    }
+
     async fn start_playback(&self, caller: Caller, item_id: String, body: PlaybackRequest) -> Outcome<Playback> {
         let collection = body.collection.as_deref().map(number).transpose()?;
         let viewer = caller.viewer()?.clone();

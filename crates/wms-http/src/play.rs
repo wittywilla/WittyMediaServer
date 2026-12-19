@@ -37,18 +37,28 @@ pub struct Playback {
     pub hardware_encoders: Vec<String>,
     /// How the graphics chip is looked for, when hardware encoders are allowed.
     pub probe: wms_media::hw::ProbeOptions,
+    /// Where canvases are kept, once made.
+    pub canvas_dir: PathBuf,
 }
 
 impl Playback {
     /// Software encoding in `transcode_dir`, with at most `max_transcodes` conversions at once.
     pub fn new(tools: Tools, transcode_dir: PathBuf, max_transcodes: usize) -> Playback {
+        let canvas_dir = transcode_dir.with_file_name("canvases");
         Playback {
             tools,
             transcode_dir,
             max_transcodes,
             hardware_encoders: Vec::new(),
             probe: wms_media::hw::ProbeOptions::default(),
+            canvas_dir,
         }
+    }
+
+    /// Keeps canvases in `dir`.
+    #[must_use]
+    pub fn with_canvases(self, dir: PathBuf) -> Playback {
+        Playback { canvas_dir: dir, ..self }
     }
 
     /// Allows these hardware encoders, and looks for the chip as `probe` says.
@@ -67,6 +77,10 @@ pub(crate) struct Engine {
     /// The hardware encoders a conversion may use.
     pub hardware: Vec<String>,
     pub disc: Runner,
+    /// Where canvases are kept.
+    pub canvas_dir: PathBuf,
+    /// Canvases are made one at a time.
+    pub canvas_turn: tokio::sync::Semaphore,
 }
 
 impl std::fmt::Debug for Engine {
@@ -102,6 +116,8 @@ impl Engine {
             selector,
             hardware: p.hardware_encoders,
             disc,
+            canvas_dir: p.canvas_dir,
+            canvas_turn: tokio::sync::Semaphore::new(1),
         }
     }
 }

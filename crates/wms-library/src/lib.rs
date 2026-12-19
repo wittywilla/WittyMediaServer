@@ -125,6 +125,8 @@ pub struct Library {
     pub(crate) core: Core,
     /// What describing keeps between calls: this instance's progress and kept answers.
     pub(crate) state: std::sync::Arc<describe::State>,
+    /// Told when titles have been removed, so what is kept for them elsewhere can go too.
+    removed: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl Library {
@@ -133,7 +135,28 @@ impl Library {
         db.steps("library", STEPS).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state })
+        Ok(Library { db, core, state, removed: std::sync::Arc::default() })
+    }
+
+    /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.
+    pub fn removals(&self) -> std::sync::Arc<tokio::sync::Notify> {
+        self.removed.clone()
+    }
+
+    /// Which of these titles are still there.
+    pub async fn items_exist(&self, ids: Vec<i64>) -> Result<std::collections::HashSet<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let mut stmt = c.prepare("SELECT 1 FROM items WHERE id = ?1")?;
+                let mut alive = std::collections::HashSet::new();
+                for id in ids {
+                    if stmt.exists([id])? {
+                        alive.insert(id);
+                    }
+                }
+                Ok::<_, Error>(alive)
+            })
+            .await
     }
 
     /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with

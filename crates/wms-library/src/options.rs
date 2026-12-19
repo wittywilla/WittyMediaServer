@@ -115,6 +115,7 @@ impl Library {
             .await?;
         if let Some(library) = removed {
             self.core.tell(wms_core::Change::Items { library });
+            self.removed.notify_one();
         }
         Ok(removed.is_some())
     }

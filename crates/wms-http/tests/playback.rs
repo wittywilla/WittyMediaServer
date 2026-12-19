@@ -2022,3 +2022,141 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
         post(&server, &format!("/api/v2/items/{film}/playback"), token, &json!({ "device": device })).await;
     assert_ne!(again["positionMs"], 1000, "{again}");
 }
+
+// ---- canvases: a short looping clip cut from a title's own video ----
+
+/// Asks for a canvas and waits for its task to end; the task's final answer.
+async fn canvas_task(server: &Server, token: &str, item: i64, body: &Value) -> Value {
+    let (status, task) = post(server, &format!("/api/v2/items/{item}/canvas"), token, body).await;
+    assert_eq!(status, 201, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+    for _ in 0..600 {
+        let (_, _, text) = server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(token), None).await;
+        let task: Value = serde_json::from_str(&text).unwrap();
+        if task["state"] != "running" {
+            return task;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the canvas task never ended");
+}
+
+#[tokio::test]
+async fn a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let film_file = folder.path().join("long film.mp4");
+    make_film(&ff, &film_file, "320x180", "12", &[]);
+    let film = seed_film(&server, 12_000, &[&film_file]).await;
+    let canvas = format!("/api/v2/items/{film}/canvas");
+
+    let (status, _, text) = server.raw("GET", &canvas, Some(token), None).await;
+    assert_eq!(
+        (status.as_u16(), serde_json::from_str::<Value>(&text).unwrap()["available"].clone()),
+        (200, json!(false))
+    );
+    // A clip that doesn't fit inside the video, and a length that can't be made, are refused.
+    let (status, refused) = post(&server, &canvas, token, &json!({ "startMs": 11_000, "durationMs": 3000 })).await;
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("invalid")), "{refused}");
+    let (status, _) = post(&server, &canvas, token, &json!({ "durationMs": 500 })).await;
+    assert_eq!(status.as_u16(), 400);
+
+    let task = canvas_task(&server, token, film, &json!({ "startMs": 2000, "durationMs": 3000 })).await;
+    assert_eq!(task["state"], "done", "{task} {}", logged());
+    let (status, _, text) = server.raw("GET", &canvas, Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    let info: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(info["available"], true, "{info}");
+    // The length asked for, and small: the size of the picture it came from, never bigger.
+    let length = info["durationMs"].as_i64().unwrap();
+    assert!((2800..=3300).contains(&length), "{info}");
+    assert_eq!((info["width"].as_i64(), info["height"].as_i64()), (Some(320), Some(180)), "{info}");
+    let clip = server.data.join("canvases").join(format!("{film}.mp4"));
+    // It loops: the first and the last picture are the same size, and there is no sound.
+    let (first, last) = (folder.path().join("first.png"), folder.path().join("last.png"));
+    ffmpeg(&ff, &["-i", clip.to_str().unwrap(), "-frames:v", "1", first.to_str().unwrap()]);
+    ffmpeg(&ff, &["-sseof", "-0.2", "-i", clip.to_str().unwrap(), "-update", "1", last.to_str().unwrap()]);
+    assert_eq!(image::image_dimensions(&first).unwrap(), image::image_dimensions(&last).unwrap());
+    let probe = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().probe(&clip).await.unwrap();
+    assert_eq!(probe.audio().count(), 0, "a canvas has no sound");
+
+    // Served in pieces and kept by the device.
+    let url = info["url"].as_str().unwrap();
+    let (status, headers, body) =
+        server.bytes("GET", url, Some(token), &[("range", "bytes=0-9")], bytes::Bytes::new()).await;
+    assert_eq!((status.as_u16(), body.len()), (206, 10));
+    assert_eq!(headers["content-type"], "video/mp4");
+    let tag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, ..) = server.bytes("GET", url, Some(token), &[("if-none-match", &tag)], bytes::Bytes::new()).await;
+    assert_eq!(status.as_u16(), 304);
+
+    // It goes with its title.
+    server
+        .db
+        .write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM items WHERE id = ?1", [film])?))
+        .await
+        .unwrap();
+    server.library.removals().notify_one();
+    for _ in 0..100 {
+        if !clip.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!clip.exists(), "the canvas stays after its title is gone");
+}
+
+#[tokio::test]
+async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    // Big enough that cutting the most that can be asked for takes a while.
+    let film_file = folder.path().join("big film.mp4");
+    make_film(&ff, &film_file, "1920x1080", "24", &[]);
+    let film = seed_film(&server, 24_000, &[&film_file]).await;
+    let (status, task) = post(
+        &server,
+        &format!("/api/v2/items/{film}/canvas"),
+        token,
+        &json!({ "startMs": 1000, "durationMs": 15_000 }),
+    )
+    .await;
+    assert_eq!(status, 201, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+    let mut seen = None;
+    for _ in 0..300 {
+        let (_, _, text) = server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(token), None).await;
+        let task: Value = serde_json::from_str(&text).unwrap();
+        assert_ne!(task["state"], "failed", "{task} {}", logged());
+        if task["state"] != "running" {
+            break;
+        }
+        if task["percent"].as_i64().is_some_and(|p| p > 0) {
+            seen = task["percent"].as_i64();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(seen.is_some(), "it told how far it was");
+    let (status, ..) = server.raw("POST", &format!("/api/v2/tasks/{id}/cancel"), Some(token), None).await;
+    assert!(status.as_u16() == 204 || status.as_u16() == 200, "{status}");
+    for _ in 0..200 {
+        let (_, _, text) = server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(token), None).await;
+        if serde_json::from_str::<Value>(&text).unwrap()["state"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let (_, _, text) = server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(token), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["state"], "cancelled", "{text}");
+    let (_, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["available"], false, "nothing is kept: {text}");
+}

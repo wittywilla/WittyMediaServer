@@ -188,7 +188,22 @@ impl App {
     /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
     /// server is answering. Needs a runtime.
     pub fn enable_playback(&self, playback: Playback) {
-        let _ = self.engine.get_or_init(|| Arc::new(play::Engine::start(playback)));
+        let mut first = false;
+        let _ = self.engine.get_or_init(|| {
+            first = true;
+            Arc::new(play::Engine::start(playback))
+        });
+        if first {
+            // What is kept for a title goes when the title does: looked over at the start, and when titles are removed.
+            let (app, removed) = (self.clone(), self.library.removals());
+            tokio::spawn(async move {
+                app.sweep_canvases().await;
+                loop {
+                    removed.notified().await;
+                    app.sweep_canvases().await;
+                }
+            });
+        }
     }
 
     /// What the owner allows when a plan is made: Direct Play, the streaming mode and the limits.

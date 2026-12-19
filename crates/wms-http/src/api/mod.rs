@@ -14,6 +14,7 @@ pub(crate) use metafolder::Meta;
 mod accounts;
 mod activity;
 pub(crate) mod backup;
+mod canvas;
 mod collections;
 mod comments;
 mod convert;

@@ -52,7 +52,9 @@ replaced by a server-drawn page. Each entry ends up in one of five states:
   A short note says how it differs, when it does.
 - **Same:** Rust has the same route, key or name. Routes are compared without `/api` or `/api/v2`, with every
   parameter alike, and are checked against what Rust's contract and code expose.
-- **Planned:** Rust's contract has it, but doesn't answer it yet (`x-witty-status: planned`).
+- **Planned:** being built. Either Rust's contract has it but doesn't answer it yet (`x-witty-status: planned`), or
+  its owner wrote a plan naming the parity row, todo or partial, that builds it. The Go that gave it may go, and it
+  stays listed (`--planned OWNER`) until a covered-by line replaces the plan.
 - **Dropped:** one of two cases.
   - A parity row marked `dropped`, with the owner's OK, names it.
   - It exists only for compatibility, which is set automatically. That covers importers of 0.9 data, database
@@ -60,7 +62,7 @@ replaced by a server-drawn page. Each entry ends up in one of five states:
     are never counted as gaps.
 - **Unmatched:** nothing gives that ability yet, so it would be lost.
 
-Owners write covered and dropped entries in [go-inventory-map.json](go-inventory-map.json):
+Owners write covered, planned and dropped entries in [go-inventory-map.json](go-inventory-map.json):
 
 ```json
 {
@@ -68,6 +70,7 @@ Owners write covered and dropped entries in [go-inventory-map.json](go-inventory
     "covered-by": "renderScreen POST /api/v2/screens/{screenId} + crates/wms-http/tests/screens.rs",
     "differs": "one route draws every page for the device; the app asks for none of its parts"
   },
+  "route GET /api/diagnose/browse": {"planned": "system: wms-diag's folder picker", "by": "SYS-123"},
   "setting dvdLegacyMenus": "dropped DSC-019",
   "table old_sessions": "compat"
 }

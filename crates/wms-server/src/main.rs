@@ -203,8 +203,22 @@ async fn start(
         open_browser(address.port());
     }
     if setup_required {
-        // Only on the screen, never in the log: it lets whoever has it own the server.
+        // Only on the screen and in a file in the data folder, never in the log: it lets whoever has it own the server.
         println!("This server isn't set up yet. From another computer, its setup code is {}", core.setup_code());
+        match commands::keep_setup_code(&config.data_dir, core.setup_code()) {
+            Ok(()) => println!("It is also in setup-code.txt in the data folder."),
+            Err(error) => tracing::warn!(%error, "the setup code couldn't be written to the data folder"),
+        }
+        // Gone as soon as the first account exists. Asleep until then.
+        tokio::spawn({
+            let (core, folder) = (core.clone(), config.data_dir.clone());
+            async move {
+                core.wait_for_setup().await;
+                commands::forget_setup_code(&folder);
+            }
+        });
+    } else {
+        commands::forget_setup_code(&config.data_dir);
     }
     // Says which port was used when the system chose it.
     println!("Listening on {address}");

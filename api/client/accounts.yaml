@@ -26,7 +26,11 @@ paths:
     get:
       operationId: listSessions
       tags: [accounts]
-      summary: The devices this account is signed in on.
+      summary: The devices this account is signed in on. An administrator sees everyone's.
+      description: >-
+        Each shows where it was last used from (place: machine, home, vpn or internet), how it connected (via: http,
+        https or proxy), whether it is streaming, when it ends, and whether it came across the internet without
+        encryption (plainAway), which ends it within a day. Tokens are never shown.
       x-witty-auth: user
       responses:
         '200':
@@ -54,6 +58,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteOtherSessions
+      tags: [accounts]
+      summary: Sign this account out everywhere except on the device asking.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: How many devices were signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndedCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/stream-token:
+    post:
+      operationId: createStreamToken
+      tags: [accounts]
+      summary: A token for a player or a picture, in place of this sign-in's own.
+      description: >-
+        It opens only reading, only addresses inside its scope (such as /items/12/stream), for six hours, and only while
+        this sign-in lasts. It goes in the address as token.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StreamTokenRequest' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamToken' }
         default: { $ref: '#/components/responses/Problem' }
   /sessions/switch:
     post:
@@ -110,7 +147,7 @@ paths:
     delete:
       operationId: deleteSession
       tags: [accounts]
-      summary: Sign a device out. "current" means this one.
+      summary: Sign a device out. "current" means this one. An administrator may sign out anyone's.
       description: A child's account that's kept on its device can't sign out (parents_pin). A parent switches it to another account with the PIN.
       x-witty-auth: user
       parameters:
@@ -148,6 +185,68 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/corner:
+    put:
+      operationId: setMyCorner
+      tags: [accounts]
+      summary: Choose what the corner of the screen shows, for this account.
+      description: The display name (the default), or the name the account signs in with. Anyone may choose for themselves.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CornerChoice' }
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/ui:
+    get:
+      operationId: getMyUi
+      tags: [accounts]
+      summary: What the apps kept of this account's interface choices.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The text the apps stored, empty until they store something.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiChoice' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMyUi
+      tags: [accounts]
+      summary: Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UiChoice' }
+      responses:
+        '200':
+          description: Kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiChoice' }
+        default: { $ref: '#/components/responses/Problem' }
+  /security:
+    get:
+      operationId: getSecurity
+      tags: [accounts]
+      summary: What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityReport' }
         default: { $ref: '#/components/responses/Problem' }
   /me/confirm:
     post:
@@ -523,7 +622,7 @@ components:
         codes: { type: array, items: { type: string }, description: 'Eight codes, each good once, shown only now.' }
     Account:
       type: object
-      required: [id, name, role, hasPassword, twoFactor, createdAt]
+      required: [id, name, role, hasPassword, twoFactor, showUsername, createdAt]
       properties:
         id: { type: string }
         name: { type: string, description: The name to sign in with. }
@@ -532,6 +631,7 @@ components:
         picture: { $ref: '#/components/schemas/Picture' }
         hasPassword: { type: boolean, description: 'False for a kids'' or guest account that signs in with a tap at home.' }
         twoFactor: { type: boolean, description: 'Whether it signs in with a code from an authenticator app as well as its password.' }
+        showUsername: { type: boolean, description: 'Whether the corner of the screen shows the name it signs in with, and not its display name.' }
         createdAt: { type: string, format: date-time }
     Picture:
       type: object
@@ -588,7 +688,7 @@ components:
       additionalProperties: false
       required: [name, password, device]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 40 }
         password: { type: string, format: password, minLength: 8, maxLength: 256 }
         device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
         setupCode: { type: string, maxLength: 64 }
@@ -612,8 +712,8 @@ components:
       additionalProperties: false
       required: [name, role]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
-        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Left out only for kids and guests, who then sign in with a tap at home.' }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        password: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home.' }
         role: { $ref: '#/components/schemas/Role' }
         picture: { $ref: '#/components/schemas/Picture' }
     PasswordChange:
@@ -622,21 +722,73 @@ components:
       required: [current, new]
       properties:
         current: { type: string, format: password, minLength: 1, maxLength: 256 }
-        new: { type: string, format: password, minLength: 8, maxLength: 256 }
+        new: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests.' }
     Session:
       type: object
-      required: [id, device, createdAt, lastSeenAt, current]
+      required: [id, accountId, accountName, device, createdAt, lastSeenAt, expiresAt, address, place, via, streaming, plainAway, current]
       properties:
         id: { type: string }
+        accountId: { type: string }
+        accountName: { type: string }
         device: { type: string }
         createdAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: When it ends unless it is used again. }
+        address: { type: string, description: 'Where it was last used from; empty when not known.' }
+        place: { type: string, description: 'machine, home, vpn or internet; empty when not known.' }
+        via: { type: string, description: 'http, https or proxy; empty when not known.' }
+        streaming: { type: boolean, description: Whether it asked for video or sound in the last 30 seconds. }
+        plainAway: { type: boolean, description: 'Whether its token crossed the internet without encryption, so it ends within a day.' }
         current: { type: boolean, description: Whether this is the session asking. }
     SessionList:
       type: object
       required: [sessions]
       properties:
         sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    EndedCount:
+      type: object
+      required: [ended]
+      properties:
+        ended: { type: integer, format: int32, minimum: 0 }
+    StreamTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: { type: string, minLength: 1, maxLength: 512, description: 'The start of the addresses it opens, under the API, such as /items/12/stream.' }
+    StreamToken:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string, format: password }
+        expiresAt: { type: string, format: date-time }
+    CornerChoice:
+      type: object
+      additionalProperties: false
+      required: [showUsername]
+      properties:
+        showUsername: { type: boolean }
+    UiChoice:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: string, maxLength: 16384 }
+    WeakAccount:
+      type: object
+      required: [id, name, admin, unknown]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        admin: { type: boolean }
+        unknown: { type: boolean, description: 'Nobody has set its password since passwords were judged, so it is not known whether it is weak.' }
+    SecurityReport:
+      type: object
+      required: [weakAccounts, adminsWithoutTwoFactor, plainSessions]
+      properties:
+        weakAccounts: { type: array, items: { $ref: '#/components/schemas/WeakAccount' } }
+        adminsWithoutTwoFactor: { type: integer, format: int32, minimum: 0 }
+        plainSessions: { type: integer, format: int32, minimum: 0 }
     NewPairing:
       type: object
       additionalProperties: false
@@ -692,15 +844,16 @@ components:
       additionalProperties: false
       required: [name]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
-        displayName: { type: string, maxLength: 64, description: Left out means there is none. }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        displayName: { type: string, maxLength: 60, description: Left out means there is none. }
+        showUsername: { type: boolean, description: Left out keeps what it is. }
         picture: { $ref: '#/components/schemas/Picture', description: Left out shows the first letter. }
     PasswordReset:
       type: object
       additionalProperties: false
       required: [password]
       properties:
-        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        password: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests.' }
     Limits:
       type: object
       description: >-

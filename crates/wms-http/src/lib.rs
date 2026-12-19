@@ -235,10 +235,13 @@ impl Host for App {
         // A request that came through the connection helper comes from this computer's own port, whichever route the
         // device took. Where it is from is never read off that: it is from away, always.
         let origin = if request.extensions.get::<trust::DeviceKey>().is_some() {
-            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false }
+            // The private connection encrypts the request itself.
+            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false, secure: true, proxied: false }
         } else {
             origin_of(*peer, &request.headers)
         };
+        let secure = request.extensions.get::<Secure>().is_some();
+        let origin = Origin { secure: origin.secure || secure, ..origin };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -247,10 +250,26 @@ impl Host for App {
             None if page.is_none() && !matches!(request.method, Method::GET | Method::HEAD) => None,
             None => cookie(&request.headers, &cookie_name(self.core.server_id())),
         };
-        let viewer = match token.as_ref().map(Secret::expose).or(cookie) {
-            Some(token) => self.core.viewer(token).await.map_err(api::problem)?,
-            None => None,
+        // A page can't send a header for a picture or a video, so these may carry a token in the address, to read only.
+        let path = request.uri.path().strip_prefix(BASE_PATH).unwrap_or(request.uri.path());
+        let in_address = match request.method {
+            Method::GET | Method::HEAD if wms_core::media_path(path) => query_token(&request.uri),
+            _ => None,
         };
+        let viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
+            (Some(token), _) => self.core.viewer(token).await.map_err(api::problem)?,
+            (None, Some(token)) if Core::is_stream_token(token) => {
+                self.core.stream_viewer(token, path).await.map_err(api::problem)?
+            }
+            (None, Some(token)) => self.core.viewer(token).await.map_err(api::problem)?,
+            (None, None) => None,
+        };
+        if let Some(viewer) = &viewer {
+            let streaming = path.split('/').any(|part| matches!(part, "stream" | "hls" | "file"));
+            if let Err(error) = self.core.touch(viewer.session, &origin, streaming).await {
+                tracing::warn!(%error, "a sign-in's use couldn't be noted");
+            }
+        }
         let allowed = match (operation.auth, &viewer) {
             (Auth::Public, _) => true,
             (_, None) => return Err(Problem::signed_out()),
@@ -267,7 +286,6 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let secure = request.extensions.get::<Secure>().is_some();
         Ok(Caller { viewer, origin, token, page, last_event, if_none_match, setup_code, range, agent, secure })
     }
 }
@@ -276,7 +294,15 @@ impl Host for App {
 fn origin_of(peer: SocketAddr, headers: &HeaderMap) -> Origin {
     let address = peer.ip().to_canonical();
     let here = is_here(address, headers);
-    Origin { address, here, home: here || is_home(address, headers) }
+    let proxied = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via"]
+        .iter()
+        .any(|h| headers.contains_key(*h));
+    Origin { address, here, home: here || is_home(address, headers), secure: false, proxied }
+}
+
+/// The `token` of an address, which only a request for a picture or a video may carry there.
+fn query_token(uri: &http::Uri) -> Option<&str> {
+    uri.query()?.split('&').find_map(|pair| pair.strip_prefix("token=")).filter(|t| !t.is_empty())
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {

@@ -14,7 +14,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["setup", "account"])?, Some(body)).await
     }
 
-    /// The devices this account is signed in on.
+    /// The devices this account is signed in on. An administrator sees everyone's.
     pub async fn list_sessions(&self) -> Result<SessionList, Error> {
         self.send(Method::GET, path(&["sessions"])?, None::<&()>).await
     }
@@ -22,6 +22,16 @@ impl<T: Transport> Client<T> {
     /// Sign in with a name and password, or with a tap.
     pub async fn create_session(&self, body: &Credentials) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["sessions"])?, Some(body)).await
+    }
+
+    /// Sign this account out everywhere except on the device asking.
+    pub async fn delete_other_sessions(&self) -> Result<EndedCount, Error> {
+        self.send(Method::DELETE, path(&["sessions"])?, None::<&()>).await
+    }
+
+    /// A token for a player or a picture, in place of this sign-in's own.
+    pub async fn create_stream_token(&self, body: &StreamTokenRequest) -> Result<StreamToken, Error> {
+        self.send(Method::POST, path(&["sessions", "stream-token"])?, Some(body)).await
     }
 
     /// Sign this device in to another account, and out of this one.
@@ -41,7 +51,7 @@ impl<T: Transport> Client<T> {
         path(&["sessions", "cookie"])
     }
 
-    /// Sign a device out. "current" means this one.
+    /// Sign a device out. "current" means this one. An administrator may sign out anyone's.
     pub async fn delete_session(&self, session_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["sessions", session_id])?, None::<&()>).await
     }
@@ -54,6 +64,26 @@ impl<T: Transport> Client<T> {
     /// Choose this account's picture. Without one it shows its first letter.
     pub async fn set_my_picture(&self, body: &PictureChoice) -> Result<Account, Error> {
         self.send(Method::PUT, path(&["me", "picture"])?, Some(body)).await
+    }
+
+    /// Choose what the corner of the screen shows, for this account.
+    pub async fn set_my_corner(&self, body: &CornerChoice) -> Result<Account, Error> {
+        self.send(Method::PUT, path(&["me", "corner"])?, Some(body)).await
+    }
+
+    /// What the apps kept of this account's interface choices.
+    pub async fn get_my_ui(&self) -> Result<UiChoice, Error> {
+        self.send(Method::GET, path(&["me", "ui"])?, None::<&()>).await
+    }
+
+    /// Keep the apps' interface choices for this account. The server stores the text as given and doesn't read it.
+    pub async fn set_my_ui(&self, body: &UiChoice) -> Result<UiChoice, Error> {
+        self.send(Method::PUT, path(&["me", "ui"])?, Some(body)).await
+    }
+
+    /// What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
+    pub async fn get_security(&self) -> Result<SecurityReport, Error> {
+        self.send(Method::GET, path(&["security"])?, None::<&()>).await
     }
 
     /// Confirm it's really you, with your password (and code), before something that can't be undone.

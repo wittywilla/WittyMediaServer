@@ -262,6 +262,11 @@ impl Server {
         Client::new(Wire { extra: vec![("host", "media-box.lan")], ..self.wire() })
     }
 
+    /// From the internet with nothing hiding it: a name the internet can find, no proxy and no encryption.
+    pub fn elsewhere(&self) -> Client<Wire> {
+        Client::new(Wire { extra: vec![("host", "media.example.com")], ..self.wire() })
+    }
+
     /// Makes the first account, `owner`, and a client signed in as it.
     pub async fn owner(&self) -> Client<Wire> {
         let first = FirstAccount {

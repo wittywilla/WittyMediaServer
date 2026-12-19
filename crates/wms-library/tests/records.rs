@@ -12,6 +12,8 @@ use wms_db::Db;
 use wms_library::{ItemKind, ItemModules, Library, ProgressInput, Query, Sort};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const ORIGIN: wms_core::Origin =
+    wms_core::Origin { address: HERE, here: true, home: true, secure: false, proxied: false };
 
 struct World {
     _dir: tempfile::TempDir,
@@ -26,7 +28,7 @@ async fn world() -> World {
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
     let signed =
-        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, ORIGIN).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     World { _dir: dir, db, core, library, admin }
@@ -63,17 +65,7 @@ async fn add(db: &Db, rows: &[(&str, &str, Option<i64>, Option<i64>)]) -> Vec<i6
 
 async fn child(w: &World) -> Viewer {
     w.core.create_account(&w.admin, "Little", Role::Kids, None, None).await.unwrap();
-    let signed = w
-        .core
-        .sign_in(
-            "Little",
-            None,
-            None,
-            "test".into(),
-            wms_core::Origin { address: HERE, here: true, home: true, secure: false, proxied: false },
-        )
-        .await
-        .unwrap();
+    let signed = w.core.sign_in("Little", None, None, "test".into(), ORIGIN).await.unwrap();
     w.core.viewer(&signed.token).await.unwrap().unwrap()
 }
 

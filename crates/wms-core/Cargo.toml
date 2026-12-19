@@ -17,6 +17,7 @@ base64.workspace = true
 data-encoding.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
+jiff.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,11 @@
+{
+  "repository": "wittywilla/WittyModule",
+  "branch": "sdk/witty-0.10",
+  "commit": "3c0665c964ab24c7511c884d9f9500e75aa5cfb1",
+  "types": "bindings/typescript/screens.ts",
+  "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
+  "cases": "schemas/sdui/9/cases",
+  "icons": "schemas/sdui/9/catalogue/icons.json",
+  "font": "crates/witty-screens-assets/fonts/Inter.woff2",
+  "fontLicence": "crates/witty-screens-assets/fonts/OFL.txt"
+}

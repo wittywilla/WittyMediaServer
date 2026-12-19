@@ -76,6 +76,7 @@ def call(connection, method, path, body=None, token=None):
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
+    budgets.pop("areas", None)  # areas.py measures those
     found = {"binaryMB": binary.stat().st_size / 1e6}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()

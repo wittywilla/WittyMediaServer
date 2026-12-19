@@ -96,8 +96,9 @@ components:
     LibraryKind:
       type: string
       description: >-
-        What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare.
-      enum: [movies, shows, music, videos]
+        What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on
+        disk, and podcasts, anime and radio may have no folder of their own.
+      enum: [movies, discs, shows, anime, videos, commercials, music, audiobooks, podcasts, books, photos, shorts, channels, musicvideos, radio, games]
     Library:
       type: object
       required: [id, name, kind, createdAt]

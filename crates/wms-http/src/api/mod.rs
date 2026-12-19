@@ -4,20 +4,25 @@
 //! The handlers: the contract's words on one side, the rules on the other. Nothing is decided here.
 
 use http::StatusCode;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use jiff::Timestamp;
 use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+pub(crate) mod backup;
+mod diag;
+mod fs;
 mod items;
 mod libraries;
+mod modules;
 mod name;
 mod playback;
 mod screens;
 mod server;
 mod settings;
 mod tasks;
+mod update;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -50,6 +55,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
+        core::Error::ScreenTime(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
+        }
+        core::Error::FeatureOff(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "feature_off", "That's turned off for this profile").detail(words)
+        }
         core::Error::NotAllowed(_) => {
             Problem::new(StatusCode::FORBIDDEN, "not_allowed", "That isn't allowed").detail(words)
         }
@@ -63,14 +74,19 @@ pub(crate) fn problem(error: core::Error) -> Problem {
     }
 }
 
+/// What a missing service answers: this server was started without that area. `what` names it in a sentence, such as
+/// "Updates aren't available on this server".
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
+}
+
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.
 fn number(id: &str) -> Result<i64, Problem> {
     id.parse().map_err(|_| Problem::not_found())
 }
 
 fn when(seconds: i64) -> String {
-    let time = OffsetDateTime::from_unix_timestamp(seconds).unwrap_or(OffsetDateTime::UNIX_EPOCH);
-    time.format(&Rfc3339).unwrap_or_default()
+    Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH).to_string()
 }
 
 fn role(r: core::Role) -> Role {

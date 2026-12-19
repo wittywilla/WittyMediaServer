@@ -8,8 +8,12 @@ This page is the index. The rows are on one page per area, listed under "The are
 
 ## How the rows were made
 
-- **What was read.** The Go server is the `go-latest` branch (`v0.9.0-alpha` at 3e5efe65). Each module is its
-  repository's `main` branch, read on 2026-12-16.
+- **What was read.** The Go server at 3e5efe65, which is in `alpha`: 0.9.5-alpha (62931dd1) differs from it only in a
+  test helper and a CLI file. Each module is its repository's `main` branch, read on 2026-12-16.
+- **Where to read the Go code.** `origin/alpha`, not the Go files on this branch: those come from `testing`'s older
+  base (c4081cd5) and lack what 0.9.5 added, such as drawn channel logos (`internal/channels/madelogo`) and 29 changed
+  files in `internal/server`. Read with `git show origin/alpha:<path>`, or a worktree of `origin/alpha`. The Module API 7
+  Go work on `testing` (`internal/modules`) is newer than alpha; the Rust host replaces it, by RUST-SERVER.md.
 - **Who read it.** Seventeen sweeps, one per area or set of repositories, each listed what a person or another program
   can notice, with every option.
 - **The routes.** The four route pages cover the 735 route lines found in the Go code, checked by script.
@@ -46,29 +50,31 @@ This page is the index. The rows are on one page per area, listed under "The are
 
 ## The areas
 
-| Area | Rows |
-|---|---|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 |
-| [Library, background jobs and playing](parity/library.md) | 152 |
-| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 |
-| [Web app pages](parity/web.md) | 668 |
-| [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 |
-| [System](parity/system.md) | 306 |
-| [Module features built into the server](parity/built-in-modules.md) | 385 |
-| [WittyPlay](parity/wittyplay.md) | 671 |
-| [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 |
-| [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 |
-| [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
-| **All** | **5,044** |
+<!-- parity-counts -->
+| Area | Rows | done | partial | todo | dropped |
+|---|---:|---:|---:|---:|---:|
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 56 | 17 | 113 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 19 | 9 | 156 | 0 |
+| [HTTP routes, part 3](parity/routes-3.md) | 204 | 10 | 2 | 192 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 41 | 31 | 206 | 0 |
+| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 103 | 40 | 137 | 0 |
+| [Library, background jobs and playing](parity/library.md) | 152 | 12 | 7 | 133 | 0 |
+| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 1 | 127 | 0 |
+| [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 |
+| [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 | 11 | 39 | 179 | 0 |
+| [System](parity/system.md) | 306 | 181 | 20 | 105 | 0 |
+| [Module features built into the server](parity/built-in-modules.md) | 385 | 243 | 43 | 98 | 1 |
+| [WittyPlay](parity/wittyplay.md) | 671 | 265 | 140 | 266 | 0 |
+| [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 |
+| [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 319 | 25 | 3 | 1 |
+| [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 |
+| [client-wittytv](parity/client-wittytv.md) | 61 | 4 | 1 | 56 | 0 |
+| **All** | **5,105** | **1,753** | **539** | **2,811** | **2** |
+<!-- /parity-counts -->
 
-Status on 2026-12-16: 174 `done` and 142 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
-profile pictures, pairing, settings, the server's name in colours, the port, libraries as records, tasks, live events,
-health, and module pieces), 4,714 `todo` (a few rows with a `|` in their text count apart).
+The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request
+(`.github/workflows/parity-counts.yml`), so they are never written by hand.
 
 ## Who takes which rows
 
@@ -77,8 +83,8 @@ health, and module pieces), 4,714 `todo` (a few rows with a `|` in their text co
 | server | 1,701 | this branch (the Rust server) |
 | web | 882 | this branch (the new web app) |
 | module WittyPlay | 694 | the module SDK session, then each module's own work |
-| module WittyTV | 357 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
-| module WittyTuner | 144 | the same |
+| module WittyTV | 353 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
+| module WittyTuner | 148 | the same |
 | client | 130 | the Rust client session (these rows are WittyMediaPlayer's, which the apps replace) |
 | module WittyDVD, WittyBluray, WittyCD, WittyDisc | 346 | the module SDK session (WittyDisc's rows keep their DSC IDs) |
 | sdk | 103 | the module SDK session |

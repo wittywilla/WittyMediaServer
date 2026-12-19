@@ -245,6 +245,8 @@ impl Core {
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
             Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
         };
+        // First, so whoever sees it ended can start another at once.
+        self.inner.tasks.with(|running| running.remove(kind));
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3 WHERE id = ?4";
             tx.execute(sql, params![state.word(), detail, now(), id])?;
@@ -253,7 +255,6 @@ impl Core {
             Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
         });
         let ended = write.await;
-        self.inner.tasks.with(|running| running.remove(kind));
         match ended {
             Ok(task) => {
                 tracing::info!(task = id, kind, state = state.word(), "a task ended");

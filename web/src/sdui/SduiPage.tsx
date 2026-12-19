@@ -3,10 +3,11 @@
 // A server-driven page, from asking for it to carrying out what is pressed on it
 // (docs/SDUI.md). The drawing is render/; the rules are model.ts, routes.ts, focus.ts.
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { announce } from '../a11y'
-import { api, ApiError, downloadFile, dvdStartMode, insertFxOn, isDisc, type Item } from '../api'
+import { SduiError } from './errors'
+import { api, downloadFile, dvdStartMode, insertFxOn, isDisc, type Item } from '../api'
 import { useAudio, type AudioMode } from '../audio/player'
 import { EmptyState, LoadError } from '../components/common'
 import { IconInfo, IconTune } from '../icons'
@@ -15,287 +16,32 @@ import { toast, useApp } from '../state'
 import { LinkButton } from '../ui/Button'
 import { fetchItems, fetchPage, kept, onChange, remember, bump } from './client'
 import { deviceKey, type Device } from './device'
-import { focusMap, next as nextFocus, type Dir } from './focus'
-import { applyItems, buildPage, sectionGap, type View } from './model'
+import { applyItems, moreOf, type View, type ViewOf } from './model'
 import { hasTools, nativeInstead } from './native'
 import { plan, withQuery } from './routes'
 import { changedRows, refreshDelay, sectionRetryDelay } from './refresh'
-import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
-import { scopeStyle, Sections } from './render/components'
-import { setPageMove } from '../tv'
+import { UpdateScreen } from './render/UpdateScreen'
+import { VersionError, type Older } from './version'
 import { useTvMode } from '../tvmode/mode'
 import { OnAComputer, OnAComputerDialog } from '../tvmode/OnAComputer'
-import type { Action, Document, Node } from './types'
-import { useDevice } from './useSdui'
+import type { Action, Document } from './screens'
+import { useDevice } from './useDevice'
 import { ask } from '../ui/Overlay'
-import { setPageRegions } from './regions'
-import { date, t, tn, tx, bidi } from '../i18n'
-import { setWords } from './words'
-import './sdui.css'
-import './play.css'
-import { PageHead } from '../pages/settings/ui'
-import { useInSettings } from '../pages/settings/open'
+import { date, t, tx } from '../i18n'
+import { findNode, PageView, replaceNode, carryOver, type Handlers } from './PageView'
 
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { findNode, PageView } from './PageView'
 const Customise = lazy(() => import('./Customise'))
 const CardMenu = lazy(() => import('./render/CardMenu'))
 const ScreenHost = lazy(() => import('./render/ScreenHost'))
 const LayerHost = lazy(() => import('./render/LayerHost'))
 const PageTools = lazy(() => import('./extras/PageTools'))
 
-// The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
-setWords(t, tn, tx, bidi)
-
-// ---------------------------------------------------------------- the tree, changed without changing it
-
-function replaceNode(root: Node, id: string, fn: (n: Node) => Node | null): Node {
-  if (root.id === id) return fn(root) || root
-  if (!root.children?.length) return root
-  let changed = false
-  const kids: Node[] = []
-  for (const c of root.children) {
-    if (c.id === id) { const r = fn(c); changed = true; if (r) kids.push(r); continue }
-    const r = replaceNode(c, id, fn)
-    if (r !== c) changed = true
-    kids.push(r)
-  }
-  return changed ? { ...root, children: kids } : root
-}
-
-export function findNode(root: Node, id: string): Node | null {
-  if (root.id === id) return root
-  for (const c of root.children || []) { const hit = findNode(c, id); if (hit) return hit }
-  return null
-}
-
-// carryOver: the page came again while some of it had been filled in here (a row that
-// arrived later, a grid scrolled three pages down). What was drawn stays until the new
-// page has it differently, so nothing flickers back to grey.
-function carryOver(fresh: Document, drawn: Document | null): Document {
-  if (!drawn || fresh.page.id !== drawn.page.id) return fresh
-  const walk = (n: Node): Node => {
-    const was = n.state === 'deferred' || (n.props?.more && n.children?.length) ? findNode(drawn.root, n.id) : null
-    if (was && was.type === n.type) {
-      if (n.state === 'deferred' && was.state !== 'deferred' && was.state !== 'error') return was
-      const a = n.children || [], b = was.children || []
-      if (n.state !== 'deferred' && b.length > a.length && a.every((c, i) => c.id === b[i].id)) return { ...n, children: [...a, ...b.slice(a.length)], props: { ...n.props, more: was.props?.more } }
-    }
-    if (!n.children?.length) return n
-    const kids = n.children.map(walk)
-    return kids.some((k, i) => k !== n.children![i]) ? { ...n, children: kids } : n
-  }
-  const root = walk(fresh.root)
-  return root === fresh.root ? fresh : { ...fresh, root }
-}
-
-// ---------------------------------------------------------------- drawing a document
-
-type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQuery' | 'menu'>
-
-const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, setQuery: () => {}, menu: () => {} }
-
-// PageView: a document, drawn. With no handlers it is a still drawing (the editor's preview).
-export function PageView({ doc, device, handlers, width, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; children?: ReactNode }) {
-  const model = useMemo(() => buildPage(doc), [doc])
-  const l = model.layout
-  const tv = l.formFactor === 'tv'
-  const box = useRef<HTMLDivElement | null>(null)
-  const [boxWidth, setBoxWidth] = useState(width || 0)
-  useLayoutEffect(() => {
-    if (width) { setBoxWidth(width); return }
-    const el = box.current
-    if (!el) return
-    const read = () => setBoxWidth(el.clientWidth)
-    read()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(read)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [width])
-  // A television's page is laid out on a canvas 1920 points wide, whatever the window.
-  const canvas = l.canvas?.width || 1920
-  const safe = (l.safeArea?.left || 0) + (l.safeArea?.right || 0)
-  const pt = tv && boxWidth > 0 ? boxWidth / (canvas - safe) : 1
-  const cols = useRef<Record<string, number>>({})
-  const inert = !handlers
-  const h = handlers || NOTHING
-  const reducedMotion = !!l.reducedMotion || device.capabilities.includes('reducedMotion')
-  const ctx = useMemo<PageCtx>(() => ({
-    doc, layout: l, device, tv, touch: device.capabilities.includes('touch') && !device.capabilities.includes('pointer'), reducedMotion, pt, inert,
-    act: h.act, more: h.more, busy: h.busy, failed: h.failed, setQuery: h.setQuery, menu: h.menu,
-    columns: (id, n) => { cols.current[id] = n },
-  }), [doc, l, device, tv, reducedMotion, pt, inert, h.act, h.more, h.busy, h.failed, h.setQuery, h.menu])
-  // What cards need to be pressed, the same from one page of items to the next (render/context.tsx).
-  const latest = useRef(h)
-  useLayoutEffect(() => { latest.current = h })
-  const press = useMemo<PressCtx>(() => ({
-    act: (a, from) => latest.current.act(a, from), menu: (card, at) => latest.current.menu(card, at), inert, externalLinks: l.externalLinks,
-  }), [inert, l.externalLinks])
-
-  // A page whose sections have all taken themselves off (each had nothing to show) says so, instead of a title over a blank page.
-  const [blank, setBlank] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el || inert) return
-    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice')).some((x) => !x.closest('.sdui-nothing')))
-    const t = window.setTimeout(look, 1500)
-    const mo = new MutationObserver(() => { window.clearTimeout(t); window.setTimeout(look, 600) })
-    mo.observe(el, { childList: true, subtree: true })
-    return () => { window.clearTimeout(t); mo.disconnect() }
-  }, [doc, inert])
-
-  // The shell's optional regions (status bar, system dock) show what this page gives them, while it shows.
-  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
-
-  // The arrows of a remote, a game pad or the keyboard follow the page's order.
-  const left = useRef<Record<string, string>>({})
-  useEffect(() => {
-    const el = box.current
-    if (!el || inert) return
-    const map = focusMap(doc.root, (id, sent) => cols.current[id] || sent)
-    const onFocus = (e: FocusEvent) => {
-      const at = (e.target as HTMLElement).closest?.('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
-      if (at && map.stopOf[at] !== undefined) left.current[map.stops[map.stopOf[at]].id] = at
-    }
-    el.addEventListener('focusin', onFocus)
-    const release = setPageMove(el, (cur, dir, focus) => movePage(el, cur, dir, focus, focusMap(doc.root, (id, sent) => cols.current[id] || sent, (id) => creditLinesIn(el, id)), left.current))
-    return () => { el.removeEventListener('focusin', onFocus); release() }
-  }, [doc.root, inert])
-
-  const first = model.root.children[0]
-  // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
-  // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.
-  const homeWithPicture = doc.page.kind === 'home' && model.root.children.some((c) => c.type === 'Hero')
-  const title = model.root.label || tx(doc.page.title)
-  // A page whose first row says the page's name (Photos with one library, "Photos") shows that row's heading only:
-  // the same word twice, one above the other, reads as a mistake. Only a row that draws its heading counts: Collections'
-  // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.
-  // A native view that draws its own head: the TV guide and the photo views, or one whose page says so (ownHeading).
-  // Others (WittyInk's bookshelf starts with its tabs) are under the page's title, as any other row is (#874).
-  const drawsOwnHead = (n: typeof first) => ['guide', 'photoTimeline', 'photoMap'].includes(String(n?.node?.props?.view ?? '')) || n?.node?.props?.ownHeading === true
-  const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
-  const inSettings = useInSettings()
-  const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || (first.type === 'NativeView' && drawsOwnHead(first)) || (first.type === 'Text' && first.role === 'heading 1')
-    || ((first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
-  const style = {
-    '--sdui-gap': px(sectionGap(l), pt), '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
-    '--sdui-xs': px(l.spacing.xs || 4, pt), '--sdui-s': px(l.spacing.s || 8, pt), '--sdui-m': px(l.spacing.m || 16, pt), '--sdui-l': px(l.spacing.l || 24, pt), '--sdui-xl': px(l.spacing.xl || 48, pt),
-    ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
-  } as CSSProperties
-  return (
-    <Ctx.Provider value={ctx}>
-      <PressContext.Provider value={press}>
-      <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
-        data-sdui-page={doc.page.id} data-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
-        {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
-        {title && (inSettings && !tv ? <PageHead title={title} /> : <h1 className={tv || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)}
-        {children}
-        <Sections views={model.root.children} />
-        {/* A title's own facts, where else it is listed and the small print go here, after its episodes, cast and more like it (DetailExtras). */}
-        {doc.page.kind === 'detail' && <div className="sdui-page-end" data-sdui-end />}
-        {blank && <div className="sdui-nothing"><EmptyState icon={<IconInfo />} title={t('Nothing here yet')} text={t('When there is something for this page, it will appear here. Check back after you add media or turn a module on.')} /></div>}
-      </div>
-      </PressContext.Provider>
-    </Ctx.Provider>
-  )
-}
-
-// movePage: one press of an arrow on a server-driven page. true: focus moved (or stays,
-// at the end of a row); undefined: nothing on this page that way, so whatever is around
-// the page may have the key.
-// Which parts of a Credits section share each line, as drawn (render/components.tsx, CreditsView).
-function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
-  const section = page.querySelector(`[data-credits-for="${CSS.escape(id)}"]`)
-  if (!section) return undefined
-  return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
-}
-
-function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
-  const byId = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
-  const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)
-  const into = (id: string | null): boolean | undefined => {
-    if (!id) return undefined
-    const el = byId(id)
-    if (!el) return undefined
-    // A stop with parts of its own (a spotlight, a title's header) starts on its main one.
-    if (el.hasAttribute('data-sdui-stop')) {
-      const inside = parts(el)
-      const to = inside.find((x) => x.matches('[data-tv-first]')) || inside[0]
-      if (!to) return undefined
-      focus(to)
-      return true
-    }
-    focus(el)
-    return true
-  }
-  const sideways = (list: HTMLElement[]): boolean | undefined => {
-    const i = list.indexOf(cur)
-    const to = list[i + (dir === 'right' ? 1 : -1)]
-    if (to) { focus(to); return true }
-    return dir === 'right' || !document.querySelector('.sidebar:not([aria-hidden=true])') ? true : undefined
-  }
-  // Inside a stop: its own buttons or fields, in the order given.
-  const stop = cur.closest<HTMLElement>('[data-sdui-stop]')
-  if (stop && page.contains(stop)) {
-    const id = stop.getAttribute('data-sdui-stop')!
-    if (dir === 'left' || dir === 'right') {
-      const keys = cur.closest('[data-sdui-keys]')
-      if (keys) return undefined // a keyboard of letters is a grid of its own
-      const list = parts(stop)
-      const i = list.indexOf(cur)
-      const to = list[i + (dir === 'right' ? 1 : -1)]
-      if (to) { focus(to); return true }
-      // Past the ends of a spotlight's buttons: the next or previous title.
-      const dots = Array.from(stop.querySelectorAll<HTMLElement>('[data-sdui-slide]'))
-      if (dots.length > 1) {
-        const at = dots.findIndex((d) => d.getAttribute('aria-current') === 'true')
-        dots[(at + (dir === 'right' ? 1 : -1) + dots.length) % dots.length].click()
-        requestAnimationFrame(() => { const again = parts(stop); (again.find((x) => x.matches('[data-tv-first]')) || again[0])?.focus({ preventScroll: true }) })
-        return true
-      }
-      return sideways(list)
-    }
-    if (cur.closest('[data-sdui-keys]')) return undefined
-    return into(nextFocus(map, id, dir, left))
-  }
-  // A row's heading (its See all, a show's seasons): beside the row, above its cards.
-  const head = cur.closest<HTMLElement>('[data-sdui-head]')
-  if (head && page.contains(head)) {
-    const section = head.parentElement
-    const member = section?.querySelector<HTMLElement>('[data-sdui-focus]:not([data-sdui-stop])')
-    const memberId = member?.getAttribute('data-sdui-focus') || ''
-    if (dir === 'left' || dir === 'right') return sideways(parts(head))
-    if (dir === 'down') {
-      if (!member || map.stopOf[memberId] === undefined) return undefined
-      const group = map.stops[map.stopOf[memberId]]
-      return into(left[group.id] && group.members.includes(left[group.id]) ? left[group.id] : group.members[0])
-    }
-    if (!memberId || map.stopOf[memberId] === undefined) return undefined
-    const above = map.stops[map.stopOf[memberId] - 1]
-    return above ? into(left[above.id] && above.members.includes(left[above.id]) ? left[above.id] : above.members[0]) : undefined
-  }
-  const id = cur.closest('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
-  if (!id || map.stopOf[id] === undefined) return undefined
-  const to = nextFocus(map, id, dir, left)
-  if (to === null) {
-    if (dir === 'left') return document.querySelector('.sidebar:not([aria-hidden=true])') ? undefined : true
-    if (dir === 'right') return true
-    return undefined
-  }
-  // Up out of a group's first row: its own heading first, where that has something to press. A section of several
-  // rows (cast and crew, a row for each part) goes up its own rows before that.
-  const section = byId(id)?.closest('[data-sdui-section], .sdui-tabs')
-  const target = byId(to)
-  if (dir === 'up' && map.stopOf[to] !== map.stopOf[id] && !(target && section?.contains(target))) {
-    const own = section?.querySelector<HTMLElement>(':scope > [data-sdui-head]')
-    const pressable = own ? parts(own) : []
-    if (pressable.length) { focus(pressable.find((x) => x.matches('.active, [aria-selected=true], [aria-checked=true], [aria-pressed=true]')) || pressable[0]); return true }
-  }
-  return into(to)
-}
-
 // ---------------------------------------------------------------- the page, live
 
-type Problem = { status: number; message: string }
+type Problem = { status: number; message: string; older?: Older }
+const problemOf = (e: unknown): Problem => ({ status: e instanceof SduiError ? e.status : e instanceof VersionError ? 426 : 0, message: (e as Error).message, older: e instanceof VersionError ? e.older : undefined })
 
 export default function SduiPage({ page, params, fallback }: { page: string; params: Record<string, string>; fallback?: ReactNode }) {
   const device = useDevice()
@@ -311,7 +57,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   const [busy, setBusy] = useState<Set<string>>(() => new Set())
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
   const [customising, setCustomising] = useState(false)
-  const [menu, setMenu] = useState<{ card: View; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ card: ViewOf<'Card'>; x: number; y: number } | null>(null)
   const [screen, setScreen] = useState<{ screen: string; item: string; title: string } | null>(null)
   // A page shown over this one (navigate with as "layer"): the game's quick menu.
   const [layer, setLayer] = useState('')
@@ -344,8 +90,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
       setDoc((was) => (was && was.meta?.etag === d.meta?.etag && was.page.id === d.page.id && was.page.route === d.page.route ? was : carryOver(d, was)))
     }).catch((e) => {
       // A refresh that didn't arrive leaves the page as it is; the next one tries again.
-      if (ctl.signal.aborted || still) return
-      setProblem({ status: e instanceof ApiError ? e.status : 0, message: (e as Error).message })
+      if (ctl.signal.aborted || (still && !(e instanceof VersionError))) return
+      setProblem(problemOf(e))
     }).finally(() => {
       if (ctl.signal.aborted) return
       if (!still) setBusy((b) => { const n = new Set(b); n.delete('page'); return n })
@@ -399,7 +145,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   const more = useCallback(function more(sectionId: string, url?: string, replace?: boolean, now?: boolean) {
     const d = drawn.current
     const node = d ? findNode(d.root, sectionId) : null
-    const from = url || (node?.props?.more as { url?: string } | undefined)?.url
+    const from = url || (node && moreOf(node)?.url)
     if (!d || !node || !from) return
     const tried = tries.current.get(sectionId)
     if (tried && !now && Date.now() < tried.next) return // its timer asks when the wait is over
@@ -417,7 +163,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
         remember(page, device, params, next)
         return next
       })
-    }).catch(() => {
+    }).catch((e) => {
+      if (e instanceof VersionError) { setProblem(problemOf(e)); return }
       setFailed((f) => (f.has(sectionId) ? f : new Set(f).add(sectionId)))
       const n = (tries.current.get(sectionId)?.n || 0) + 1
       const wait = sectionRetryDelay(n)
@@ -460,7 +207,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [audio, libraries, nav, opener])
 
   const actNow = useCallback((a: Action | undefined, from?: View) => {
-    const step = plan(a, { externalLinks: drawn.current?.layout.externalLinks })
+    const step = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
     switch (step.do) {
       case 'go': nav(step.to); break
       case 'layer': setLayer(step.to); break
@@ -473,7 +220,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
       case 'screen': {
         if (step.screen === 'download' && step.item && /^\d+$/.test(step.item)) { downloadFile(`/items/${step.item}/original`, from?.label || 'download').catch((e) => toast((e as Error).message, { tone: 'danger' })); break }
         if (step.screen === 'nowPlaying') { document.querySelector<HTMLElement>('.audio-bar [data-open-full], .audio-bar .ab-open')?.click(); break }
-        if (step.item) setScreen({ screen: step.screen, item: step.item, title: from?.text?.title || from?.label || drawn.current?.page.title || '' })
+        if (step.item) setScreen({ screen: step.screen, item: step.item, title: from?.text.title || from?.label || drawn.current?.page.title || '' })
         break
       }
       // The game player's own panels answer these: it listens for the event.
@@ -489,7 +236,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [nav, play, setQuery])
   // A command with a question asks it first, with Cancel beside, and runs only on a yes.
   const act = useCallback((a: Action | undefined, from?: View) => {
-    if (a?.confirm) { void ask({ title: tx(a.confirm), confirm: String(from?.text?.title || from?.label || t('Yes')) }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
+    if (a?.confirm) { void ask({ title: tx(a.confirm), confirm: from?.text.title || from?.label || t('Yes') }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
     actNow(a, from)
   }, [actNow])
 
@@ -499,6 +246,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
     menu: (card, at) => setMenu({ card, ...at }),
   }), [act, more, setQuery, busy, failed])
 
+  // Another version of SDUI: nothing of it is drawn, not even what was kept.
+  if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.isAdmin} />
   if (problem && (!doc || problem.status === 404 || problem.status === 403)) {
     if (problem.status === 404) {
       return <><h1 className="sr-only">{t('Not available')}</h1><EmptyState icon={<IconInfo />} title={t('This isn’t available')} text={t('It may have been removed, or this profile may not be allowed to see it.')} action={<LinkButton variant="primary" to="/">{t('Go to Home')}</LinkButton>} /></>
@@ -510,19 +259,6 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   // One of the app's own screens stands in for this page (native.ts says when).
   if (fallback && nativeInstead(doc, libraries)) return <>{fallback}</>
 
-  // A page for a kind of library, with no such library yet: say so and offer the next step (canvas 'empty').
-  const wantsLibrary = ({ photos: ['photos'], books: ['books', 'audiobooks'], music: ['music'] } as Record<string, string[]>)[doc.page.kind]
-  if (wantsLibrary && !libraries.some((l) => wantsLibrary.includes(l.type))) {
-    const kind = doc.page.kind === 'photos' ? 'photos' : doc.page.kind === 'books' ? 'books' : 'music'
-    const words = {
-      photos: { name: t('Photos'), title: t('No photos yet'), add: t('Add a library of photos and it appears here.'), ask: t('Ask whoever runs this server to add a library of photos.') },
-      books: { name: t('Books'), title: t('No books yet'), add: t('Add a library of books and it appears here.'), ask: t('Ask whoever runs this server to add a library of books.') },
-      music: { name: t('Music'), title: t('No music yet'), add: t('Add a library of music and it appears here.'), ask: t('Ask whoever runs this server to add a library of music.') },
-    }[kind]
-    return <><h1 className="sr-only">{tx(doc.page.title) || words.name}</h1><EmptyState icon={<IconInfo />} title={words.title}
-      text={user?.isAdmin ? words.add : words.ask}
-      action={user?.isAdmin ? <LinkButton variant="primary" to="/settings/libraries">{t('Add a library')}</LinkButton> : undefined} /></>
-  }
   const personal = doc.personal
   const canCustomise = !!personal?.editable && (personal.allow || []).length > 0 && (personal.sections || []).length > 0
   const st = doc.screenTime

@@ -31,6 +31,34 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 ---
 
+## Resume here (core session, 2026-12-18)
+
+**In flight:**
+- **#1129 (RS5a, module host, `rs5a-modules`):** pinned at SDK 7a4ece4. It builds, clippy is clean and the tests pass. It
+  measures 15.88 MB on x86_64 musl without the web app, against 13.93 MB for the base, so it's over budget once the
+  web app is in. cargo bloat puts the cost in axum (+548 KiB) and std (+614 KiB), from the SDK's generated Host API
+  router compiling one axum handler per route. The SDK is making it dispatch through non-generic code
+  (`sdk/thin-router`). Pin that rev, together with 0f903c4's host-only routes, feature source and pictures; measure;
+  merge.
+- **#1166 (RS5, pages, `rs5-screens`, stacked on #1129; clone `/Volumes/WittyDev2/Github/core/rs5`):** the new
+  crate `wms-screens` renders the catalogue's pages and menu with witty-screens (no `scene` feature).
+  - renderScreen and renderMenu send an ETag and answer 304.
+  - runCommand checks that the session's last page offered the op (403 `not_offered`), then dispatches it in
+    wms-http `server_command`.
+  - Areas register `Source`, `Titles` and `Pages`. The library is building its sources; rust-system is building the
+    admin/ Pages and its sources.
+
+**Next:**
+1. Uploads, after #1149 merges: make `rt::Upload` stream to a temp file with the action's own `maxMb` (an `upload`
+   action's `params.name` and `maxMb` are recorded per page, like commands); single use, owner-bound and
+   action-bound (409), gone after an hour.
+2. Commands for each area as their functions land (watchLater.*, watched.*, collection.*, meta.*, library.*,
+   sessions.endOthers, setup.skip, search.forgetRecent, history.clear), plus module ops through the SDK's
+   `uiCommand`.
+3. Once home has data: flip `__SERVER_SCREENS__`, delete the web's fallbacks, add `Change::SessionEnded` (which
+   calls `Screens::forget`), and do personal arrangements and the look choice.
+4. Release signing in Rust (scripts/sign) on the SDK's `sign_bytes`, switched together with `witty catalog sign`.
+
 ## In short
 
 | Area | Choice |
@@ -243,6 +271,21 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
+**How RS5 is built, in slices.** A new crate, `wms-modules`, takes `witty-hostkit`, `witty-api`, `witty-manifest` and
+`witty-gen` from WittyModule's `sdk/witty-0.10` as a git dependency pinned to a commit. It does for every installed module
+what `witty-host` does for one: a `Process` per process, one `Signer`, an `Outbox` per subscriber, an `Egress` per
+module, and the Host API served on a local socket by an implementation of `witty_api::host::HostApi` backed by the core.
+The trait's methods have default answers, so each slice fills in more of it.
+
+| Slice | What | Who waits on it |
+|---|---|---|
+| RS5a | Installed modules in `<data>/modules/<id>/<version>` and the `modules` table (version, on, grants). `GET /modules`, `POST /modules` (a package, by an administrator; installed off), `PUT /modules/{id}` (on or off, with the capabilities agreed to). Processes started for modules that are on. `/api/v2/modules/{id}/…` checked by `Routes::allow` and passed on with `routes::forward`, acting for the signed-in person. Host API: `hello`, `renewToken`, `grants` | The disc player (`play/disc/:module/:item`), every module's own pages |
+| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets. `items.setPlayRoute(item, route)`: kept with the item, only for items in a library the calling module holds, that its scan hook identified, or that its `scanDescribe` answered for (the library keeps which module identified each item and which modules described it). The library also keeps which module set the route: the identifying module, or the holding one, may always replace it; a describing module may set a route only when none is set or it set the one there, so describers can't overwrite each other, and only a route of its own (`/play/<kind>/<its id>/…`, at most 512 characters, no scheme or host, no `..` or `#`); `""` clears it. The SDK's witty-host enforces the same rules. The item mapper puts it in `witty_screens::Item.play_route` on every row, card and page, adding `t=` from the person's resume point | Every module that reads the library; disc items opening the disc player (DSC-026) |
+| RS5c | Events from the core to subscribers through the outbox, jobs and checks, settings for the server and per person | WittyTV, WittyStats, WittyPhotos |
+| RS5d | Tickets for `ticket` routes, the WebSocket proxy, `native.run` with `POST /v1/native/verify`, `network.ports`, the egress proxy inside the sandbox | WittyTV, the disc modules, WittyPlay |
+| RS5e | Transcode sessions, held libraries, play sessions under screen time and limits, audit rows | The disc modules, WittyTV, WittyPlay |
+| RS5f | The store (catalogue 7, withdrawals), views and their bridge, readers, dialogs, `stats.read`, `files.browse` | WittyStats, the readers, WittyIntegratedFileBrowser |
+
 Asked for by the module rewrites, for RS5:
 
 - **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.
@@ -252,6 +295,16 @@ Asked for by the module rewrites, for RS5:
 - **`files.browse`** (high risk): `GET /v1/files/places` (drives with free and total space; home, media and other folders) and `GET /v1/files/folder` (path, showHidden, limit 100 up to 500, offset; each entry a dir, file or missing link; a note of `denied` or `empty-mount` in containers). Administrators only (WM4004, 403, also with no person), never file contents, network paths refused (WM4005, 400); a relative path or a file is 400, a missing folder 404 WM4001. WittyIntegratedFileBrowser's helper moves into the host this way; SYS-279 and the IFB rows wait on it. (SDK fba7dac) A path that isn't a folder is WM4006; `access` (the server's user and group, and the folder's owner) comes back only in a container on Linux, as does `empty-mount`; a denied folder inside one that can't be entered is a note, not a 400.
 - **`stats.read`** (SDK 9e7066b, for WittyStats): `getStatsCatalog`, `getStatsNow {sections}`, `getStatsHistory {range, series}`, `getStatsDrives` and `getStatsReport`, with the field names of the 0.9 metrics answers (RT4-072 to 076). They act for the person, under the `statsViewers` setting: WM4007 (403) with no person or one it doesn't allow; history and drives are for administrators (WM4004).
 - **Readers** (MODULE-SYSTEM-0.10.md 18): a reader (WittyComics, WittyPDF, WittyEbook) is a view declared in `extends.readers [{formats, view}]`, and the host answers the bridge's `reader` group for the person, only for the item the view was opened with: `hello` {item, format, reading, start, key, book}; `reader.page {n}`, a signed picture address on the page route; `reader.file`, a signed address for a PDF's bytes, with Range; `reader.chapter {path}` and `reader.search {q}` for EPUB; `reader.annotations.list|add|update|remove`; `reader.progress {position, total}`; `reader.define {word}`, missing without a dictionary; and `reader.settings.get|save`, kept per person. WittyInk becomes the npm reader kit.
+- **The batch for the module ports** (MODULE-SYSTEM-0.10.md 18; SDK branches `sdk/host-tv` and `sdk/sockets`):
+  - Native code runs only from `WITTY_NATIVE`, and files enter it only through `POST /v1/native/verify` against the signed `native.json` (`native.run`).
+  - `network.ports` lets a module bind declared UDP or TCP ranges on the LAN; an admin may move them, and the module reads `grants.ports`.
+  - A WebSocket proxy for `x-witty-socket` routes: a signed ws address valid 60 s, 1 MB a message, 64 per module, and an open socket keeps the process awake.
+  - `POST /v1/tickets` for `ticket` routes.
+  - `transcode` playout, stream and live sessions through the HLS gate and the MPEG-TS guard, with a disc's `ranges`, `audio`, `subtitle` and `still`.
+  - Held libraries (create, rename, delete; put the whole set of items by path; item images).
+  - `detail=true` and `watchedBy` on items (`history.read`), and `POST /v1/items/allowed`.
+  - Shared feature contracts in `schemas/7/features/`.
+  - WittyPlay also needs play sessions (start, end, `session.stopped`) under screen time and limits, and audit rows it writes and lists.
 - **Saving a file from a view:** the bridge's `save {name, type, text up to 8 MB}`. A view's sandbox can't download, so the web app and the clients offer it to the person as a download.
 - **Dialog views** (SDK fba7dac): `views.<name>.display` is `page` or `dialog`, and only a dialog may say `gives: "folders"` (WM1016). A dialog closes with the bridge's `close {result}`, at most 64 KB; a folders dialog gives `{"folders": [absolute paths]}`, and nothing means cancelled. hello `params` is at most 16 KB. The library form's "Browse folders" opens the installed module whose view gives folders (today WittyIntegratedFileBrowser); that's how SYS-279 is done.
 - **Pictures and uploads stay with the server.** Any library's pictures, motion clips and originals, uploads into a library, and the upload settings are the server's, because they decode, resize and write into library folders. WittyPhotos keeps albums, EXIF, RAW previews, the map and its pages.
@@ -349,7 +402,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 12 MB | 9.4 MB |
+| Program size | 18 MB (16 until 2026-12-18, 12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -362,6 +415,33 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+
+**The program size, raised to 18 MB on 2026-12-18.** Measured with the web app, every size cut in (opt-level "z",
+the thin client-API router, the pages' compressed catalogue, the library's own cuts), full parity lands near 17.5 MB:
+base 14.61, pages about +1.0, library about +2, remote access about +0.6. Pictures stay decoded in the server, not by
+a child FFmpeg per thumbnail. 18 MB is a ceiling, not a target: every pull request that grows the program says why.
+The binary is split into areas (`scripts/rust/areas.py`, run by CI's budgets job), each with its own ceiling, which
+add up to about 1.5 MB under the total (headers and tables are no area's): core 11.3, library 2.2, web 1.6,
+system 1.4, modules 1.0.
+
+**Earlier: raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
+and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
+macOS, where the program is about a quarter smaller:
+
+| Area | Adds | Notes |
+|---|---|---|
+| Instance (lock, PID, autostart) | 0.27 MB | |
+| Backup | 1.1 MB | wms-backup, zip, chacha20poly1305 |
+| Diagnostics | 0.7 MB | doctor, hardware, log bundles |
+| Updates | about 1.5 MB after `wms-net` | the program's one HTTPS client: hyper and tokio-rustls, the system's certificates and proxy, no HTTP/2. Notifications (SMTP, webhooks), ACME and the module store use it too, never a stack of their own |
+| The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
+
+An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
+panic in one request must not stop the server. The Linux build stays position-independent (PIE): a static,
+non-PIE build is 0.43 MB smaller (12.92 MB against 13.35 MB for #1129 on 2026-12-18), but it would lose address
+randomisation for the main program, and the server can be reachable from the internet through remote access.
+HTTP/2 is left out: the server speaks plain HTTP on the home network, where browsers use only HTTP/1.1.
 
 ### Set now, checked as each part is built
 
@@ -563,7 +643,7 @@ and merges.
 |---|---|---|
 | core (architect) | wms-db, wms-core, wms-http (lib.rs, the router, `api/mod.rs` and the handlers for accounts, settings, libraries as records, tasks, the server, screens), wms-web, wms-contract, wms-server's `main.rs`; the host API for modules (RS5); RUST-SERVER.md, PARITY.md and its counts; the routes files | its own, the routes files, and owner changes not agreed below |
 | rust-library | RS3 and RS4: wms-media, wms-guard, wms-scan, wms-metadata, wms-pictures, wms-play; `api/items.rs`, `api/playback.rs` and new handler files of its own; `items.yaml`, `playback.yaml` and new contract files of its own; docs/plans/RUST-LIBRARY.md | library.md and playing.md, except the rows below |
-| rust-system | wms-config, wms-log, and new wms-instance, wms-backup, wms-update, wms-remote, wms-diag, wms-tray; the commands in `crates/wms-server/src/commands/`; new contract files of its own (`system.yaml`, `backup.yaml` and so on) | system.md and settings.md, except the core's rows (RS2's, and the account rules) |
+| rust-system | wms-config, wms-log, and new wms-instance, wms-backup, wms-update, wms-remote, wms-diag, and the tray program `wittymediaserver-tray`; the commands in `crates/wms-server/src/commands/`; new contract files of its own (`system.yaml`, `backup.yaml` and so on) | system.md and settings.md, except the core's rows (RS2's, and the account rules) |
 | WittyTV, discs, WittyPlay, small modules | their modules, and host pieces they're asked for (WittyTV: wms-mpegts, wms-hlsgate) | their own rows, and the owner changes they've agreed with the core |
 
 Rules:

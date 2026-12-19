@@ -5,7 +5,7 @@
 // The table is the catalogue's; this copy is what the app starts with, and
 // GET /sdui/catalog replaces it when a server has more.
 
-import type { Action } from './types.ts'
+import type { Action } from './screens.ts'
 
 export type RouteRule = { route: string; page?: string; native?: string; params?: Record<string, string> }
 
@@ -93,7 +93,7 @@ export function resolve(pathname: string, search = '', rules: RouteRule[] = ROUT
 // The app's own screens by name, where a screen has an address in the web app.
 export const NATIVE_ROUTES: Record<string, string> = {
   settings: '/settings', guide: '/tv/guide', profiles: '/you', pair: '/pair', collections: '/collections',
-  remote: '/settings/remote-control', nowPlaying: '', downloads: '',
+  remote: '/settings/remote-control', signOut: '/sign-out', nowPlaying: '', downloads: '',
 }
 
 // What an action comes to in this app. Pure, so it can be tested: the page carries it out.

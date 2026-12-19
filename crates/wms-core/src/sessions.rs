@@ -47,6 +47,11 @@ impl Viewer {
     pub fn is_admin(&self) -> bool {
         self.account.role == Role::Admin
     }
+
+    /// Whether their limits let them do something; refused with words to show when not.
+    pub fn may(&self, feature: crate::Feature) -> Result<(), Error> {
+        if self.limits.can(feature) { Ok(()) } else { Err(Error::FeatureOff(feature)) }
+    }
 }
 
 /// Which account to switch a device to, and what shows it's allowed.

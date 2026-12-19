@@ -18,43 +18,157 @@ fn signed_in(s: core::SignedIn) -> SignedIn {
 
 fn shown_limits(l: core::Limits) -> Limits {
     let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
+    let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
+    let titles = |t: core::Titles| {
+        (!t.is_empty()).then(|| LimitTitles {
+            item_ids: (!t.items.is_empty()).then(|| ids(&t.items)),
+            show_ids: (!t.shows.is_empty()).then(|| ids(&t.shows)),
+            collection_ids: (!t.collections.is_empty()).then(|| ids(&t.collections)),
+        })
+    };
+    let k = l.kinds;
+    let feature = |f: core::Feature| match f {
+        core::Feature::Games => LimitFeature::Games,
+        core::Feature::Recordings => LimitFeature::Recordings,
+        core::Feature::Downloads => LimitFeature::Downloads,
+        core::Feature::Sharing => LimitFeature::Sharing,
+        core::Feature::Comments => LimitFeature::Comments,
+        core::Feature::WatchParties => LimitFeature::WatchParties,
+        core::Feature::RemoteControl => LimitFeature::RemoteControl,
+        core::Feature::Away => LimitFeature::Away,
+        core::Feature::EditProfile => LimitFeature::EditProfile,
+        core::Feature::EditLayout => LimitFeature::EditLayout,
+    };
     Limits {
         ages: l.ages.map(ages),
-        music_ages: l.music_ages.map(ages),
-        library_ids: l.libraries.map(|ids| ids.iter().map(i64::to_string).collect()),
+        kinds: (!k.is_none()).then(|| KindAges {
+            film: k.film.map(ages),
+            tv: k.tv.map(ages),
+            game: k.game.map(ages),
+            music: k.music.map(ages),
+            book: k.book.map(ages),
+        }),
+        library_ids: l.libraries.map(|set| ids(&set)),
         only_genres: l.only_genres,
         blocked_genres: (!l.blocked_genres.is_empty()).then_some(l.blocked_genres),
+        blocked_tags: (!l.blocked_tags.is_empty()).then_some(l.blocked_tags),
+        allowed: titles(l.allowed),
+        blocked: titles(l.blocked),
+        channels: l.channels.map(|c| ChannelLimit { library: c.library, tuner: c.tuner }),
+        off: (!l.off.is_empty()).then(|| l.off.into_iter().map(feature).collect()),
+        time: l.time.map(|t| TimeRules {
+            school_day_minutes: (t.school_day_minutes > 0).then(|| t.school_day_minutes.into()),
+            weekend_minutes: (t.weekend_minutes > 0).then(|| t.weekend_minutes.into()),
+            from: t.from,
+            school_night_until: t.school_night_until,
+            weekend_until: t.weekend_until,
+        }),
         kept_on_device: l.kept_on_device.then_some(true),
     }
 }
 
+/// Ids from a request. `field` is where the list is.
+fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections::BTreeSet<i64>, Problem> {
+    let ids = list
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| id.parse().map_err(|_| Problem::from(Invalid::new(&format!("{field}/{i}"), "isn't an id"))));
+    ids.collect()
+}
+
 fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
-    let ages = |a: AgeLimit| -> Result<core::AgeLimit, Problem> {
+    let ages = |a: Option<AgeLimit>| -> Result<Option<core::AgeLimit>, Problem> {
         // The contract's checks have made sure it fits.
+        let Some(a) = a else { return Ok(None) };
         let age = u8::try_from(a.age).map_err(|e| Problem::internal(&e))?;
-        Ok(core::AgeLimit { age, unrated: a.unrated })
+        Ok(Some(core::AgeLimit { age, unrated: a.unrated }))
     };
-    let libraries = l.library_ids.map(|ids| {
-        let ids = ids.iter().enumerate().map(|(i, id)| {
-            let wrong = |_| Problem::from(Invalid::new(&format!("/libraryIds/{i}"), "isn't a library's id"));
-            id.parse().map_err(wrong)
+    let titles = |t: Option<LimitTitles>, field: &str| -> Result<core::Titles, Problem> {
+        let t = t.unwrap_or_default();
+        Ok(core::Titles {
+            items: asked_ids(t.item_ids, &format!("{field}/itemIds"))?,
+            shows: asked_ids(t.show_ids, &format!("{field}/showIds"))?,
+            collections: asked_ids(t.collection_ids, &format!("{field}/collectionIds"))?,
+        })
+    };
+    let k = l.kinds.unwrap_or_default();
+    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
+    let mut off = std::collections::BTreeSet::new();
+    for (i, f) in l.off.unwrap_or_default().into_iter().enumerate() {
+        off.insert(match f {
+            LimitFeature::Games => core::Feature::Games,
+            LimitFeature::Recordings => core::Feature::Recordings,
+            LimitFeature::Downloads => core::Feature::Downloads,
+            LimitFeature::Sharing => core::Feature::Sharing,
+            LimitFeature::Comments => core::Feature::Comments,
+            LimitFeature::WatchParties => core::Feature::WatchParties,
+            LimitFeature::RemoteControl => core::Feature::RemoteControl,
+            LimitFeature::Away => core::Feature::Away,
+            LimitFeature::EditProfile => core::Feature::EditProfile,
+            LimitFeature::EditLayout => core::Feature::EditLayout,
+            LimitFeature::Unknown => {
+                return Err(Invalid::new(&format!("/off/{i}"), "isn't something that can be turned off").into());
+            }
         });
-        ids.collect::<Result<_, _>>()
-    });
+    }
+    let time = match l.time {
+        None => None,
+        Some(t) => Some(core::TimeRules {
+            school_day_minutes: minutes(t.school_day_minutes)?,
+            weekend_minutes: minutes(t.weekend_minutes)?,
+            from: t.from,
+            school_night_until: t.school_night_until,
+            weekend_until: t.weekend_until,
+        }),
+    };
     Ok(core::Limits {
-        ages: l.ages.map(ages).transpose()?,
-        music_ages: l.music_ages.map(ages).transpose()?,
-        libraries: libraries.transpose()?,
+        ages: ages(l.ages)?,
+        kinds: core::KindAges {
+            film: ages(k.film)?,
+            tv: ages(k.tv)?,
+            game: ages(k.game)?,
+            music: ages(k.music)?,
+            book: ages(k.book)?,
+        },
+        libraries: l.library_ids.map(|ids| asked_ids(Some(ids), "/libraryIds")).transpose()?,
         only_genres: l.only_genres,
         blocked_genres: l.blocked_genres.unwrap_or_default(),
+        blocked_tags: l.blocked_tags.unwrap_or_default(),
+        allowed: titles(l.allowed, "/allowed")?,
+        blocked: titles(l.blocked, "/blocked")?,
+        channels: l.channels.map(|c| core::Channels { library: c.library, tuner: c.tuner }),
+        off,
+        time: time.filter(|t| !t.is_empty()),
         kept_on_device: l.kept_on_device.unwrap_or(false),
     })
+}
+
+/// Screen time as the contract says it.
+pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
+    ScreenTime {
+        allowed: v.allowed,
+        reason: v.reason.map(|r| match r {
+            core::Reason::Allowance => ScreenTimeReason::Allowance,
+            core::Reason::Bedtime => ScreenTimeReason::Bedtime,
+            core::Reason::Early => ScreenTimeReason::Early,
+        }),
+        message: v.reason.map(|_| v.message().to_owned()),
+        allowance_seconds: v.allowance.map(i64::from),
+        used_seconds: v.used.into(),
+        extra_seconds: v.extra.into(),
+        remaining_seconds: v.remaining.map(i64::from),
+        until: v.until.map(|t| when(t.as_second())),
+        next_at: v.next_at.map(|t| when(t.as_second())),
+    }
 }
 
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
-        let code = (!caller.origin.here).then_some(code.as_str());
+        // At the server's own computer nobody needs it, and nor does the home network when the config file says so.
+        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
+        let code = (!trusted).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin.address);
         Ok(signed_in(made.await.map_err(problem)?).into())
@@ -227,6 +341,17 @@ impl AccountsApi for App {
     async fn set_limits(&self, caller: Caller, account_id: String, body: Limits) -> Outcome<Limits> {
         let limits = self.core.set_limits(caller.viewer()?, number(&account_id)?, asked_limits(body)?).await;
         Ok(shown_limits(limits.map_err(problem)?).into())
+    }
+
+    async fn get_screen_time(&self, caller: Caller, account_id: String) -> Outcome<ScreenTime> {
+        let verdict = self.core.screen_time(caller.viewer()?, number(&account_id)?).await;
+        Ok(screen_time(verdict.map_err(problem)?).into())
+    }
+
+    async fn give_extra_time(&self, caller: Caller, account_id: String, body: ExtraTime) -> Outcome<ScreenTime> {
+        let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
+        let verdict = self.core.give_extra_time(caller.viewer()?, number(&account_id)?, minutes).await;
+        Ok(screen_time(verdict.map_err(problem)?).into())
     }
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {

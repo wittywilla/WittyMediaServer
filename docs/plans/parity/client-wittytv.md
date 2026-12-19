@@ -8,7 +8,7 @@ Decision WittyTV D39: the guide, sets, channels, recordings and reminders become
 
 Status: `todo` everywhere, because no SDUI guide exists yet. The web guide in `WittyTV/crates/wittytv/views/web/js` is the current implementation. Server rows are BIM ids in `built-in-modules.md` and RT4 ids in `routes-4.md`.
 
-| ID | Client row | Feature (full text) | Who | Server rows | Status | Note |
+| ID | Client row | Feature (full text) | Rust owner | Server rows | Status | Note |
 |---|---|---|---|---|---|---|
 | CTV-001 | [506] | "We'll be right back" slate shown in the preview between programmes, with the next programme named | WittyTV SDUI page | BIM-047, BIM-356 | todo | slate comes from the stream; page names the next programme |
 | CTV-002 | [507] | Add a channel to a set from the guide (existing set or a new set with just that channel) | WittyTV SDUI page | BIM-107, RT4-105, RT4-110 | todo | sheet on the guide |
@@ -43,7 +43,7 @@ Status: `todo` everywhere, because no SDUI guide exists yet. The web guide in `W
 | CTV-031 | [544] | Live audio and subtitle tracks | client player | BIM-347, BIM-346 | todo | client player: tracks and quality |
 | CTV-032 | [545] | Live channel stops when leaving the guide for Home | client player | RT4-123, BIM-130 | todo | client player: tune/leave/timeline |
 | CTV-033 | [546] | Live picture guard | client player | none | todo | client player: picture guard |
-| CTV-034 | [551] | Live TV limits | WittyTV SDUI page | BIM-014, BIM-015, RT4-143 | server done, page todo | channel rules done; page and profile limits page todo |
+| CTV-034 | [551] | Live TV limits | WittyTV SDUI page | BIM-014, BIM-015, RT4-143 | partial | The server side is done; the page is still to do. channel rules done; page and profile limits page todo |
 | CTV-035 | [552] | Live TV on Apple TV without a web guide | WittyTV SDUI page | none | todo | moot under D39: guide is SDUI on every platform |
 | CTV-036 | [553] | Live TV tab and tuner settings | WittyTV SDUI page | BIM-372, BIM-373, BIM-190, BIM-191, BIM-192, RT4-118, RT4-119 | todo | tuner part is WittyTuner |
 | CTV-037 | [554] | Long-press / context menu on a guide programme: Watch now, Watch from the start, Remind me or Remove the reminder, Record this, Record every airing, Add to favourites or Remove, Add to set | WittyTV SDUI page | BIM-351, BIM-110, BIM-160, BIM-162, BIM-109, BIM-107 | todo | overlaps 542 |

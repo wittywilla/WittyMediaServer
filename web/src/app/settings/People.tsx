@@ -9,7 +9,7 @@ import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
   createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
-  type Account, type Limits, type Picture, type Role,
+  type Account, type LimitFeature, type Limits, type Picture, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
@@ -248,6 +248,28 @@ function AgeRows({ title, desc, value, set }: { title: string; desc: string; val
   )
 }
 
+type Time = { on: boolean; school: string; weekend: string; from: string; schoolNight: string; weekendUntil: string }
+const timeOf = (rules: Limits['time']): Time => ({
+  on: !!rules, school: String(rules?.schoolDayMinutes ?? 0), weekend: String(rules?.weekendMinutes ?? 0),
+  from: rules?.from ?? '', schoolNight: rules?.schoolNightUntil ?? '', weekendUntil: rules?.weekendUntil ?? '',
+})
+const minutesOf = (text: string): number | undefined => {
+  const n = Number(text.trim() || '0')
+  return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : undefined
+}
+const FEATURES: { feature: LimitFeature; title: () => string; text: () => string }[] = [
+  { feature: 'games', title: () => t('Games'), text: () => t('Play games. Off hides them too.') },
+  { feature: 'recordings', title: () => t('Recording'), text: () => t('Record live TV.') },
+  { feature: 'downloads', title: () => t('Downloads'), text: () => t('Keep a copy of a file.') },
+  { feature: 'sharing', title: () => t('Share links'), text: () => t('Make links others can open.') },
+  { feature: 'comments', title: () => t('Comments'), text: () => t('See comments, and write them.') },
+  { feature: 'watchParties', title: () => t('Watch parties'), text: () => t('Start and join them.') },
+  { feature: 'remoteControl', title: () => t('Play on other devices'), text: () => t('Steer other devices. Others can still play on this account’s.') },
+  { feature: 'away', title: () => t('Away from home'), text: () => t('Use the server from outside the home network.') },
+  { feature: 'editProfile', title: () => t('Change its name and picture'), text: () => t('Off, only whoever looks after it can.') },
+  { feature: 'editLayout', title: () => t('Rearrange pages'), text: () => t('Change the order of rows and hide them, for itself.') },
+]
+
 // What a kids' or guest account may see: its age ratings, a separate one for music, which libraries, and which genres. What
 // the person doesn't change goes back as it was, so a limit this page doesn't show isn't lost.
 function LimitsDialog({ account, close }: Close & { account: Account }) {
@@ -270,7 +292,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
-  const [music, setMusic] = useState(ageOf(base.musicAges, true))
+  const [music, setMusic] = useState(ageOf(base.kinds?.music, true))
   const [only, setOnly] = useState(base.libraryIds !== undefined)
   const [chosen, setChosen] = useState(new Set(base.libraryIds ?? []))
   const [onlyGenres, setOnlyGenres] = useState(!!base.onlyGenres?.length)
@@ -278,13 +300,19 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   const [blockedOn, setBlockedOn] = useState(!!base.blockedGenres?.length)
   const [blockedText, setBlockedText] = useState((base.blockedGenres ?? []).join('\n'))
   const [kept, setKept] = useState(!!base.keptOnDevice)
-  const f = useFormState<'onlyGenres' | 'blockedGenres' | 'libraryIds'>()
+  const [time, setTime] = useState(timeOf(base.time))
+  const [off, setOff] = useState(new Set<LimitFeature>(base.off ?? []))
+  const [channelsLimited, setChannelsLimited] = useState(!!base.channels)
+  const [channels, setChannels] = useState(base.channels ?? { library: true, tuner: true })
+  const f = useFormState<'onlyGenres' | 'blockedGenres' | 'libraryIds' | 'time'>()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (f.busy) return
     const wanted = linesOf(onlyText), never = linesOf(blockedText)
-    const found: { onlyGenres?: string; blockedGenres?: string } = {}
+    const found: { onlyGenres?: string; blockedGenres?: string; time?: string } = {}
+    const school = minutesOf(time.school), weekend = minutesOf(time.weekend)
+    if (time.on && (school === undefined || weekend === undefined)) found.time = t('Minutes a day are a whole number from 0 to 1440.')
     if (onlyGenres && !wanted.length) found.onlyGenres = t('Type at least one genre, or turn this off.')
     else if (wanted.length > LIMITS.Limits.onlyGenres.maxItems) found.onlyGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.onlyGenres.maxItems)
     if (blockedOn && never.length > LIMITS.Limits.blockedGenres.maxItems) found.blockedGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.blockedGenres.maxItems)
@@ -293,13 +321,23 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
     const next: Limits = { ...base }
     const age = (a: Age) => ({ age: Number(a.age), unrated: a.unrated })
     if (ages.on) next.ages = age(ages); else delete next.ages
-    if (music.on) next.musicAges = age(music); else delete next.musicAges
+    const kinds = { ...next.kinds }
+    if (music.on) kinds.music = age(music); else delete kinds.music
+    if (Object.keys(kinds).length) next.kinds = kinds; else delete next.kinds
     // Libraries that no longer exist are dropped, and the order stays the server's.
     if (only) next.libraryIds = libraries.filter((l) => chosen.has(l.id)).map((l) => l.id); else delete next.libraryIds
     if (onlyGenres) next.onlyGenres = wanted; else delete next.onlyGenres
     if (blockedOn && never.length) next.blockedGenres = never; else delete next.blockedGenres
     if (kept) next.keptOnDevice = true; else delete next.keptOnDevice
-    void f.send(['onlyGenres', 'blockedGenres', 'libraryIds'], async () => {
+    const rules = {
+      ...(school ? { schoolDayMinutes: school } : {}), ...(weekend ? { weekendMinutes: weekend } : {}),
+      ...(time.from ? { from: time.from } : {}), ...(time.schoolNight ? { schoolNightUntil: time.schoolNight } : {}),
+      ...(time.weekendUntil ? { weekendUntil: time.weekendUntil } : {}),
+    }
+    if (time.on && Object.keys(rules).length) next.time = rules; else delete next.time
+    if (off.size) next.off = FEATURES.map((x) => x.feature).filter((x) => off.has(x)); else delete next.off
+    if (channelsLimited) next.channels = channels; else delete next.channels
+    void f.send(['onlyGenres', 'blockedGenres', 'libraryIds', 'time'], async () => {
       await setLimits(http, account.id, next)
       close(); toast(t('Limits saved'))
     })
@@ -326,6 +364,42 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
         {onlyGenres && <Field label={t('Genres to allow')} hint={t('One on each line.')} error={f.problems.onlyGenres}><Textarea rows={3} value={onlyText} onChange={(e) => setOnlyText(e.target.value)} spellCheck={false} /></Field>}
         <Row label={t('Never these genres')} desc={t('Titles with any of them are hidden.')}><Switch label={t('Never these genres')} checked={blockedOn} onChange={setBlockedOn} /></Row>
         {blockedOn && <Field label={t('Genres to hide')} hint={t('One on each line.')} error={f.problems.blockedGenres}><Textarea rows={3} value={blockedText} onChange={(e) => setBlockedText(e.target.value)} spellCheck={false} /></Field>}
+      </>)}
+      {group(t('Screen time'), <>
+        <Row label={t('Limit screen time')} desc={t('How long it may play each day, and between which hours. Counted by the server, on every device.')}>
+          <Switch label={t('Limit screen time')} checked={time.on} onChange={(on) => setTime({ ...time, on })} />
+        </Row>
+        {time.on && <>
+          {f.problems.time && <div className="error" role="alert">{f.problems.time}</div>}
+          <Field label={t('Minutes on a school day')} hint={t('Monday to Friday. 0 is no daily limit: only the hours apply.')}>
+            <Input inputMode="numeric" value={time.school} onChange={(e) => setTime({ ...time, school: e.target.value })} />
+          </Field>
+          <Field label={t('Minutes at the weekend')} hint={t('Saturday and Sunday.')}>
+            <Input inputMode="numeric" value={time.weekend} onChange={(e) => setTime({ ...time, weekend: e.target.value })} />
+          </Field>
+          <Field label={t('Not before')} hint={t('Left empty, the day starts at 6:00 when there is a bedtime.')}>
+            <Input type="time" value={time.from} onChange={(e) => setTime({ ...time, from: e.target.value })} />
+          </Field>
+          <Field label={t('Bedtime before a school day')} hint={t('Sunday to Thursday evenings.')}>
+            <Input type="time" value={time.schoolNight} onChange={(e) => setTime({ ...time, schoolNight: e.target.value })} />
+          </Field>
+          <Field label={t('Bedtime at the weekend')} hint={t('Friday and Saturday evenings.')}>
+            <Input type="time" value={time.weekendUntil} onChange={(e) => setTime({ ...time, weekendUntil: e.target.value })} />
+          </Field>
+        </>}
+      </>)}
+      {group(t('What it can do'), <div className="app-ticks" role="group" aria-label={t('What this account can do')}>
+        {FEATURES.map((x) => <Tick key={x.feature} checked={!off.has(x.feature)} title={x.title()} text={x.text()}
+          onChange={(on) => setOff((was) => { const now = new Set(was); if (on) now.delete(x.feature); else now.add(x.feature); return now })} />)}
+      </div>)}
+      {group(t('Live TV'), <>
+        <Row label={t('Only some channels')} desc={t('Off, every channel can be watched.')}>
+          <Switch label={t('Only some channels')} checked={channelsLimited} onChange={setChannelsLimited} />
+        </Row>
+        {channelsLimited && <div className="app-ticks" role="group" aria-label={t('Channels this account may watch')}>
+          <Tick checked={channels.library} onChange={(library) => setChannels({ ...channels, library })} title={t('The server’s own channels')} text={t('Made from its libraries.')} />
+          <Tick checked={channels.tuner} onChange={(tuner) => setChannels({ ...channels, tuner })} title={t('Tuner and internet channels')} text={t('Broadcast and streamed TV.')} />
+        </div>}
       </>)}
       {group(t('Devices'), <>
         <Row label={t('Kept on its devices')} desc={t('Signing out, or switching to another account, takes the parents’ PIN. Set the PIN in General.')}>

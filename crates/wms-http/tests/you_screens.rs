@@ -57,7 +57,12 @@ async fn command(
 
 /// A server with an owner (an administrator), an adult, a kids' and a guest profile, all with the test password.
 async fn household() -> (Server, App, [String; 4]) {
-    let (server, app) = Server::start_admin(true, true).await;
+    household_and(Vec::new()).await
+}
+
+/// As [`household`], with `more` pages beside the server's own.
+async fn household_and(more: Vec<Arc<dyn Pages>>) -> (Server, App, [String; 4]) {
+    let (server, app) = Server::start_admin_and(true, true, more).await;
     let owner = server.owner().await;
     for (name, role) in [("adult", Role::Adult), ("kid", Role::Kids), ("guest", Role::Guest)] {
         let new = NewAccount {
@@ -576,4 +581,94 @@ async fn devices_away_from_home_are_invited_listed_and_removed() {
     let (status, answer) = command(&server, &owner, "you.away.remove", "you/devices", None, json!({"id": key})).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert!(!page_on_tab(&server, &owner, "you/devices", "away").await.1.contains("Laptop"));
+}
+
+/// A page offering the built-in commands that no page of the server's own offers yet: a module's setup notice's
+/// Dismiss and the end of a first-run setup step.
+struct SetupNotice;
+
+impl Pages for SetupNotice {
+    fn prefix(&self) -> &str {
+        "test/"
+    }
+
+    fn page<'a>(
+        &'a self,
+        _: &'a Ask,
+        id: &'a str,
+    ) -> wms_screens::BoxFuture<'a, Result<Option<Page>, wms_screens::Error>> {
+        Box::pin(async move {
+            let button = |op: &str| witty_screens::Section {
+                id: op.replace('.', "-"),
+                component: "Button".into(),
+                props: json!({"label": "Go", "op": op, "params": {"module": "games", "step": "first"}})
+                    .as_object()
+                    .cloned()
+                    .unwrap(),
+                ..Default::default()
+            };
+            Ok((id == "test/setup").then(|| Page {
+                id: "test-setup".into(),
+                kind: "custom".into(),
+                title: "Setup".into(),
+                sections: vec![button("setup.skip"), button("setup.done"), button("settings.save")],
+                ..Page::default()
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_built_in_commands_check_who_may_run_them() {
+    let (server, _, [owner, adult, kid, _]) = household_and(vec![Arc::new(SetupNotice)]).await;
+    // Setup steps are for administrators. No module runs in this server yet, so none has a step to put off.
+    for op in ["setup.skip", "setup.done"] {
+        page(&server, &adult, "test/setup").await;
+        let (status, answer) =
+            command(&server, &adult, op, "test/setup", None, json!({"module": "games", "step": "first"})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{op}: {answer}");
+        page(&server, &owner, "test/setup").await;
+        let (status, answer) =
+            command(&server, &owner, op, "test/setup", None, json!({"module": "games", "step": "first"})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{op}: {answer}");
+        let (status, answer) = command(&server, &owner, op, "test/setup", None, json!({"module": "games"})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{op}: {answer}");
+    }
+    // Settings are for administrators, with a field's problem on its control.
+    page(&server, &kid, "test/setup").await;
+    let (status, answer) =
+        command(&server, &kid, "settings.save", "test/setup", Some("general"), json!({"serverName": "Ours"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    page(&server, &owner, "admin/settings/general").await;
+    let (status, answer) = command(
+        &server,
+        &owner,
+        "settings.save",
+        "admin/settings/general",
+        Some("general"),
+        json!({"serverName": "x".repeat(81)}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(answer["errors"]["serverName"].is_string(), "{answer}");
+    let (status, answer) = command(
+        &server,
+        &owner,
+        "settings.save",
+        "admin/settings/general",
+        Some("general"),
+        json!({"serverName": "Ours"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(server.sign_in("owner").await.get_settings().await.unwrap().server_name, "Ours");
+    // Signing out everywhere else is for anyone signed in, and only someone signed in.
+    let other = server.sign_in("kid").await;
+    page(&server, &kid, "you/devices").await;
+    let (status, answer) = command(&server, &kid, "sessions.endOthers", "you/devices", None, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(other.get_me().await.is_err(), "the kid's other sign-in ended");
+    let (status, answer) =
+        command(&server, "Bearer nobody", "sessions.endOthers", "you/devices", None, json!({})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{answer}");
 }

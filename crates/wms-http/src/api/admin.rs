@@ -178,17 +178,22 @@ impl App {
     /// The server's own screens, over its areas, in place of the bare pages: the administrator's, and the pages about
     /// each person and the profiles they look after. Call it once the areas are added.
     pub fn server_screens(self) -> App {
+        self.server_screens_and(Vec::new())
+    }
+
+    /// The server's own screens and `more` pages beside them, such as a module's until modules draw their own.
+    pub fn server_screens_and(self, more: Vec<Arc<dyn wms_screens::Pages>>) -> App {
         let backend: Arc<dyn Backend> = Arc::new(self.clone());
         let admin = Admin::new(backend.clone());
         let people = People::new(backend.clone());
-        let screens = wms_screens::Screens::builder(self.core.clone())
+        let mut builder = wms_screens::Screens::builder(self.core.clone())
             .pages(admin.clone())
             .pages(PeoplePages::you(backend.clone()))
-            .pages(PeoplePages::profiles(backend))
-            .source(admin)
-            .source(people)
-            .declare(wms_admin_screens::declaration())
-            .build();
+            .pages(PeoplePages::profiles(backend));
+        for pages in more {
+            builder = builder.pages(pages);
+        }
+        let screens = builder.source(admin).source(people).declare(wms_admin_screens::declaration()).build();
         self.screens(screens)
     }
 
@@ -261,7 +266,7 @@ impl App {
                 self.confirm_me(c, confirmation).await.map_err(on_password)?;
                 Ok(done("Thank you. You can go ahead."))
             }
-            "admin.settings.save" => {
+            "settings.save" => {
                 let change = self.settings_change(&form, request.item.as_deref().unwrap_or_default())?;
                 self.change_settings(c, change).await?;
                 Ok(done("Saved."))

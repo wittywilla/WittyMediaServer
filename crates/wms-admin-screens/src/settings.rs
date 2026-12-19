@@ -44,7 +44,7 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
     sections.push(form(
         "settings",
         "",
-        "admin.settings.save",
+        "settings.save",
         id,
         "Save",
         vec![list("rows", "", "server.settings", json!({"section": id}), "")],

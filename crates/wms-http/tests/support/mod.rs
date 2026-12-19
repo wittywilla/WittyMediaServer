@@ -157,11 +157,20 @@ impl Server {
     /// `areas` the notifications, remote access and private connections. The app comes back too, as the screens read
     /// the server's areas through it.
     pub async fn start_admin(with_diag: bool, areas: bool) -> (Server, App) {
+        Server::start_admin_and(with_diag, areas, Vec::new()).await
+    }
+
+    /// As [`Server::start_admin`], with `more` pages beside the server's own.
+    pub async fn start_admin_and(
+        with_diag: bool,
+        areas: bool,
+        more: Vec<std::sync::Arc<dyn wms_screens::Pages>>,
+    ) -> (Server, App) {
         let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
         let keep = kept.clone();
         let server = Server::start_app(false, None, with_diag, areas, move |app| {
             *keep.lock().unwrap() = Some(app.clone());
-            app.server_screens()
+            app.server_screens_and(more)
         })
         .await;
         let app = kept.lock().unwrap().take().unwrap();

@@ -65,7 +65,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     s.push(form(
         "settings",
         "",
-        "admin.settings.save",
+        "settings.save",
         "updates",
         "Save",
         vec![list("settings-rows", "", "server.updateSettings", json!({}), "")],

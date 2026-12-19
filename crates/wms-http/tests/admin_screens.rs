@@ -206,7 +206,7 @@ async fn settings_are_saved_through_the_same_handler_as_the_api() {
     let (status, body) = command(
         &server,
         &token,
-        "admin.settings.save",
+        "settings.save",
         "admin/settings/general",
         Some("general"),
         json!({"serverName": "Hall", "markKind": "letter", "markText": "", "updateCheck": false, "lanDiscovery": false}),
@@ -222,7 +222,7 @@ async fn settings_are_saved_through_the_same_handler_as_the_api() {
     let (status, body) = command(
         &server,
         &token,
-        "admin.settings.save",
+        "settings.save",
         "admin/settings/general",
         Some("general"),
         json!({"ratingCountry": "not a country"}),
@@ -247,7 +247,7 @@ async fn finding_the_server_at_home_is_a_switch_on_the_general_settings() {
         command(
             &server,
             &token,
-            "admin.settings.save",
+            "settings.save",
             "admin/settings/general",
             Some("general"),
             json!({"lanDiscovery": on}),
@@ -277,14 +277,7 @@ async fn a_secret_never_reaches_a_page_and_left_empty_is_kept() {
     assert!(control.get("value").is_none(), "{control}");
     assert!(control.get("hasValue").is_none_or(|v| v == false), "no PIN yet: {control}");
     let save = |pin: &'static str| {
-        command(
-            &server,
-            &token,
-            "admin.settings.save",
-            "admin/settings/people",
-            Some("people"),
-            json!({"parentsPin": pin}),
-        )
+        command(&server, &token, "settings.save", "admin/settings/people", Some("people"), json!({"parentsPin": pin}))
     };
     assert_eq!(save("4826").await.0, StatusCode::OK);
     assert!(server.core.settings().await.unwrap().parents_pin_set);

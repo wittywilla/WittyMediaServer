@@ -34,7 +34,16 @@ pub const COMMANDS: &[Command] = &[
         "Confirm it's you",
         "Confirms the session with the password, and the sign-in code when there is one.",
     ),
-    cmd("admin.settings.save", "Save settings", "Saves the settings a form shows. The item names the section."),
+    cmd(
+        "settings.save",
+        "Save settings",
+        "Administrators: saves the settings a form shows. The item names the section; a field's problem comes back on its control.",
+    ),
+    cmd(
+        "setup.done",
+        "Done",
+        "Administrators: marks a module's setup step (params.module, params.step) as gone through in first-run setup.",
+    ),
     cmd("admin.settings.clearPin", "Take the parents' PIN away", "Removes the parents' PIN."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
     cmd("admin.backup.cancel", "Stop", "Stops the backup, check or restore that is running."),
@@ -298,7 +307,7 @@ mod tests {
     #[test]
     fn commands_are_bare_and_named_for_their_area() {
         for c in COMMANDS {
-            let area = ["admin.", "you.", "profiles."].iter().any(|a| c.op.starts_with(a));
+            let area = ["admin.", "you.", "profiles.", "settings.", "setup."].iter().any(|a| c.op.starts_with(a));
             assert!(area && !c.op.contains(':'), "{}", c.op);
             assert!(witty_screens::catalogue::command(c.op).is_none(), "{} is the catalogue's", c.op);
         }

@@ -5221,6 +5221,7 @@ name = "witty-icons"
 version = "0.10.0-alpha"
 dependencies = [
  "png",
+ "quick-xml",
  "serde_json",
 ]
 

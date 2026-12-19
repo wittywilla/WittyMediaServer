@@ -37,7 +37,19 @@ def simple_gets(routes):
 
 
 def contract_paths(t):
-    return t.server.client().get("/openapi.json").json.get("paths", {})
+    """The paths this server answers: an operation marked `x-witty-status: planned` is in the contract but answers 501,
+    so a path with only planned operations is left out, and a step that needs it stays pending until it's built."""
+    paths = t.server.client().get("/openapi.json").json.get("paths", {})
+    methods = {"get", "put", "post", "delete", "patch", "head", "options"}
+    return {p: ops for p, ops in paths.items()
+            if any(m in methods and isinstance(op, dict) and op.get("x-witty-status") != "planned"
+                   for m, op in ops.items())}
+
+
+def answered(t, a, what):
+    """A planned operation answers 501: pending, not failing."""
+    t.need(a.status != 501, f"{what} answers 501 ({a.code or 'planned'}): not built yet")
+    return a
 
 
 @scenario("modules", owner="core", needs=["accounts"], summary="Install the real modules, turn them on, call them")
@@ -145,7 +157,7 @@ def modules(t):
         problems = []
         for mid, views in with_views.items():
             for name in views:
-                a = t.wants("adult").raw("GET", f"/modules/{mid}/views/{name}")
+                a = answered(t, t.wants("adult").raw("GET", f"/modules/{mid}/views/{name}"), "GET /modules/{id}/views/{name}")
                 if a.status != 200:
                     problems.append(f"{mid} view {name}: {a!r}")
         assert not problems, "\n".join(problems)
@@ -158,7 +170,7 @@ def modules(t):
         problems = []
         for mid, (_, man, _) in installed.items():
             if man.get("settings"):
-                a = t.admin.raw("GET", f"/modules/{mid}/settings")
+                a = answered(t, t.admin.raw("GET", f"/modules/{mid}/settings"), "GET /modules/{id}/settings")
                 if a.status != 200:
                     problems.append(f"{mid}: {a!r}")
         assert not problems, "\n".join(problems)

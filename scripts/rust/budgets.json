@@ -1,10 +1,10 @@
 {
   "startMs": 500,
-  "idleMB": 20,
+  "idleMB": 8,
   "idleCpuPercent": 0.5,
-  "listeningMB": 25,
+  "listeningMB": 10,
   "listeningCpuPercent": 0.5,
-  "busyMB": 40,
+  "busyMB": 20,
   "signInFloodMB": 80,
   "requestP95Ms": 25
 }

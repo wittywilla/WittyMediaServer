@@ -404,11 +404,11 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 |---|---|---|
 | Program size | Measured, not limited (since 2026-12-19) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
-| Memory, idle | 20 MB | 10.7 MB |
+| Memory, idle (its own) | 8 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
-| Memory, 20 devices listening for events | 25 MB | 11.2 MB |
+| Memory, 20 devices listening for events (its own) | 10 MB | 11.2 MB |
 | Processor, 20 devices listening | 0.5% of one core | 0% |
-| Memory, eight people browsing at once | 40 MB | 11.8 MB |
+| Memory, eight people browsing at once (its own) | 20 MB | 11.8 MB |
 | Memory, 32 sign-ins at once | 80 MB | 49.9 MB |
 | Answer time while eight people browse, 95th percentile | 25 ms | 3.4 ms |
 
@@ -420,7 +420,8 @@ warns, and the pull request whose feature needs more raises the budget in budget
 is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, fat LTO, one
 codegen unit), not size. Memory budgets count the server's own memory (anonymous, shared memory and swap); the
 program's code held in memory is shown beside them, not limited, since it's shared and dropped first when memory is
-short.
+short. Measured that way on 2026-12-19: 2.1 MB idle, 2.5 MB with 20 devices listening, 3.1 MB busy, with 18.6 MB of code
+held; the memory budgets were set to 8, 10 and 20 MB to match.
 
 **The program size is measured, not limited (2026-12-19).** The owner: "the whole server can be bigger than 18mb. I
 never told you to set that target." What counts on a low-end machine is memory and processor, and those budgets stay

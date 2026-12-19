@@ -83,7 +83,8 @@ pub(crate) struct Taken {
     uploads: Uploads,
     ticket: String,
     module: Option<String>,
-    own: Option<NamedTempFile>,
+    /// A server command's file, deleted with this.
+    _own: Option<NamedTempFile>,
     path: PathBuf,
     pub size: u64,
 }
@@ -177,7 +178,7 @@ impl Uploads {
             (Some(w.file), PathBuf::new(), w.meta.size)
         };
         let path = own.as_ref().map_or(path, |f| f.path().to_owned());
-        Some(Taken { uploads: self.clone(), ticket: ticket.to_owned(), module, own, path, size })
+        Some(Taken { uploads: self.clone(), ticket: ticket.to_owned(), module, _own: own, path, size })
     }
 
     /// A module's command answered: its file is kept ten minutes more, and never past its hour.

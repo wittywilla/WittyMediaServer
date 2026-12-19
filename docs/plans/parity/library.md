@@ -160,3 +160,11 @@ Covers the Go server's internal/library (scanning, matching, metadata sources, a
 | LIB-150 | Library folders check for links that lead out of the library: a folder walk does not follow links out of the library, and a file written is not one that was swapped for a link | Applies to every library kind | internal/library/paths.go:1 | internal/library/paths_test.go:TestScanSkipsLinksLeavingTheLibrary | server | todo |  |
 | LIB-151 | Pictures and files may be read from a library only from inside the library or the server's own folders | Internal addresses are refused when fetching a picture | internal/library/paths.go:242 | internal/library/paths_test.go:TestLoadImageOnlyReadsPicturesFromLibraries | server | todo |  |
 | LIB-152 | Photo scan: a RAW is paired with its JPEG, and a live photo's clip with its picture, as one item with a second file (split from LIB-096) | A module's identify can't see sibling files, so the server's scan pairs them; the clip is served at `/api/items/{id}/motion` for the view bridge's `image` kind `motion` (a short-lived signed address, for a muted video) | internal/library/photos.go | internal/library/gallery_test.go | server | todo |  |
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `LIB-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+| ID | Beyond Go | Rust owner | Status |
+|---|---|---|---|
+| LIB-B001 | Folder watching: a library takes in files as they appear, move or go, without a rescan (0.9 had none: LIB-008) | library | todo |

@@ -302,3 +302,9 @@ Covers the Go server's settings: `internal/config` (config.go, settings.go, loca
 - `PUT /api/data-location`: the request body fields were not confirmed.
 - `logTrace` default depends on the machine class; the threshold was not read.
 - `GET`/`PUT /api/setup/state` and `setupDone`: the setup-state tests were not found; the row cites none.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `SET-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

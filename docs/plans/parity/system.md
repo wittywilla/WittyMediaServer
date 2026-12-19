@@ -329,3 +329,11 @@ Covers internal/auth, totp, identity, instance, backup, reset, update, uninstall
 - Background jobs in cmd/wittymediaserver/serve_cmd.go (podcasts, radio, library rescan) belong to the library area in behaviour; the row owner is `server` because the timers are started in serve_cmd.go.
 - Some Go test names are the nearest test in the same package when no test checks the exact feature; those rows say `none` when I found nothing close.
 - The Go test column for the large packages (modules, p2p, diagnose, logging) lists the nearest tests I found. Several of those test names were not read in full, so a reviewer should check them.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `SYS-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+| ID | Beyond Go | Rust owner | Status |
+|---|---|---|---|
+| SYS-B001 | HTTP/2 from the server, alongside HTTP/1.1 (RUST-SERVER.md leaves it out for now; core decides) | core | todo |

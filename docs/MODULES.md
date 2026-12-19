@@ -657,3 +657,24 @@ The same modules run inside apps built for one job. Each app has its own reposit
 ---
 
 <sub>WittyMediaServer documentation</sub>
+
+## Host media: live streams as an extension point
+
+A module that makes live television or radio asks the host for a stream (`App::start_live`) and the host converts it, cuts
+it in pieces and serves the playlist. The host holds no policy of its own for this: everything that decides how a stream is
+made or kept is in `LiveOptions` (`crates/wms-http/src/live.rs`), and a module changes any of it by giving its own options.
+The defaults are those of the Go server.
+
+| Option | Default | What it decides |
+|---|---|---|
+| `segment_sec`, `window_sec`, `start_over` | 4 s, 24 s, off | The length of a piece, how far back a player can go, or keeping the whole programme |
+| `max_height` | none | The tallest picture; `App::change_live` changes it on a running stream |
+| `slate` | none | A picture shown while the source is away |
+| `start_burst_sec`, `copy_burst_sec`, `head_start_sec` | 12, 24, 12 | How far ahead of real time files are read at first |
+| `hold_back_pieces` | 3 | How many pieces from the end a player is told to start |
+| `idle_stop` | 45 s | The stream ends when nothing has asked for it for this long |
+| `retry`, `max_retries`, `retry_step`, `ran_well` | 2 s..30 s, 5, 1 s, 2 s | Opening a cut stream again, and when the session ends |
+| `small_machine` | none | A `SmallMachine { segment_sec: 2, preset: "ultrafast", max_height: 720 }` for a server with little processing power |
+| `preset` | veryfast | The encoder's preset on a machine that is not small |
+| `audio` | AAC 160k stereo 48 kHz | The sound, the same throughout |
+| `tone_map` | `Auto` | `Auto` maps HDR on a machine that is not small and leaves it on a small one; `Map` and `Leave` decide for it |

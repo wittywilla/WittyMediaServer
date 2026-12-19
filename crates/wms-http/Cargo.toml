@@ -16,14 +16,15 @@ axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
+getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
-jiff.workspace = true
 hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
+jiff.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
 tower-http.workspace = true
@@ -34,6 +35,7 @@ wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-guard.workspace = true
 wms-library.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
@@ -46,6 +48,7 @@ wms-scan.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 http-body-util.workspace = true
@@ -56,5 +59,4 @@ ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true
 wms-log.workspace = true
-tracing-subscriber.workspace = true
 wms-modules.workspace = true

@@ -954,6 +954,7 @@ async fn probing_gives_length_chapters_and_markers() {
     std::fs::write(&meta, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=3000\ntitle=Story\n").unwrap();
     let out = root.join("Clip (2015).mkv");
     let ok = std::process::Command::new(&tools.ffmpeg)
+        .stdin(std::process::Stdio::null())
         .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=3:r=10", "-i"])
         .arg(&meta)
         .args(["-map_metadata", "1", "-an", "-c:v", "mpeg4"])
@@ -1044,7 +1045,9 @@ async fn tools() -> Option<wms_media::Tools> {
 fn clip(tools: &wms_media::Tools, out: &Path, seconds: u32, chapters: Option<&str>) -> Option<()> {
     std::fs::create_dir_all(out.parent()?).ok()?;
     let mut cmd = std::process::Command::new(&tools.ffmpeg);
-    cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"]).arg(format!("testsrc=s=320x240:r=25:d={seconds}"));
+    cmd.stdin(std::process::Stdio::null())
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc=s=320x240:r=25:d={seconds}"));
     if let Some(body) = chapters {
         let meta = out.with_extension("meta.txt");
         std::fs::write(&meta, body).ok()?;

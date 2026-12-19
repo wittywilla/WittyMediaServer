@@ -95,7 +95,7 @@ server's module host is built against.
 
 ## The preview runs
 
-CI also runs the scenarios on **preview** builds, one per group in `preview.json` (now `preview-library`). Each is
+CI also runs the scenarios on **preview** builds, one per group in `preview.json` (now `preview-library`, and `preview-screens` for the server-drawn pages of #1166). Each is
 the base with that group's open branches merged at their pinned commits, so their pieces are tested end to end before
 they land. Groups keep apart branches that can't go into one build. When a group empties, take its leg out of the
 workflow's `variant` lists. Within a group, a branch that doesn't merge cleanly is left out and named in the report.

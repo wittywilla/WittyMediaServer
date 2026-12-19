@@ -393,4 +393,33 @@ mod tests {
         assert_eq!(r.locate(-3.0).byte, 0);
         assert_eq!(r.locate(f64::NAN).byte, 0);
     }
+
+    /// What WittyDisc's session type serializes (its field names, and what it leaves out when empty) is read as it is,
+    /// for a DVD title (a program stream) and a Blu-ray title (a transport stream), and a segment keeps its numbers.
+    #[test]
+    fn a_disc_modules_plan_is_read_as_it_is() {
+        let dvd = r#"{"type":"clip","token":"vts1-a","container":"mpeg","files":["VTS_01_1.VOB","VTS_01_2.VOB"],
+            "extents":[[0,0,2048],[1,4096,2048]],
+            "segments":[{"bytes":2048,"startSec":0,"durationSec":3.5,"basePts":-1},{"bytes":2048,"startSec":3.5,"durationSec":3.5,"basePts":900000}],
+            "video":224,"audio":128,"loop":false,"durationSec":7,"stillSec":0,"deinterlace":true,"aspect":"16:9","startSec":1.5,"startOffset":2048,"startAt":1.4,"startPts":126000,"hdr":false,"pictureHeight":480}"#;
+        let m: Media = serde_json::from_str(dvd).unwrap();
+        assert_eq!((m.kind.as_str(), m.token.as_str(), m.container.as_str()), ("clip", "vts1-a", "mpeg"));
+        assert_eq!((m.files.len(), m.extents.clone()), (2, vec![[0, 0, 2048], [1, 4096, 2048]]));
+        assert_eq!((m.video, m.audio, m.deinterlace, m.aspect.as_str()), (0xE0, 0x80, true, "16:9"));
+        assert_eq!((m.start_sec, m.start_offset, m.start_at, m.start_pts), (1.5, 2048, 1.4, 126_000));
+        assert_eq!((m.picture_height, m.duration_sec), (480, 7.0));
+        assert_eq!(m.segments[1], Segment { bytes: 2048, start_sec: 3.5, duration_sec: 3.5, base_pts: 900_000 });
+        // A Blu-ray's plan leaves most of it out, and has the options the host adds.
+        let bd = r#"{"type":"clip","container":"mpegts","files":["00001.m2ts"],"extents":[[0,0,192]],
+            "video":4113,"audio":4352,"audioFirst":true,"frontOnly":true,"loop":true,"durationSec":10,"stillSec":-1,"hdr":true}"#;
+        let m: Media = serde_json::from_str(bd).unwrap();
+        assert_eq!((m.container.as_str(), m.video, m.audio), ("mpegts", 0x1011, 0x1100));
+        assert!(m.audio_first && m.front_only && m.r#loop && m.hdr && m.token.is_empty() && m.segments.is_empty());
+        assert_eq!(m.still_sec, -1.0);
+        // And what the host reads it as, goes out in the same words.
+        let back: serde_json::Value = serde_json::to_value(&m).unwrap();
+        assert_eq!(back["durationSec"], 10.0);
+        assert_eq!(back["audioFirst"], true);
+        assert_eq!(back["type"], "clip");
+    }
 }

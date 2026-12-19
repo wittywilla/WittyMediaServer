@@ -93,7 +93,7 @@ export function resolve(pathname: string, search = '', rules: RouteRule[] = ROUT
 // The app's own screens by name, where a screen has an address in the web app.
 export const NATIVE_ROUTES: Record<string, string> = {
   settings: '/settings', guide: '/tv/guide', profiles: '/you', pair: '/pair', collections: '/collections',
-  remote: '/settings/remote-control', nowPlaying: '', downloads: '',
+  remote: '/settings/remote-control', signOut: '/sign-out', nowPlaying: '', downloads: '',
 }
 
 // What an action comes to in this app. Pure, so it can be tested: the page carries it out.

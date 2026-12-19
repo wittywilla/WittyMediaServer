@@ -32,12 +32,9 @@ fn services() -> wms_metadata::FixtureFetch {
 /// A real video of the given size: made by FFmpeg, then padded so that a scan does not take it for a sample.
 fn video(ffmpeg: &std::path::Path, at: &std::path::Path, size: u64) {
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-    let made = std::process::Command::new(ffmpeg)
-        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=64x48:rate=5", "-y"])
-        .arg(at)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    let mut command = std::process::Command::new(ffmpeg);
+    command.args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=64x48:rate=5", "-y"]).arg(at);
+    assert!(support::run_timed(command, 60).status.success());
     let len = std::fs::metadata(at).unwrap().len();
     std::fs::OpenOptions::new().write(true).open(at).unwrap().set_len(len.max(size)).unwrap();
 }

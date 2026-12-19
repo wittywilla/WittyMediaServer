@@ -136,9 +136,10 @@ def playback(t):
     @t.step(["RT1-168"], "an episode starts where this account got to")
     def _():
         ep, c = t.wants("episode"), t.wants("adult")
-        c.put(f"/items/{ep['id']}/progress", {"positionMs": 2000}, what="saving progress")
+        # Past the 60 s a resume needs, and short of the 92% that counts as watched (the first episode is 90 s).
+        c.put(f"/items/{ep['id']}/progress", {"positionMs": 65000}, what="saving progress")
         p = start(c, ep, HLS_ONLY)
-        assert p["positionMs"] == 2000, p
+        assert p["positionMs"] == 65000, p
         c.delete(f"/playbacks/{p['id']}")
 
     @t.step(["RT1-168", "LIB2-001"], "a song plays as sound alone, sent as it is to a player that opens FLAC")

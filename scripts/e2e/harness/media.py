@@ -13,7 +13,9 @@ FILMS = [
     ("Witty Test Film Two", 2003, 6, "mkv"),
 ]
 SHOW = "Witty Test Show"
-EPISODES = [(1, 1, 6), (1, 2, 6)]
+# The first episode is long enough to resume: the server picks up from 60 s, until 92% is watched
+# (wms-library's RESUME_FLOOR_MS and WATCHED_SHARE). Its file stays the same size: the bitrate follows the length.
+EPISODES = [(1, 1, 90), (1, 2, 6)]
 SONGS = [("Witty Test Band", "Witty Test Album", 1, "Witty Test Song", 4)]
 
 

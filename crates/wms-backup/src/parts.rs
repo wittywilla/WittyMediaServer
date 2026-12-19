@@ -193,6 +193,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("health_aside", LIBRARY),
     ("describe_kv", LIBRARY),
     ("wittyinfo", LIBRARY),
+    ("beside_files", LIBRARY),
     ("title_removals", LIBRARY),
     ("library_moves", LIBRARY),
     ("creators", LIBRARY),
@@ -221,6 +222,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - hashes of files: read again from the files when asked.
 /// - notifications: what this machine had to say about itself, then.
 /// - notification channels: an administrator's own, which can hold the keys of the services they go through.
 pub const NEVER_TABLES: &[&str] = &[
@@ -232,6 +234,7 @@ pub const NEVER_TABLES: &[&str] = &[
     "queue_entries",
     "library_scans",
     "watch_answers",
+    "file_hashes",
     "listing_checks",
     "notifications",
     "notify_channels",

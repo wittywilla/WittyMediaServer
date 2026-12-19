@@ -714,12 +714,12 @@ impl Runner {
 
     /// The scan itself.
     async fn scan(&mut self) -> R<()> {
+        // First, so nothing about the scan is told before it began.
+        let (scan_id, library_id) = (self.run.token.to_string(), self.library);
+        self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         self.progress(|p| p.phase = Phase::Waiting);
         self.take_slot().await?;
         self.point().await?;
-        let scan_id = self.run.token.to_string();
-        let library_id = self.library;
-        self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         let started = Instant::now();
         let _ = started;
         Box::pin(self.recover_conversions()).await?;

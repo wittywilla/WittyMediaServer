@@ -146,9 +146,11 @@ async fn without_it_the_routes_say_so() {
 async fn every_route_is_for_administrators_only() {
     let server = Server::start_diagnoser(Arc::new(Fake::default())).await;
     let (owner, bea, a, b) = people(&server).await;
-    let dvd = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dvd.path().join("VIDEO_TS")).unwrap();
-    let made = owner.check_disc(&disc(dvd.path(), false, false)).await.unwrap();
+    // A temporary folder's own name starts with a dot, so the disc is a folder inside it.
+    let temp = tempfile::tempdir().unwrap();
+    let dvd = temp.path().join("Disc");
+    std::fs::create_dir_all(dvd.join("VIDEO_TS")).unwrap();
+    let made = owner.check_disc(&disc(&dvd, false, false)).await.unwrap();
     let id = made.report.id.clone();
     assert_eq!(made.report.kind, DiagnoserKind::Disc);
     wait_for(&owner, &id, finished).await;
@@ -163,8 +165,8 @@ async fn every_route_is_for_administrators_only() {
     assert_eq!(code(bea.get_diagnoser_report(&id, &GetDiagnoserReportQuery::default()).await), "forbidden");
     let storage = StorageCheck { targets: vec!["data".into()], read_test: None, write_test: None, walk: None };
     assert_eq!(code(bea.check_storage(&storage).await), "forbidden");
-    assert_eq!(code(bea.check_disc(&disc(dvd.path(), false, false)).await), "forbidden");
-    let discs = ListFolderQuery { path: Some(text(dvd.path())), discs: Some(true) };
+    assert_eq!(code(bea.check_disc(&disc(&dvd, false, false)).await), "forbidden");
+    let discs = ListFolderQuery { path: Some(text(&dvd)), discs: Some(true) };
     assert_eq!(code(bea.list_folder(&discs).await), "forbidden");
 
     let text_path = format!("/api/v2/diagnoser/jobs/{id}/report/text");
@@ -330,7 +332,8 @@ async fn a_disc_goes_to_the_module_that_claims_its_kind() {
         detail(owner.check_disc(&disc(&root_path.join("songs.cue"), false, false)).await),
         "No installed module checks .cue disc images."
     );
-    assert_eq!(code(owner.check_disc(&disc(&root_path, false, false)).await), "not_a_disc");
+    std::fs::create_dir_all(root_path.join("Plain")).unwrap();
+    assert_eq!(code(owner.check_disc(&disc(&root_path.join("Plain"), false, false)).await), "not_a_disc");
     // The picker's rules.
     assert_eq!(code(owner.check_disc(&disc(Path::new("Trip"), false, false)).await), "invalid");
     assert_eq!(code(owner.check_disc(&disc(&root_path.join(".hidden"), false, false)).await), "invalid");
@@ -402,10 +405,12 @@ async fn a_cancel_reaches_the_module_and_unknown_jobs_are_not_found() {
     let fake = Arc::new(Fake::default());
     let server = Server::start_diagnoser(fake.clone()).await;
     let (owner, _, a, _) = people(&server).await;
-    let dvd = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dvd.path().join("VIDEO_TS")).unwrap();
+    // A temporary folder's own name starts with a dot, so the disc is a folder inside it.
+    let temp = tempfile::tempdir().unwrap();
+    let dvd = temp.path().join("Disc");
+    std::fs::create_dir_all(dvd.join("VIDEO_TS")).unwrap();
 
-    let queued = owner.check_disc(&disc(dvd.path(), false, true)).await.unwrap();
+    let queued = owner.check_disc(&disc(&dvd, false, true)).await.unwrap();
     let id = queued.report.id.clone();
     wait_for(&owner, &id, |j| j.report.state == DiagnoserState::Running).await;
     let cancelled = owner.cancel_diagnoser_job(&id).await.unwrap();
@@ -434,24 +439,26 @@ async fn a_full_queue_answers_429_with_retry_after() {
     let fake = Arc::new(Fake::default());
     let server = Server::start_diagnoser(fake.clone()).await;
     let (owner, _, a, _) = people(&server).await;
-    let dvd = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dvd.path().join("VIDEO_TS")).unwrap();
+    // A temporary folder's own name starts with a dot, so the disc is a folder inside it.
+    let temp = tempfile::tempdir().unwrap();
+    let dvd = temp.path().join("Disc");
+    std::fs::create_dir_all(dvd.join("VIDEO_TS")).unwrap();
 
     // One runs until it's stopped, and the queue fills behind it.
     let mut ids = Vec::new();
-    let first = owner.check_disc(&disc(dvd.path(), false, true)).await.unwrap();
+    let first = owner.check_disc(&disc(&dvd, false, true)).await.unwrap();
     wait_for(&owner, &first.report.id, |j| j.report.state == DiagnoserState::Running).await;
     ids.push(first.report.id);
     for n in 0..wms_diag::storage::job::MAX_WAITING {
-        let waiting = owner.check_disc(&disc(dvd.path(), false, true)).await.unwrap();
+        let waiting = owner.check_disc(&disc(&dvd, false, true)).await.unwrap();
         assert_eq!(waiting.report.state, DiagnoserState::Queued);
         assert_eq!(waiting.position, Some(i32::try_from(n + 2).unwrap()));
         ids.push(waiting.report.id);
     }
-    assert_eq!(code(owner.check_disc(&disc(dvd.path(), false, true)).await), "queue_full");
+    assert_eq!(code(owner.check_disc(&disc(&dvd, false, true)).await), "queue_full");
     let storage = StorageCheck { targets: vec!["data".into()], read_test: None, write_test: None, walk: None };
     assert_eq!(code(owner.check_storage(&storage).await), "queue_full");
-    let body = format!(r#"{{"path":{}}}"#, serde_json::to_string(&text(dvd.path())).unwrap());
+    let body = format!(r#"{{"path":{}}}"#, serde_json::to_string(&text(&dvd)).unwrap());
     let (status, headers, _) =
         server.raw("POST", "/api/v2/diagnoser/disc", Some(&a), Some(("application/json", &body))).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);

@@ -2268,14 +2268,305 @@
         }
       }
     },
+    "/diagnoser/targets": {
+      "get": {
+        "operationId": "listDiagnoserTargets",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "The folders a storage check can look at, each with the id that chooses it.",
+        "description": "Each library's folders, then the server's own folders (data, transcode, cache, images and logs). A check is only ever pointed at one of these by its id, never at a path.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The folders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserTargets"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/storage": {
+      "post": {
+        "operationId": "checkStorage",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "Start a storage check of some folders, chosen by their ids from listDiagnoserTargets.",
+        "description": "It reads and walks; it never writes in or around a library folder. The write test writes one small file in one of the server's own folders and removes it. One check runs at a time: 429 with Retry-After when too many are waiting.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued. Follow it with getDiagnoserJob.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/disc": {
+      "post": {
+        "operationId": "checkDisc",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "Start a check of a disc folder or disc image, by the installed module that reads that kind of disc.",
+        "description": "Pick the path with listFolder and discs. The server only works out what kind of disc it is; the module that claims that kind checks it. 422 not_a_disc when the path holds no disc, 422 no_checker when no installed module checks that kind. 429 with Retry-After when too many checks are waiting.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued. Follow it with getDiagnoserJob.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/jobs": {
+      "get": {
+        "operationId": "listDiagnoserJobs",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "The checks running and waiting, then the saved reports, newest first, without their findings.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserJobList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/jobs/{jobId}": {
+      "get": {
+        "operationId": "getDiagnoserJob",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "One check, with what it has found so far.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelDiagnoserJob",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished.",
+        "description": "What it found before it stopped is kept as its report.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/jobs/{jobId}/report": {
+      "get": {
+        "operationId": "getDiagnoserReport",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "A check's report. One still running gives what it has so far. Never kept by a cache.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "redact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Take out file names, labels and paths, to share it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoserReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/diagnoser/jobs/{jobId}/report/text": {
+      "get": {
+        "operationId": "getDiagnoserReportText",
+        "tags": [
+          "diagnoser"
+        ],
+        "summary": "A check's report as plain text, to read or paste. Never kept by a cache.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "redact",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Take out file names, labels and paths, to share it."
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Send it as a file to save."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/fs": {
       "get": {
         "operationId": "listFolder",
         "tags": [
           "fs"
         ],
-        "summary": "The folders and files in a folder of the server's computer, to pick a library's folders from.",
-        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out, and no file is ever read.",
+        "summary": "The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.",
+        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out, and no file is ever read. With discs, only folders and disc images are listed, and each disc is marked: a folder that is or holds VIDEO_TS or BDMV (only whether that name is there is looked at), and a disc image by its extension, with its size.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -2286,6 +2577,14 @@
               "maxLength": 4096
             },
             "description": "An absolute path on the server's computer. Left out, it lists only the places to start from."
+          },
+          {
+            "name": "discs",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "List only folders and disc images, and mark the discs, to pick one for checkDisc."
           }
         ],
         "responses": {
@@ -5574,6 +5873,355 @@
           }
         }
       },
+      "DiagnoserRole": {
+        "type": "string",
+        "description": "What a folder is to the server.",
+        "enum": [
+          "library",
+          "data",
+          "transcode",
+          "cache",
+          "images",
+          "logs"
+        ]
+      },
+      "DiagnoserTarget": {
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "name",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What chooses it in checkStorage."
+          },
+          "role": {
+            "$ref": "#/components/schemas/DiagnoserRole"
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it."
+          },
+          "path": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string",
+            "description": "For a library folder, its library."
+          }
+        }
+      },
+      "DiagnoserTargets": {
+        "type": "object",
+        "required": [
+          "targets"
+        ],
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoserTarget"
+            },
+            "description": "The libraries' folders first, then the server's own."
+          }
+        }
+      },
+      "StorageCheck": {
+        "type": "object",
+        "required": [
+          "targets"
+        ],
+        "properties": {
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Ids from listDiagnoserTargets."
+          },
+          "readTest": {
+            "type": "boolean",
+            "description": "Measure how fast it reads."
+          },
+          "writeTest": {
+            "type": "boolean",
+            "description": "Try a small write, only in the server's own folders."
+          },
+          "walk": {
+            "type": "boolean",
+            "description": "Go through every file."
+          }
+        }
+      },
+      "DiscCheck": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "A disc folder or disc image, as listFolder gives it."
+          },
+          "crawl": {
+            "type": "boolean",
+            "description": "Follow every title and menu, not only the main ones."
+          },
+          "damage": {
+            "type": "boolean",
+            "description": "Read every sector, to find damage."
+          }
+        }
+      },
+      "DiagnoserKind": {
+        "type": "string",
+        "enum": [
+          "storage",
+          "disc"
+        ]
+      },
+      "DiagnoserState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "cancelled"
+        ]
+      },
+      "DiagnoserSeverity": {
+        "type": "string",
+        "description": "Worst first: problem, warn, info, ok.",
+        "enum": [
+          "problem",
+          "warn",
+          "info",
+          "ok"
+        ]
+      },
+      "DiagnoserOptions": {
+        "type": "object",
+        "description": "The parts that were asked for. Each is there only for the kind of check that has it.",
+        "properties": {
+          "readTest": {
+            "type": "boolean"
+          },
+          "writeTest": {
+            "type": "boolean"
+          },
+          "walk": {
+            "type": "boolean"
+          },
+          "crawl": {
+            "type": "boolean"
+          },
+          "damage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiagnoserCounts": {
+        "type": "object",
+        "required": [
+          "problem",
+          "warn",
+          "info",
+          "ok"
+        ],
+        "properties": {
+          "problem": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warn": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "info": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ok": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DiagnoserFinding": {
+        "type": "object",
+        "required": [
+          "severity",
+          "title"
+        ],
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/DiagnoserSeverity"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string",
+            "description": "What was found."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What to do about it."
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File names, at most 50. Left out of a redacted report."
+          },
+          "more": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many more names there were."
+          },
+          "target": {
+            "type": "string",
+            "description": "The folder or disc it is about."
+          }
+        }
+      },
+      "DiagnoserReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "subject",
+          "options",
+          "queued",
+          "counts",
+          "findings",
+          "redacted"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiagnoserKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DiagnoserState"
+          },
+          "subject": {
+            "type": "string",
+            "description": "What was checked, in a few words."
+          },
+          "label": {
+            "type": "string",
+            "description": "The name of what was checked. Left out of a redacted report."
+          },
+          "checkedBy": {
+            "type": "string",
+            "description": "For a disc, the module that checked it."
+          },
+          "options": {
+            "$ref": "#/components/schemas/DiagnoserOptions"
+          },
+          "version": {
+            "type": "string",
+            "description": "The server version that made it."
+          },
+          "queued": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "worst": {
+            "$ref": "#/components/schemas/DiagnoserSeverity"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiagnoserCounts"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoserFinding"
+            },
+            "description": "Worst first. Empty in a list."
+          },
+          "dropped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Findings left out past the limit."
+          },
+          "redacted": {
+            "type": "boolean",
+            "description": "Names were taken out of this copy."
+          }
+        }
+      },
+      "DiagnoserJob": {
+        "type": "object",
+        "required": [
+          "report",
+          "fraction",
+          "saved"
+        ],
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/DiagnoserReport"
+          },
+          "phase": {
+            "type": "string",
+            "description": "Which part is under way."
+          },
+          "fraction": {
+            "type": "number",
+            "description": "How far along, from 0 to 1."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For a waiting check, its place in the queue: 1 is next."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "Its report is saved and can be downloaded."
+          }
+        }
+      },
+      "DiagnoserJobList": {
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnoserJob"
+            }
+          }
+        }
+      },
       "LogCategory": {
         "type": "object",
         "description": "An area of the log with a level of its own.",
@@ -7222,8 +7870,25 @@
           "dir": {
             "type": "boolean",
             "description": "Whether it is a folder."
+          },
+          "disc": {
+            "$ref": "#/components/schemas/DiscShape"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For a disc image, its size in bytes."
           }
         }
+      },
+      "DiscShape": {
+        "type": "string",
+        "description": "With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image.",
+        "enum": [
+          "dvd",
+          "bluray",
+          "image"
+        ]
       },
       "FolderPlace": {
         "type": "object",

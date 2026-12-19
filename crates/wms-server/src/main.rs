@@ -180,6 +180,7 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
+    let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
     let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
         Ok(m) => Some(m),
@@ -261,7 +262,8 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app =
+        App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups).diagnoser(diagnoser);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }

@@ -117,21 +117,32 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, None).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, None).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, None).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// With WittyDiagnoser, and these modules to check discs. Its folders are in the server's data folder, and a
+    /// storage check keeps to small limits.
+    pub async fn start_diagnoser(checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>) -> Server {
+        Server::start_app(false, None, false, Some(checkers)).await
+    }
+
+    async fn start_app(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        checkers: Option<std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -152,6 +163,9 @@ impl Server {
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if let Some(checkers) = checkers {
+            app = app.diagnoser(diagnoser(&folder, checkers));
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
@@ -313,6 +327,39 @@ pub fn logging() -> &'static Logging {
         let logger = log.logger();
         tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
         Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
+    })
+}
+
+fn diagnoser(
+    folder: &TempDir,
+    checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>,
+) -> wms_diag::diagnoser::Diagnoser {
+    use std::time::Duration;
+    let own = |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let folders = wms_diag::diagnoser::ServerFolders {
+        data: folder.path().to_path_buf(),
+        transcode: own("transcode"),
+        cache: own("cache"),
+        images: own("images"),
+        logs: own("logs"),
+    };
+    wms_diag::diagnoser::Diagnoser::new(wms_diag::diagnoser::Setup {
+        folders,
+        version: "test".into(),
+        busy: None,
+        storage: wms_diag::storage::StorageContext::default(),
+        checkers,
+        limits: wms_diag::storage::Limits {
+            walk_entries: 50,
+            walk_budget: Duration::from_secs(5),
+            speed_bytes: 1 << 20,
+            speed_budget: Duration::from_secs(5),
+            write_bytes: 1 << 20,
+        },
     })
 }
 

@@ -43,6 +43,8 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// WittyDiagnoser's storage and disc checks. It runs nothing until a check is asked for.
+    diagnoser: Option<wms_diag::diagnoser::Diagnoser>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
 }
@@ -81,7 +83,17 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+            diagnoser: None,
+        }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -108,6 +120,12 @@ impl App {
     /// Answers for logs, crash reports, system facts and statistics.
     pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
         self.diag = Some(service);
+        self
+    }
+
+    /// Answers for WittyDiagnoser: storage checks, disc checks by the installed modules, and their reports.
+    pub fn diagnoser(mut self, diagnoser: wms_diag::diagnoser::Diagnoser) -> App {
+        self.diagnoser = Some(diagnoser);
         self
     }
 

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Looking into the server's folders for an administrator who is choosing a library's folders. Only names are read,
-//! never what is in a file.
+//! Looking into the server's folders for an administrator who is choosing a library's folders or a disc to check.
+//! Only names are read, never what is in a file.
 
 use std::{
     fs,
-    path::{MAIN_SEPARATOR, Path},
+    path::{Component, MAIN_SEPARATOR, Path, PathBuf},
 };
+
+use wms_diag::diagnoser::discs::{self, DiscKind, ImageFormat};
 
 /// How many entries one answer holds.
 pub(crate) const LIMIT: usize = 5000;
@@ -15,12 +17,36 @@ pub(crate) const LIMIT: usize = 5000;
 /// What separates the parts of a path here.
 pub(crate) const SEP: char = MAIN_SEPARATOR;
 
+/// What a listing shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// Every folder and file.
+    All,
+    /// Only folders and disc images, with each disc marked.
+    Discs,
+}
+
+/// What kind of disc an entry is, in [`Mode::Discs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Disc {
+    /// A folder that is or holds `VIDEO_TS`.
+    Dvd,
+    /// A folder that is or holds `BDMV`.
+    Bluray,
+    /// A disc image, by its extension.
+    Image,
+}
+
 /// One folder or file.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Entry {
     pub name: String,
     pub path: String,
     pub dir: bool,
+    /// In [`Mode::Discs`], what kind of disc it is.
+    pub disc: Option<Disc>,
+    /// For a disc image, its size in bytes.
+    pub size: Option<u64>,
 }
 
 /// A folder, as it was found.
@@ -41,6 +67,7 @@ pub(crate) enum Refused {
     NotFolder,
     NotText,
     Unreadable,
+    Hidden,
 }
 
 impl Refused {
@@ -51,13 +78,15 @@ impl Refused {
             Refused::NotFolder => "That's a file, not a folder.",
             Refused::NotText => "That path has characters that can't be shown.",
             Refused::Unreadable => "The server isn't allowed to open that folder.",
+            Refused::Hidden => "That path goes through a name that starts with a dot, which the list never shows.",
         }
     }
 }
 
 /// The folder at `path`, with its folders first and then its files, each by name. Names that start with a dot and names
-/// that aren't text are left out.
-pub(crate) fn list(path: &str) -> Result<Listing, Refused> {
+/// that aren't text are left out. In [`Mode::Discs`] only folders and disc images are listed, and each disc is marked:
+/// a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its extension.
+pub(crate) fn list(path: &str, mode: Mode) -> Result<Listing, Refused> {
     if !Path::new(path).is_absolute() {
         return Err(Refused::NotAbsolute);
     }
@@ -83,13 +112,51 @@ pub(crate) fn list(path: &str) -> Result<Listing, Refused> {
         // A link is a folder only when what it leads to is one.
         let dir =
             if kind.is_symlink() { fs::canonicalize(entry.path()).is_ok_and(|to| to.is_dir()) } else { kind.is_dir() };
+        let (disc, size) = match mode {
+            Mode::All => (None, None),
+            Mode::Discs if dir => (discs::folder_kind(&entry.path()).map(mark), None),
+            Mode::Discs => {
+                if ImageFormat::of_name(&name).is_none() {
+                    continue;
+                }
+                // Through a link, as what it leads to is the image.
+                (Some(Disc::Image), fs::metadata(entry.path()).ok().map(|m| m.len()))
+            }
+        };
         let Some(path) = entry.path().to_str().map(plain) else { continue };
-        entries.push(Entry { name, path, dir });
+        entries.push(Entry { name, path, dir, disc, size });
     }
     entries.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
     let more = entries.len() > LIMIT;
     entries.truncate(LIMIT);
     Ok(Listing { path: here, parent, entries, more })
+}
+
+fn mark(kind: DiscKind) -> Disc {
+    match kind {
+        DiscKind::DvdFolder => Disc::Dvd,
+        DiscKind::BlurayFolder => Disc::Bluray,
+        DiscKind::Image(_) => Disc::Image,
+    }
+}
+
+/// A folder or file an administrator picked from a listing, whole, under the same rules: an absolute path, through no
+/// name that starts with a dot, that exists and can be shown.
+pub(crate) fn pick(path: &str) -> Result<PathBuf, Refused> {
+    let asked = Path::new(path);
+    if !asked.is_absolute() {
+        return Err(Refused::NotAbsolute);
+    }
+    let hidden = |c: Component<'_>| matches!(c, Component::Normal(n) if n.to_str().is_none_or(|n| n.starts_with('.')));
+    if asked.components().any(|c| hidden(c) || matches!(c, Component::ParentDir)) {
+        return Err(Refused::Hidden);
+    }
+    let canonical = fs::canonicalize(asked).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Refused::Missing,
+        _ => Refused::Unreadable,
+    })?;
+    let shown = plain(canonical.to_str().ok_or(Refused::NotText)?);
+    Ok(PathBuf::from(shown))
 }
 
 /// A path without Windows' `\\?\` prefix, which `canonicalize` adds and no one wants to read.
@@ -247,7 +314,7 @@ mod tests {
         for file in ["zed.txt", "Apple.txt", ".secret"] {
             fs::write(root.path().join(file), "x").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap()).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All).unwrap();
         let names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir)).collect();
         assert_eq!(names, [("Alpha", true), ("beta", true), ("Apple.txt", false), ("zed.txt", false)]);
         assert!(!listing.more);
@@ -259,10 +326,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("a.txt");
         fs::write(&file, "x").unwrap();
-        assert_eq!(list("relative/folder").unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list("").unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list(root.path().join("nope").to_str().unwrap()).unwrap_err(), Refused::Missing);
-        assert_eq!(list(file.to_str().unwrap()).unwrap_err(), Refused::NotFolder);
+        assert_eq!(list("relative/folder", Mode::All).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list("", Mode::All).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list(root.path().join("nope").to_str().unwrap(), Mode::All).unwrap_err(), Refused::Missing);
+        assert_eq!(list(file.to_str().unwrap(), Mode::All).unwrap_err(), Refused::NotFolder);
     }
 
     #[test]
@@ -271,7 +338,7 @@ mod tests {
         for i in 0..LIMIT + 3 {
             fs::write(root.path().join(format!("f{i:05}")), "").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap()).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All).unwrap();
         assert_eq!(listing.entries.len(), LIMIT);
         assert!(listing.more);
     }
@@ -292,13 +359,56 @@ mod tests {
         // A name that isn't text is left out, not a failure. (macOS refuses to make one.)
         #[cfg(target_os = "linux")]
         fs::write(canonical.join(std::ffi::OsStr::from_bytes(b"bad-\xff")), "x").unwrap();
-        let listing = list(canonical.to_str().unwrap()).unwrap();
+        let listing = list(canonical.to_str().unwrap(), Mode::All).unwrap();
         let find = |name: &str| listing.entries.iter().find(|e| e.name == name).unwrap();
         assert!(find("to-folder").dir);
         assert_eq!(find("to-folder").path, canonical.join("to-folder").to_str().unwrap());
         assert!(!find("to-file").dir);
         assert!(!find("to-nothing").dir);
         assert_eq!(listing.entries.len(), 5);
+    }
+
+    #[test]
+    fn in_discs_mode_only_folders_and_disc_images_are_listed_and_discs_are_marked() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("A dvd").join("VIDEO_TS")).unwrap();
+        fs::create_dir_all(root.path().join("A bluray").join("BDMV")).unwrap();
+        fs::create_dir_all(root.path().join("BDMV")).unwrap();
+        fs::create_dir_all(root.path().join("plain")).unwrap();
+        fs::write(root.path().join("disc.iso"), [0u8; 2048]).unwrap();
+        fs::write(root.path().join("tracks.CUE"), "x").unwrap();
+        fs::write(root.path().join("notes.txt"), "x").unwrap();
+        fs::write(root.path().join(".hidden.iso"), "x").unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::Discs).unwrap();
+        let found: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir, e.disc, e.size)).collect();
+        assert_eq!(
+            found,
+            [
+                ("A bluray", true, Some(Disc::Bluray), None),
+                ("A dvd", true, Some(Disc::Dvd), None),
+                ("BDMV", true, Some(Disc::Bluray), None),
+                ("plain", true, None, None),
+                ("disc.iso", false, Some(Disc::Image), Some(2048)),
+                ("tracks.CUE", false, Some(Disc::Image), Some(1)),
+            ]
+        );
+        // Without it, nothing is marked and every file is there.
+        let all = list(root.path().to_str().unwrap(), Mode::All).unwrap();
+        assert!(all.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
+        assert_eq!(all.entries.len(), 7);
+    }
+
+    #[test]
+    fn a_pick_follows_the_listings_rules() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join(".secret").join("VIDEO_TS")).unwrap();
+        fs::write(root.path().join("disc.iso"), "x").unwrap();
+        let canonical = fs::canonicalize(root.path()).unwrap();
+        assert_eq!(pick("relative.iso").unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(pick(root.path().join(".secret").to_str().unwrap()).unwrap_err(), Refused::Hidden);
+        assert_eq!(pick(root.path().join("plain/../disc.iso").to_str().unwrap()).unwrap_err(), Refused::Hidden);
+        assert_eq!(pick(root.path().join("gone.iso").to_str().unwrap()).unwrap_err(), Refused::Missing);
+        assert_eq!(pick(root.path().join("disc.iso").to_str().unwrap()).unwrap(), canonical.join("disc.iso"));
     }
 
     #[test]

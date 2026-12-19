@@ -545,6 +545,126 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** What a folder is to the server. */
+export type DiagnoserRole = 'library' | 'data' | 'transcode' | 'cache' | 'images' | 'logs' | (string & {})
+
+export interface DiagnoserTarget {
+  /** What chooses it in checkStorage. */
+  id: string
+  role: DiagnoserRole
+  /** What to call it. */
+  name: string
+  path: string
+  /** For a library folder, its library. */
+  libraryId?: string
+}
+
+export interface DiagnoserTargets {
+  /** The libraries' folders first, then the server's own. */
+  targets: DiagnoserTarget[]
+}
+
+export interface StorageCheck {
+  /** Ids from listDiagnoserTargets. */
+  targets: string[]
+  /** Measure how fast it reads. */
+  readTest?: boolean
+  /** Try a small write, only in the server's own folders. */
+  writeTest?: boolean
+  /** Go through every file. */
+  walk?: boolean
+}
+
+export interface DiscCheck {
+  /** A disc folder or disc image, as listFolder gives it. */
+  path: string
+  /** Follow every title and menu, not only the main ones. */
+  crawl?: boolean
+  /** Read every sector, to find damage. */
+  damage?: boolean
+}
+
+export type DiagnoserKind = 'storage' | 'disc' | (string & {})
+
+export type DiagnoserState = 'queued' | 'running' | 'done' | 'cancelled' | (string & {})
+
+/** Worst first: problem, warn, info, ok. */
+export type DiagnoserSeverity = 'problem' | 'warn' | 'info' | 'ok' | (string & {})
+
+/** The parts that were asked for. Each is there only for the kind of check that has it. */
+export interface DiagnoserOptions {
+  readTest?: boolean
+  writeTest?: boolean
+  walk?: boolean
+  crawl?: boolean
+  damage?: boolean
+}
+
+export interface DiagnoserCounts {
+  problem: number
+  warn: number
+  info: number
+  ok: number
+}
+
+export interface DiagnoserFinding {
+  severity: DiagnoserSeverity
+  title: string
+  /** What was found. */
+  what?: string
+  /** What to do about it. */
+  fix?: string
+  details?: string[]
+  /** File names, at most 50. Left out of a redacted report. */
+  names?: string[]
+  /** How many more names there were. */
+  more?: number
+  /** The folder or disc it is about. */
+  target?: string
+}
+
+export interface DiagnoserReport {
+  id: string
+  kind: DiagnoserKind
+  state: DiagnoserState
+  /** What was checked, in a few words. */
+  subject: string
+  /** The name of what was checked. Left out of a redacted report. */
+  label?: string
+  /** For a disc, the module that checked it. */
+  checkedBy?: string
+  options: DiagnoserOptions
+  /** The server version that made it. */
+  version?: string
+  queued: string
+  started?: string
+  finished?: string
+  worst?: DiagnoserSeverity
+  counts: DiagnoserCounts
+  /** Worst first. Empty in a list. */
+  findings: DiagnoserFinding[]
+  /** Findings left out past the limit. */
+  dropped?: number
+  /** Names were taken out of this copy. */
+  redacted: boolean
+}
+
+export interface DiagnoserJob {
+  report: DiagnoserReport
+  /** Which part is under way. */
+  phase?: string
+  /** How far along, from 0 to 1. */
+  fraction: number
+  /** For a waiting check, its place in the queue: 1 is next. */
+  position?: number
+  /** Its report is saved and can be downloaded. */
+  saved: boolean
+}
+
+export interface DiagnoserJobList {
+  jobs: DiagnoserJob[]
+}
+
 /** An area of the log with a level of its own. */
 export interface LogCategory {
   id: string
@@ -1057,7 +1177,13 @@ export interface FolderEntry {
   path: string
   /** Whether it is a folder. */
   dir: boolean
+  disc?: DiscShape
+  /** For a disc image, its size in bytes. */
+  size?: number
 }
+
+/** With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image. */
+export type DiscShape = 'dvd' | 'bluray' | 'image' | (string & {})
 
 export interface FolderPlace {
   name: string
@@ -1744,6 +1870,12 @@ export const LIMITS = {
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
   },
+  StorageCheck: {
+    targets: { minItems: 1, maxItems: 64 },
+  },
+  DiscCheck: {
+    path: { minLength: 1, maxLength: 4096 },
+  },
   ModuleLogChange: {
     topics: { maxItems: 100 },
   },
@@ -1954,10 +2086,26 @@ export interface StreamMetricsQuery {
   sections?: string
 }
 
+/** What `getDiagnoserReport` can be asked. */
+export interface GetDiagnoserReportQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+}
+
+/** What `getDiagnoserReportText` can be asked. */
+export interface GetDiagnoserReportTextQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+  /** Send it as a file to save. */
+  download?: boolean
+}
+
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
   path?: string
+  /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
+  discs?: boolean
 }
 
 /** What `listItems` can be asked. */
@@ -2268,7 +2416,38 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
 
-/** The folders and files in a folder of the server's computer, to pick a library's folders from. */
+/** The folders a storage check can look at, each with the id that chooses it. */
+export const listDiagnoserTargets = (http: Http, options?: Options): Promise<DiagnoserTargets> => http.json('GET', '/diagnoser/targets', undefined, options)
+
+/** Start a storage check of some folders, chosen by their ids from listDiagnoserTargets. */
+export const checkStorage = (http: Http, body: StorageCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/storage', body, options)
+
+/** Start a check of a disc folder or disc image, by the installed module that reads that kind of disc. */
+export const checkDisc = (http: Http, body: DiscCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/disc', body, options)
+
+/** The checks running and waiting, then the saved reports, newest first, without their findings. */
+export const listDiagnoserJobs = (http: Http, options?: Options): Promise<DiagnoserJobList> => http.json('GET', '/diagnoser/jobs', undefined, options)
+
+/** One check, with what it has found so far. */
+export const getDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished. */
+export const cancelDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('DELETE', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** A check's report. One still running gives what it has so far. Never kept by a cache. */
+export const getDiagnoserReport = (http: Http, jobId: string, query?: GetDiagnoserReportQuery, options?: Options): Promise<DiagnoserReport> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}/report${search(query)}`, undefined, options)
+
+/**
+ * A check's report as plain text, to read or paste. Never kept by a cache.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getDiagnoserReportTextPath = (jobId: string, query?: GetDiagnoserReportTextQuery): string => `/diagnoser/jobs/${segment(jobId)}/report/text${search(query)}`
+
+/** A check's report as plain text, to read or paste. Never kept by a cache. */
+export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDiagnoserReportTextQuery, options?: Options): Promise<Response> => http.raw('GET', getDiagnoserReportTextPath(jobId, query), undefined, options)
+
+/** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
 /**

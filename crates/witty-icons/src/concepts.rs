@@ -17,7 +17,8 @@ const ORBIT_TO: f64 = 5.077787143782138;
 
 /// The client's screen on a stand, which every concept's client shares.
 fn screen() -> Path {
-    rect(222.0, 280.0, 580.0, 420.0, 92.0).add(&[rect(477.0, 680.0, 70.0, 100.0, 8.0), capsule(412.0, 790.0, 612.0, 790.0, 46.0)])
+    rect(222.0, 280.0, 580.0, 420.0, 92.0)
+        .add(&[rect(477.0, 680.0, 70.0, 100.0, 8.0), capsule(412.0, 790.0, 612.0, 790.0, 46.0)])
 }
 
 /// The player and reader where a concept has no W of its own for them: a disc with a play cut, a book with lines cut,
@@ -30,7 +31,10 @@ fn disc_and_book(prod: Product) -> (Path, Path, Path) {
             circle(772.0, 270.0, 52.0),
         );
     }
-    let body = poly(46.0, &[pt(224.0, 300.0), pt(512.0, 360.0), pt(800.0, 300.0), pt(800.0, 720.0), pt(512.0, 790.0), pt(224.0, 720.0)]);
+    let body = poly(
+        46.0,
+        &[pt(224.0, 300.0), pt(512.0, 360.0), pt(800.0, 300.0), pt(800.0, 720.0), pt(512.0, 790.0), pt(224.0, 720.0)],
+    );
     let ink = capsule(300.0, 450.0, 450.0, 470.0, 30.0).add(&[
         capsule(300.0, 540.0, 450.0, 560.0, 30.0),
         capsule(574.0, 470.0, 724.0, 450.0, 30.0),
@@ -87,7 +91,11 @@ pub(crate) fn more_concepts(c: Concept, prod: Product, small: bool) -> (Path, Pa
         let k = if small { 1.25 } else { 1.0 };
         let (ring, moon) = orbit_ring(pt(512.0, 512.0), 300.0, 66.0 * k);
         if prod == Product::Player {
-            return (ring.add(&[triangle(22.0, pt(446.0, 404.0), pt(626.0, 512.0), pt(446.0, 620.0))]), Path::default(), moon);
+            return (
+                ring.add(&[triangle(22.0, pt(446.0, 404.0), pt(626.0, 512.0), pt(446.0, 620.0))]),
+                Path::default(),
+                moon,
+            );
         }
         // An open book: two pages meeting at the spine.
         let book = poly(18.0, &[pt(352.0, 430.0), pt(500.0, 460.0), pt(500.0, 640.0), pt(352.0, 610.0)])
@@ -132,12 +140,17 @@ pub(crate) fn more_concepts(c: Concept, prod: Product, small: bool) -> (Path, Pa
                 return (body, Path::default(), circle(pts[4].x, pts[4].y, r));
             }
             let (a, b, c) = (pt(360.0, 560.0), pt(512.0, 420.0), pt(664.0, 560.0));
-            let ink = circle(a.x, a.y, 44.0 * k).add(&[circle(b.x, b.y, 44.0 * k), gapped(a, b, 44.0 * k + 18.0, 30.0 * k), gapped(b, c, 44.0 * k + 18.0, 30.0 * k)]);
+            let ink = circle(a.x, a.y, 44.0 * k).add(&[
+                circle(b.x, b.y, 44.0 * k),
+                gapped(a, b, 44.0 * k + 18.0, 30.0 * k),
+                gapped(b, c, 44.0 * k + 18.0, 30.0 * k),
+            ]);
             (screen(), ink, circle(c.x, c.y, 44.0 * k))
         }
         Concept::Wave => {
             if server {
-                let body = wave(262.0, 250.0, 500.0, 360.0, 50.0 * k, true).add(&[rect(250.0, 700.0, 524.0, 124.0, 50.0).solid()]);
+                let body = wave(262.0, 250.0, 500.0, 360.0, 50.0 * k, true)
+                    .add(&[rect(250.0, 700.0, 524.0, 124.0, 50.0).solid()]);
                 return (body, capsule(320.0, 762.0, 560.0, 762.0, 34.0 * k), circle(696.0, 762.0, 30.0 * k));
             }
             (screen(), wave(350.0, 400.0, 324.0, 190.0, 30.0 * k, false), circle(232.0, 250.0, 46.0))
@@ -146,11 +159,23 @@ pub(crate) fn more_concepts(c: Concept, prod: Product, small: bool) -> (Path, Pa
             if server {
                 let c = pt(512.0, 512.0);
                 let body = circle(c.x, c.y, 300.0);
-                let ink = stroke_arc(c.x, c.y, 196.0, 44.0 * k, PI_075, PI_225).add(&[capsule(512.0, 512.0, 600.0, 424.0, 44.0 * k)]);
+                let ink = stroke_arc(c.x, c.y, 196.0, 44.0 * k, PI_075, PI_225).add(&[capsule(
+                    512.0,
+                    512.0,
+                    600.0,
+                    424.0,
+                    44.0 * k,
+                )]);
                 return (body, ink, circle(c.x + 250.0, c.y - 250.0, 60.0));
             }
             let c = pt(512.0, 490.0);
-            let ink = stroke_arc(c.x, c.y, 120.0, 34.0 * k, PI_075, PI_225).add(&[capsule(512.0, 490.0, 566.0, 436.0, 34.0 * k)]);
+            let ink = stroke_arc(c.x, c.y, 120.0, 34.0 * k, PI_075, PI_225).add(&[capsule(
+                512.0,
+                490.0,
+                566.0,
+                436.0,
+                34.0 * k,
+            )]);
             (screen(), ink, circle(232.0, 250.0, 46.0))
         }
         Concept::Pills => {

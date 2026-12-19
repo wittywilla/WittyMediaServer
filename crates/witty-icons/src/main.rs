@@ -137,7 +137,11 @@ fn run(o: &Options) -> Result<bool, String> {
         let mut stale = 0;
         for target in TARGETS {
             let files = kit.build(target, &modules)?;
-            let out = if matches!(target, "server" | "kit") { o.root.clone() } else { o.root.join("assets/icons").join(target) };
+            let out = if matches!(target, "server" | "kit") {
+                o.root.clone()
+            } else {
+                o.root.join("assets/icons").join(target)
+            };
             let differ = sync(&files, &out, o.check)?;
             report(target, &files, differ, o.check, o.concept);
             stale += differ;

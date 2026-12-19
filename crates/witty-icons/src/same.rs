@@ -22,7 +22,10 @@ fn le32(d: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(d.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
-fn ico_frames(d: &[u8]) -> Option<(Vec<[u8; 8]>, Vec<&[u8]>)> {
+/// An ICO's directory entries (the first eight bytes of each) and the pictures they point at.
+type IcoFrames<'a> = (Vec<[u8; 8]>, Vec<&'a [u8]>);
+
+fn ico_frames(d: &[u8]) -> Option<IcoFrames<'_>> {
     let n = usize::from(u16::from_le_bytes(d.get(4..6)?.try_into().ok()?));
     let (mut heads, mut frames) = (Vec::new(), Vec::new());
     for i in 0..n {
@@ -57,7 +60,9 @@ fn icns_chunks(d: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
 
 fn same_icns(a: &[u8], b: &[u8]) -> bool {
     match (icns_chunks(a), icns_chunks(b)) {
-        (Some(x), Some(y)) => x.len() == y.len() && x.iter().zip(&y).all(|((ka, da), (kb, db))| ka == kb && same_png(da, db)),
+        (Some(x), Some(y)) => {
+            x.len() == y.len() && x.iter().zip(&y).all(|((ka, da), (kb, db))| ka == kb && same_png(da, db))
+        }
         _ => false,
     }
 }

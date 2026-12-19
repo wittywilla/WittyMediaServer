@@ -41,7 +41,12 @@ impl Paint {
         let stops = stops.join(", ");
         if self.radial {
             let r = hypot(self.to.x - self.from.x, self.to.y - self.from.y);
-            return format!("Brush.radialGradient({stops}, center = Offset({}, {}), radius = {})", f32s(self.from.x), f32s(self.from.y), f32s(r));
+            return format!(
+                "Brush.radialGradient({stops}, center = Offset({}, {}), radius = {})",
+                f32s(self.from.x),
+                f32s(self.from.y),
+                f32s(r)
+            );
         }
         format!(
             "Brush.linearGradient({stops}, start = Offset({}, {}), end = Offset({}, {}))",
@@ -56,11 +61,17 @@ impl Paint {
         if self.stops.is_empty() {
             return format!(".color({})", self.solid.swift());
         }
-        let stops: Vec<String> = self.stops.iter().map(|s| format!(".init(color: {}, location: {})", s.c.swift(), num(s.at))).collect();
+        let stops: Vec<String> =
+            self.stops.iter().map(|s| format!(".init(color: {}, location: {})", s.c.swift(), num(s.at))).collect();
         let g = format!("Gradient(stops: [{}])", stops.join(", "));
         if self.radial {
             let r = hypot(self.to.x - self.from.x, self.to.y - self.from.y);
-            return format!(".radialGradient({g}, center: CGPoint(x: {}, y: {}), startRadius: 0, endRadius: {})", num(self.from.x), num(self.from.y), num(r));
+            return format!(
+                ".radialGradient({g}, center: CGPoint(x: {}, y: {}), startRadius: 0, endRadius: {})",
+                num(self.from.x),
+                num(self.from.y),
+                num(r)
+            );
         }
         format!(
             ".linearGradient({g}, startPoint: CGPoint(x: {}, y: {}), endPoint: CGPoint(x: {}, y: {}))",
@@ -94,7 +105,9 @@ impl Path {
 
 /// A Kotlin source file holding each named drawing as an `ImageVector` of `dp` by `dp`.
 pub(crate) fn kotlin_file(pkg: &str, names: &[&str], arts: &[Art], dp: f64) -> Vec<u8> {
-    let mut b = format!("// SPDX-License-Identifier: GPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n// {GENERATED_NOTE}\n");
+    let mut b = format!(
+        "// SPDX-License-Identifier: GPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n// {GENERATED_NOTE}\n"
+    );
     let _ = write!(b, "package {pkg}\n\n");
     for imp in [
         "androidx.compose.ui.geometry.Offset",
@@ -120,7 +133,12 @@ pub(crate) fn kotlin_file(pkg: &str, names: &[&str], arts: &[Art], dp: f64) -> V
             f32s(a.h)
         );
         for l in &a.layers {
-            let _ = writeln!(b, "            .addPath(addPathNodes(\"{}\"), fill = {})", l.path.d(), l.paint.kotlin_brush());
+            let _ = writeln!(
+                b,
+                "            .addPath(addPathNodes(\"{}\"), fill = {})",
+                l.path.d(),
+                l.paint.kotlin_brush()
+            );
         }
         b.push_str("            .build()\n    }\n");
     }
@@ -130,7 +148,9 @@ pub(crate) fn kotlin_file(pkg: &str, names: &[&str], arts: &[Art], dp: f64) -> V
 
 /// A Swift source file with a function per drawing that paints it into a `GraphicsContext` scaled to the canvas.
 pub(crate) fn swift_file(names: &[&str], arts: &[Art]) -> Vec<u8> {
-    let mut b = format!("// SPDX-License-Identifier: GPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n// {GENERATED_NOTE}\nimport SwiftUI\n\n");
+    let mut b = format!(
+        "// SPDX-License-Identifier: GPL-3.0-or-later\n// Copyright (C) 2026 WittyWilla and contributors\n// {GENERATED_NOTE}\nimport SwiftUI\n\n"
+    );
     b.push_str("/// The family's marks, drawn from the same paths as every icon.\nenum BrandArt {\n");
     for (i, a) in arts.iter().enumerate() {
         let _ = writeln!(b, "    static func {}(_ context: inout GraphicsContext, _ size: CGSize) {{", names[i]);

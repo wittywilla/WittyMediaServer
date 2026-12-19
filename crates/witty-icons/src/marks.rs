@@ -150,9 +150,14 @@ impl Mark {
             return false;
         }
         const PX: usize = 128;
-        let art = Art { w: PAGE, h: PAGE, layers: vec![Layer { path: self.body.path.clone(), paint: fill(Colour::hex("#000000")) }] };
+        let art = Art {
+            w: PAGE,
+            h: PAGE,
+            layers: vec![Layer { path: self.body.path.clone(), paint: fill(Colour::hex("#000000")) }],
+        };
         let img = art.image(PX, PX);
-        let (x, y) = (((lo.x + hi.x) / 2.0 / PAGE * PX as f64) as usize, ((lo.y + hi.y) / 2.0 / PAGE * PX as f64) as usize);
+        let (x, y) =
+            (((lo.x + hi.x) / 2.0 / PAGE * PX as f64) as usize, ((lo.y + hi.y) / 2.0 / PAGE * PX as f64) as usize);
         img.at(x, y)[3] > 128
     }
 }
@@ -256,7 +261,8 @@ fn monogram(prod: Product, spark_c: Colour, small: bool) -> (Path, Path, Path, V
         }
         Product::Client => {
             // The W on a screen with a stand.
-            let body = rect(200.0, 260.0, 624.0, 470.0, 96.0).add(&[rect(477.0, 700.0, 70.0, 80.0, 8.0), capsule(412.0, 790.0, 612.0, 790.0, 46.0)]);
+            let body = rect(200.0, 260.0, 624.0, 470.0, 96.0)
+                .add(&[rect(477.0, 700.0, 70.0, 80.0, 8.0), capsule(412.0, 790.0, 612.0, 790.0, 46.0)]);
             let ink = w_path(300.0, 360.0, 424.0, 280.0, (t * 0.8).min(84.0));
             (body, ink, spark(222.0, 222.0, 88.0, 0.6), Vec::new())
         }
@@ -266,7 +272,17 @@ fn monogram(prod: Product, spark_c: Colour, small: bool) -> (Path, Path, Path, V
             (body, ink, spark(780.0, 262.0, 88.0, 0.6), Vec::new())
         }
         Product::Reader => {
-            let body = poly(46.0, &[pt(224.0, 300.0), pt(512.0, 360.0), pt(800.0, 300.0), pt(800.0, 720.0), pt(512.0, 790.0), pt(224.0, 720.0)]);
+            let body = poly(
+                46.0,
+                &[
+                    pt(224.0, 300.0),
+                    pt(512.0, 360.0),
+                    pt(800.0, 300.0),
+                    pt(800.0, 720.0),
+                    pt(512.0, 790.0),
+                    pt(224.0, 720.0),
+                ],
+            );
             let ink = w_path(332.0, 420.0, 360.0, 270.0, t * 0.8);
             (body, ink, spark(790.0, 212.0, 88.0, 0.6), Vec::new())
         }

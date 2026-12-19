@@ -46,7 +46,12 @@ impl Rgba {
                     continue;
                 }
                 let s = &src.pix[(sy * src.w + sx) * 4..][..4];
-                let (sr, sg, sb, sa) = (u32::from(s[0]) * 0x101, u32::from(s[1]) * 0x101, u32::from(s[2]) * 0x101, u32::from(s[3]) * 0x101);
+                let (sr, sg, sb, sa) = (
+                    u32::from(s[0]) * 0x101,
+                    u32::from(s[1]) * 0x101,
+                    u32::from(s[2]) * 0x101,
+                    u32::from(s[3]) * 0x101,
+                );
                 let a = (M - sa) * 0x101;
                 let i = (dy as usize * self.w + dx as usize) * 4;
                 let d = &mut self.pix[i..i + 4];

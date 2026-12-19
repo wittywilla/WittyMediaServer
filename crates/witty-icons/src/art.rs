@@ -347,10 +347,19 @@ impl Art {
         );
         for l in &self.layers {
             if l.paint.stops.is_empty() {
-                let _ = writeln!(b, "    <path android:fillColor=\"{}\" android:pathData=\"{}\" />", l.paint.solid.android(), l.path.d());
+                let _ = writeln!(
+                    b,
+                    "    <path android:fillColor=\"{}\" android:pathData=\"{}\" />",
+                    l.paint.solid.android(),
+                    l.path.d()
+                );
                 continue;
             }
-            let _ = write!(b, "    <path android:pathData=\"{}\">\n        <aapt:attr name=\"android:fillColor\">\n", l.path.d());
+            let _ = write!(
+                b,
+                "    <path android:pathData=\"{}\">\n        <aapt:attr name=\"android:fillColor\">\n",
+                l.path.d()
+            );
             if l.paint.radial {
                 let r = hypot(l.paint.to.x - l.paint.from.x, l.paint.to.y - l.paint.from.y);
                 let _ = writeln!(
@@ -371,7 +380,12 @@ impl Art {
                 );
             }
             for s in &l.paint.stops {
-                let _ = writeln!(b, "                <item android:offset=\"{}\" android:color=\"{}\" />", num(s.at), s.c.android());
+                let _ = writeln!(
+                    b,
+                    "                <item android:offset=\"{}\" android:color=\"{}\" />",
+                    num(s.at),
+                    s.c.android()
+                );
             }
             b.push_str("            </gradient>\n        </aapt:attr>\n    </path>\n");
         }

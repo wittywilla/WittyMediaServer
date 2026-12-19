@@ -26,12 +26,15 @@ const MARK_SCALE: f64 = 0.92 / 0.65;
 /// The backgrounds a variant's JPEGs are made on.
 type Backgrounds = Vec<(&'static str, Colour)>;
 
+/// Draws a variant of a product at a size in pixels.
+type Draw = Box<dyn Fn(&Kit, Product, usize) -> Art>;
+
 struct Variant {
     name: &'static str,
     what: &'static str,
     /// A square mark (sizes from `KIT_PNG_SIZES`) or a lockup.
     square: bool,
-    art: Box<dyn Fn(&Kit, Product, usize) -> Art>,
+    art: Draw,
     jpeg_on: fn(&Kit) -> Backgrounds,
 }
 
@@ -153,7 +156,8 @@ impl Kit {
             for v in &variants {
                 let base = format!("{dir}{}/{}/{}-{}", p.id(), v.name, p.id(), v.name);
                 let rel = format!("{}/{}/{}-{}", p.id(), v.name, p.id(), v.name);
-                let (preview, sizes): (usize, &[usize]) = if v.square { (256, &KIT_PNG_SIZES) } else { (128, &KIT_LOCKUP_HEIGHTS) };
+                let (preview, sizes): (usize, &[usize]) =
+                    if v.square { (256, &KIT_PNG_SIZES) } else { (128, &KIT_LOCKUP_HEIGHTS) };
                 let reference = if v.square { (v.art)(self, p, 0) } else { (v.art)(self, p, 256) };
                 f.insert(format!("{base}.svg"), reference.svg());
                 let mut pngs = Vec::new();
@@ -175,9 +179,20 @@ impl Kit {
                     jpegs.push(format!("[{bg_name}]({rel}-{bg_name}-{s}.jpg)"));
                 }
                 let _ = write!(readme, "**{}**: {}\n\n", v.name, v.what);
-                let _ = write!(readme, "<img src=\"{rel}-{preview}.png\" height=\"{}\" alt=\"{} {}\">\n\n", preview / 2, p.name(), v.name);
+                let _ = write!(
+                    readme,
+                    "<img src=\"{rel}-{preview}.png\" height=\"{}\" alt=\"{} {}\">\n\n",
+                    preview / 2,
+                    p.name(),
+                    v.name
+                );
                 let tail = rel.rsplit('/').next().unwrap_or(&rel);
-                let _ = write!(readme, "SVG: [{tail}.svg]({rel}.svg) · PNG: {} · JPEG: {}\n\n", pngs.join(" "), jpegs.join(" "));
+                let _ = write!(
+                    readme,
+                    "SVG: [{tail}.svg]({rel}.svg) · PNG: {} · JPEG: {}\n\n",
+                    pngs.join(" "),
+                    jpegs.join(" ")
+                );
             }
         }
         if !modules.is_empty() {
@@ -188,7 +203,10 @@ impl Kit {
                         f.insert(format!("{dir}modules/{id}-{s}.png"), encode_png(&img));
                     }
                 }
-                let _ = writeln!(readme, "| {id} | <img src=\"modules/{id}-128.png\" width=\"64\" alt=\"\"> | [512](modules/{id}-512.png) |");
+                let _ = writeln!(
+                    readme,
+                    "| {id} | <img src=\"modules/{id}-128.png\" width=\"64\" alt=\"\"> | [512](modules/{id}-512.png) |"
+                );
             }
             readme.push('\n');
         }

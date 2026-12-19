@@ -118,7 +118,10 @@ impl Kit {
         let mut layers = Vec::new();
         for (i, a) in [0.10, 0.08, 0.06].iter().enumerate() {
             let g = (i + 1) as f64 * 8.0;
-            layers.push(Layer { path: rect(o - g / 2.0, o + g, SIDE + g, SIDE + g / 2.0, R + g / 2.0), paint: fill(Colour::hex("#000000").with_alpha(*a)) });
+            layers.push(Layer {
+                path: rect(o - g / 2.0, o + g, SIDE + g, SIDE + g / 2.0, R + g / 2.0),
+                paint: fill(Colour::hex("#000000").with_alpha(*a)),
+            });
         }
         layers.extend(back_on(&m, &outline));
         Kit::page(concat(layers, glyph_at(&m.glyph(), SIDE / PAGE * 1.3)))
@@ -180,7 +183,9 @@ impl Kit {
             r ^= r << 5;
             f64::from(r % 10000) / 10000.0
         };
-        let free = |x: f64, y: f64, s: f64| -> bool { !clear.iter().any(|b| x + s > b.x0 && x - s < b.x1 && y + s > b.y0 && y - s < b.y1) };
+        let free = |x: f64, y: f64, s: f64| -> bool {
+            !clear.iter().any(|b| x + s > b.x0 && x - s < b.x1 && y + s > b.y0 && y - s < b.y1)
+        };
         let dots = [pal.amber, pal.mint, pal.sky, pal.coral];
         let turn = next() * 2.0 * PI;
         for (i, rr) in [0.30, 0.52, 0.78, 1.08].iter().enumerate() {
@@ -188,12 +193,18 @@ impl Kit {
             let width = (unit * 0.0035).max(1.2);
             let gap = 0.32 - i as f64 * 0.05; // radians each side of the dot
             let at = turn + i as f64 * 2.1;
-            a.layers.push(Layer { path: stroke_arc(c.x, c.y, rad, width, at + gap, at + 2.0 * PI - gap).solid(), paint: fill(ring) });
+            a.layers.push(Layer {
+                path: stroke_arc(c.x, c.y, rad, width, at + gap, at + 2.0 * PI - gap).solid(),
+                paint: fill(ring),
+            });
             let d = crate::geom::polar(c, rad, at);
             let ds = (unit * 0.009).max(1.5);
             if free(d.x, d.y, ds) {
                 let alpha = if light { 0.7 } else { 0.55 };
-                a.layers.push(Layer { path: circle(d.x, d.y, ds).solid(), paint: fill(dots[i % dots.len()].with_alpha(alpha)) });
+                a.layers.push(Layer {
+                    path: circle(d.x, d.y, ds).solid(),
+                    paint: fill(dots[i % dots.len()].with_alpha(alpha)),
+                });
             }
         }
         // Stars: few, tiny, dim, never twinkling shapes.
@@ -203,7 +214,8 @@ impl Kit {
             if !free(x, y, s * 4.0) {
                 continue;
             }
-            a.layers.push(Layer { path: circle(x, y, s).solid(), paint: fill(star_c.with_alpha(0.10 + next() * 0.18)) });
+            a.layers
+                .push(Layer { path: circle(x, y, s).solid(), paint: fill(star_c.with_alpha(0.10 + next() * 0.18)) });
         }
         a
     }
@@ -219,7 +231,10 @@ impl Kit {
         let c = pt(w / 2.0, h / 2.0);
         let mut back = Art { w, h, layers: back_paints(&m, w, h) };
         // A second, larger glow behind the character makes the depth readable when it tilts.
-        back.layers.push(Layer { path: rect(0.0, 0.0, w, h, 0.0), paint: glow(w / 2.0, h / 2.0, h * 0.75, Colour::hex("#ffffff").with_alpha(0.10)) });
+        back.layers.push(Layer {
+            path: rect(0.0, 0.0, w, h, 0.0),
+            paint: glow(w / 2.0, h / 2.0, h * 0.75, Colour::hex("#ffffff").with_alpha(0.10)),
+        });
         let body = Art { w, h, layers: place_glyph(std::slice::from_ref(&m.body), c, gh) };
         let front = Art { w, h, layers: place_glyph(&m.front(), c, gh) };
         vec![back, body, front]
@@ -263,7 +278,11 @@ impl Kit {
         let a = self.scene(w, h, 3, light, &[]);
         let m = self.mark(Product::Server, 0);
         let ghost = if light { self.pal.accent.with_alpha(0.07) } else { self.pal.accent_lite.with_alpha(0.07) };
-        a.with(place_glyph(&[Layer { path: m.mono_path(), paint: fill(ghost) }], pt(w * 0.74, h * 0.56), w.min(h) * 0.42))
+        a.with(place_glyph(
+            &[Layer { path: m.mono_path(), paint: fill(ghost) }],
+            pt(w * 0.74, h * 0.56),
+            w.min(h) * 0.42,
+        ))
     }
 
     /// A launch picture: the mark alone, centred, size `s`, on nothing (the platform paints the background colour).
@@ -278,7 +297,13 @@ impl Kit {
         let lh = h * 0.24;
         let (mut lock, lw) = self.lockup(p, 0.0, 0.0, lh, self.pal.text, self.pal.accent_lite);
         let (x, y) = ((w - lw) / 2.0, h * 0.32);
-        let a = self.scene(w, h, 11, false, &[clear_box(x.min(w * 0.06) - 10.0, y - lh * 0.25, (x + lw).max(w * 0.94) + 10.0, y + lh + h * 0.2)]);
+        let a = self.scene(
+            w,
+            h,
+            11,
+            false,
+            &[clear_box(x.min(w * 0.06) - 10.0, y - lh * 0.25, (x + lw).max(w * 0.94) + 10.0, y + lh + h * 0.2)],
+        );
         for l in &mut lock {
             *l = shift(l, x, y);
         }
@@ -330,7 +355,10 @@ impl Kit {
         // The white runs a little under the fade, so no seam shows where they meet.
         let a = a.with([
             Layer { path: rect(0.0, 0.0, w - band + 2.0, h, 0.0), paint: fill(white) },
-            Layer { path: rect(w - band, 0.0, fade, h, 0.0), paint: linear(pt(w - band, 0.0), pt(w - band + fade, 0.0), white, white.with_alpha(0.0)) },
+            Layer {
+                path: rect(w - band, 0.0, fade, h, 0.0),
+                paint: linear(pt(w - band, 0.0), pt(w - band + fade, 0.0), white, white.with_alpha(0.0)),
+            },
         ]);
         a.with(t.layers)
     }
@@ -339,7 +367,9 @@ impl Kit {
     /// where the app sits to where Applications sits.
     pub(crate) fn disk_image(&self, w: f64, h: f64, scale: f64, app_x: f64, link_x: f64, icon_y: f64) -> Art {
         let y = icon_y * scale;
-        let clear = |cx: f64, cy: f64| clear_box((cx - 80.0) * scale, (cy - 80.0) * scale, (cx + 80.0) * scale, (cy + 100.0) * scale);
+        let clear = |cx: f64, cy: f64| {
+            clear_box((cx - 80.0) * scale, (cy - 80.0) * scale, (cx + 80.0) * scale, (cy + 100.0) * scale)
+        };
         let a = self.scene(
             w * scale,
             h * scale,

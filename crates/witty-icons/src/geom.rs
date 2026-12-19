@@ -88,11 +88,8 @@ impl Path {
     }
 
     fn oriented(&self, clockwise: bool) -> Path {
-        let subs = self
-            .subs
-            .iter()
-            .map(|s| if (s.area() > 0.0) != clockwise { s.reversed() } else { s.clone() })
-            .collect();
+        let subs =
+            self.subs.iter().map(|s| if (s.area() > 0.0) != clockwise { s.reversed() } else { s.clone() }).collect();
         Path { subs }
     }
 

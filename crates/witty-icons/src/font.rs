@@ -96,7 +96,8 @@ impl Face {
         match u16_at(d, sub) {
             4 => {
                 let seg_x2 = u16_at(d, sub + 6);
-                let (end, begin, delta, range) = (sub + 14, sub + 16 + seg_x2, sub + 16 + 2 * seg_x2, sub + 16 + 3 * seg_x2);
+                let (end, begin, delta, range) =
+                    (sub + 14, sub + 16 + seg_x2, sub + 16 + 2 * seg_x2, sub + 16 + 3 * seg_x2);
                 for s in 0..seg_x2 / 2 {
                     let e = u16_at(d, end + 2 * s);
                     if r > e {
@@ -219,8 +220,22 @@ fn load_glyph(face: &Face, g: usize, depth: u32, out: &mut Vec<Seg>) -> Option<(
             repeat += usize::from(*data.get(k)?);
             k += 1;
         }
-        xlen += repeat * if flag & 2 != 0 { 1 } else if flag & 16 == 0 { 2 } else { 0 };
-        ylen += repeat * if flag & 4 != 0 { 1 } else if flag & 32 == 0 { 2 } else { 0 };
+        xlen += repeat
+            * if flag & 2 != 0 {
+                1
+            } else if flag & 16 == 0 {
+                2
+            } else {
+                0
+            };
+        ylen += repeat
+            * if flag & 4 != 0 {
+                1
+            } else if flag & 32 == 0 {
+                2
+            } else {
+                0
+            };
         i += repeat;
     }
     if i > n_points || k + xlen + ylen > data.len() {
@@ -472,8 +487,10 @@ fn load_compound(face: &Face, mut data: &[u8], depth: u32, out: &mut Vec<Seg>) -
                 Some([txx, txy, tyx, tyy]) => move_seg(*s, &|(x, y)| {
                     let half = 1_i64 << 13;
                     (
-                        e.dx + ((i64::from(x) * i64::from(txx) + half) >> 14) as i32 + ((i64::from(y) * i64::from(tyx) + half) >> 14) as i32,
-                        e.dy + ((i64::from(x) * i64::from(txy) + half) >> 14) as i32 + ((i64::from(y) * i64::from(tyy) + half) >> 14) as i32,
+                        e.dx + ((i64::from(x) * i64::from(txx) + half) >> 14) as i32
+                            + ((i64::from(y) * i64::from(tyx) + half) >> 14) as i32,
+                        e.dy + ((i64::from(x) * i64::from(txy) + half) >> 14) as i32
+                            + ((i64::from(y) * i64::from(tyy) + half) >> 14) as i32,
                     )
                 }),
             };

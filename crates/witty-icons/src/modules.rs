@@ -115,7 +115,9 @@ fn module_disc() -> Sdf {
 pub(crate) fn module_mark(id: &str) -> Option<Sdf> {
     Some(match id {
         // The reader under the disc engines: plain concentric rings.
-        "wittydisc" => sd_union(vec![sd_ring(64.0, 64.0, 35.0, 6.0), sd_ring(64.0, 64.0, 18.0, 5.0), sd_circle(64.0, 64.0, 4.5)]),
+        "wittydisc" => {
+            sd_union(vec![sd_ring(64.0, 64.0, 35.0, 6.0), sd_ring(64.0, 64.0, 18.0, 5.0), sd_circle(64.0, 64.0, 4.5)])
+        }
         // A disc you can play.
         "wittydvd" => sd_cut(module_disc(), vec![sd_poly(3.0, vec![p(52.0, 44.0), p(52.0, 84.0), p(86.0, 64.0)])]),
         // A disc with its hole and a glint, for its bright, high-resolution pictures.
@@ -141,7 +143,11 @@ pub(crate) fn module_mark(id: &str) -> Option<Sdf> {
         // A disc with a music note.
         "wittycd" => sd_cut(
             module_disc(),
-            vec![sd_circle(57.0, 80.0, 10.0), sd_box(64.0, 60.0, 3.5, 21.0, 1.0), sd_poly(1.0, vec![p(63.0, 39.0), p(83.0, 47.0), p(83.0, 59.0), p(63.0, 51.0)])],
+            vec![
+                sd_circle(57.0, 80.0, 10.0),
+                sd_box(64.0, 60.0, 3.5, 21.0, 1.0),
+                sd_poly(1.0, vec![p(63.0, 39.0), p(83.0, 47.0), p(83.0, 59.0), p(63.0, 51.0)]),
+            ],
         ),
         // An open book.
         "wittyebook" => sd_union(vec![
@@ -162,7 +168,10 @@ pub(crate) fn module_mark(id: &str) -> Option<Sdf> {
         // A comic's burst with an exclamation mark.
         "wittycomics" => sd_cut(
             sd_burst(64.0, 64.0, 49.0, 32.0, 11),
-            vec![sd_poly(1.0, vec![p(59.0, 42.0), p(69.0, 42.0), p(67.0, 70.0), p(61.0, 70.0)]), sd_circle(64.0, 81.0, 5.5)],
+            vec![
+                sd_poly(1.0, vec![p(59.0, 42.0), p(69.0, 42.0), p(67.0, 70.0), p(61.0, 70.0)]),
+                sd_circle(64.0, 81.0, 5.5),
+            ],
         ),
         // A pen nib.
         "wittyink" => sd_union(vec![
@@ -180,7 +189,11 @@ pub(crate) fn module_mark(id: &str) -> Option<Sdf> {
         // A jigsaw-like piece.
         "wittymodule" => sd_moved(
             sd_cut(
-                sd_union(vec![sd_box(58.0, 70.0, 28.0, 28.0, 5.0), sd_circle(58.0, 37.0, 11.0), sd_circle(91.0, 70.0, 11.0)]),
+                sd_union(vec![
+                    sd_box(58.0, 70.0, 28.0, 28.0, 5.0),
+                    sd_circle(58.0, 37.0, 11.0),
+                    sd_circle(91.0, 70.0, 11.0),
+                ]),
                 vec![sd_circle(30.0, 70.0, 9.0), sd_circle(58.0, 98.0, 9.0)],
             ),
             -2.0,
@@ -190,10 +203,16 @@ pub(crate) fn module_mark(id: &str) -> Option<Sdf> {
         "wittyphotos" => sd_union(vec![
             sd_cut(sd_box(64.0, 64.0, 44.0, 36.0, 9.0), vec![sd_box(64.0, 64.0, 36.0, 28.0, 4.0)]),
             sd_circle(83.0, 48.0, 7.0),
-            sd_both(sd_box(64.0, 64.0, 36.0, 28.0, 4.0), sd_poly(0.0, vec![p(28.0, 94.0), p(52.0, 58.0), p(66.0, 78.0), p(77.0, 66.0), p(104.0, 94.0)])),
+            sd_both(
+                sd_box(64.0, 64.0, 36.0, 28.0, 4.0),
+                sd_poly(0.0, vec![p(28.0, 94.0), p(52.0, 58.0), p(66.0, 78.0), p(77.0, 66.0), p(104.0, 94.0)]),
+            ),
         ]),
         // A D-pad's cross.
-        "wittyplay" => sd_cut(sd_union(vec![sd_box(64.0, 64.0, 15.0, 42.0, 6.0), sd_box(64.0, 64.0, 42.0, 15.0, 6.0)]), vec![sd_circle(64.0, 64.0, 7.5)]),
+        "wittyplay" => sd_cut(
+            sd_union(vec![sd_box(64.0, 64.0, 15.0, 42.0, 6.0), sd_box(64.0, 64.0, 42.0, 15.0, 6.0)]),
+            vec![sd_circle(64.0, 64.0, 7.5)],
+        ),
         // A sofa.
         "wittycouch" => sd_union(vec![
             sd_box(64.0, 49.0, 28.0, 16.0, 7.0),
@@ -284,7 +303,15 @@ impl Kit {
             w: s,
             h: s,
             layers: vec![
-                Layer { path: tile.clone(), paint: linear(pt(0.0, 0.0), pt(0.0, s), mix(dark, self.pal.raised, 0.5), mix(dark, self.pal.night, 0.5)) },
+                Layer {
+                    path: tile.clone(),
+                    paint: linear(
+                        pt(0.0, 0.0),
+                        pt(0.0, s),
+                        mix(dark, self.pal.raised, 0.5),
+                        mix(dark, self.pal.night, 0.5),
+                    ),
+                },
                 Layer { path: tile, paint: glow(s / 2.0, s * 0.45, s * 0.6, bottom.with_alpha(0.28)) },
                 Layer { path: circle(s * 0.86, s * 0.14, s * 0.05).solid(), paint: fill(self.pal.amber) },
             ],
@@ -304,7 +331,9 @@ impl Kit {
                     continue;
                 }
                 let ink = mix(top, bottom, y as f64 / s);
-                let f = |v: u8, m: u8| -> u8 { (f64::from(v) + (f64::from(m) * f64::from(c[3]) / 255.0 - f64::from(v)) * on).round() as u8 };
+                let f = |v: u8, m: u8| -> u8 {
+                    (f64::from(v) + (f64::from(m) * f64::from(c[3]) / 255.0 - f64::from(v)) * on).round() as u8
+                };
                 let i = (y * px + x) * 4;
                 img.pix[i] = f(c[0], ink.r);
                 img.pix[i + 1] = f(c[1], ink.g);

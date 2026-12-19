@@ -315,7 +315,8 @@ impl Rasterizer {
     /// Paints the coverage in one straight colour over `pix` (RGBA, premultiplied, `w * 4` bytes a row).
     pub(crate) fn draw_uniform(&mut self, pix: &mut [u8], c: [u8; 4]) {
         let [r, g, b, a] = c;
-        let (a16, r16, g16, b16) = (u32::from(a) * 0x101, u32::from(r) * 0x101, u32::from(g) * 0x101, u32::from(b) * 0x101);
+        let (a16, r16, g16, b16) =
+            (u32::from(a) * 0x101, u32::from(r) * 0x101, u32::from(g) * 0x101, u32::from(b) * 0x101);
         // color.NRGBA to premultiplied 16-bit, as image.Uniform reports it.
         let sa = a16;
         let sr = r16.wrapping_mul(a16) / 0xffff;
@@ -327,7 +328,8 @@ impl Rasterizer {
             let a = 0xffff_u32.wrapping_sub(sa.wrapping_mul(ma) / 0xffff);
             let p = &mut pix[i * 4..i * 4 + 4];
             let blend = |d: u8, s: u32| -> u8 {
-                ((u32::from(d).wrapping_mul(0x101).wrapping_mul(a).wrapping_add(s.wrapping_mul(ma))) / 0xffff >> 8) as u8
+                (((u32::from(d).wrapping_mul(0x101).wrapping_mul(a).wrapping_add(s.wrapping_mul(ma))) / 0xffff) >> 8)
+                    as u8
             };
             p[0] = blend(p[0], sr);
             p[1] = blend(p[1], sg);

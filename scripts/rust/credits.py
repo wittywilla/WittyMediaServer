@@ -309,6 +309,8 @@ def build(problems):
         if not allowed(c["license"]):
             problems.append(f"{c['name']} {c['version']}: licence {c['license']} is not one we may ship in an AGPL-3.0 program")
         text = "\n\n".join(texts[i] for i in dict.fromkeys(ids))
+        if not text:
+            text = f"Licensed under {c['license']}. {note}\n"
         entry = {"name": c["name"], "version": c["version"], "license": c["license"], "source": c["source"], "kind": c["kind"], "text": text}
         if re.search(r"(?<!A)L?GPL", c["license"]):
             entry["offer"] = OFFER.format(link=c["source"])

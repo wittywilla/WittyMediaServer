@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { IconFilm, IconLogout, IconSettings, IconUsers } from '../icons'
@@ -57,6 +57,13 @@ function Home() {
   )
 }
 
+/** The native screen signOut (/sign-out, the menu's stock Sign out): signs out once, then the sign-in page shows. */
+function SignOut({ out }: { out: () => Promise<void> }) {
+  const once = useRef(false)
+  useEffect(() => { if (!once.current) { once.current = true; void out() } }, [out])
+  return <Spinner />
+}
+
 /** The signed-in app: a simple bar along the top, and the page under it. */
 export default function Frame({ arrived }: { arrived: boolean }) {
   const { server, me, signOut, refresh } = useSession()
@@ -86,6 +93,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Route index element={<ScreenRoute fallback={<Home />} />} />
         <Route path="settings/*" element={<Settings />} />
         <Route path="switch" element={<Switch />} />
+        <Route path="sign-out" element={<SignOut out={out} />} />
         <Route path="play/disc/:module/:item" element={<DiscRoute />} />
         {PlayRoute && <Route path="play/:item" element={<PlayRoute />} />}
         <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />

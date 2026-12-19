@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Sums a Rust binary's text and rodata symbols into areas, and fails when one is over its limit ("areas" in budgets.json).
+"""Sums a Rust binary's text and rodata symbols into areas, and says how big each is. Size is measured, not limited:
+it never fails a build (the owner, 2026-12-19: what counts on a low-end machine is memory and processor).
 
   CARGO_PROFILE_RELEASE_STRIP=none cargo build --release -p wms-server
   python3 scripts/rust/areas.py target/release/wittymediaserver
@@ -11,6 +12,7 @@ that is not a Rust symbol, and every crate not listed below, counts as core.
 """
 import collections
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -42,17 +44,14 @@ def main():
         name = re.sub(r"^impl\s+", "", re.sub(r"^(<|_<)+", "", parts[3]))
         m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)::", name)
         sizes[area_of(m.group(1) if m else "")] += int(parts[1], 16)
-    limits = json.loads((pathlib.Path(__file__).parent / "budgets.json").read_text())["areas"]
-    failed = False
-    # The areas share the binary budget: about 1.5 MB of the file (headers, unwind tables) is no area's, so the
-    # limits add up to binaryMB less that, and one area's room is another's.
-    print(f"areas    {sum(sizes[a] for a in limits) / 1e6:6.2f} MB  of {sum(limits.values()):.1f} shared")
-    for area, limit in limits.items():
-        mb = sizes[area] / 1e6
-        over = mb > limit
-        failed |= over
-        print(f"{area:8} {mb:6.2f} MB  limit {limit}  {'OVER' if over else 'ok'}")
-    sys.exit(1 if failed else 0)
+    areas = ["core", "library", "system", "modules", "web"]
+    lines = [f"{area:8} {sizes[area] / 1e6:6.2f} MB" for area in areas]
+    lines.insert(0, f"areas    {sum(sizes[a] for a in areas) / 1e6:6.2f} MB  in all")
+    print("\n".join(lines))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("| Area | Size |\n|---|---|\n")
+            f.writelines(f"| {a} | {sizes[a] / 1e6:.2f} MB |\n" for a in areas)
 
 
 main()

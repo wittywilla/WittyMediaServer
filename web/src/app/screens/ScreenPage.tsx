@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // A server-driven page in the app: asked for with renderScreen (wire.ts), drawn by the renderer (sdui/PageView.tsx).
-// Going somewhere, back, a link, playing and a section's further items are the app's to do here. Commands wait for the
-// server's route; until then they say so instead of doing nothing.
+// Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
+// runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
@@ -15,7 +15,14 @@ import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
+import { ControlErrors } from '../../sdui/render/forms'
+import { runCommand } from '../api/client.generated'
+import { Failed } from '../api/http'
+import { useSession } from '../session'
+import { asksFirst, commandRequest, readReply, sectionOf, setControls, stepsOf, type Failure } from './commands'
+import { CommandAsk, type Given } from './CommandAsk'
 import type { Action, Document } from '../../sdui/screens'
+import type { View } from '../../sdui/model'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
@@ -42,6 +49,13 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
   const [busy, setBusy] = useState<Set<string>>(() => new Set())
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
   const [n, setN] = useState(0)
+  const { http } = useSession()
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [asking, setAsking] = useState<{ a: Action; from?: View } | null>(null)
+  const running = useRef(false)
+  const docRef = useRef(doc)
+  docRef.current = doc
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
@@ -71,8 +85,46 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
     }).finally(() => setBusy((b) => { const x = new Set(b); x.delete(sectionId); return x }))
   }, [device, page, key, doc]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const act = useCallback((a: Action | undefined) => {
+  // A command: posted with the screen and section it was pressed in, then its Answer carried out step by step.
+  const run = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
+    if (!a.op || running.current) return
+    running.current = true
+    setFailure(null)
+    const root = docRef.current?.root
+    const body = commandRequest(page, a, root && from ? sectionOf(root, from.id) : undefined, given)
+    let reply
+    try {
+      const r = await runCommand(http, a.op, body)
+      reply = readReply(r.status, await r.json().catch(() => ({})))
+    } catch (e) {
+      reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
+    } finally { running.current = false }
+    if (reply.kind === 'newer') { toast(t('This needs a newer server.'), { tone: 'warn' }); return }
+    if (reply.kind === 'failed') { setFailure(reply.failure); return }
+    setErrors({})
+    for (const step of stepsOf(reply.answer)) {
+      switch (step.do) {
+        case 'errors': setErrors(step.errors); return
+        case 'set': setDoc((was) => was && { ...was, root: setControls(was.root, step.values) }); break
+        case 'replace': setDoc((was) => was && { ...was, root: step.nodes.reduce((r, node) => replaceNode(r, node.id, () => node), was.root) }); break
+        // A section on its own needs the server's section route; until it has one the page is asked for again.
+        case 'refresh': setN((x) => x + 1); break
+        case 'go': actRef.current(step.action); break
+        case 'close': nav(-1); break
+        case 'message': toast(step.text, { tone: TONE[step.tone] }); break
+      }
+    }
+  }, [http, page, nav])
+
+  const actRef = useRef<(a: Action | undefined, from?: View) => void>(() => {})
+  const act = useCallback((a: Action | undefined, from?: View) => {
     const step = plan(a)
+    // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
+    // refresh) stay here.
+    if (a?.type === 'command' && a.op && (step.do === 'request' || step.do === 'nothing')) {
+      if (asksFirst(a)) setAsking({ a, from }); else void run(a, from)
+      return
+    }
     if (step.do === 'go' || step.do === 'layer' || step.do === 'back' || step.do === 'open') {
       actOn(a, { go: (to) => nav(to), back: () => nav(-1), open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
       return
@@ -81,7 +133,8 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
     if (step.do === 'play') { nav(playPath(step.item, step.resume)); return }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
-  }, [nav])
+  }, [nav, run])
+  actRef.current = act
 
   const handlers = useMemo<Handlers>(() => ({
     act, more,
@@ -93,5 +146,17 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
   if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
   if (!doc) return <Spinner />
-  return <PageView doc={doc} device={device} handlers={handlers} />
+  return (
+    <ControlErrors.Provider value={errors}>
+      {failure && <div className="sdui-problem" role="alert">
+        <strong>{failure.title}</strong>
+        {failure.detail && <p>{failure.detail}</p>}
+        {failure.fix && <p className="muted">{failure.fix}</p>}
+      </div>}
+      <PageView doc={doc} device={device} handlers={handlers} />
+      {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void run(was.a, was.from, given) }} />}
+    </ControlErrors.Provider>
+  )
 }
+
+const TONE = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' } as const

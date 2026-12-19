@@ -60,3 +60,31 @@ Verify on Windows:
 3. `ask_local`: `ask_local(2s)` finds a running server on 127.0.0.1:9797.
 4. HTTPS: own certificate files rewritten by a renewal tool are picked up within a minute. Windows file times have 100 ns resolution, which is enough.
 5. Port mapping: "check my router" on a home router with UPnP finds it. The gateway guess has no Windows route table, so only .1 and .254 of the private networks are tried for PCP and NAT-PMP; UPnP uses SSDP.
+
+## Routes
+
+Contract `api/client/remote.yaml` (tag `remote`), handlers in `crates/wms-http/src/api/remote.rs`, the page for the outside test in `crates/wms-http/src/reach.rs`, rows RT3-121 to RT3-129 (and RT3-113). The rules are in `wms-remote`'s `service` module: `Service` (cheap to clone) holds the saved choices, the encrypted port (`Https`), the router's forwarding (`Holder`), the outside test and the last proof. The server builds it in `commands/areas.rs` and hands it to `App::remote`. It stays idle until the owner turns something on: with remote access off, start reads one row and opens nothing. Without it every operation that needs it answers 503 `unavailable`.
+
+| Decision | Why |
+|---|---|
+| The choices live in `remote_state` (a table of this crate, keys `settings` and `last_proof`), not in the core's `settings` table | The brief: remote access owns its own table. No import of 0.9's `remoteAccess` setting (early alpha, no backwards compatibility) |
+| `PATCH /remote` replaces Go's `PUT /api/remote` that changed only what was given | It is a partial change, and `PATCH /settings` is the same shape. Saved choices that can't be put to use (a missing certificate, a taken port) are kept and said in the answer's `error`, as in Go |
+| Paths: `/remote/check` for Go's `selfcheck`, `/remote/certificate` for `obtain`, `POST /remote/test` answers 201 | Nouns, and the contract's own status codes |
+| Turning plain-away on needs `acceptPlainAway` and a session confirmed with the password a little while ago (`confirmMe`), not the password in this request | The Rust core confirms a session once for everything that can't be undone; a password isn't sent twice. Core's `Viewer::confirmed` is public for it |
+| The standing's words come from `words::describe` and nothing else | One place for the words (as `remote.md` already says) |
+| `getRemoteStatus` is `public` in the contract, and the handler asks for a sign-in or the server's own computer (401 `signed_out` otherwise) | The tray has no account. The summary of a fault is shortened for non-administrators, as in Go |
+| `Service::status` builds the routes, notices and addresses; handlers only convert them | Rules stay in the area crate |
+| The outside test's page is a plain route, `GET /api/v2/reach/{nonce}`, outside the contract | It's a page for a phone, not an API for apps. It answers 404 for any address that is not the live test's or the checklist's own |
+| The checklist's last step asks the server's own address through `wms-net` (one outgoing client) with the system's certificates | Same client as everything else; a certificate the system doesn't trust is said, as in Go |
+| `Service::set_router_finder` lets tests replace the network look | Tests never ask a router or the network |
+| The encrypted port is served by `wms-http` (`serve::https_handler`): the same router, with the peer's address and a `Secure` mark on each request | `wms-remote` has no HTTP. `Service::set_handler` is called by `App::router` |
+| `DELETE /remote/lockouts` calls `Core::forget_guessing` (new, tiny) | The tries are the core's |
+
+### Partial
+
+- RT3-121: the view lacks the sign-in lockout list, the failure count, the weak-password list, the administrators without two-factor, and the "seen from outside" marks Go kept in memory for each way in. A way in is `ok` only after a passed outside test. The core keeps none of these yet; they're added to the view when it does.
+- RT3-122 and RT3-128: sessions don't record whether they were made without encryption, and the server doesn't serve unencrypted connections from away. So `endPlainSessions` and turning plain-away off always end 0. The setting itself is saved and warned about.
+- The router forwarding asks for the same port outside as inside (the holder has one port in a `Want`). `externalPort` is kept, and used for the address a Let's Encrypt domain gives, but a different outside port isn't asked for yet.
+- The connection limits (`ConnLimit`) aren't shared with the encrypted port, and `Policy::resolve` isn't yet what decides a request's place (`you.place` is machine, home or internet from the HTTP layer's own rules; `vpn` isn't found). Both belong to the request pipeline.
+- The start-up keys are read from the environment only (`WITTY_REMOTE_ACCESS`, `WITTY_TRUSTED_PROXIES`); the flags and the config file keys need `wms-config`.
+- The mDNS and UDP service is started by `wms-server` (`commands/areas.rs`, `Discovery`) after the port is bound, follows `lanDiscovery` and the server's name, and says goodbye at shutdown. The API toggle for `lanDiscovery` is still the HTTP wave; until then the setting is read from the database row.

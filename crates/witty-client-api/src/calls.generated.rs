@@ -14,7 +14,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["setup", "account"])?, Some(body)).await
     }
 
-    /// The devices this account is signed in on.
+    /// The devices this account is signed in on. An administrator sees everyone's.
     pub async fn list_sessions(&self) -> Result<SessionList, Error> {
         self.send(Method::GET, path(&["sessions"])?, None::<&()>).await
     }
@@ -22,6 +22,16 @@ impl<T: Transport> Client<T> {
     /// Sign in with a name and password, or with a tap.
     pub async fn create_session(&self, body: &Credentials) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["sessions"])?, Some(body)).await
+    }
+
+    /// Sign this account out everywhere except on the device asking.
+    pub async fn delete_other_sessions(&self) -> Result<EndedCount, Error> {
+        self.send(Method::DELETE, path(&["sessions"])?, None::<&()>).await
+    }
+
+    /// A token for a player or a picture, in place of this sign-in's own.
+    pub async fn create_stream_token(&self, body: &StreamTokenRequest) -> Result<StreamToken, Error> {
+        self.send(Method::POST, path(&["sessions", "stream-token"])?, Some(body)).await
     }
 
     /// Sign this device in to another account, and out of this one.
@@ -41,7 +51,7 @@ impl<T: Transport> Client<T> {
         path(&["sessions", "cookie"])
     }
 
-    /// Sign a device out. "current" means this one.
+    /// Sign a device out. "current" means this one. An administrator may sign out anyone's.
     pub async fn delete_session(&self, session_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["sessions", session_id])?, None::<&()>).await
     }
@@ -54,6 +64,26 @@ impl<T: Transport> Client<T> {
     /// Choose this account's picture. Without one it shows its first letter.
     pub async fn set_my_picture(&self, body: &PictureChoice) -> Result<Account, Error> {
         self.send(Method::PUT, path(&["me", "picture"])?, Some(body)).await
+    }
+
+    /// Choose what the corner of the screen shows, for this account.
+    pub async fn set_my_corner(&self, body: &CornerChoice) -> Result<Account, Error> {
+        self.send(Method::PUT, path(&["me", "corner"])?, Some(body)).await
+    }
+
+    /// What the apps kept of this account's interface choices, as one JSON object.
+    pub async fn get_my_ui(&self) -> Result<UiDocument, Error> {
+        self.send(Method::GET, path(&["me", "ui"])?, None::<&()>).await
+    }
+
+    /// Keep the apps' interface choices for this account, replacing what was kept.
+    pub async fn set_my_ui(&self, body: &UiDocument) -> Result<UiDocument, Error> {
+        self.send(Method::PUT, path(&["me", "ui"])?, Some(body)).await
+    }
+
+    /// What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
+    pub async fn get_security(&self) -> Result<SecurityReport, Error> {
+        self.send(Method::GET, path(&["security"])?, None::<&()>).await
     }
 
     /// Confirm it's really you, with your password (and code), before something that can't be undone.
@@ -428,6 +458,133 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
 
+    /// Your notifications, the newest first, with how many you haven't read.
+    pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
+    }
+
+    /// Clear all your notifications.
+    pub async fn clear_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications"])?, None::<&()>).await
+    }
+
+    /// How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+    pub async fn count_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "count"])?, None::<&()>).await
+    }
+
+    /// Mark notifications as read. Without ids, all of yours.
+    pub async fn read_notifications(&self, body: &NotificationsRead) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", "read"])?, Some(body)).await
+    }
+
+    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    pub async fn get_notification_choices(&self) -> Result<NotificationChoices, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "choices"])?, None::<&()>).await
+    }
+
+    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    pub async fn set_notification_choices(&self, body: &NotificationChoices) -> Result<NotificationChoices, Error> {
+        self.send(Method::PUT, path(&["me", "notifications", "choices"])?, Some(body)).await
+    }
+
+    /// Remove one of your notifications.
+    pub async fn remove_notification(&self, notification_id: &str) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications", notification_id])?, None::<&()>).await
+    }
+
+    /// The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+    pub async fn get_notification_channels(&self) -> Result<NotificationChannels, Error> {
+        self.send(Method::GET, path(&["notifications", "channels"])?, None::<&()>).await
+    }
+
+    /// Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+    pub async fn save_notification_channels(
+        &self,
+        body: &NotificationChannelsSave,
+    ) -> Result<NotificationChannels, Error> {
+        self.send(Method::PUT, path(&["notifications", "channels"])?, Some(body)).await
+    }
+
+    /// Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+    pub async fn test_notification_channels(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["notifications", "channels", "test"])?, None::<&()>).await
+    }
+
+    /// What an app needs to reach this server from away with a private connection, when that is on.
+    pub async fn get_p2p(&self, query: &GetP2pQuery) -> Result<P2pInfo, Error> {
+        self.send(Method::GET, with_query(path(&["p2p"])?, query)?, None::<&()>).await
+    }
+
+    /// The devices on the list that may connect with a private connection, with how each is connected now.
+    pub async fn list_p2p_devices(&self, query: &ListP2pDevicesQuery) -> Result<P2pDeviceList, Error> {
+        self.send(Method::GET, with_query(path(&["p2p", "devices"])?, query)?, None::<&()>).await
+    }
+
+    /// Put the device you are signed in on onto the list, under your profile.
+    pub async fn add_p2p_device(&self, body: &P2pDeviceNew) -> Result<P2pDevice, Error> {
+        self.send(Method::POST, path(&["p2p", "devices"])?, Some(body)).await
+    }
+
+    /// Take a device off the list. Its connections close at once.
+    pub async fn remove_p2p_device(&self, device_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "devices", device_id])?, None::<&()>).await
+    }
+
+    /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
+    pub async fn create_p2p_invite(&self, body: &P2pInviteRequest) -> Result<P2pInvite, Error> {
+        self.send(Method::POST, path(&["p2p", "invite"])?, Some(body)).await
+    }
+
+    /// Type in the code a device away from home is showing, to sign that device in.
+    pub async fn join_p2p(&self, body: &P2pJoinRequest) -> Result<P2pJoin, Error> {
+        self.send(Method::POST, path(&["p2p", "join"])?, Some(body)).await
+    }
+
+    /// The owner's choices for private connections. WittyRelay keys are never sent back.
+    pub async fn get_p2p_settings(&self) -> Result<P2pSettingsView, Error> {
+        self.send(Method::GET, path(&["p2p", "settings"])?, None::<&()>).await
+    }
+
+    /// Change the choices. What is left out stays.
+    pub async fn update_p2p_settings(&self, body: &P2pSettingsChange) -> Result<P2pSettingsView, Error> {
+        self.send(Method::PUT, path(&["p2p", "settings"])?, Some(body)).await
+    }
+
+    /// How private connections are doing now, with a checklist in plain words and a verdict.
+    pub async fn get_p2p_status(&self) -> Result<P2pStatus, Error> {
+        self.send(Method::GET, path(&["p2p", "status"])?, None::<&()>).await
+    }
+
+    /// Check whether a device away from home can reach this server, one thing at a time.
+    pub async fn check_p2p(&self) -> Result<P2pCheckResult, Error> {
+        self.send(Method::POST, path(&["p2p", "check"])?, None::<&()>).await
+    }
+
+    /// Connect to this server the way an app away from home would, from a second node made for the test.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn test_p2p(&self) -> Result<P2pTestResult, Error> {
+        self.send(Method::POST, path(&["p2p", "test"])?, None::<&()>).await
+    }
+
+    /// Give the server a new connection key, and so a new ID.
+    pub async fn rotate_p2p(&self, body: &Confirmation) -> Result<P2pSettingsView, Error> {
+        self.send(Method::POST, path(&["p2p", "rotate"])?, Some(body)).await
+    }
+
+    /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn check_p2p_relay(&self, body: &P2pRelayCheck) -> Result<P2pRelayCheckResult, Error> {
+        self.send(Method::POST, path(&["p2p", "relay-check"])?, Some(body)).await
+    }
+
+    /// The tries devices made at connecting from away, the newest first, with the step where each failed.
+    pub async fn list_p2p_attempts(&self, query: &ListP2pAttemptsQuery) -> Result<P2pAttemptList, Error> {
+        self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.
@@ -442,16 +599,124 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
     }
 
-    /// A page built for this person and this device, as an SDUI document. The first page is called home.
+    /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+    pub async fn get_remote_control(&self) -> Result<RemoteControlInfo, Error> {
+        self.send(Method::GET, path(&["remote-control"])?, None::<&()>).await
+    }
+
+    /// Every account, and whether it may control devices that are signed in as other accounts.
+    pub async fn list_remote_control_accounts(&self) -> Result<RemoteAccountList, Error> {
+        self.send(Method::GET, path(&["remote-control", "accounts"])?, None::<&()>).await
+    }
+
+    /// Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+    pub async fn set_remote_control_account(
+        &self,
+        account_id: &str,
+        body: &RemoteAccountChange,
+    ) -> Result<RemoteAccount, Error> {
+        self.send(Method::PUT, path(&["remote-control", "accounts", account_id])?, Some(body)).await
+    }
+
+    /// The devices this profile may see and control.
+    pub async fn list_remote_devices(&self) -> Result<RemoteDeviceList, Error> {
+        self.send(Method::GET, path(&["remote-control", "devices"])?, None::<&()>).await
+    }
+
+    /// A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+    pub async fn announce_remote_device(&self, body: &RemoteAnnounce) -> Result<RemoteAnnounced, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices"])?, Some(body)).await
+    }
+
+    /// A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+    pub async fn forget_remote_device(&self, device_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote-control", "devices", device_id])?, None::<&()>).await
+    }
+
+    /// The channel a device keeps open to receive commands, as server-sent events.
     ///
-    /// Planned: the server answers 501 for now.
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn open_remote_channel_path(&self, device_id: &str) -> Result<String, Error> {
+        path(&["remote-control", "devices", device_id, "channel"])
+    }
+
+    /// A device says what it is playing and how it is. It is also the device's heartbeat.
+    pub async fn report_remote_state(
+        &self,
+        device_id: &str,
+        body: &RemoteDeviceState,
+    ) -> Result<RemoteStateTaken, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "state"])?, Some(body)).await
+    }
+
+    /// A device answers a command it was sent, done or not.
+    pub async fn answer_remote_command(&self, device_id: &str, body: &RemoteAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["remote-control", "devices", device_id, "ack"])?, Some(body)).await
+    }
+
+    /// Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+    pub async fn send_remote_command(&self, device_id: &str, body: &RemoteCommand) -> Result<RemoteCommandDone, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "commands"])?, Some(body)).await
+    }
+
+    /// For controllers: the devices this profile may control, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_remote_events_path(&self) -> Result<String, Error> {
+        path(&["remote-control", "events"])
+    }
+
+    /// The remote access settings (the way in from away from home) and how they stand.
+    pub async fn get_remote(&self) -> Result<RemoteView, Error> {
+        self.send(Method::GET, path(&["remote"])?, None::<&()>).await
+    }
+
+    /// Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.
+    pub async fn change_remote(&self, body: &RemoteChange) -> Result<RemoteView, Error> {
+        self.send(Method::PATCH, path(&["remote"])?, Some(body)).await
+    }
+
+    /// How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.
+    pub async fn get_remote_status(&self) -> Result<RemoteStatus, Error> {
+        self.send(Method::GET, path(&["remote", "status"])?, None::<&()>).await
+    }
+
+    /// Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.
+    pub async fn check_remote(&self) -> Result<RemoteCheck, Error> {
+        self.send(Method::POST, path(&["remote", "check"])?, None::<&()>).await
+    }
+
+    /// Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+    pub async fn look_for_router(&self) -> Result<RemoteRouter, Error> {
+        self.send(Method::POST, path(&["remote", "router"])?, None::<&()>).await
+    }
+
+    /// Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+    pub async fn obtain_certificate(&self) -> Result<RemoteView, Error> {
+        self.send(Method::POST, path(&["remote", "certificate"])?, None::<&()>).await
+    }
+
+    /// Let everyone try signing in again, after wrong passwords made them wait.
+    pub async fn clear_remote_lockouts(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote", "lockouts"])?, None::<&()>).await
+    }
+
+    /// Sign out every device whose sign-in crossed the internet without encryption.
+    pub async fn end_plain_sessions(&self) -> Result<RemoteEnded, Error> {
+        self.send(Method::DELETE, path(&["remote", "plain-sessions"])?, None::<&()>).await
+    }
+
+    /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+    pub async fn start_remote_test(&self, body: &RemoteTestStart) -> Result<RemoteTest, Error> {
+        self.send(Method::POST, path(&["remote", "test"])?, Some(body)).await
+    }
+
+    /// A page built for this person and this device, as an SDUI document. The first page is called home.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
     }
 
     /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_menu(&self, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["menu"])?, Some(body)).await
     }
@@ -525,10 +790,15 @@ impl<T: Transport> Client<T> {
     }
 
     /// Run a button's command from a page, and answer with what the app should do next.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
+    }
+
+    /// Send a file for a page's upload action, for its command to use.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_for_command_path(&self, query: &UploadForCommandQuery) -> Result<String, Error> {
+        with_query(path(&["uploads"])?, query)
     }
 
     /// Whether the server is up.
@@ -578,6 +848,16 @@ impl<T: Transport> Client<T> {
     /// Change the settings that are given, all or none of them, and leave the others.
     pub async fn change_settings(&self, body: &SettingsChange) -> Result<Settings, Error> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
+    }
+
+    /// End a watch party for everyone. The host may, and so may an administrator.
+    pub async fn close_sync_room(&self, room_id: &str, query: &CloseSyncRoomQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["syncplay", "rooms", room_id])?, query)?, None::<&()>).await
+    }
+
+    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    pub async fn leave_sync_room(&self, room_id: &str, body: &SyncSeat) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "leave"])?, Some(body)).await
     }
 
     /// The work the server is doing and has done lately, the newest first.

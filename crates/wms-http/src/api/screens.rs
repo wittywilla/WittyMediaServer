@@ -1,10 +1,242 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Pages and menus for the apps: owned by the core (RS5). Planned until it's built.
+//! Pages, the menu and the commands pages send, for the apps.
 
-use wms_api::server::ScreensApi;
+use std::collections::BTreeMap;
 
-use crate::App;
+use axum::response::{IntoResponse, Response};
+use http::{HeaderValue, StatusCode, header};
+use serde_json::Value;
+use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest, UploadForCommandQuery};
+use wms_api::server::{AccountsApi, ScreensApi};
+use wms_api::{Outcome, Problem};
+use wms_screens::{Ask, Error, Rendered};
 
-impl ScreensApi for App {}
+use crate::api::problem;
+use crate::{App, Caller};
+
+impl ScreensApi for App {
+    async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
+        let page = self.screens.page(ask(&caller, body)?, &screen_id).await.map_err(screen_problem)?;
+        Ok(answer(&caller, page).into())
+    }
+
+    async fn render_menu(&self, caller: Caller, body: ScreenRequest) -> Outcome<Response> {
+        let menu = self.screens.menu(ask(&caller, body)?).await.map_err(screen_problem)?;
+        Ok(answer(&caller, menu).into())
+    }
+
+    async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        if !valid_op(&op) {
+            return Err(no_such_command());
+        }
+        // The page this person was sent has to have offered it; the command's own handler checks permission again.
+        if !self.screens.offered(viewer.session, &body.screen, &op) {
+            return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
+                .detail("Ask for the page again: the command has to be on the page this device was last sent."));
+        }
+        let answer = match op.split_once(':') {
+            Some((module, _)) => self.module_command(module, &op).await?,
+            None => self.server_command(&caller, &op, &body).await?,
+        };
+        let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+    }
+
+    async fn upload_for_command(&self, _: Caller, _: UploadForCommandQuery) -> Outcome<Response> {
+        // `uploads::before_router` answers every one of these before it gets here.
+        Err(Problem::internal(&"an upload for a command reached the generated route"))
+    }
+}
+
+impl App {
+    /// Runs one of the server's own commands, answering WittyScreens' Answer.
+    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        match op {
+            "refresh" => serde_json::to_value(witty_screens::Answer::refresh()).map_err(|e| Problem::internal(&e)),
+            "session.end" => {
+                // One of this person's sessions, or without one the one they are using.
+                let session = match body.params.as_ref().and_then(|p| p.get("session")) {
+                    None | Some(Value::Null) => viewer.session,
+                    Some(Value::Number(n)) => n.as_i64().ok_or_else(no_such_session)?,
+                    Some(Value::String(s)) => s.trim().parse().map_err(|_| no_such_session())?,
+                    Some(_) => return Err(no_such_session()),
+                };
+                self.core.sign_out(viewer, session).await.map_err(problem)?;
+                self.screens.forget(session);
+                let answer = if session == viewer.session {
+                    witty_screens::Answer::go(witty_screens::Action::navigate("/"))
+                } else {
+                    witty_screens::Answer::refresh().with_message("Signed out on that device.", "success")
+                };
+                serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
+            }
+            "sessions.endOthers" => {
+                let ended = self.delete_other_sessions(caller.clone()).await?.into_value().ended;
+                let words = match ended {
+                    0 => "You weren't signed in anywhere else.".to_owned(),
+                    1 => "Signed out on 1 other device.".to_owned(),
+                    n => format!("Signed out on {n} other devices."),
+                };
+                serde_json::to_value(witty_screens::Answer::refresh().with_message(words, "success"))
+                    .map_err(|e| Problem::internal(&e))
+            }
+            // A module's setup step, put off (the Dismiss of its notice on Home) or gone through in first-run setup.
+            "setup.skip" | "setup.done" => self.setup_step(caller, op, body).await,
+            // The server's own areas' commands, declared with the screens; each handler checks permission again.
+            "settings.save" => self.admin_command(caller, op, body).await,
+            op if wms_admin_screens::is_command(op) && op.starts_with("admin.") => {
+                self.admin_command(caller, op, body).await
+            }
+            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body).await,
+            // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
+            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
+            _ => Err(no_such_command()),
+        }
+    }
+
+    /// `setup.skip` and `setup.done`, for administrators: a step that a module in use declares, named by
+    /// `params.module` and `params.step`. Modules don't run in the Rust server yet, so none declares a step and every
+    /// one is answered as not found; the server keeps no record of steps gone through until they do.
+    async fn setup_step(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let param = |name: &str| {
+            body.params.as_ref().and_then(|p| p.get(name)).and_then(Value::as_str).map(str::trim).unwrap_or_default()
+        };
+        let (module, step) = (param("module"), param("step"));
+        if module.is_empty() || step.is_empty() {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail("A setup step is named by `module` and `step`.")
+                .field(if module.is_empty() { "/params/module" } else { "/params/step" }));
+        }
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on {
+            // The module is in use, but the Rust server can't ask it for its setup steps yet.
+            return Err(Problem::planned(op));
+        }
+        Err(Problem::not_found().detail("No module in use has that setup step."))
+    }
+
+    /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
+    async fn module_command(&self, module: &str, op: &str) -> Result<Value, Problem> {
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
+    }
+}
+
+fn no_such_session() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        .detail("`session` is the number of one of your sessions.")
+        .field("/params/session")
+}
+
+fn no_such_command() -> Problem {
+    Problem::not_found().detail("There's no such command.")
+}
+
+/// A command's name: a server's (library.rescan) or a module's (<module>:<op>), letters, digits, dots and dashes.
+fn valid_op(op: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    match op.split_once(':') {
+        Some((module, name)) => word(module) && word(name),
+        None => word(op),
+    }
+}
+
+/// Who asks, from the session, and on what, from the request.
+fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
+    let viewer = caller.viewer()?.clone();
+    let form_factor = match body.form_factor {
+        FormFactor::Tv => "tv",
+        FormFactor::Phone => "phone",
+        FormFactor::Tablet => "tablet",
+        FormFactor::Desktop => "desktop",
+        // A device the contract doesn't know yet gets the web's pages.
+        FormFactor::Web | FormFactor::Unknown => "web",
+        FormFactor::Headset => "headset",
+    };
+    Ok(Ask {
+        viewer,
+        platform: body.platform,
+        form_factor: form_factor.into(),
+        width: body.width.into(),
+        height: body.height.into(),
+        scale_percent: body.scale_percent.into(),
+        locale: body.locale,
+        capabilities: body.capabilities.unwrap_or_default(),
+        native_views: body.native_views.unwrap_or_default(),
+        params: body.params.map(params).unwrap_or_default(),
+    })
+}
+
+/// What a page is about, by the routes table's names.
+fn params(p: ScreenParams) -> BTreeMap<String, String> {
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q, tab } = p;
+    [
+        ("item", item),
+        ("show", show),
+        ("library", library),
+        ("collection", collection),
+        ("person", person),
+        ("album", album),
+        ("artist", artist),
+        ("name", name),
+        ("q", q),
+        ("tab", tab),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
+    .collect()
+}
+
+/// The document with its entity tag, or 304 when the device already has it. Never kept by a shared cache: it's one
+/// person's.
+fn answer(caller: &Caller, rendered: Rendered) -> Response {
+    let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    let has = caller
+        .if_none_match
+        .as_deref()
+        .is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == rendered.etag || t == "*"));
+    let mut response = if has {
+        (StatusCode::NOT_MODIFIED, [private]).into_response()
+    } else {
+        ([private, (header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], rendered.json).into_response()
+    };
+    if let Ok(etag) = HeaderValue::from_str(&rendered.etag) {
+        response.headers_mut().insert(header::ETAG, etag);
+    }
+    response
+}
+
+fn screen_problem(error: Error) -> Problem {
+    match error {
+        Error::NotFound => Problem::not_found(),
+        Error::Core(e) => problem(e),
+        Error::Failed(why) => Problem::internal(&why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_op;
+
+    #[test]
+    fn a_command_is_a_server_name_or_a_module_and_a_name() {
+        assert!(valid_op("library.rescan"));
+        assert!(valid_op("wittyplay:room.create"));
+        for bad in ["", ":x", "x:", "a b", "../x", "a:b:c"] {
+            assert!(!valid_op(bad), "{bad}");
+        }
+    }
+}

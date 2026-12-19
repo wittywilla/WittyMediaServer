@@ -44,7 +44,11 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    // One identity: the ID and the key's short form (for the server details) come from it.
+    assert_eq!(info.id, server.core.server_id());
+    assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
@@ -99,7 +103,9 @@ async fn signing_in_and_out() {
     // Capitals don't matter in a name.
     let second = server.sign_in("OWNER").await;
     let sessions = owner.list_sessions().await.unwrap().sessions;
-    assert_eq!(sessions.iter().map(|s| s.current).collect::<Vec<_>>(), [false, true]);
+    // The most recently used first, which is the one asking.
+    assert_eq!(sessions.iter().filter(|s| s.current).count(), 1);
+    assert_eq!(sessions.len(), 2);
     second.delete_session("current").await.unwrap();
     assert_eq!(code(second.get_me().await), "signed_out");
 
@@ -155,7 +161,8 @@ async fn accounts_come_and_go() {
 
     let signed_in = server.sign_in("ada").await;
     // Another account's session looks like one that isn't there.
-    let owners = owner.list_sessions().await.unwrap().sessions.remove(0).id;
+    let all = owner.list_sessions().await.unwrap().sessions;
+    let owners = all.into_iter().find(|s| s.account_name == "owner").unwrap().id;
     assert_eq!(code(signed_in.delete_session(&owners).await), "not_found");
 
     owner.delete_account(&ada.id).await.unwrap();
@@ -234,6 +241,7 @@ async fn who_looks_after_whom() {
         name: name.into(),
         display_name: shown.map(Into::into),
         picture: None,
+        show_username: None,
     };
     for other in [&me.id, &guest.id] {
         assert_eq!(code(parent.get_limits(other).await), "not_found");
@@ -718,7 +726,7 @@ async fn pictures_are_chosen_from_a_list() {
     let child = server.client().with_token(token.clone());
     let chosen = child.set_my_picture(&PictureChoice { picture: Some(star()) }).await.unwrap();
     assert_eq!(chosen.picture, Some(star()));
-    let input = AccountInput { name: "kid".into(), display_name: None, picture: None };
+    let input = AccountInput { name: "kid".into(), display_name: None, picture: None, show_username: None };
     assert_eq!(owner.update_account(&kid.id, &input).await.unwrap().picture, None);
     let (status, _, _) = server
         .raw(

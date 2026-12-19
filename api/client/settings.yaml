@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, ownerNotice, ownerContact]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -56,6 +56,9 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
+        ownerNotice: { type: string, description: 'What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.' }
+        ownerContact: { type: string, description: 'How to reach whoever runs this server. Empty for none.' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -86,6 +89,9 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean }
+        ownerNotice: { type: string, maxLength: 4000, description: 'Empty takes it away.' }
+        ownerContact: { type: string, maxLength: 300, description: 'Empty takes it away.' }
     NameColourKind:
       type: string
       description: >-

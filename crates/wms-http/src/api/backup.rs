@@ -619,4 +619,33 @@ impl App {
         answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(answer)
     }
+
+    /// Takes a backup sent through the backup screen's upload action: an administrator's, kept in the backups folder
+    /// as the upload route keeps one, at most `most` bytes. Answers its file name, for checking it.
+    pub(crate) async fn receive_backup(
+        &self,
+        caller: &Caller,
+        body: axum::body::Body,
+        length: Option<u64>,
+        most: u64,
+    ) -> Result<String, Problem> {
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let service = self.backups()?;
+        let mut upload = service.begin_upload(false, length).map_err(upload_problem)?;
+        let mut stream = body.into_data_stream();
+        let mut sent: u64 = 0;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| upload_problem(backup::UploadError::Stopped))?;
+            sent = sent.saturating_add(chunk.len() as u64);
+            if sent > most {
+                // What was written so far goes with the upload.
+                return Err(crate::uploads::too_large(most >> 20));
+            }
+            upload.write(&chunk).await.map_err(upload_problem)?;
+        }
+        let (file, _) = upload.finish().await.map_err(upload_problem)?;
+        Ok(file)
+    }
 }

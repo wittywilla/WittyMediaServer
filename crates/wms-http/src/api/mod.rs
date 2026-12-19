@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+pub(crate) mod admin;
 pub(crate) mod backup;
 mod diag;
 mod fs;
@@ -17,12 +18,18 @@ mod items;
 mod libraries;
 mod modules;
 mod name;
+mod notifications;
+mod p2p;
 mod playback;
+pub(crate) mod remote;
+mod remote_control;
 mod screens;
 mod server;
 mod settings;
+mod syncplay;
 mod tasks;
 mod update;
+mod you;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -127,6 +134,7 @@ fn account(a: core::Account) -> Account {
         role: role(a.role),
         has_password: a.has_password,
         two_factor: a.two_factor,
+        show_username: a.show_username,
         created_at: when(a.created_at),
     }
 }

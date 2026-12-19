@@ -1,10 +1,80 @@
 {
+  "job task-type:recording": {
+    "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"
+  },
+  "job task:Recording {}": {
+    "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
+  },
+  "route DELETE /api/channels/bumpers/item/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/bumpers/item/{id} + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route DELETE /api/channels/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route DELETE /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
+  },
   "route DELETE /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
     "differs": "downloaded files stay when a show goes"
   },
   "route DELETE /api/radio/{}": {
     "covered-by": "WittyRadio command wittyradio:station.remove + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route DELETE /api/recording-rules/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route DELETE /api/recordings/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/recordings/{id} + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route DELETE /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route DELETE /api/tv/favourites/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv/favourites/{key} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route DELETE /api/tv/reminders/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv/reminders/{id} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route GET /api/channels": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route GET /api/channels/bumpers": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/bumpers + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/discs": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/discs + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/networks/refresh": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/networks/refresh + crates/wittytv-suggest/src/tests/options_test.rs::network_facts_progress_follows_one_fill_at_a_time"
+  },
+  "route GET /api/channels/new-defaults": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/new-defaults + crates/wittytv-store/src/tests/api_test.rs::test_new_channel_gets_default_commercials"
+  },
+  "route GET /api/channels/options": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/options + crates/wittytv-suggest/src/tests/options_test.rs::editor_options_gather_every_picker"
+  },
+  "route GET /api/channels/suggestions": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/suggestions + crates/wittytv-suggest/src/tests/suggest_test.rs::suggestions_come_best_first_with_the_names_go_gives"
+  },
+  "route GET /api/channels/videos": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/videos + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/{}": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route GET /api/channels/{}/history": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id}/history + crates/wittytv-store/src/tests/channels_test.rs::test_bim_003_last_twenty_versions_kept"
+  },
+  "route GET /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header",
+    "differs": "also /channels/{id}/made-logo draws a logo for a channel with none"
+  },
+  "route GET /api/guide": {
+    "covered-by": "WittyTV module route GET /m/wittytv/guide + crates/wittytv/src/tests.rs::guide_answers"
+  },
+  "route GET /api/guide/search": {
+    "covered-by": "WittyTV module route GET /m/wittytv/guide/search + SDUI page the_search_page + crates/wittytv-guide/src/tests/api_test.rs::guide_search_is_checked"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
@@ -38,6 +108,120 @@
     "covered-by": "WittyRadio route GET /stations/{id}/stream (relayed as sound, ICY titles taken out) + tests::a_station_is_relayed_as_sound_and_never_as_a_page",
     "differs": "records the play in the person's history"
   },
+  "route GET /api/recording-rules": {
+    "covered-by": "WittyTV module route GET /m/wittytv/recording-rules + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route GET /api/recordings": {
+    "covered-by": "WittyTV module route GET /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route GET /api/tv-sets": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route GET /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route GET /api/tv/favourites": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/favourites + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route GET /api/tv/reminders": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/reminders + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route GET /api/tv/settings": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "route GET /api/tv/{}/catchup": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/catchup + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive"
+  },
+  "route GET /api/tv/{}/catchup/{}/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/catchup (D25) + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/catchup/{}/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/catchup (D25) + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/live/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/live/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_tuner_channel_through_the_fake_tuner",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/live/work": {
+    "covered-by": "WittyTV host transcoder session opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "no separate work address: the host runs the encoder"
+  },
+  "route GET /api/tv/{}/programme": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/programme + crates/wittytv-guide/src/tests/programme_test.rs::programme_at_has_details"
+  },
+  "route GET /api/tv/{}/shift/{}/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/startover (D25) + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/shift/{}/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/startover (D25) + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/startover": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/startover + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream"
+  },
+  "route GET /api/tv/{}/timeline": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/timeline + crates/wittytv/src/tests/live.rs::the_timeline_reads_the_schedule_only"
+  },
+  "route GET /api/tv/{}/tune": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/tune + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule"
+  },
+  "route GET /{}/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the gate is the host's"
+  },
+  "route HEAD /{}/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the gate is the host's"
+  },
+  "route POST /api/channels": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route POST /api/channels/bumpers": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/bumpers + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route POST /api/channels/bumpers/upload": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/bumpers/upload + crates/wittytv/src/tests.rs::bumper_uploads_are_checked"
+  },
+  "route POST /api/channels/clip-preview": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clip-preview + crates/wittytv/src/tests/live.rs::the_clip_preview_plays_the_chosen_title"
+  },
+  "route POST /api/channels/clone/candidates": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/candidates + crates/wittytv-clone/tests/clone_test.rs::test_clone_candidates"
+  },
+  "route POST /api/channels/clone/import": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/import + crates/wittytv-clone/tests/clone_test.rs::test_clone_import_and_refresh"
+  },
+  "route POST /api/channels/clone/stations": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/stations + crates/wittytv-clone/tests/clone_test.rs::test_xmltv_import"
+  },
+  "route POST /api/channels/clone/upload": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/upload + crates/wittytv/src/tests.rs::clone_routes_read_an_uploaded_guide"
+  },
+  "route POST /api/channels/from-network": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/from-network + crates/wittytv-suggest/src/tests/network_test.rs::from_network_builds_validates_and_counts"
+  },
+  "route POST /api/channels/networks/refresh": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/networks/refresh + crates/wittytv-suggest/src/tests/options_test.rs::network_facts_progress_follows_one_fill_at_a_time"
+  },
+  "route POST /api/channels/preview": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/preview + crates/wittytv-store/src/tests/api_test.rs::test_preview_checks_and_plays_a_draft"
+  },
+  "route POST /api/channels/{}/rebuild": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/rebuild + crates/wittytv-store/src/tests/channels_test.rs::test_bim_007_rebuild_keeps_what_is_on_now"
+  },
+  "route POST /api/channels/{}/reset": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/reset + crates/wittytv-store/src/tests/reset_test.rs::test_reset_starts_the_new_schedule_now"
+  },
+  "route POST /api/channels/{}/restore": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/restore + crates/wittytv-store/src/tests/channels_test.rs::restore_brings_back_exactly_that_version"
+  },
   "route POST /api/podcasts": {
     "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
     "differs": "an SDUI command, not a REST route"
@@ -64,9 +248,55 @@
   "route POST /api/radio/{}/lookup": {
     "covered-by": "WittyRadio command wittyradio:station.lookup + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
   },
+  "route POST /api/recording-rules": {
+    "covered-by": "WittyTV module route POST /m/wittytv/recording-rules + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route POST /api/recordings": {
+    "covered-by": "WittyTV module route POST /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route POST /api/tv-sets": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route POST /api/tv-sets/{}/channels": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv-sets/{id}/channels + crates/wittytv/src/tests/pages.rs::a_channel_is_ticked_into_sets_at_once"
+  },
+  "route POST /api/tv/reminders": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv/reminders + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route POST /api/tv/{}/leave": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv/{key}/leave + crates/wittytv/src/tests/live.rs::leaving_ends_the_stream_when_the_last_viewer_goes"
+  },
+  "route PUT /api/channels/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route PUT /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
+  },
   "route PUT /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
     "differs": "an SDUI command"
+  },
+  "route PUT /api/recording-rules/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route PUT /api/tv-sets/order": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/order + crates/wittytv/src/tests/pages.rs::a_sets_channels_are_put_in_order"
+  },
+  "route PUT /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route PUT /api/tv/favourites/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv/favourites/{key} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route PUT /api/tv/settings": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting dvrFolder": {
+    "covered-by": "WittyTV setting dvrFolder (same key, in the DVR's settings) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked"
+  },
+  "setting dvrLibrary": {
+    "covered-by": "WittyTV setting dvrLibrary (same key) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked",
+    "differs": "rescan after a recording is done by the host's rescan call"
   },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
@@ -75,5 +305,61 @@
   "setting radioDirectory": {
     "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting tvBackgroundPlay": {
+    "covered-by": "WittyTV setting tvBackgroundPlay (same key), sent to apps in the guide display answer + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvBumperLibrary": {
+    "covered-by": "WittyTV the shared bumper library, kept in the module's own table and chosen on SDUI source wittytv.bumperLibrary (no setting) + crates/wittytv/src/tests/pages_chan_fill.rs::the_bumper_library_adds_removes_and_moves_uploads",
+    "differs": "a stored choice, no longer a server setting"
+  },
+  "setting tvCopyVideo": {
+    "covered-by": "WittyTV setting tvCopyVideo (same key) + crates/wittytv/src/tests.rs::manifest_and_settings_are_whole"
+  },
+  "setting tvFindCredits": {
+    "covered-by": "WittyTV setting tvFindCredits (same key) + crates/wittytv/src/tests.rs::manifest_and_settings_are_whole"
+  },
+  "setting tvLibraryBufferMin": {
+    "covered-by": "WittyTV setting tvLibraryBufferMin (same key), a live window on the playout + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvLogoBug": {
+    "covered-by": "WittyTV setting tvLogoBug (same key), channels follow it unless they set their own + crates/wittytv-channels/src/tests/bug_test.rs::test_channel_follows_default_bug_unless_it_has_its_own"
+  },
+  "setting tvMaxHeight": {
+    "covered-by": "WittyTV setting tvMaxHeight (same key), caps every quality choice + crates/wittytv/src/tests/live.rs::quality_choices_are_read"
+  },
+  "setting tvNewAds": {
+    "covered-by": "WittyTV setting tvNewAds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads"
+  },
+  "setting tvNewAdsBetween": {
+    "covered-by": "WittyTV setting tvNewAdsBetween (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsBreakAds": {
+    "covered-by": "WittyTV setting tvNewAdsBreakAds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsBreakEveryMin": {
+    "covered-by": "WittyTV setting tvNewAdsBreakEveryMin (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsLibraries": {
+    "covered-by": "WittyTV setting tvNewAdsLibraries (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads"
+  },
+  "setting tvNewAdsMaxSeconds": {
+    "covered-by": "WittyTV setting tvNewAdsMaxSeconds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvStartOver": {
+    "covered-by": "WittyTV setting tvStartOver (same key), turns start over, pause and skip breaks off + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream"
+  },
+  "setting tvTheme": {
+    "covered-by": "WittyTV setting tvTheme (same key) + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once"
+  },
+  "setting tvTunerBufferMin": {
+    "covered-by": "WittyTV setting tvTunerBufferMin (same key) + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvUpNext": {
+    "covered-by": "WittyTV setting tvUpNext (same key), a channel follows it or has its own + crates/wittytv/src/tests/pages_chan_look.rs::coming_up_next_follows_the_server_or_is_the_channels_own"
+  },
+  "setting wittytvLookAsk": {
+    "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
+    "differs": "renamed to tvLookAsked"
   }
 }

@@ -109,14 +109,14 @@ the parity pages.
 | core | 395 | 3 | 56 | 0 | 42 | 294 |
 | library | 291 | 0 | 6 | 4 | 0 | 281 |
 | system | 530 | 0 | 155 | 0 | 0 | 375 |
-| wittytv | 92 | 91 | 0 | 0 | 0 | 1 |
+| wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 0 | 0 | 0 | 35 | 49 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **144** | **217** | **4** | **77** | **1057** |
+| **All** | **1499** | **145** | **217** | **4** | **77** | **1056** |
 
-By kind: route 569 unmatched of 749, setting 202 unmatched of 245, flag 109 unmatched of 233, env 53 unmatched of 68, hostcall 57 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
+By kind: route 568 unmatched of 749, setting 202 unmatched of 245, flag 109 unmatched of 233, env 53 unmatched of 68, hostcall 57 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 6 unmatched of 6.
 
 ### Folders
 
@@ -140,7 +140,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 1 |  |
+| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |

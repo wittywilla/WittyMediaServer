@@ -241,6 +241,10 @@
     "covered-by": "WittyTV host transcoder session opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
     "differs": "no separate work address: the host runs the encoder"
   },
+  "route GET /api/tv/{}/logo": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/logo (a tuner channel's playlist logo, fetched once, kept 7 days, private addresses refused) + crates/wittytv/src/tests/tunerlogo.rs::tuner_logo_is_fetched_once_and_kept",
+    "differs": "a network or studio chosen as the logo comes through the server's logo service as the row's brand; the route serves only the playlist's picture"
+  },
   "route GET /api/tv/{}/programme": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/programme + crates/wittytv-guide/src/tests/programme_test.rs::programme_at_has_details"
   },

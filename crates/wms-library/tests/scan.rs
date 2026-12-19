@@ -1694,3 +1694,58 @@ async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_
     let again = w.library.gather_info(&[id], &options, &StopFlag::default(), &told).await.unwrap();
     assert_eq!((again.converted, again.failed), (0, 0), "{again:?}");
 }
+
+fn heard(rx: &mut tokio::sync::broadcast::Receiver<Arc<wms_library::LibraryEvent>>) -> Vec<wms_library::LibraryEvent> {
+    let mut out = Vec::new();
+    while let Ok(e) = rx.try_recv() {
+        out.push((*e).clone());
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
+    use wms_library::{ItemChange, LibraryEvent};
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("A Film (2000).mkv"), MB6);
+    big(&root.join("B Film (2001).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    let mut rx = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    let ids = w.rows("SELECT id FROM items ORDER BY title").await;
+    let (a, b) = (ids[0][0].clone(), ids[1][0].clone());
+    let told = heard(&mut rx);
+    // It starts first, then the titles it finds come as added, in one go for the folder.
+    let LibraryEvent::ScanStarted { library, scan: run } = &told[0] else { panic!("{told:?}") };
+    assert_eq!((*library, run.is_empty()), (id, false));
+    let added: Vec<&Vec<String>> = told
+        .iter()
+        .filter_map(|e| match e {
+            LibraryEvent::Items { library, change: ItemChange::Added, items } if *library == id => Some(items),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(added.len(), 1, "{told:?}");
+    assert_eq!(added[0], &vec![a.clone(), b.clone()]);
+    // Nothing changed: nothing is told for the titles.
+    scan(&s, id, ScanMode::Changes).await;
+    let told = heard(&mut rx);
+    assert!(told.iter().all(|e| !matches!(e, LibraryEvent::Items { .. })), "{told:?}");
+    // A title that is gone is told as removed.
+    std::fs::rename(root.join("B Film (2001).mkv"), w.dir.path().join("B.tmp")).unwrap();
+    scan(&s, id, ScanMode::Changes).await;
+    let told = heard(&mut rx);
+    assert!(
+        told.contains(&LibraryEvent::Items { library: id, change: ItemChange::Removed, items: vec![b.clone()] }),
+        "{told:?}"
+    );
+    // A person's edit is told for the title it changed.
+    let fields = std::collections::BTreeMap::from([("overview".to_owned(), "A lamp.".to_owned())]);
+    w.library.edit_item(a.parse().unwrap(), fields, true, None).await.unwrap();
+    assert_eq!(heard(&mut rx), vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![a] }]);
+    // A listener that is gone costs the scan nothing.
+    drop(rx);
+    scan(&s, id, ScanMode::Changes).await;
+}

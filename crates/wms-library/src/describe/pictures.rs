@@ -178,6 +178,9 @@ impl Library {
         if todo.is_empty() {
             return Ok(0);
         }
+        let mut touched: Vec<i64> = todo.iter().map(|t| t.0).collect();
+        touched.sort_unstable();
+        touched.dedup();
         let n = self
             .db
             .write(move |tx| {
@@ -201,7 +204,7 @@ impl Library {
             })
             .await?;
         if n > 0 {
-            self.core.tell(wms_core::Change::Items { library });
+            self.items_changed(library, &touched);
         }
         Ok(n)
     }

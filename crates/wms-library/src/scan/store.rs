@@ -583,6 +583,13 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
 
 /// Marks what a scan didn't see as missing, and what it saw again as back (LIB-011). `offline` are places that
 /// couldn't be looked at: what they held is kept (LIB-010).
+/// The titles of a library that are there, as far as the last scan saw.
+pub(crate) fn live_items(c: &Connection, library: i64) -> Result<Vec<i64>, Error> {
+    let mut q = c.prepare_cached("SELECT id FROM items WHERE library_id = ?1 AND missing = 0")?;
+    let rows = q.query_map([library], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn mark_missing(
     c: &Connection,
     library: i64,

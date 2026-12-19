@@ -22,7 +22,7 @@ use wms_scan::walk::{WalkItem, WalkOptions, Walker};
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
 use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Started, State, Status};
-use crate::{Error, Library, now};
+use crate::{Error, ItemChange, Library, LibraryEvent, now};
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -340,6 +340,8 @@ pub(crate) struct Runner {
     pub(crate) done: u64,
     pub(crate) failed: u64,
     started: Instant,
+    /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
+    told_at: std::sync::atomic::AtomicU64,
     module: Option<super::modules::ModuleInfo>,
 }
 
@@ -363,6 +365,7 @@ impl Runner {
             done: 0,
             failed: 0,
             started: Instant::now(),
+            told_at: std::sync::atomic::AtomicU64::new(0),
             module,
         }
     }
@@ -395,6 +398,28 @@ impl Runner {
             p.clone()
         };
         (self.inner.cfg.progress)(&snapshot);
+        self.tell_progress(&snapshot);
+    }
+
+    /// Tells listeners how far the scan is, at most once a second.
+    fn tell_progress(&self, p: &Progress) {
+        use std::sync::atomic::Ordering;
+        let library = &self.inner.library;
+        if !library.listened_to() {
+            return;
+        }
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX).max(1);
+        let last = self.told_at.load(Ordering::Relaxed);
+        if last != 0 && now_ms.saturating_sub(last) < 1000 {
+            return;
+        }
+        self.told_at.store(now_ms, Ordering::Relaxed);
+        library.emit(|| LibraryEvent::ScanProgress {
+            library: self.library,
+            scan: self.run.token.to_string(),
+            done: p.done,
+            found: p.total,
+        });
     }
 
     pub(crate) fn phase(&self, phase: Phase) {
@@ -653,6 +678,9 @@ impl Runner {
         self.progress(|p| p.phase = Phase::Waiting);
         self.take_slot().await?;
         self.point().await?;
+        let scan_id = self.run.token.to_string();
+        let library_id = self.library;
+        self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         let started = Instant::now();
         let _ = started;
         Box::pin(self.recover_conversions()).await?;
@@ -828,7 +856,19 @@ impl Runner {
         self.phase(Phase::Tidying);
         self.point().await?;
         let (library, run, offline) = (self.library, self.run, self.offline.clone());
+        // Which titles this takes away, when someone listens: the live ones that are missing after, minus before.
+        let before = if self.inner.library.listened_to() {
+            Some(self.read(move |c| store::live_items(c, library)).await?)
+        } else {
+            None
+        };
         self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
+        if let Some(before) = before {
+            let after = self.read(move |c| store::live_items(c, library)).await?;
+            let after: std::collections::HashSet<i64> = after.into_iter().collect();
+            let gone: Vec<i64> = before.into_iter().filter(|id| !after.contains(id)).collect();
+            self.inner.library.emit_items(library, ItemChange::Removed, gone);
+        }
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
             Box::pin(super::music::finish(self)).await?;
         }

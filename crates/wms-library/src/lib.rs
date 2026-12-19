@@ -8,6 +8,7 @@
 mod convert;
 mod credits;
 mod describe;
+mod events;
 mod items;
 mod links;
 mod logos;
@@ -34,6 +35,7 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use events::{ItemChange, LibraryEvent};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -97,6 +99,8 @@ pub struct Library {
     pub(crate) core: Core,
     /// What describing keeps between calls: this instance's progress and kept answers.
     pub(crate) state: std::sync::Arc<describe::State>,
+    /// What listeners are told (`events.rs`).
+    pub(crate) events: events::Sender,
 }
 
 impl Library {
@@ -105,7 +109,7 @@ impl Library {
         db.steps("library", STEPS).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state })
+        Ok(Library { db, core, state, events: events::channel() })
     }
 
     /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with

@@ -1160,7 +1160,7 @@ pub trait ModulesApi: Host {
         let _ = (ctx, module_id, view_name, body);
         async { Err(rt::Problem::planned("signViewAddress")) }
     }
-    /// The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.
+    /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
     fn list_module_storage(
         &self,
         ctx: Self::Ctx,
@@ -1169,7 +1169,7 @@ pub trait ModulesApi: Host {
         let _ = (ctx, module_id);
         async { Err(rt::Problem::planned("listModuleStorage")) }
     }
-    /// One value this account keeps for a module. 404 when there is none.
+    /// One value this person keeps for a module. 404 when there is none.
     fn get_module_storage(
         &self,
         ctx: Self::Ctx,

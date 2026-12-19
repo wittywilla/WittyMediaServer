@@ -4511,9 +4511,12 @@ impl Validate for ViewList {
     }
 }
 
-/// socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.
+/// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ViewSignKind {
+    /// `files`
+    #[serde(rename = "files")]
+    Files,
     /// `socket`
     #[serde(rename = "socket")]
     Socket,
@@ -4532,6 +4535,7 @@ impl ViewSignKind {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Files => "files",
             Self::Socket => "socket",
             Self::Media => "media",
             Self::Image => "image",
@@ -4543,7 +4547,7 @@ impl ViewSignKind {
 impl Validate for ViewSignKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of socket, media, image")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of files, socket, media, image")),
             _ => Ok(()),
         }
     }
@@ -4641,7 +4645,7 @@ impl Validate for ViewSignRequest {
 pub struct SignedAddress {
     /// Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it.
     pub url: Secret,
-    /// When it stops working: a socket address 60 seconds away and good for one connection (an open socket stays open); a media or image address at most an hour away.
+    /// When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away.
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
 }
@@ -5718,7 +5722,7 @@ impl Validate for ServerInfo {
     }
 }
 
-/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// `resync`
@@ -5745,6 +5749,12 @@ pub enum EventKind {
     /// `progress`
     #[serde(rename = "progress")]
     Progress,
+    /// `module`
+    #[serde(rename = "module")]
+    Module,
+    /// `moduleSettings`
+    #[serde(rename = "moduleSettings")]
+    ModuleSettings,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5762,6 +5772,8 @@ impl EventKind {
             Self::Tasks => "tasks",
             Self::Items => "items",
             Self::Progress => "progress",
+            Self::Module => "module",
+            Self::ModuleSettings => "moduleSettings",
             Self::Unknown => "unknown",
         }
     }
@@ -5770,9 +5782,10 @@ impl EventKind {
 impl Validate for EventKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks, items, progress"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of resync, me, server, accounts, libraries, tasks, items, progress, module, moduleSettings",
+            )),
             _ => Ok(()),
         }
     }
@@ -5789,6 +5802,9 @@ pub struct ServerEvent {
     /// `task`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<Task>,
+    /// `scope`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ModuleSettingsScope>,
 }
 
 impl Validate for ServerEvent {
@@ -5798,6 +5814,9 @@ impl Validate for ServerEvent {
 
         if let Some(v) = &self.task {
             v.validate(&format!("{at}/task"))?;
+        }
+        if let Some(v) = &self.scope {
+            v.validate(&format!("{at}/scope"))?;
         }
         Ok(())
     }

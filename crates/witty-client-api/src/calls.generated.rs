@@ -447,14 +447,14 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["modules", module_id, "views", view_name, "sign"])?, Some(body)).await
     }
 
-    /// The keys this account keeps for a module (a view's witty.storage.keys), and how much they take.
+    /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
     ///
     /// Planned: the server answers 501 for now.
     pub async fn list_module_storage(&self, module_id: &str) -> Result<StorageKeys, Error> {
         self.send(Method::GET, path(&["modules", module_id, "storage"])?, None::<&()>).await
     }
 
-    /// One value this account keeps for a module. 404 when there is none.
+    /// One value this person keeps for a module. 404 when there is none.
     ///
     /// Planned: the server answers 501 for now.
     pub async fn get_module_storage(&self, module_id: &str, key: &str) -> Result<StorageValue, Error> {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { IconFilm, IconLogout, IconSettings, IconUsers } from '../icons'
@@ -10,9 +10,11 @@ import { listLibraries } from './api/client.generated'
 import { Failed } from './api/http'
 import { ProfilePicture, shownName } from './profiles'
 import { useChanges } from './events'
+import { onDialogs, openDialogs } from './views/open'
 import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
+import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
@@ -23,7 +25,12 @@ import { why } from './words'
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// A module's view (API 7): a game's player, a dialog that gives folders, a module's own page.
+const ViewRoute = lazy(() => import('./views/ViewRoute'))
+// A module's dialog views, over the page: loaded only once one opens.
+const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
 const PlayRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute')) : null
+const StreamRoute = __SERVER_SCREENS__ ? lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.StreamRoute }))) : null
 // Built in only once the server draws pages (__SERVER_SCREENS__): until then none of the renderer or its frame code
 // is in the app the server embeds.
 const ServerFrame = __SERVER_SCREENS__ ? lazy(() => import('./screens/ServerFrame')) : null
@@ -59,11 +66,14 @@ function Home() {
 
 /** The signed-in app: a simple bar along the top, and the page under it. */
 export default function Frame({ arrived }: { arrived: boolean }) {
-  const { server, me, signOut, refresh } = useSession()
+  const { http, server, me, signOut, refresh } = useSession()
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
+  // The modules' views are read again once a module changes.
+  useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
@@ -88,9 +98,12 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Route path="switch" element={<Switch />} />
         <Route path="play/disc/:module/:item" element={<DiscRoute />} />
         {PlayRoute && <Route path="play/:item" element={<PlayRoute />} />}
+        {StreamRoute && <Route path="stream/:url" element={<StreamRoute />} />}
+        <Route path="views/:module/:view" element={<ViewRoute />} />
         <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
       </Routes>
     </Suspense>
+    {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
     </PlayerHost>
   )
   // Once the server draws pages, its menu is the frame (ServerFrame); until then, the app's own bar.

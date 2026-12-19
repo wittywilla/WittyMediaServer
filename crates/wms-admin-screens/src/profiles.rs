@@ -227,7 +227,7 @@ fn one(ask: &Ask, a: &Account) -> Page {
         },
     ));
     password_part.push(form(
-        "password",
+        "password-form",
         "",
         "profiles.password",
         id,
@@ -274,7 +274,7 @@ fn one(ask: &Ask, a: &Account) -> Page {
             "today",
             "Today",
             vec![
-                list_of("today", "server.profileToday"),
+                list_of("today-list", "server.profileToday"),
                 text("extra-about", "body", "Give more time today:"),
                 row(
                     "extra",

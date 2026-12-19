@@ -54,17 +54,9 @@ return i18n.Error("Can't open {name}", "name", file)           // an error whose
 `writeErr` messages, and fields such as `Label`, `Desc`, `Summary`, `Message`, `Hint` and `Detail`, count as marked
 without `i18n.T`; so does a sentence kept in a `const`.
 
-`go run ./scripts/i18n-server` (from the repository root) finds them all. CI runs it, and it fails when:
-
-- a sentence of English is written somewhere it can't follow (passed to a function, kept in a variable) without
-  `i18n.T`. Wrap it, or, when no person reads it (a log line, a file format), add it to
-  `scripts/i18n-server/allow.txt` with the reason;
-- `web/src/i18n/server-keys.json` (every key) or `server-plurals.json` (each count's English for one) is out of date:
-  `go run ./scripts/i18n-server -write`.
-
-It also lists how many keys each language has no translation for yet: they show in English until the translation
-pass. `go run ./scripts/i18n-server -missing de` lists German's, with where each is said; `-strict` fails on any,
-for that pass. The translations go in `server.json` beside the language's other catalogues.
+The Go server's check (`scripts/i18n-server`) left with the Go code. The Rust server's words reach people mostly as
+SDUI pages, which the apps translate through their catalogues; a check that every sentence the Rust server sends is
+in those catalogues is still to be written (core, tracked in docs/plans/GO-REMOVAL.md).
 
 Shown by the operating system rather than the web app (the tray menu, the "already running" dialog, the uninstaller,
 the command line), the server's words stay English.

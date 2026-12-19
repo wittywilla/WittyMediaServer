@@ -125,6 +125,11 @@ impl World {
     }
 }
 
+/// A path under a folder, written with `/` between its parts: each part is joined, so Windows gets its own separator.
+fn at(dir: &Path, rel: &str) -> PathBuf {
+    rel.split('/').fold(dir.to_path_buf(), |p, part| p.join(part))
+}
+
 /// A file of this size that holds nothing.
 fn big(path: &Path, bytes: u64) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -135,9 +140,9 @@ fn big(path: &Path, bytes: u64) {
 async fn files_added_changed_renamed_moved_and_deleted_are_scanned_as_it_happens() {
     let w = world().await;
     let root = w.folder("films");
-    let still = root.join("Quiet Harbour (1987)/Quiet Harbour (1987).mkv");
+    let still = at(&root, "Quiet Harbour (1987)/Quiet Harbour (1987).mkv");
     big(&still, MB6);
-    big(&root.join("Paper Kite (2011)/Paper Kite (2011).mkv"), MB6);
+    big(&at(&root, "Paper Kite (2011)/Paper Kite (2011).mkv"), MB6);
     let lib = w.add("Films", &root).await;
     w.scan(lib).await;
     let untouched = w.read_at(&still).await;
@@ -146,7 +151,7 @@ async fn files_added_changed_renamed_moved_and_deleted_are_scanned_as_it_happens
     assert!(matches!(watch.state(lib), WatchState::Watching { folders: 3 }), "{:?}", watch.state(lib));
 
     // Added: the new title is found, and only its folder is read.
-    let added = root.join("Bright Lantern (2004)/Bright Lantern (2004).mkv");
+    let added = at(&root, "Bright Lantern (2004)/Bright Lantern (2004).mkv");
     big(&added, MB6);
     w.until(&added, "added", |f| f.is_some_and(|(_, missing, _)| !missing)).await;
     let id = w.file(&added).await.unwrap().0;
@@ -156,20 +161,20 @@ async fn files_added_changed_renamed_moved_and_deleted_are_scanned_as_it_happens
     w.until(&added, "changed", |f| f.is_some_and(|(_, _, size)| size == (MB6 * 2) as i64)).await;
 
     // Renamed: the same title, at its new name.
-    let renamed = root.join("Bright Lantern (2004)/Bright Lantern (2004) Remastered.mkv");
+    let renamed = at(&root, "Bright Lantern (2004)/Bright Lantern (2004) Remastered.mkv");
     std::fs::rename(&added, &renamed).unwrap();
     w.until(&renamed, "renamed", |f| f.is_some_and(|(item, missing, _)| item == id && !missing)).await;
     assert!(w.file(&added).await.is_none(), "not a title gone and another come");
 
     // Moved to another folder: still the same title, with its history.
-    let moved = root.join("Moved Here/Bright Lantern (2004).mkv");
+    let moved = at(&root, "Moved Here/Bright Lantern (2004).mkv");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
     std::fs::rename(&renamed, &moved).unwrap();
     w.until(&moved, "moved", |f| f.is_some_and(|(item, missing, _)| item == id && !missing)).await;
 
     // Deleted: kept as missing, while the library folder is there.
     std::fs::remove_dir_all(root.join("Paper Kite (2011)")).unwrap();
-    let kite = root.join("Paper Kite (2011)/Paper Kite (2011).mkv");
+    let kite = at(&root, "Paper Kite (2011)/Paper Kite (2011).mkv");
     w.until(&kite, "deleted", |f| f.is_some_and(|(_, missing, _)| missing)).await;
 
     w.quiet(lib).await;
@@ -182,7 +187,7 @@ async fn files_added_changed_renamed_moved_and_deleted_are_scanned_as_it_happens
 async fn a_burst_of_changes_settles_into_one_scan() {
     let w = world().await;
     let root = w.folder("films");
-    big(&root.join("First Light (1990)/First Light (1990).mkv"), MB6);
+    big(&at(&root, "First Light (1990)/First Light (1990).mkv"), MB6);
     let lib = w.add("Films", &root).await;
     w.scan(lib).await;
     let watch = w.watch(10_000);
@@ -190,7 +195,7 @@ async fn a_burst_of_changes_settles_into_one_scan() {
     let before = w.scans.load(Ordering::SeqCst);
     let mut made = Vec::new();
     for n in 0..30 {
-        let path = root.join(format!("Burst Title {n} (2010)/Burst Title {n} (2010).mkv"));
+        let path = at(&root, &format!("Burst Title {n} (2010)/Burst Title {n} (2010).mkv"));
         big(&path, MB6);
         made.push(path);
     }
@@ -208,9 +213,9 @@ async fn a_library_with_more_folders_than_can_be_watched_is_scanned_every_few_ho
     let small = w.folder("small");
     let large = w.folder("large");
     for n in 0..6 {
-        big(&large.join(format!("Wide Title {n} (2000)/Wide Title {n} (2000).mkv")), MB6);
+        big(&at(&large, &format!("Wide Title {n} (2000)/Wide Title {n} (2000).mkv")), MB6);
     }
-    big(&small.join("Narrow (2001)/Narrow (2001).mkv"), MB6);
+    big(&at(&small, "Narrow (2001)/Narrow (2001).mkv"), MB6);
     let small_lib = w.add("First", &small).await;
     let large_lib = w.add("Second", &large).await;
     w.scan(small_lib).await;
@@ -225,7 +230,7 @@ async fn a_library_with_more_folders_than_can_be_watched_is_scanned_every_few_ho
     assert_eq!(left, 4);
     assert!(watch.state(large_lib).reason().is_some_and(|r| r.contains("every few hours")));
     let before = w.scans.load(Ordering::SeqCst);
-    let unseen = large.join("Wide Title 9 (2009)/Wide Title 9 (2009).mkv");
+    let unseen = at(&large, "Wide Title 9 (2009)/Wide Title 9 (2009).mkv");
     big(&unseen, MB6);
     w.quiet(large_lib).await;
     assert!(w.file(&unseen).await.is_none(), "waits for the periodic scan");
@@ -242,7 +247,7 @@ async fn a_library_with_more_folders_than_can_be_watched_is_scanned_every_few_ho
 async fn watching_can_be_turned_off() {
     let w = world().await;
     let root = w.folder("films");
-    big(&root.join("Kept Still (1999)/Kept Still (1999).mkv"), MB6);
+    big(&at(&root, "Kept Still (1999)/Kept Still (1999).mkv"), MB6);
     let lib = w.add("Films", &root).await;
     w.scan(lib).await;
     let watch = w.watch(10_000);
@@ -253,7 +258,7 @@ async fn watching_can_be_turned_off() {
     watch.refresh().await.unwrap();
     assert_eq!(watch.state(lib), WatchState::Off);
     let before = w.scans.load(Ordering::SeqCst);
-    let unseen = root.join("Not Watched (2003)/Not Watched (2003).mkv");
+    let unseen = at(&root, "Not Watched (2003)/Not Watched (2003).mkv");
     big(&unseen, MB6);
     w.quiet(lib).await;
     assert!(w.file(&unseen).await.is_none());
@@ -262,7 +267,7 @@ async fn watching_can_be_turned_off() {
     w.library.set_switch(lib, "watch", true).await.unwrap();
     watch.refresh().await.unwrap();
     assert!(matches!(watch.state(lib), WatchState::Watching { .. }));
-    let seen = root.join("Watched Again (2004)/Watched Again (2004).mkv");
+    let seen = at(&root, "Watched Again (2004)/Watched Again (2004).mkv");
     big(&seen, MB6);
     w.until(&seen, "watched again", |f| f.is_some()).await;
     watch.stop();
@@ -272,8 +277,8 @@ async fn watching_can_be_turned_off() {
 async fn a_library_folder_emptied_keeps_what_it_held() {
     let w = world().await;
     let root = w.folder("films");
-    let one = root.join("Held One (2001)/Held One (2001).mkv");
-    let two = root.join("Held Two (2002)/Held Two (2002).mkv");
+    let one = at(&root, "Held One (2001)/Held One (2001).mkv");
+    let two = at(&root, "Held Two (2002)/Held Two (2002).mkv");
     big(&one, MB6);
     big(&two, MB6);
     let lib = w.add("Films", &root).await;

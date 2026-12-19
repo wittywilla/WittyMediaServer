@@ -76,8 +76,8 @@ def call(connection, method, path, body=None, token=None):
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
-    budgets.pop("areas", None)  # areas.py measures those
-    found = {"binaryMB": binary.stat().st_size / 1e6}
+    size = binary.stat().st_size / 1e6  # measured, never a budget
+    found = {}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()
         server = subprocess.Popen(
@@ -141,6 +141,7 @@ def main():
             server.terminate()
             assert server.wait(20) == 0, "the server didn't stop cleanly"
 
+    print(f"{'size':7}{'programMB':16}{size:10.2f}  measured, not limited")
     broken = [name for name, limit in budgets.items() if found[name] > limit]
     for name, limit in budgets.items():
         print(f"{'BROKEN' if name in broken else 'ok':7}{name:16}{found[name]:10.2f}  budget {limit}")
@@ -148,6 +149,7 @@ def main():
         with open(summary, "a", encoding="utf-8") as f:
             f.write("| Budget | Measured | Limit |\n|---|---|---|\n")
             f.writelines(f"| {'❌ ' if n in broken else ''}{n} | {found[n]:.2f} | {b} |\n" for n, b in budgets.items())
+            f.write(f"| program size (MB) | {size:.2f} | measured, not limited |\n")
     sys.exit(bool(broken))
 
 

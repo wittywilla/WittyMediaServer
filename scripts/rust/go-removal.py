@@ -11,6 +11,7 @@
 
     python3 scripts/rust/go-removal.py           rewrites the generated part of GO-REMOVAL.md
     python3 scripts/rust/go-removal.py --check   fails if it is out of date
+    python3 scripts/rust/go-removal.py --rows OWNER       the parity rows todo or partial in that owner's folders
     python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change removes Go that gave an
                                                   ability Rust doesn't have yet (covered or dropped is fine)
     python3 scripts/rust/go-removal.py --unmatched OWNER   lists that owner's unmatched entries
@@ -343,6 +344,15 @@ def main():
         for m in matched:
             if m["outcome"] == "unmatched" and m["owner"] == owner:
                 print(f"{m['kind']:9} {m['key']:60} {m['where']}")
+        return 0
+    if "--rows" in sys.argv:
+        # The parity rows still todo or partial whose Go source is in this owner's folders: done when built and
+        # marked done (or dropped with the owner's OK) on their parity page, never in go-inventory-map.json.
+        owner = sys.argv[sys.argv.index("--rows") + 1]
+        for rid, status, paths, feature in rows:
+            mine = sorted({p for p in paths if owner_of(p, rs["rules"]) == owner})
+            if status in ("todo", "partial") and mine:
+                print(f"{rid:10} {status:8} {', '.join(mine)[:70]:70} {feature[:80]}")
         return 0
     new = generated(go_files, rows, matched, rs["rules"], list(rs["owners"]))
     if "--ci" in sys.argv:

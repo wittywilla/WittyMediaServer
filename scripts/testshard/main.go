@@ -47,7 +47,6 @@ var weights = map[string]float64{
 	"internal/hls":          45,
 	"internal/zipsafe":      37,
 	"internal/seamcheck":    33,
-	"internal/docscheck":    27,
 }
 
 const defaultWeight = 5

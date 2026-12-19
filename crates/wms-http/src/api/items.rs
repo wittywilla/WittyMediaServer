@@ -4,6 +4,7 @@
 //! Titles: lists, one title, search, and where an account got to. Everything goes through the caller's limits, so a
 //! title they may not see isn't there for them.
 
+use axum::response::Response;
 use wms_api::{Outcome, Problem, server::ItemsApi};
 use wms_core::Change;
 use wms_library as lib;
@@ -77,6 +78,7 @@ fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         attached: None,
         attached_to: None,
         source: None,
+        motion: None,
         disc: None,
     }
 }

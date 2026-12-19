@@ -35,6 +35,12 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The settings without the clock, which is never the same twice.
+fn still(mut s: Settings) -> Settings {
+    s.time_zone_now.clear();
+    s
+}
+
 /// What the database keeps for a setting.
 async fn kept(server: &Server, key: &'static str) -> Option<String> {
     server
@@ -166,16 +172,16 @@ async fn every_setting_is_saved_when_allowed_and_refused_when_not() {
         let secret = wms_settings::find(key).unwrap().is_secret();
         let saved = owner.change_settings(&change(key, good.clone())).await.unwrap();
         let again = owner.get_settings().await.unwrap();
-        assert_eq!(saved, again, "{key}: the change answers with the settings as they are now");
+        assert_eq!(still(saved), still(again.clone()), "{key}: the change answers with the settings as they are now");
         if secret {
             assert!(again.secrets_set.iter().any(|k| k == key), "{key} is named as set");
             assert!(!again.values.contains_key(key), "{key} is never shown");
         } else {
             assert!(same(&again.values[key], &good), "{key}: {}", again.values[key]);
         }
-        let before = again;
+        let before = still(again);
         assert_eq!(code(owner.change_settings(&change(key, bad.clone())).await), "invalid", "{key}: {bad}");
-        assert_eq!(owner.get_settings().await.unwrap(), before, "{key}: a refused value changes nothing");
+        assert_eq!(still(owner.get_settings().await.unwrap()), before, "{key}: a refused value changes nothing");
     }
 }
 

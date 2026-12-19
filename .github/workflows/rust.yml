@@ -8,6 +8,7 @@ on:
       - "api/**"
       - "crates/**"
       - "scripts/rust/**"
+      - CREDITS.md
       - "web/app/**"
       - "web/src/app/**"
       - web/vite.app.config.ts
@@ -46,6 +47,13 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Every component is credited with its licence, and its licence may be shipped
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && cd .. && python3 scripts/rust/credits.py --check
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   test:

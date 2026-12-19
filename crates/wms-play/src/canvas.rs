@@ -92,7 +92,8 @@ fn secs(ms: u64) -> String {
 
 /// The arguments that make the canvas at `out` from the video at `input`.
 pub fn args(shape: Shape, cut: &Cut, encoder: &str, input: &Path, out: &Path) -> Vec<OsString> {
-    let mut a = proc::args(["-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", "-ss"]);
+    let mut a =
+        proc::args(["-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-stats_period", "0.1", "-nostats", "-ss"]);
     a.push(secs(cut.start_ms).into());
     a.extend(proc::args(["-t"]));
     a.push(secs(cut.needs_ms() + 1000).into());
@@ -186,7 +187,7 @@ pub async fn make(
     });
     let total_us = (cut.duration_ms * 1000).max(1);
     let status = loop {
-        match tokio::time::timeout(Duration::from_millis(250), child.wait()).await {
+        match tokio::time::timeout(Duration::from_millis(100), child.wait()).await {
             Ok(status) => break status.map_err(|e| Error::Failed(e.to_string()))?,
             Err(_) => {
                 let done = *receive.borrow_and_update();

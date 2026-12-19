@@ -2144,8 +2144,8 @@ async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
     let ff = ffmpeg_path().await;
     // Big enough that cutting the most that can be asked for takes a while.
     let film_file = folder.path().join("big film.mp4");
-    make_film(&ff, &film_file, "1920x1080", "24", &[]);
-    let film = seed_film(&server, 24_000, &[&film_file]).await;
+    make_film(&ff, &film_file, "3840x2160", "20", &["-preset", "ultrafast"]);
+    let film = seed_film(&server, 20_000, &[&film_file]).await;
     let (status, task) = post(
         &server,
         &format!("/api/v2/items/{film}/canvas"),
@@ -2167,7 +2167,7 @@ async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
             seen = task["percent"].as_i64();
             break;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(seen.is_some(), "it told how far it was");
     let (status, ..) = server.raw("POST", &format!("/api/v2/tasks/{id}/cancel"), Some(token), None).await;

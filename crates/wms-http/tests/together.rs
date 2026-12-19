@@ -770,9 +770,14 @@ async fn the_hosts_play_pause_and_seek_reach_every_member_through_the_events() {
     is(ada.send_sync_command(&room.id, &order(&room.you, "dance")).await, 400, "bad_request");
     is(ada.send_sync_command(&room.id, &order(&room.you, "seek")).await, 400, "bad_request");
     // With the room open to everyone, a guest may.
-    let open_to_all =
-        SyncRoomChange { member: room.you.clone(), name: None, policy: Some(SyncPolicy::Everyone), wait_for_all: None };
-    assert_eq!(ada.change_sync_room(&room.id, &open_to_all).await.unwrap().policy, SyncPolicy::Everyone);
+    let open_to_all = SyncRoomChange {
+        member: room.you.clone(),
+        name: Some("n".repeat(80)),
+        policy: Some(SyncPolicy::Everyone),
+        wait_for_all: None,
+    };
+    let changed = ada.change_sync_room(&room.id, &open_to_all).await.unwrap();
+    assert_eq!((changed.policy, changed.name.len()), (SyncPolicy::Everyone, 60), "a name is cut to 60 characters");
     let change = SyncRoomChange { member: guest.you.clone(), ..open_to_all };
     is(bo.change_sync_room(&room.id, &change).await, 403, "not_host");
     bo.send_sync_command(&room.id, &order(&guest.you, "play")).await.unwrap();
@@ -986,4 +991,35 @@ async fn rooms_members_commands_and_tries_are_limited() {
     let big = format!(r#"{{"member":"{}","type":"queue","queue":["{}"]}}"#, room.you, "7".repeat(9000));
     let (status, _, _) = post(&w.server, &token, &path, "application/json", &big).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn a_seat_goes_with_its_sign_in_and_with_its_profiles_switch() {
+    let w = world(LONG).await;
+    let ada = w.server.sign_in("ada").await;
+    let room = ada.create_sync_room(&draft(&["7"])).await.unwrap();
+    let (bo, bo_token) = login(&w.server, "bo").await;
+    let guest = bo.join_sync_room(&by_code(&room.code)).await.unwrap();
+    let mut stream = open(&w.server, &party_path(&guest), &bo_token).await.unwrap();
+    stream.expect("room").await;
+    // A second stream for the same seat takes it over.
+    let mut second = open(&w.server, &party_path(&guest), &bo_token).await.unwrap();
+    second.expect("room").await;
+    until_closed(&mut stream, "replaced").await;
+    // Signing out takes the sign-in's seats with it.
+    let viewer = w.server.core.viewer(bo_token.expose()).await.unwrap().unwrap();
+    w.server.core.sign_out(&viewer, viewer.session).await.unwrap();
+    until_closed(&mut second, "signed-out").await;
+    assert_eq!(ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap().members.len(), 1);
+
+    // An administrator turns watch parties off for a profile: its seats go at once.
+    let (bo, bo_token) = login(&w.server, "bo").await;
+    let guest = bo.join_sync_room(&by_code(&room.code)).await.unwrap();
+    let mut stream = open(&w.server, &party_path(&guest), &bo_token).await.unwrap();
+    stream.expect("room").await;
+    let off = witty_client_api::types::Limits { off: Some(vec![LimitFeature::WatchParties]), ..Default::default() };
+    w.owner.set_limits(&w.bo_id.to_string(), &off).await.unwrap();
+    until_closed(&mut stream, "not-allowed").await;
+    assert_eq!(ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap().members.len(), 1);
+    is(bo.join_sync_room(&by_code(&room.code)).await, 403, "feature_off");
 }

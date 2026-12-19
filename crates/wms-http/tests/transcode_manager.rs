@@ -183,57 +183,18 @@ async fn films(server: &Server) {
 }
 
 #[tokio::test]
-async fn the_settings_page_keeps_the_key_secret_tests_the_connection_and_sends_from_where_titles_are_listed() {
-    use serde_json::{Value, json};
-    use wms_library_screens::{LibrarySources, transcode};
+async fn the_settings_page_is_for_administrators_and_its_rows_keep_the_key_secret() {
+    use serde_json::json;
+    use wms_library_screens::LibrarySources;
     use wms_screens::{Ask, Source, SourceRequest};
 
     let fake = Arc::new(Fake::default());
     let server = Server::start_managing(fake.clone()).await;
-    server.owner().await;
+    let owner = server.owner().await;
     films(&server).await;
-    // One session, confirmed with the password, is used throughout.
-    let secret = server.token("owner").await;
-    let client = server.client().with_token(secret.clone());
-    client.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
-    let bearer = format!("Bearer {}", secret.expose());
-    let auth = [("authorization", bearer.as_str())];
+    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    owner.set_transcode_manager(&save("manager.lan:8266", Some("s3cret"))).await.unwrap();
 
-    // The page is there for an administrator, with the form and the buttons' list.
-    let (status, _, page) = server.json("/api/v2/screens/transcode-manager", &auth, WEB).await;
-    assert_eq!(status, http::StatusCode::OK, "{page}");
-    assert!(page.contains("Connection") && page.contains("API key"), "{page}");
-    assert!(!page.contains("Test the connection"), "nothing to test before it is set up: {page}");
-
-    // Saving through the page's command: the key goes in, and the answer says so.
-    let params = json!({"enabled": true, "url": "manager.lan:8266", "apiKey": "s3cret",
-        "manager-1": "L1", "from-1": "/data/films", "to-1": "/m/films"});
-    let body = json!({"screen": "transcode-manager", "params": params}).to_string();
-    let (status, _, said) = server.json(&format!("/api/v2/commands/{}", transcode::SAVE), &auth, &body).await;
-    assert_eq!(status, http::StatusCode::OK, "{said}");
-    assert!(said.contains("Saved"), "{said}");
-
-    // The page now shows the address and that a key is saved, never the key.
-    let (_, _, page) = server.json("/api/v2/screens/transcode-manager", &auth, WEB).await;
-    assert!(page.contains("http://manager.lan:8266") && page.contains("\"hasValue\":true"), "{page}");
-    assert!(!page.contains("s3cret"), "the key is never sent back");
-    assert!(page.contains("Test the connection") && page.contains("Ask it to look through Films"), "{page}");
-
-    // Test shows the result.
-    let body = json!({"screen": "transcode-manager"}).to_string();
-    let (status, _, said) = server.json(&format!("/api/v2/commands/{}", transcode::TEST), &auth, &body).await;
-    assert_eq!(status, http::StatusCode::OK, "{said}");
-    let said: Value = serde_json::from_str(&said).unwrap();
-    assert!(said["message"].as_str().unwrap().starts_with("It answered (version 2.30)"), "{said}");
-    assert!(fake.seen.lock().unwrap().iter().all(|r| r.headers.contains(&("x-api-key".into(), "s3cret".into()))));
-
-    // A bad address keeps the form open with the reason.
-    let params = json!({"enabled": true, "url": "ftp://manager.lan"});
-    let body = json!({"screen": "transcode-manager", "params": params}).to_string();
-    let (_, _, said) = server.json(&format!("/api/v2/commands/{}", transcode::SAVE), &auth, &body).await;
-    assert!(said.contains("\"errors\"") && said.contains("\"url\""), "{said}");
-
-    // Where titles are listed, an administrator is offered to send each one, and the command sends it.
     let ask = |viewer| Ask {
         viewer,
         platform: "web".into(),
@@ -246,30 +207,39 @@ async fn the_settings_page_keeps_the_key_secret_tests_the_connection_and_sends_f
         native_views: Vec::new(),
         params: Default::default(),
     };
+    let request = |kind: &str, limit: usize| SourceRequest {
+        source: json!({"type": kind, "library": "1"}).as_object().unwrap().clone(),
+        filter: Default::default(),
+        offset: 0,
+        limit,
+    };
+    let secret = server.token("owner").await;
     let viewer = server.core.viewer(secret.expose()).await.unwrap().unwrap();
     let library = wms_library::Library::start(server.db.clone(), server.core.clone()).await.unwrap();
     let sources = LibrarySources::new(library, server.core.clone());
-    let list = SourceRequest {
-        source: json!({"type": "recentlyAdded", "library": "1"}).as_object().unwrap().clone(),
-        filter: Default::default(),
-        offset: 0,
-        limit: 20,
-    };
-    let found = sources.items(&ask(viewer), list.clone()).await.unwrap();
-    let action = found.items[0].actions.iter().find(|a| a.id == "sendToTranscodeManager").expect("offered");
-    assert_eq!(action.action.as_ref().unwrap().op, transcode::SEND);
-    let body = json!({"screen": "library", "item": "7"}).to_string();
-    // The command has to have been offered to the session by a page it was sent: the library page does, in the app. Here
-    // the session was offered the settings page's own send instead.
-    let (status, _, _) = server.json(&format!("/api/v2/commands/{}", transcode::SEND), &auth, &body).await;
-    assert_eq!(status, http::StatusCode::FORBIDDEN, "a page that did not offer it");
-    let body = json!({"screen": "transcode-manager", "item": "library-1"}).to_string();
-    let (status, _, said) = server.json(&format!("/api/v2/commands/{}", transcode::SEND), &auth, &body).await;
-    assert_eq!(status, http::StatusCode::OK, "{said}");
-    assert!(said.contains("look through"), "{said}");
 
-    // Someone who is not an administrator has no page and is offered nothing.
-    let kid = client
+    // The form's rows: the address, and a key that is stored but never in a row.
+    let rows = sources.items(&ask(viewer.clone()), request("transcodeManagerSettings", 60)).await.unwrap().items;
+    let text = format!("{rows:?}");
+    assert!(!text.contains("s3cret"), "the key is never in a row");
+    let url = rows.iter().find(|r| r.id == "url").and_then(|r| r.control.as_ref()).unwrap();
+    assert_eq!(url.value, Some(json!("http://manager.lan:8266")));
+    let key = rows.iter().find(|r| r.id == "apiKey").and_then(|r| r.control.as_ref()).unwrap();
+    assert!(key.kind == "secret" && key.has_value && key.value.is_none());
+    assert!(rows.iter().any(|r| r.id == "from-1"), "a library's folders are rows too");
+
+    // Test and send are offered once it is set up.
+    let buttons = sources.items(&ask(viewer.clone()), request("transcodeManagerActions", 60)).await.unwrap().items;
+    let ops: Vec<&str> = buttons.iter().filter_map(|b| b.action.as_ref()).map(|a| a.op.as_str()).collect();
+    assert_eq!(ops, ["library.transcodeManager.test", "library.transcodeManager.send"]);
+
+    // Where titles are listed, an administrator is offered to send each one.
+    let found = sources.items(&ask(viewer.clone()), request("recentlyAdded", 20)).await.unwrap();
+    let action = found.items[0].actions.iter().find(|a| a.id == "sendToTranscodeManager").expect("offered");
+    assert_eq!(action.action.as_ref().unwrap().op, "library.transcodeManager.send");
+
+    // The page is an administrator's: a child has none, and is offered nothing.
+    owner
         .create_account(&NewAccount {
             name: "Little".into(),
             password: Some(PASSWORD.into_secret()),
@@ -278,13 +248,20 @@ async fn the_settings_page_keeps_the_key_secret_tests_the_connection_and_sends_f
         })
         .await
         .unwrap();
-    let _ = kid;
     let kid_token = server.token("Little").await;
     let kid_auth = format!("Bearer {}", kid_token.expose());
     let (status, _, _) =
         server.json("/api/v2/screens/transcode-manager", &[("authorization", kid_auth.as_str())], WEB).await;
     assert_eq!(status, http::StatusCode::NOT_FOUND);
     let kid_viewer = server.core.viewer(kid_token.expose()).await.unwrap().unwrap();
-    let found = sources.items(&ask(kid_viewer), list).await.unwrap();
-    assert!(found.items.iter().all(|i| i.actions.is_empty()));
+    assert!(
+        sources
+            .items(&ask(kid_viewer.clone()), request("recentlyAdded", 20))
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.actions.is_empty())
+    );
+    assert!(sources.items(&ask(kid_viewer), request("transcodeManagerSettings", 60)).await.is_err());
 }

@@ -253,3 +253,23 @@ impl LibrarySources {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_form_becomes_the_connection_and_the_key_stays_as_typed() {
+        let v = json!({"enabled": true, "url": " http://m:8266 ", "apiKey": " k ", "clearKey": false,
+            "manager-1": "L1", "from-1": "/a", "to-1": "/b", "manager-2": "", "from-2": "", "to-2": ""});
+        let (link, key, clear) = link_from_form(v.as_object().unwrap(), &[1, 2]);
+        assert!(link.enabled && link.url == "http://m:8266");
+        assert_eq!(link.mappings.len(), 1, "a library with nothing filled in has no mapping");
+        assert_eq!((link.mappings[0].library_id, link.mappings[0].manager_id.as_str()), (1, "L1"));
+        assert_eq!((key.as_str(), clear), (" k ", false));
+        // Untouched, a secret is not sent at all.
+        let (_, key, clear) = link_from_form(json!({"clearKey": true}).as_object().unwrap(), &[]);
+        assert!(key.is_empty() && clear);
+    }
+}

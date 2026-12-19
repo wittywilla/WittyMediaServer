@@ -93,8 +93,7 @@ async fn a_command_runs_only_when_a_page_offered_it() {
 async fn a_page_is_arranged_for_me_and_for_everyone_and_put_back() {
     let server = Server::start().await;
     let token = owner_token(&server).await;
-    let auth = [("authorization", format!("Bearer {token}"))];
-    let auth: Vec<(&str, &str)> = auth.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let auth = [("authorization", token.as_str())];
     let (_, _, home) = server.json("/api/v2/screens/home", &auth, WEB).await;
     let home: serde_json::Value = serde_json::from_str(&home).unwrap();
     assert_eq!(home["personal"]["url"], "/api/v2/screens/home/personal", "{home}");

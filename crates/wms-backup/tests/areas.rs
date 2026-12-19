@@ -52,7 +52,6 @@ fn all() -> Vec<Area> {
 /// search entries in the others.
 fn server(root: &Path, name: &str, areas: &[Area], words: &[&str]) -> Folders {
     let data = root.join(name);
-    drop(wms_db::Db::open(&data).expect("database"));
     wms_db::build(&data, areas).expect("areas");
     let c = Connection::open(data.join(wms_db::FILE)).expect("open");
     c.execute(

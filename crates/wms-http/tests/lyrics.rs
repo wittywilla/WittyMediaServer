@@ -52,7 +52,7 @@ async fn seed(server: &Server, folder: &std::path::Path) -> [i64; 3] {
 
 async fn words(server: &Server, id: i64) -> (StatusCode, Value) {
     let token = server.token("owner").await;
-    let (status, _, body) = server.bytes("GET", &format!("/api/v2/items/{id}/lyrics"), token.expose()).await;
+    let (status, _, body) = server.fetch_bytes("GET", &format!("/api/v2/items/{id}/lyrics"), token.expose()).await;
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 

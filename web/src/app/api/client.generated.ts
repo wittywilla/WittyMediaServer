@@ -16,9 +16,19 @@ export interface Problem {
   detail?: string
   /** What to do about it, when there is something. */
   fix?: string
-  /** The field of the request that is wrong, as a JSON Pointer. */
+  /** The first field of the request that is wrong, as a JSON Pointer. errors lists them all. */
   field?: string
+  /** Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is. */
+  errors?: FieldError[]
   current?: Queue
+}
+
+/** One wrong field of a request. */
+export interface FieldError {
+  /** The field, as a JSON Pointer. */
+  field: string
+  /** What is wrong with it, in plain words that can be shown as they are. */
+  detail: string
 }
 
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */

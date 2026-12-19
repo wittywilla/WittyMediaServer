@@ -22,9 +22,12 @@ pub struct Problem {
     /// What to do about it, when there is something.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<String>,
-    /// The field of the request that is wrong, as a JSON Pointer.
+    /// The first field of the request that is wrong, as a JSON Pointer. errors lists them all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<FieldError>>,
     /// `current`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<Queue>,
@@ -32,9 +35,32 @@ pub struct Problem {
 
 impl Validate for Problem {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.errors {
+            {
+                let at = &format!("{at}/errors");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
         if let Some(v) = &self.current {
             v.validate(&format!("{at}/current"))?;
         }
+        Ok(())
+    }
+}
+
+/// One wrong field of a request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FieldError {
+    /// The field, as a JSON Pointer.
+    pub field: String,
+    /// What is wrong with it, in plain words that can be shown as they are.
+    pub detail: String,
+}
+
+impl Validate for FieldError {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

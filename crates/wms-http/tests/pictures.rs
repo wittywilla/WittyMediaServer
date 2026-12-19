@@ -411,12 +411,12 @@ async fn a_persons_photo_is_fetched_once_and_served_by_their_number() {
         .unwrap();
     let token = server.token("owner").await;
     let id = format!("person-{person}");
-    let (status, headers, body) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(read_header(std::io::Cursor::new(body.to_vec())).is_ok());
     assert_eq!(headers["content-type"], "image/jpeg");
     // Kept: asked again, it is not fetched again and the photo is a cached picture.
-    let (_, _, again) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    let (_, _, again) = server.fetch_bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(again, body);
     let photo: String = server
         .db
@@ -427,7 +427,7 @@ async fn a_persons_photo_is_fetched_once_and_served_by_their_number() {
         .unwrap();
     assert!(photo.starts_with("cache:"), "{photo}");
     // Nobody and nothing else: a number that isn't anyone's.
-    let (status, ..) = server.bytes("GET", &asked("person-999", 320, 320), token.expose()).await;
+    let (status, ..) = server.fetch_bytes("GET", &asked("person-999", 320, 320), token.expose()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 

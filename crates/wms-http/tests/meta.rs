@@ -354,14 +354,16 @@ async fn pictures_are_uploaded_staged_chosen_and_made() {
     assert!(banner.locked);
     let token = server.token("owner").await;
     let path = format!("/api/v2/meta/item/{lantern}/art/banner");
-    let (status, headers, body) = server.bytes("GET", &path, token.expose()).await;
+    let (status, headers, body) = server.fetch_bytes("GET", &path, token.expose()).await;
     assert_eq!(status, 200);
     assert!(headers["content-type"].to_str().unwrap().starts_with("image/"));
     assert!(!body.is_empty());
     // A kind with no picture, and a kind that isn't served here.
-    let (status, _, _) = server.bytes("GET", &format!("/api/v2/meta/item/{lantern}/art/logo"), token.expose()).await;
+    let (status, _, _) =
+        server.fetch_bytes("GET", &format!("/api/v2/meta/item/{lantern}/art/logo"), token.expose()).await;
     assert_eq!(status, 404);
-    let (status, _, _) = server.bytes("GET", &format!("/api/v2/meta/item/{lantern}/art/poster"), token.expose()).await;
+    let (status, _, _) =
+        server.fetch_bytes("GET", &format!("/api/v2/meta/item/{lantern}/art/poster"), token.expose()).await;
     assert_eq!(status, 404);
     // Not a picture, and not a kind of picture.
     let junk = bytes::Bytes::from_static(b"this is not a picture at all");

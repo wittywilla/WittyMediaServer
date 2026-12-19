@@ -371,7 +371,7 @@ async fn creators_are_followed_by_those_who_may() {
     assert_eq!(code(owner.update_creator("1", &bad).await), "invalid");
     // It has no picture.
     let token = server.token("owner").await;
-    let art = server.bytes("GET", "/api/v2/creators/1/art/avatar", token.expose()).await;
+    let art = server.fetch_bytes("GET", "/api/v2/creators/1/art/avatar", token.expose()).await;
     assert_eq!(art.0, http::StatusCode::NOT_FOUND);
 }
 

@@ -142,7 +142,11 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
       // A form is saved once something in it has changed.
       const form = el.closest('form')!
       const change = Array.from(form.querySelectorAll<HTMLElement>('[role=switch], input, select')).find((c) => !c.closest('[data-acts]'))
-      change?.click()
+      // A switch or a tick box changes when pressed; a field (a password, a name) when something is typed into it.
+      if (change instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color'].includes(change.type)) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(change, change.inputMode === 'numeric' ? '1234' : 'changed')
+        change.dispatchEvent(new Event('input', { bubbles: true }))
+      } else change?.click()
       await frame()
       acted.take()
       el.click()

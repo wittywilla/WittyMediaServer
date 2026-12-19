@@ -23,6 +23,9 @@ import { BASE, Failed } from '../api/http'
 import { playPath } from '../player/media'
 import { shownName } from '../profiles'
 import { useSession } from '../session'
+import { useChanges } from '../events'
+import { LoadFailed, Spinner } from '../ui/parts'
+import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, notYet, pagePath, platformOf,
   themeFrom, viewPath, wholeAddress, type Bridge, type Handlers, type Problem, type Theme,
@@ -48,8 +51,9 @@ type Props = {
 
 const seg = encodeURIComponent
 
-/** The address of a view's files, which the server gives anyone: the frame has no session. */
-export const viewSource = (module: string, view: string) => `${BASE}/modules/${seg(module)}/views/${seg(view)}/`
+// A view's files need the person's session, which the frame can't send (its requests come from an opaque origin, so
+// the SameSite=Strict cookie stays behind): the frame opens a signed files address instead, made for this person, module
+// and view (signViewAddress, kind files).
 
 // What the manifest's features become: frame permissions, and pointer lock, which only the sandbox can allow.
 const ALLOW: Record<string, string> = { fullscreen: 'fullscreen', gamepad: 'gamepad', autoplay: 'autoplay', 'clipboard-write': 'clipboard-write' }
@@ -111,6 +115,18 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const bridge = useRef<Bridge | null>(null)
   const port = useRef<MessagePort | null>(null)
   const [height, setHeight] = useState<number | null>(null)
+  const [src, setSrc] = useState<string | null>(null)
+  const [unsigned, setUnsigned] = useState<unknown>(null)
+  useEffect(() => {
+    let gone = false
+    setSrc(null); setUnsigned(null)
+    signViewAddress(http, module.module, view.name, { kind: 'files' }).then((a) => { if (!gone) setSrc(a.url) }, (e) => { if (!gone) setUnsigned(e) })
+    return () => { gone = true }
+  }, [http, module.module, view.name])
+  // The person's settings of the module changed somewhere else (the app's settings page, another device): the view hears them.
+  useChanges(['moduleSettings'], () => {
+    getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
+  })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
   const live = useRef({ module, view, params, device, me, nav, onClose })
   live.current = { module, view, params, device, me, nav, onClose }
@@ -281,11 +297,13 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const sandbox = ['allow-scripts', features.includes('pointer-lock') && 'allow-pointer-lock'].filter(Boolean).join(' ')
   const allow = features.map((f) => ALLOW[f]).filter(Boolean).join('; ')
   const title = t('{view}, from {module}', { view: view.title || view.name, module: module.name || module.module })
+  if (unsigned) return <LoadFailed what={title} why={why(unsigned)} />
+  if (!src) return <Spinner />
   return (
     <iframe
       ref={frame}
       className={'view-frame' + (fill ? ' fill' : '')}
-      src={viewSource(module.module, view.name)}
+      src={src}
       sandbox={sandbox}
       allow={allow || undefined}
       allowFullScreen={features.includes('fullscreen') || undefined}

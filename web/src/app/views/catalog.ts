@@ -21,6 +21,9 @@ export function loadViews(http: Http, again = false): Promise<ViewList> {
   return now
 }
 
+/** Forgets the kept list, after a module was installed, removed, turned on or off or updated (the module event). */
+export function forgetViews(http: Http): void { kept.delete(http) }
+
 /**
  * Where Play of an item goes: a module's player view, opened with {item}, when one claims the item's kind; else the
  * app's own player. `kind` is what the action said, when it said; it is asked of the server only when some module

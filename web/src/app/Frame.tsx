@@ -13,6 +13,7 @@ import { useChanges } from './events'
 import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
+import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
@@ -61,9 +62,11 @@ function Home() {
 
 /** The signed-in app: a simple bar along the top, and the page under it. */
 export default function Frame({ arrived }: { arrived: boolean }) {
-  const { server, me, signOut, refresh } = useSession()
+  const { http, server, me, signOut, refresh } = useSession()
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
+  // The modules' views are read again once a module changes.
+  useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
   // A page change moves focus to the new page's heading, as a full page load would start there.

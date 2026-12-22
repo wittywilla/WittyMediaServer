@@ -168,10 +168,7 @@ func TestHostAPI(t *testing.T) {
 		t.Error("someone with games off may play")
 	}
 
-	// Settings and secrets.
-	if v, err := c.Settings(ctx, host.On{User: pal.ID}); err != nil || v == nil {
-		t.Errorf("settings: %v %v", v, err)
-	}
+	// Secrets.
 	_ = ts.DB.SetSetting(ctx, secretKey("wittyplay", "igdbSecret"), "s3cret")
 	_ = ts.DB.SetSetting(ctx, secretKey("wittytuner", "other"), "not yours")
 	if v, err := c.Secret(ctx, "igdbSecret"); v != "s3cret" || err != nil {

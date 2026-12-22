@@ -5024,56 +5024,6 @@
           "total": {
             "type": "integer"
           },
-          "uiAdds": {
-            "anyOf": [
-              {
-                "properties": {
-                  "navigation": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "pages": {
-                    "items": {
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "title": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "title"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "settings": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "navigation",
-                  "pages",
-                  "settings"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "unavailable": {
             "type": "string"
           },
@@ -5552,15 +5502,6 @@
           },
           "version": {
             "type": "string"
-          },
-          "views": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
           }
         },
         "required": [

@@ -310,7 +310,7 @@ async fn start(
         }
         None => (None, None, wms_instance::restart::Restarter::new()),
     };
-    let watchdog = commands::watch::start(address, db.clone(), config.data_dir.join("crash"));
+    let watchdog = commands::watch::start(address, db.clone(), config.data_dir.join("crash"), kept.logger());
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {

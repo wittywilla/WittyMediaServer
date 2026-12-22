@@ -147,6 +147,13 @@ pub struct Kept {
     pub pace: wms_diag::pace::Pace,
 }
 
+impl Kept {
+    /// The running log.
+    pub fn logger(&self) -> wms_log::Logger {
+        self._log.logger()
+    }
+}
+
 /// What a server needs to run: everything is decided and open.
 pub struct Prepared {
     /// The data folder, claimed: no other server can use it while this is kept.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The hang watch: a server that has stopped answering leaves a report beside its crash reports, with what it was doing.
+//! The hang watch: a server that has stopped answering leaves a report beside its crash reports, with what it
+//! was doing and the flight recorder's last minutes.
 
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
@@ -11,6 +12,7 @@ use tokio::{
 };
 use wms_db::Db;
 use wms_instance::watchdog::{Check, CheckResult, Hang, Timings, Watchdog};
+use wms_log::Logger;
 
 /// Four small questions a minute, so that a server with nothing to do stays as good as asleep. A hang is one that lasts.
 const TIMINGS: Timings = Timings {
@@ -23,11 +25,11 @@ const TIMINGS: Timings = Timings {
 };
 
 /// Starts watching the server that answers on `address`. It ends when what this returns is dropped.
-pub fn start(address: SocketAddr, db: Db, crash_dir: PathBuf) -> Watchdog {
-    watch(address, db, crash_dir, TIMINGS)
+pub fn start(address: SocketAddr, db: Db, crash_dir: PathBuf, logger: Logger) -> Watchdog {
+    watch(address, db, crash_dir, logger, TIMINGS)
 }
 
-fn watch(address: SocketAddr, db: Db, crash_dir: PathBuf, timings: Timings) -> Watchdog {
+fn watch(address: SocketAddr, db: Db, crash_dir: PathBuf, logger: Logger, timings: Timings) -> Watchdog {
     let checks = vec![
         Check::new("web address", 0, move || answers(address)),
         // A long scan keeps the database busy, which is slow and not stuck.
@@ -40,9 +42,10 @@ fn watch(address: SocketAddr, db: Db, crash_dir: PathBuf, timings: Timings) -> W
         }),
     ];
     Watchdog::start(checks, timings, move |hang: &Hang| {
-        let body = format!("{}\n\n{}\n{}", hang.summary, hang.details, wms_log::calls::in_flight());
+        let message = format!("{}\n\n{}", hang.summary, hang.details);
         // The two looks at one hang are two reports: comparing them tells stuck from slow.
-        match wms_log::crash::write_report(&crash_dir, "hang", &format!("{}{}", hang.look, hang.failing), &body) {
+        let signature = format!("{}{}", hang.look, hang.failing);
+        match wms_log::crashes::write_evidence(&crash_dir, &logger, "hang", &signature, &message) {
             Ok(Some(report)) => tracing::warn!(target: "server", report = %report.display(), "wrote down the hang"),
             Ok(None) => {}
             Err(error) => tracing::warn!(target: "server", %error, "the hang couldn't be written down"),
@@ -89,7 +92,8 @@ mod tests {
             ..TIMINGS
         };
         let crash = dir.path().join("crash");
-        let dog = watch(silent.local_addr().expect("address"), db, crash.clone(), timings);
+        let log = wms_log::start(&dir.path().join("logs"), "info").expect("log");
+        let dog = watch(silent.local_addr().expect("address"), db, crash.clone(), log.logger(), timings);
         let mut reports = Vec::new();
         for _ in 0..200 {
             reports = wms_log::crash::list(&crash);
@@ -101,6 +105,7 @@ mod tests {
         dog.stop();
         let text = std::fs::read_to_string(reports.first().expect("a report")).expect("read");
         assert!(text.contains("crash report: hang") && text.contains("web address: failing"), "{text}");
+        assert!(reports[0].with_extension("flight").exists());
     }
 
     #[tokio::test]
@@ -109,7 +114,7 @@ mod tests {
         let address = server.local_addr().expect("address");
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = server.accept().await {
-                let mut asked = [0; 16];
+                let mut asked = [0; 512];
                 let _ = stream.read(&mut asked).await;
                 let _ = stream.write_all(b"HTTP/1.1 503 Busy\r\n\r\n").await;
             }

@@ -134,10 +134,25 @@ pub fn part_path(dir: &Path, id: &str, part: &str) -> Option<PathBuf> {
 /// it, because something just went wrong. The report is marked seen: the one who asked has seen it.
 pub fn save_evidence(dir: &Path, logger: &Logger, summary: &str) -> std::io::Result<Crash> {
     let now = jiff::Timestamp::now().as_nanosecond();
-    let body = format!("Message: {summary}\n\n{}", crate::calls::in_flight());
     // Each save is its own report, however alike two are.
-    let path = crash::write_report(dir, "saved", &now.to_string(), &body)?
+    let path = write_evidence(dir, logger, "saved", &now.to_string(), summary)?
         .ok_or_else(|| std::io::Error::other("the report was not written"))?;
+    let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    mark_seen(dir, &id);
+    describe(dir, &path).ok_or_else(|| std::io::Error::other("the report can't be read"))
+}
+
+/// Writes a report of what is happening now with the same evidence beside it. `None` when one with this kind and
+/// signature was written within ten minutes. The first line of `message` is what the list of reports shows.
+pub fn write_evidence(
+    dir: &Path,
+    logger: &Logger,
+    kind: &str,
+    signature: &str,
+    message: &str,
+) -> std::io::Result<Option<PathBuf>> {
+    let body = format!("Message: {message}\n\n{}", crate::calls::in_flight());
+    let Some(path) = crash::write_report(dir, kind, signature, &body)? else { return Ok(None) };
     logger.flush();
     let write = |ending: &str, work: &dyn Fn(&mut fs::File) -> std::io::Result<usize>| {
         let file = path.with_extension(ending);
@@ -148,9 +163,7 @@ pub fn save_evidence(dir: &Path, logger: &Logger, summary: &str) -> std::io::Res
     };
     write("flight", &|f| logger.write_flight(f));
     write("trace", &|f| logger.trace().write(f));
-    let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    mark_seen(dir, &id);
-    describe(dir, &path).ok_or_else(|| std::io::Error::other("the report can't be read"))
+    Ok(Some(path))
 }
 
 #[cfg(test)]

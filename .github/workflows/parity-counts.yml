@@ -1,4 +1,4 @@
-# docs/plans/PARITY.md's counts are made from the rows by scripts/rust/parity-counts.py; this keeps them true.
+# Counts the parity rows (scripts/rust/parity-counts.py) into the run's summary, and checks every area's page is linked.
 name: parity-counts
 on:
   pull_request:

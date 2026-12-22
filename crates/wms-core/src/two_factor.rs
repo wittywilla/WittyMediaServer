@@ -182,7 +182,10 @@ impl Core {
         code: Option<String>,
         address: IpAddr,
     ) -> Result<(), Error> {
-        self.check_password(viewer, password, code, address).await?;
+        let key = name_key(&viewer.account.name);
+        let begin = || self.inner.guessing.begin(address, Some(&key));
+        self.own_password(viewer, password, code, address, begin).await?;
+        self.inner.guessing.right(address, Some(&key));
         let session = viewer.session;
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE sessions SET confirmed_until = ?1 WHERE id = ?2";
@@ -193,7 +196,11 @@ impl Core {
     }
 
     /// Checks the password of whoever is signed in, and their code when two-factor sign-in is on, for one request that
-    /// came with them. The session isn't confirmed by it. Wrong tries count like wrong sign-ins.
+    /// came with them. The session isn't confirmed by it.
+    ///
+    /// Wrong tries are counted for the account alone, apart from sign-ins: guesses here never keep anyone from signing
+    /// in, and guesses at sign-in never keep someone who is signed in from confirming. Only the right password, with
+    /// the right code where there is one, ends the count.
     pub async fn check_password(
         &self,
         viewer: &Viewer,
@@ -202,7 +209,23 @@ impl Core {
         address: IpAddr,
     ) -> Result<(), Error> {
         let account = viewer.account.id;
-        let key = name_key(&viewer.account.name);
+        let begin = || self.inner.confirming.begin_account(account);
+        self.own_password(viewer, password, code, address, begin).await?;
+        self.inner.confirming.right_account(account);
+        Ok(())
+    }
+
+    /// Whether these are the password, and the code when two-factor sign-in is on, of whoever is signed in. `begin`
+    /// counts the try before the password is looked at, or refuses it.
+    async fn own_password(
+        &self,
+        viewer: &Viewer,
+        password: String,
+        code: Option<String>,
+        address: IpAddr,
+        begin: impl FnOnce() -> Result<(), Error> + Send,
+    ) -> Result<(), Error> {
+        let account = viewer.account.id;
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
             let stored: Option<String> = c.query_row(sql, [account], |r| r.get(0)).optional()?;
@@ -213,7 +236,7 @@ impl Core {
         if two_factor && code.is_none() {
             return Err(Error::CodeNeeded);
         }
-        self.inner.guessing.begin(address, Some(&key))?;
+        begin()?;
         if !self.inner.passwords.check(Turn::SignedIn, password, stored).await? {
             tracing::warn!(account, %address, "a confirmation was refused");
             return Err(Error::WrongPassword);
@@ -224,7 +247,6 @@ impl Core {
                 return Err(Error::CodeWrong);
             }
         }
-        self.inner.guessing.right(address, Some(&key));
         Ok(())
     }
 

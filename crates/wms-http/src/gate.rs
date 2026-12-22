@@ -27,11 +27,74 @@ use wms_remote::{
     settings::{NetState, RemoteConfig, RemoteSettings},
 };
 
-use crate::{Peer, Secure, is_here, is_home, trust::DeviceKey};
+use crate::{Peer, Secure, is_here, is_home, our_name, trust::DeviceKey};
 
 /// Put in every request's extensions: where it's from. Nothing else may be read for that.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sender(pub Origin);
+
+/// Put in every request's extensions beside it: how it came, for the modules. Unlike [`Origin::home`] this lets nobody
+/// in, so it doesn't look at the page that asked: a view's frame has no origin, and is at home all the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Road {
+    /// From outside the home network, or from where that can't be told.
+    pub away: bool,
+    /// The name or address the device reached this server by, an IPv6 one without brackets, and the port. Only one this
+    /// server is known by: a request can name anything.
+    pub reached: Option<(String, u16)>,
+}
+
+impl Default for Road {
+    fn default() -> Road {
+        Road { away: true, reached: None }
+    }
+}
+
+/// The name a request itself used for this server. Two of them are none.
+fn named(uri: &Uri, headers: &HeaderMap) -> Option<String> {
+    let mut all = headers.get_all(header::HOST).iter();
+    match (all.next(), all.next()) {
+        (Some(host), None) => host.to_str().ok().map(str::to_owned),
+        // HTTP/2 has it in the address.
+        (None, _) => uri.authority().map(|a| a.as_str().to_owned()),
+        _ => None,
+    }
+}
+
+/// A name or an address as `host`, and its port: what follows it, or the one the scheme stands for.
+fn host_and_port(host: &str, secure: bool) -> Option<(String, u16)> {
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) if !port.contains(']') => {
+            let digits = !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit());
+            (name, port.parse().ok().filter(|p| digits && *p > 0)?)
+        }
+        _ => (host, if secure { 443 } else { 80 }),
+    };
+    let name = match name.strip_prefix('[') {
+        Some(inside) => inside.strip_suffix(']')?.parse::<std::net::Ipv6Addr>().ok()?.to_string(),
+        None => name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase(),
+    };
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
+    let fits = !name.is_empty() && name.len() <= 253 && name.bytes().all(plain);
+    (fits || name.parse::<std::net::Ipv6Addr>().is_ok()).then_some((name, port))
+}
+
+fn road(client: &Client, uri: &Uri, headers: &HeaderMap, state: &NetState) -> Road {
+    let ours = |host: &String| our_name(host, &state.public_host);
+    let named = named(uri, headers);
+    // A page that made its own name lead here is not at home, though the browser it runs in is.
+    let away = !client.place.at_home() || client.unverified || !named.as_ref().is_some_and(ours);
+    let at = match () {
+        () if client.unverified => None,
+        // The proxy knows what the device asked for. One that doesn't say may have written a name of its own.
+        () if client.proxied && client.forwarded_host.is_empty() => {
+            named.filter(|h| !state.public_host.is_empty() && h.eq_ignore_ascii_case(&state.public_host))
+        }
+        () if client.proxied => Some(client.forwarded_host.clone()),
+        () => named,
+    };
+    Road { away, reached: at.filter(ours).and_then(|h| host_and_port(&h, client.secure)) }
+}
 
 /// What the owner decided, now. A server without the remote access area is one with it off.
 #[derive(Debug, Clone)]
@@ -81,6 +144,7 @@ pub(crate) async fn keep(State(rules): State<Rules>, mut request: Request, next:
     if request.extensions().get::<DeviceKey>().is_some() {
         let away = Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false, secure: true, proxied: false };
         request.extensions_mut().insert(Sender(away));
+        request.extensions_mut().insert(Road::default());
         return next.run(request).await;
     }
     let Some(peer) = request.extensions().get::<Peer>().copied() else {
@@ -106,7 +170,9 @@ pub(crate) async fn keep(State(rules): State<Rules>, mut request: Request, next:
         }
     }
     let sender = Sender(origin(&client, plain, peer, headers, &state));
+    let road = road(&client, request.uri(), headers, &state);
     request.extensions_mut().insert(sender);
+    request.extensions_mut().insert(road);
     next.run(request).await
 }
 
@@ -224,6 +290,75 @@ mod tests {
         assert!(!seen.home && seen.secure && seen.address.to_string() == "203.0.113.9");
         let clear = [("x-forwarded-for", "203.0.113.9"), ("x-forwarded-proto", "http")];
         assert_eq!(ask(named(), "GET", "127.0.0.1", false, &clear).await.0, 403);
+    }
+
+    /// How a request from `peer` came, as the modules are told.
+    async fn came(settings: RemoteSettings, peer: &str, tls: bool, headers: &[(&str, &str)]) -> Road {
+        let rules = Rules::Off(Arc::new(NetState::build(settings, &RemoteConfig::default())));
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let told = seen.clone();
+        let router = Router::new()
+            .fallback(any(move |request: Request| {
+                *told.lock().unwrap() = request.extensions().get::<Road>().cloned();
+                async { "in" }
+            }))
+            .layer(middleware::from_fn_with_state(rules, keep));
+        let mut request = Request::builder().uri("/");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let mut request = request.body(Body::empty()).unwrap();
+        request.extensions_mut().insert(Peer(format!("{peer}:5000").parse().unwrap()));
+        if tls {
+            request.extensions_mut().insert(Secure);
+        }
+        router.oneshot(request).await.unwrap();
+        let seen = seen.lock().unwrap().clone();
+        seen.unwrap()
+    }
+
+    #[tokio::test]
+    async fn modules_hear_where_a_device_reached_the_server_and_whether_it_is_away() {
+        let at = |host: &str, port: u16| Some((host.to_owned(), port));
+        let home = async |headers: &[(&str, &str)]| came(settings(), "192.168.1.9", false, headers).await;
+        assert_eq!(home(&[("host", "192.168.1.2:9797")]).await, Road { away: false, reached: at("192.168.1.2", 9797) });
+        assert_eq!(home(&[("host", "[fd00::2]:9797")]).await.reached, at("fd00::2", 9797), "without brackets");
+        assert_eq!(home(&[("host", "[fd00::2]")]).await.reached, at("fd00::2", 80));
+        assert_eq!(home(&[("host", "Media.LAN")]).await.reached, at("media.lan", 80));
+        // The frame of a view has no origin, and is at home all the same.
+        let framed = home(&[("host", "192.168.1.2:9797"), ("origin", "null")]).await;
+        assert_eq!(framed, Road { away: false, reached: at("192.168.1.2", 9797) });
+        // Never what a request makes up.
+        let nowhere = Road { away: true, reached: None };
+        for host in ["evil.example", "evil.example:9797", "a@192.168.1.2", "nas/x"] {
+            assert_eq!(home(&[("host", host)]).await.reached, None, "{host}");
+        }
+        assert_eq!(home(&[("host", "evil.example")]).await, nowhere);
+        assert_eq!(home(&[("host", "nas"), ("host", "evil.example")]).await, nowhere, "two names");
+        assert_eq!(home(&[]).await, nowhere, "none");
+        for port in ["nas:0", "nas:", "nas:70000", "nas:+80"] {
+            assert_eq!(home(&[("host", port)]).await.reached, None, "{port}");
+        }
+
+        let public = || RemoteSettings {
+            public_url: "https://media.example.com".into(),
+            trusted_proxies: "127.0.0.1".into(),
+            ..settings()
+        };
+        let away = came(public(), "203.0.113.9", true, &[("host", "media.example.com")]).await;
+        assert_eq!(away, Road { away: true, reached: at("media.example.com", 443) });
+        // Through a proxy: what a trusted one says, when that is a name of this server's.
+        let through = async |settings: RemoteSettings, forwarded: Option<&str>, host: &str| {
+            let mut headers = vec![("host", host), ("x-forwarded-for", "192.168.1.9"), ("x-forwarded-proto", "https")];
+            headers.extend(forwarded.map(|h| ("x-forwarded-host", h)));
+            came(settings, "127.0.0.1", false, &headers).await
+        };
+        let told = through(public(), Some("media.example.com"), "127.0.0.1:9797").await;
+        assert_eq!(told, Road { away: false, reached: at("media.example.com", 443) });
+        assert_eq!(through(public(), Some("evil.example"), "127.0.0.1:9797").await.reached, None);
+        assert_eq!(through(public(), None, "127.0.0.1:9797").await.reached, None, "the proxy's own name for it");
+        assert_eq!(through(public(), None, "media.example.com").await.reached, at("media.example.com", 443));
+        assert_eq!(through(settings(), Some("media.lan"), "nas").await, nowhere, "a proxy nobody named");
     }
 
     #[tokio::test]

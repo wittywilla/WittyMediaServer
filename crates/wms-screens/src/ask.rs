@@ -31,6 +31,11 @@ pub struct Ask {
     pub native_views: Vec<String>,
     /// What the page is about (item, show, library…), from the routes table.
     pub params: BTreeMap<String, String>,
+    /// Whether they are away from the home network, for the modules on the page. `None` when it isn't known.
+    pub away: Option<bool>,
+    /// Where the app reached this server, a name or address and a port, for the modules too. Only one the server
+    /// accepts itself.
+    pub reached: Option<(String, u16)>,
 }
 
 /// Every feature a profile can be kept from.

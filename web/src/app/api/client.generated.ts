@@ -607,6 +607,126 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** What a folder is to the server. */
+export type DiagnoserRole = 'library' | 'data' | 'transcode' | 'cache' | 'images' | 'logs' | (string & {})
+
+export interface DiagnoserTarget {
+  /** What chooses it in checkStorage. */
+  id: string
+  role: DiagnoserRole
+  /** What to call it. */
+  name: string
+  path: string
+  /** For a library folder, its library. */
+  libraryId?: string
+}
+
+export interface DiagnoserTargets {
+  /** The libraries' folders first, then the server's own. */
+  targets: DiagnoserTarget[]
+}
+
+export interface StorageCheck {
+  /** Ids from listDiagnoserTargets. */
+  targets: string[]
+  /** Measure how fast it reads. */
+  readTest?: boolean
+  /** Try a small write, only in the server's own folders. */
+  writeTest?: boolean
+  /** Go through every file. */
+  walk?: boolean
+}
+
+export interface DiscCheck {
+  /** A disc folder or disc image, as listFolder gives it. */
+  path: string
+  /** Follow every title and menu, not only the main ones. */
+  crawl?: boolean
+  /** Read every sector, to find damage. */
+  damage?: boolean
+}
+
+export type DiagnoserKind = 'storage' | 'disc' | (string & {})
+
+export type DiagnoserState = 'queued' | 'running' | 'done' | 'cancelled' | (string & {})
+
+/** Worst first: problem, warn, info, ok. */
+export type DiagnoserSeverity = 'problem' | 'warn' | 'info' | 'ok' | (string & {})
+
+/** The parts that were asked for. Each is there only for the kind of check that has it. */
+export interface DiagnoserOptions {
+  readTest?: boolean
+  writeTest?: boolean
+  walk?: boolean
+  crawl?: boolean
+  damage?: boolean
+}
+
+export interface DiagnoserCounts {
+  problem: number
+  warn: number
+  info: number
+  ok: number
+}
+
+export interface DiagnoserFinding {
+  severity: DiagnoserSeverity
+  title: string
+  /** What was found. */
+  what?: string
+  /** What to do about it. */
+  fix?: string
+  details?: string[]
+  /** File names, at most 50. Left out of a redacted report. */
+  names?: string[]
+  /** How many more names there were. */
+  more?: number
+  /** The folder or disc it is about. */
+  target?: string
+}
+
+export interface DiagnoserReport {
+  id: string
+  kind: DiagnoserKind
+  state: DiagnoserState
+  /** What was checked, in a few words. */
+  subject: string
+  /** The name of what was checked. Left out of a redacted report. */
+  label?: string
+  /** For a disc, the module that checked it. */
+  checkedBy?: string
+  options: DiagnoserOptions
+  /** The server version that made it. */
+  version?: string
+  queued: string
+  started?: string
+  finished?: string
+  worst?: DiagnoserSeverity
+  counts: DiagnoserCounts
+  /** Worst first. Empty in a list. */
+  findings: DiagnoserFinding[]
+  /** Findings left out past the limit. */
+  dropped?: number
+  /** Names were taken out of this copy. */
+  redacted: boolean
+}
+
+export interface DiagnoserJob {
+  report: DiagnoserReport
+  /** Which part is under way. */
+  phase?: string
+  /** How far along, from 0 to 1. */
+  fraction: number
+  /** For a waiting check, its place in the queue: 1 is next. */
+  position?: number
+  /** Its report is saved and can be downloaded. */
+  saved: boolean
+}
+
+export interface DiagnoserJobList {
+  jobs: DiagnoserJob[]
+}
+
 /** An area of the log with a level of its own. */
 export interface LogCategory {
   id: string
@@ -1119,7 +1239,13 @@ export interface FolderEntry {
   path: string
   /** Whether it is a folder. */
   dir: boolean
+  disc?: DiscShape
+  /** For a disc image, its size in bytes. */
+  size?: number
 }
+
+/** With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image. */
+export type DiscShape = 'dvd' | 'bluray' | 'image' | (string & {})
 
 export interface FolderPlace {
   name: string
@@ -1229,6 +1355,124 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
 }
 
 /** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
@@ -2211,6 +2455,11 @@ export interface RemoteEnded {
   ended: number
 }
 
+export interface UploadMade {
+  /** What the command is given as params.upload. */
+  upload: string
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -2240,6 +2489,8 @@ export interface ScreenParams {
   name?: string
   /** What is searched for. */
   q?: string
+  /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
+  tab?: string
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})
@@ -2313,13 +2564,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -2374,6 +2626,12 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
+  lanDiscovery: boolean
+  /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
+  ownerNotice: string
+  /** How to reach whoever runs this server. Empty for none. */
+  ownerContact: string
   /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
   values: Record<string, unknown>
   /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
@@ -2414,6 +2672,11 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  lanDiscovery?: boolean
+  /** Empty takes it away. */
+  ownerNotice?: string
+  /** Empty takes it away. */
+  ownerContact?: string
   /** Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change. */
   values?: Record<string, unknown>
 }
@@ -2928,6 +3191,12 @@ export const LIMITS = {
   ResetRequest: {
     confirm: { maxLength: 20 },
   },
+  StorageCheck: {
+    targets: { minItems: 1, maxItems: 64 },
+  },
+  DiscCheck: {
+    path: { minLength: 1, maxLength: 4096 },
+  },
   ModuleLogChange: {
     topics: { maxItems: 100 },
   },
@@ -2955,6 +3224,14 @@ export const LIMITS = {
   },
   ModuleChange: {
     grants: { maxItems: 64 },
+  },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
   },
   NotificationsRead: {
     ids: { maxItems: 200 },
@@ -3067,6 +3344,9 @@ export const LIMITS = {
   RemoteTestStart: {
     address: { maxLength: 300 },
   },
+  UploadMade: {
+    upload: { minLength: 1, maxLength: 100 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -3082,6 +3362,7 @@ export const LIMITS = {
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
+    tab: { minLength: 1, maxLength: 100 },
   },
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },
@@ -3111,6 +3392,8 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     hwEncoders: { maxLength: 700 },
+    ownerNotice: { maxLength: 4000 },
+    ownerContact: { maxLength: 300 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -3232,10 +3515,26 @@ export interface StreamMetricsQuery {
   sections?: string
 }
 
+/** What `getDiagnoserReport` can be asked. */
+export interface GetDiagnoserReportQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+}
+
+/** What `getDiagnoserReportText` can be asked. */
+export interface GetDiagnoserReportTextQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+  /** Send it as a file to save. */
+  download?: boolean
+}
+
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
   path?: string
+  /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
+  discs?: boolean
 }
 
 /** What `listItems` can be asked. */
@@ -3251,6 +3550,16 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
 }
 
 /** What `listNotifications` can be asked. */
@@ -3313,6 +3622,11 @@ export interface ResetMenuPersonalQuery {
 export interface GetPictureQuery {
   width: number
   height: number
+}
+
+/** What `uploadForCommand` can be asked. */
+export interface UploadForCommandQuery {
+  action: string
 }
 
 /** What `getSyncRoom` can be asked. */
@@ -3611,7 +3925,38 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
 
-/** The folders and files in a folder of the server's computer, to pick a library's folders from. */
+/** The folders a storage check can look at, each with the id that chooses it. */
+export const listDiagnoserTargets = (http: Http, options?: Options): Promise<DiagnoserTargets> => http.json('GET', '/diagnoser/targets', undefined, options)
+
+/** Start a storage check of some folders, chosen by their ids from listDiagnoserTargets. */
+export const checkStorage = (http: Http, body: StorageCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/storage', body, options)
+
+/** Start a check of a disc folder or disc image, by the installed module that reads that kind of disc. */
+export const checkDisc = (http: Http, body: DiscCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/disc', body, options)
+
+/** The checks running and waiting, then the saved reports, newest first, without their findings. */
+export const listDiagnoserJobs = (http: Http, options?: Options): Promise<DiagnoserJobList> => http.json('GET', '/diagnoser/jobs', undefined, options)
+
+/** One check, with what it has found so far. */
+export const getDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished. */
+export const cancelDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('DELETE', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** A check's report. One still running gives what it has so far. Never kept by a cache. */
+export const getDiagnoserReport = (http: Http, jobId: string, query?: GetDiagnoserReportQuery, options?: Options): Promise<DiagnoserReport> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}/report${search(query)}`, undefined, options)
+
+/**
+ * A check's report as plain text, to read or paste. Never kept by a cache.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getDiagnoserReportTextPath = (jobId: string, query?: GetDiagnoserReportTextQuery): string => `/diagnoser/jobs/${segment(jobId)}/report/text${search(query)}`
+
+/** A check's report as plain text, to read or paste. Never kept by a cache. */
+export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDiagnoserReportTextQuery, options?: Options): Promise<Response> => http.raw('GET', getDiagnoserReportTextPath(jobId, query), undefined, options)
+
+/** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
 /**
@@ -3662,6 +4007,62 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this person keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
 
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
@@ -3823,78 +4224,42 @@ export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteE
 /** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
 export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -3920,12 +4285,11 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
+
+/** Send a file for a page's upload action, for its command to use. */
+export const uploadForCommand = (http: Http, query: UploadForCommandQuery, options?: Options): Promise<Response> => http.raw('POST', `/uploads${search(query)}`, undefined, options)
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)

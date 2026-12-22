@@ -136,8 +136,8 @@ fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recove
                 .map_or(0, |n| n as u64)
         };
         // The rows a new database starts with give way to the old one's.
-        let _ = new
-            .execute_batch(&format!("DELETE FROM main.\"{table}\" WHERE EXISTS (SELECT 1 FROM old.\"{table}\")"));
+        let _ =
+            new.execute_batch(&format!("DELETE FROM main.\"{table}\" WHERE EXISTS (SELECT 1 FROM old.\"{table}\")"));
         if new
             .execute(&format!("INSERT OR IGNORE INTO main.\"{table}\"({list}) SELECT {list} FROM old.\"{table}\""), [])
             .is_err()

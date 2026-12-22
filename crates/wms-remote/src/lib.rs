@@ -35,4 +35,3 @@ pub use service::{AREA, STEPS};
 pub fn area() -> wms_db::Area {
     wms_db::Area::new(AREA, STEPS)
 }
-

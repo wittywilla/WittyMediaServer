@@ -397,15 +397,7 @@ impl Upload {
     /// A file read from a body a router didn't hand over (one served before it), with no limit but the time it may be
     /// silent. [`Upload::at_most`] then sets the limit.
     pub fn of(kind: String, body: Body, length: Option<u64>, wait: Duration) -> Self {
-        Upload {
-            kind,
-            body,
-            limit: usize::MAX,
-            read: 0,
-            length,
-            wait,
-            by: tokio::time::Instant::now() + wait,
-        }
+        Upload { kind, body, limit: usize::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
     }
 
     /// Takes no more than this, when it's less than the limit it has. A length it was told that is already over is

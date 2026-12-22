@@ -513,6 +513,76 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
 
+    /// The views of every module that is on, which of them open items and books, and the routes a view may call.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn list_views(&self) -> Result<ViewList, Error> {
+        self.send(Method::GET, path(&["views"])?, None::<&()>).await
+    }
+
+    /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn sign_view_address(
+        &self,
+        module_id: &str,
+        view_name: &str,
+        body: &ViewSignRequest,
+    ) -> Result<SignedAddress, Error> {
+        self.send(Method::POST, path(&["modules", module_id, "views", view_name, "sign"])?, Some(body)).await
+    }
+
+    /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn list_module_storage(&self, module_id: &str) -> Result<StorageKeys, Error> {
+        self.send(Method::GET, path(&["modules", module_id, "storage"])?, None::<&()>).await
+    }
+
+    /// One value this person keeps for a module. 404 when there is none.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn get_module_storage(&self, module_id: &str, key: &str) -> Result<StorageValue, Error> {
+        self.send(Method::GET, path(&["modules", module_id, "storage", key])?, None::<&()>).await
+    }
+
+    /// Keep a value for a module, in place of what was there.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn put_module_storage(&self, module_id: &str, key: &str, body: &StorageValue) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["modules", module_id, "storage", key])?, Some(body)).await
+    }
+
+    /// Remove a value. Removing one that isn't there is fine.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn remove_module_storage(&self, module_id: &str, key: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["modules", module_id, "storage", key])?, None::<&()>).await
+    }
+
+    /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn get_module_settings(
+        &self,
+        module_id: &str,
+        query: &GetModuleSettingsQuery,
+    ) -> Result<ModuleSettings, Error> {
+        self.send(Method::GET, with_query(path(&["modules", module_id, "settings"])?, query)?, None::<&()>).await
+    }
+
+    /// Change the settings given, all or none of them. null puts a default back.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn save_module_settings(
+        &self,
+        module_id: &str,
+        query: &SaveModuleSettingsQuery,
+        body: &ModuleSettingsChange,
+    ) -> Result<ModuleSettings, Error> {
+        self.send(Method::PUT, with_query(path(&["modules", module_id, "settings"])?, query)?, Some(body)).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
@@ -774,16 +844,12 @@ impl<T: Transport> Client<T> {
 
     /// How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_page_personal_path(&self, screen_id: &str, query: &GetPagePersonalQuery) -> Result<String, Error> {
         with_query(path(&["screens", screen_id, "personal"])?, query)
     }
 
     /// Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_page_personal(
         &self,
         screen_id: &str,
@@ -794,8 +860,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Put a page back as it was, for me or (an administrator) for everyone.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn reset_page_personal(&self, screen_id: &str, query: &ResetPagePersonalQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["screens", screen_id, "personal"])?, query)?, None::<&()>)
             .await
@@ -803,23 +867,17 @@ impl<T: Transport> Client<T> {
 
     /// How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_menu_personal_path(&self, query: &GetMenuPersonalQuery) -> Result<String, Error> {
         with_query(path(&["menu", "personal"])?, query)
     }
 
     /// Arrange the main menu. Only what the menu allows is kept.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_menu_personal(&self, query: &SaveMenuPersonalQuery, body: &PersonalChange) -> Result<(), Error> {
         self.send_empty(Method::PUT, with_query(path(&["menu", "personal"])?, query)?, Some(body)).await
     }
 
     /// Put the main menu back as it was, for me or (an administrator) for everyone.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn reset_menu_personal(&self, query: &ResetMenuPersonalQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["menu", "personal"])?, query)?, None::<&()>).await
     }

@@ -884,7 +884,8 @@ impl Diag {
             limit: asked_limit + 1,
             session: session.clone(),
         };
-        let mut records = if a.history || session.is_some() {
+        // What came after a number is in memory: lines read back from a file have none.
+        let mut records = if a.after.is_none() && (a.history || session.is_some()) {
             let _turn = self.inner().search.try_acquire().map_err(|_| Error::Busy)?;
             setup.logger.flush();
             let dir = self.log_dir();

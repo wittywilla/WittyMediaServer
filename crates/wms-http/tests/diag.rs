@@ -86,9 +86,35 @@ async fn the_viewer_is_told_of_more_lines_and_what_a_failure_means() {
     assert!(page.more);
     assert_eq!(page.entries[0].explain.as_ref().unwrap().id, "disk-full");
     assert!(page.health.max_size > 0 && page.health.keep_days > 0);
-    // Following a session that has written nothing since stays quiet, and doesn't go to the files.
-    let asked = SearchLogEntriesQuery { session: Some("game-none".into()), after: Some(0), ..Default::default() };
-    assert!(owner.search_log_entries(&asked).await.unwrap().entries.is_empty());
+    // Following a session: only what it wrote since, and that at once.
+    tracing::warn!(target: "server", session = "game-follow", "viewer-follow one");
+    let first = SearchLogEntriesQuery { session: Some("game-follow".into()), ..Default::default() };
+    let page = owner.search_log_entries(&first).await.unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let next = SearchLogEntriesQuery { after: Some(page.newest), ..first };
+    assert!(owner.search_log_entries(&next).await.unwrap().entries.is_empty());
+    tracing::warn!(target: "server", session = "game-follow", "viewer-follow two");
+    let page = owner.search_log_entries(&next).await.unwrap();
+    assert_eq!(page.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(), ["viewer-follow two"]);
+}
+
+#[tokio::test]
+async fn a_module_option_shows_its_own_detail_only() {
+    let server = Server::start_diag().await;
+    let (owner, ..) = people(&server).await;
+    let _alone = support::LOG_LEVELS.write().await;
+    let set = async |topics: Vec<String>| {
+        let modules = Some(vec![LogModuleChange { id: "topic-module".into(), level: None, topics: Some(topics) }]);
+        owner.change_log_settings(&LogSettingsChange { modules, ..Default::default() }).await.unwrap();
+    };
+    set(vec!["calls".into()]).await;
+    tracing::debug!(target: "modules", module = "topic-module", topic = "calls", "option-test asked for");
+    tracing::debug!(target: "modules", module = "topic-module", topic = "other", "option-test of another kind");
+    tracing::debug!(target: "modules", module = "topic-module", "option-test of no kind");
+    let asked = SearchLogEntriesQuery { q: Some("option-test".into()), ..Default::default() };
+    let page = owner.search_log_entries(&asked).await.unwrap();
+    set(Vec::new()).await;
+    assert_eq!(page.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(), ["option-test asked for"]);
 }
 
 #[tokio::test]

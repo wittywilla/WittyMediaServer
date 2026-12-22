@@ -111,3 +111,10 @@
 .app-radios { display: grid; gap: var(--sp-3); }
 .app-radios label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: pointer; }
 .app-radios input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin: 0.1rem 0 0; accent-color: var(--accent); }
+
+/* One of a few, side by side. */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--bg-3); }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-3); border: 0; border-radius: calc(var(--r-md) - 3px); background: transparent; color: var(--fg-2); font-weight: 600; font-size: var(--text-sm); }
+.seg button:hover { color: var(--fg); background: var(--hover); }
+.seg button.active, .seg button.active:hover { background: var(--fg); color: var(--bg); }
+@media (forced-colors: active) { .seg button.active { outline: 2px solid CanvasText; } }

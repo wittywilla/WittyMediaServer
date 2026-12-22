@@ -144,9 +144,4 @@
   .lg-mod-top .select { width: 100%; min-width: 0; }
   .set-card-actions .lg-live { justify-content: space-between; }
 }
-/* The new web app does not load the old player styles that draw a segmented control, so its day chooser is drawn here. */
-.lg-days .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--bg-3); }
-.lg-days .seg button { min-height: 44px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: var(--fg-2); font-weight: 600; font-size: var(--text-sm); }
-.lg-days .seg button.active { background: var(--fg); color: var(--bg); }
 .lg-go .btn { max-width: 100%; white-space: normal; }
-@media (forced-colors: active) { .lg-days .seg button.active { outline: 2px solid CanvasText; } }

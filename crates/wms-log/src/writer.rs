@@ -58,6 +58,8 @@ pub type FreeSpace = fn(&Path) -> Option<u64>;
 
 pub(crate) enum Msg {
     Line(Date, String),
+    /// A line was left out: see whether the disk has room again.
+    Look,
     Flush(SyncSender<()>),
     Dir(PathBuf, SyncSender<Result<(), String>>),
     Stop,
@@ -185,9 +187,9 @@ impl State {
     }
 
     /// Looks at the disk now and then, while there is something to write.
-    fn look(&mut self) {
+    fn look(&mut self, every: Duration) {
         let Some(free) = self.free.get() else { return };
-        if self.looked.is_some_and(|t| t.elapsed() < DISK_EVERY) {
+        if self.looked.is_some_and(|t| t.elapsed() < every) {
             return;
         }
         self.looked = Some(Instant::now());
@@ -202,7 +204,7 @@ impl State {
     }
 
     fn put(&mut self, day: Date, line: String) {
-        self.look();
+        self.look(DISK_EVERY);
         if self.waiting.is_empty() {
             match self.write(day, &line) {
                 Ok(()) => return self.set_problem(None),
@@ -272,6 +274,9 @@ impl Writer {
         let quiet = h.low_disk && !important;
         if quiet {
             h.quieted += 1;
+            drop(h);
+            // Nothing else would look while only small lines come, and logging would stay quiet for good.
+            let _ = self.tx.try_send(Msg::Look);
         }
         quiet
     }
@@ -314,6 +319,7 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
         };
         match msg {
             Ok(Msg::Line(day, line)) => state.put(day, line),
+            Ok(Msg::Look) => state.look(DISK_EVERY),
             Ok(Msg::Dir(dir, ack)) => {
                 let _ = ack.send(state.move_to(dir));
             }
@@ -415,6 +421,18 @@ mod disk_tests {
         assert!(w.health.lock().expect("health").low_disk);
         assert!(w.quiet(false) && !w.quiet(true));
         assert_eq!(w.health.lock().expect("health").quieted, 1);
+        w.stop();
+    }
+
+    #[test]
+    fn room_again_is_noticed_without_a_warning_being_written() {
+        let dir = tempfile::tempdir().expect("dir");
+        let w = Writer::start(dir.path(), 16);
+        w.free.set(|_| Some(LOW_DISK)).expect("once");
+        w.health.lock().expect("health").low_disk = true;
+        assert!(w.quiet(false));
+        w.flush();
+        assert!(!w.quiet(false));
         w.stop();
     }
 }

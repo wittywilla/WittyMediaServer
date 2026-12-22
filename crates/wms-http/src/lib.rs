@@ -45,6 +45,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// The library and what it looks up online: the music and people operations answer 503 without it.
+    browse: Option<api::Browse>,
 }
 
 /// What a handler is told about the caller.
@@ -81,12 +83,27 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+            browse: None,
+        }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
         App { modules: Some(modules), ..self }
+    }
+
+    /// Answers for browsing music and people.
+    pub fn browse(self, library: wms_library::Library, online: wms_library::Online) -> App {
+        App { browse: Some(api::Browse { library, online }), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

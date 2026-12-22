@@ -1169,6 +1169,190 @@ export interface ModuleChange {
   grants: string[]
 }
 
+export type MusicAlbumSort = 'title' | 'artist' | 'year' | 'added' | 'played' | (string & {})
+
+export type MusicSongSort = 'title' | 'artist' | 'album' | 'year' | 'added' | 'runtime' | 'released' | 'random' | (string & {})
+
+export type MusicSongView = 'all' | 'liked' | 'mostPlayed' | 'recent' | 'added' | (string & {})
+
+export type MusicExtraKind = 'booklet' | 'text' | (string & {})
+
+export interface MusicSong {
+  id: string
+  libraryId: string
+  albumId?: string
+  artistId?: string
+  title: string
+  artist?: string
+  album?: string
+  albumArtist?: string
+  number?: number
+  disc?: number
+  year?: number
+  genres: string[]
+  runtimeMs?: number
+  addedAt: string
+  liked: boolean
+  playCount: number
+  /** Where this account stopped, when it did. */
+  positionMs?: number
+  pictures?: Pictures
+}
+
+export interface MusicAlbum {
+  id: string
+  libraryId: string
+  artistId?: string
+  title: string
+  artist?: string
+  year?: number
+  songs: number
+  runtimeMs: number
+  addedAt: string
+  pictures?: Pictures
+}
+
+export interface MusicArtist {
+  id: string
+  libraryId: string
+  name: string
+  albums: number
+  songs: number
+}
+
+export interface MusicSongPage {
+  items: MusicSong[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicAlbumPage {
+  items: MusicAlbum[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicArtistPage {
+  items: MusicArtist[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicHome {
+  hero: MusicAlbum[]
+  albums: MusicAlbum[]
+  artists: MusicArtist[]
+  songs: MusicSong[]
+  recent: MusicSong[]
+  albumCount: number
+  artistCount: number
+  songCount: number
+  likedCount: number
+}
+
+export interface MusicLikes {
+  ids: string[]
+}
+
+/** From Wikipedia, under CC BY-SA 4.0. */
+export interface MusicFacts {
+  title: string
+  bio: string
+  /** The article, to credit it with. */
+  url: string
+}
+
+export interface MusicArtistDetail {
+  artist: MusicArtist
+  albums: MusicAlbum[]
+  topSongs: MusicSong[]
+  songs: MusicSong[]
+  genres: string[]
+  facts?: MusicFacts
+  /** Whether facts are looked up online. */
+  online: boolean
+}
+
+export interface MusicExtra {
+  name: string
+  kind: MusicExtraKind
+  size: number
+}
+
+export interface MusicExtraList {
+  files: MusicExtra[]
+}
+
+export interface MusicExtraText {
+  text: string
+}
+
+/** What is not known is left out. */
+export interface MusicLoudness {
+  trackGainDb?: number
+  albumGainDb?: number
+  trackPeak?: number
+  albumPeak?: number
+}
+
+export interface MusicSongList {
+  items: MusicSong[]
+}
+
+export interface PeopleMatch {
+  id: string
+  name: string
+  hasPhoto: boolean
+  titles: number
+}
+
+export interface PeopleList {
+  items: PeopleMatch[]
+}
+
+export interface PersonCredit {
+  itemId: string
+  kind: ItemKind
+  title: string
+  year?: number
+  character?: string
+  job?: string
+  episodes: number
+  guest: boolean
+  pictures?: Pictures
+}
+
+export interface PersonPart {
+  /** acting, or a crew department. */
+  part: string
+  titles: PersonCredit[]
+}
+
+export interface PersonDetail {
+  id: string
+  name: string
+  sortName: string
+  hasPhoto: boolean
+  birthday?: string
+  deathday?: string
+  birthplace?: string
+  biography?: string
+  knownFor?: string
+  ids: PersonServiceId[]
+  filmography: PersonPart[]
+}
+
+export interface PersonServiceId {
+  service: string
+  id: string
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1442,6 +1626,8 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether what is known online about artists is looked up, which tells that service their names. Off unless turned on. */
+  musicInfoOnline: boolean
   /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
   updateCheck: boolean
   /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
@@ -1474,6 +1660,7 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  musicInfoOnline?: boolean
   updateCheck?: boolean
   /** auto, empty, or up to 16 encoder names with commas between them. */
   hwEncoders?: string
@@ -1975,6 +2162,83 @@ export interface ListItemsQuery {
   cursor?: string
 }
 
+/** What `listMusicAlbums` can be asked. */
+export interface ListMusicAlbumsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  /** Only this artist's. */
+  artist?: string
+  search?: string
+  genre?: string
+  /** title when left out. */
+  sort?: MusicAlbumSort
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listMusicArtists` can be asked. */
+export interface ListMusicArtistsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listMusicSongs` can be asked. */
+export interface ListMusicSongsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  album?: string
+  artist?: string
+  genre?: string
+  search?: string
+  /** all when left out. */
+  view?: MusicSongView
+  /** The view's own order, track order for an album or artist, newest first for podcasts, and by name otherwise. */
+  sort?: MusicSongSort
+  descending?: boolean
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `getMusicHome` can be asked. */
+export interface GetMusicHomeQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+}
+
+/** What `listLikedSongs` can be asked. */
+export interface ListLikedSongsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+}
+
+/** What `getSongExtra` can be asked. */
+export interface GetSongExtraQuery {
+  /** A name from listSongExtras. */
+  name: string
+}
+
+/** What `getSongRadio` can be asked. */
+export interface GetSongRadioQuery {
+  /** 50 when left out; kept between 2 and 200. */
+  limit?: number
+}
+
+/** What `searchPeople` can be asked. */
+export interface SearchPeopleQuery {
+  /** Fewer than two letters find nobody. */
+  search?: string
+  /** 20 when left out. */
+  limit?: number
+}
+
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
@@ -2319,6 +2583,75 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/** Albums, filtered and sorted. */
+export const listMusicAlbums = (http: Http, query?: ListMusicAlbumsQuery, options?: Options): Promise<MusicAlbumPage> => http.json('GET', `/music/albums${search(query)}`, undefined, options)
+
+/** Artists, by name. */
+export const listMusicArtists = (http: Http, query?: ListMusicArtistsQuery, options?: Options): Promise<MusicArtistPage> => http.json('GET', `/music/artists${search(query)}`, undefined, options)
+
+/** Songs of an album, an artist, a view or everything, a page at a time. */
+export const listMusicSongs = (http: Http, query?: ListMusicSongsQuery, options?: Options): Promise<MusicSongPage> => http.json('GET', `/music/songs${search(query)}`, undefined, options)
+
+/** The music front page: its shelves and counts. */
+export const getMusicHome = (http: Http, query?: GetMusicHomeQuery, options?: Options): Promise<MusicHome> => http.json('GET', `/music/home${search(query)}`, undefined, options)
+
+/** The ids of the songs this account likes, newest first. */
+export const listLikedSongs = (http: Http, query?: ListLikedSongsQuery, options?: Options): Promise<MusicLikes> => http.json('GET', `/music/likes${search(query)}`, undefined, options)
+
+/** Like a title. */
+export const likeItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('PUT', `/favourites/${segment(itemId)}`, undefined, options)
+
+/** Stop liking a title. */
+export const unlikeItem = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/favourites/${segment(itemId)}`, undefined, options)
+
+/** An artist's page. */
+export const getMusicArtist = (http: Http, artistId: string, options?: Options): Promise<MusicArtistDetail> => http.json('GET', `/music/artists/${segment(artistId)}`, undefined, options)
+
+/**
+ * An artist's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getMusicArtistPhotoPath = (artistId: string): string => `/music/artists/${segment(artistId)}/photo`
+
+/** An artist's picture. */
+export const getMusicArtistPhoto = (http: Http, artistId: string, options?: Options): Promise<Response> => http.raw('GET', getMusicArtistPhotoPath(artistId), undefined, options)
+
+/** Booklets and notes kept beside a song. */
+export const listSongExtras = (http: Http, songId: string, options?: Options): Promise<MusicExtraList> => http.json('GET', `/music/songs/${segment(songId)}/extras`, undefined, options)
+
+/**
+ * One of those files.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSongExtraPath = (songId: string, query: GetSongExtraQuery): string => `/music/songs/${segment(songId)}/extras/file${search(query)}`
+
+/** One of those files. */
+export const getSongExtra = (http: Http, songId: string, query: GetSongExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getSongExtraPath(songId, query), undefined, options)
+
+/** How to play a song at the same level as others. */
+export const getSongLoudness = (http: Http, songId: string, options?: Options): Promise<MusicLoudness> => http.json('GET', `/music/songs/${segment(songId)}/loudness`, undefined, options)
+
+/** A song and others like it. */
+export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)
+
+/** Find people in the cast and crew by name. */
+export const searchPeople = (http: Http, query?: SearchPeopleQuery, options?: Options): Promise<PeopleList> => http.json('GET', `/people${search(query)}`, undefined, options)
+
+/** A person and what they were in. */
+export const getPerson = (http: Http, personId: string, options?: Options): Promise<PersonDetail> => http.json('GET', `/people/${segment(personId)}`, undefined, options)
+
+/**
+ * A person's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPersonPhotoPath = (personId: string): string => `/people/${segment(personId)}/photo`
+
+/** A person's picture. */
+export const getPersonPhoto = (http: Http, personId: string, options?: Options): Promise<Response> => http.raw('GET', getPersonPhotoPath(personId), undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

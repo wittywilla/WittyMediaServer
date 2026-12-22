@@ -186,6 +186,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("people", LIBRARY),
     ("credits", LIBRARY),
     ("markers", LIBRARY),
+    // What was found online about artists.
+    ("artist_facts", LIBRARY),
     ("logos", LIBRARY),
     ("logo_state", LIBRARY),
     ("playlist_files", LIBRARY),
@@ -201,6 +203,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_items", LIBRARY),
     // What each account watched and looked for.
     ("progress", HISTORY),
+    ("favourites", HISTORY),
     ("play_log", HISTORY),
     ("item_stats", HISTORY),
     ("recent_searches", HISTORY),

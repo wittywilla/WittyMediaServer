@@ -1,0 +1,367 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /music/albums:
+    get:
+      operationId: listMusicAlbums
+      tags: [music]
+      summary: 'Albums, filtered and sorted.'
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library; every music library when left out.' }
+        - { name: artist, in: query, schema: { type: string }, description: 'Only this artist''s.' }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: genre, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { $ref: '#/components/schemas/MusicAlbumSort' }, description: 'title when left out.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: '100 when left out.' }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2000 }, description: 'The last page''s nextCursor.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicAlbumPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/artists:
+    get:
+      operationId: listMusicArtists
+      tags: [music]
+      summary: 'Artists, by name.'
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library; every music library when left out.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: '100 when left out.' }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2000 }, description: 'The last page''s nextCursor.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicArtistPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/songs:
+    get:
+      operationId: listMusicSongs
+      tags: [music]
+      summary: 'Songs of an album, an artist, a view or everything, a page at a time.'
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library; every music library when left out.' }
+        - { name: album, in: query, schema: { type: string } }
+        - { name: artist, in: query, schema: { type: string } }
+        - { name: genre, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: view, in: query, schema: { $ref: '#/components/schemas/MusicSongView' }, description: 'all when left out.' }
+        - { name: sort, in: query, schema: { $ref: '#/components/schemas/MusicSongSort' }, description: 'The view''s own order, track order for an album or artist, newest first for podcasts, and by name otherwise.' }
+        - { name: descending, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: '100 when left out.' }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2000 }, description: 'The last page''s nextCursor.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicSongPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/home:
+    get:
+      operationId: getMusicHome
+      tags: [music]
+      summary: 'The music front page: its shelves and counts.'
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library; every music library when left out.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicHome' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/likes:
+    get:
+      operationId: listLikedSongs
+      tags: [music]
+      summary: 'The ids of the songs this account likes, newest first.'
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library; every music library when left out.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLikes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /favourites/{itemId}:
+    put:
+      operationId: likeItem
+      tags: [music]
+      summary: 'Like a title.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: unlikeItem
+      tags: [music]
+      summary: 'Stop liking a title.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/artists/{artistId}:
+    get:
+      operationId: getMusicArtist
+      tags: [music]
+      summary: 'An artist''s page.'
+      description: 'What is known online about them is looked up the first time, when the owner has turned musicInfoOnline on.'
+      x-witty-auth: user
+      parameters:
+        - { name: artistId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicArtistDetail' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/artists/{artistId}/photo:
+    get:
+      operationId: getMusicArtistPhoto
+      tags: [music]
+      summary: 'An artist''s picture.'
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: artistId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/gif:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/songs/{songId}/extras:
+    get:
+      operationId: listSongExtras
+      tags: [music]
+      summary: 'Booklets and notes kept beside a song.'
+      x-witty-auth: user
+      parameters:
+        - { name: songId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicExtraList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/songs/{songId}/extras/file:
+    get:
+      operationId: getSongExtra
+      tags: [music]
+      summary: 'One of those files.'
+      description: 'A text file comes as JSON with its words in text; a booklet comes as the PDF itself, to show in the page.'
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: songId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 300 }, description: 'A name from listSongExtras.' }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/songs/{songId}/loudness:
+    get:
+      operationId: getSongLoudness
+      tags: [music]
+      summary: 'How to play a song at the same level as others.'
+      x-witty-auth: user
+      parameters:
+        - { name: songId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLoudness' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/songs/{songId}/radio:
+    get:
+      operationId: getSongRadio
+      tags: [music]
+      summary: 'A song and others like it.'
+      x-witty-auth: user
+      parameters:
+        - { name: songId, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 1000 }, description: '50 when left out; kept between 2 and 200.' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicSongList' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    MusicAlbumSort:
+      type: string
+      enum: [title, artist, year, added, played]
+    MusicSongSort:
+      type: string
+      enum: [title, artist, album, year, added, runtime, released, random]
+    MusicSongView:
+      type: string
+      enum: [all, liked, mostPlayed, recent, added]
+    MusicExtraKind:
+      type: string
+      enum: [booklet, text]
+    MusicSong:
+      type: object
+      required: [id, libraryId, title, genres, addedAt, liked, playCount]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        albumId: { type: string }
+        artistId: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        album: { type: string }
+        albumArtist: { type: string }
+        number: { type: integer, format: int32 }
+        disc: { type: integer, format: int32 }
+        year: { type: integer, format: int32 }
+        genres: { type: array, items: { type: string } }
+        runtimeMs: { type: integer, format: int64 }
+        addedAt: { type: string, format: date-time }
+        liked: { type: boolean }
+        playCount: { type: integer, format: int64 }
+        positionMs: { type: integer, format: int64, description: 'Where this account stopped, when it did.' }
+        pictures: { $ref: '#/components/schemas/Pictures' }
+    MusicAlbum:
+      type: object
+      required: [id, libraryId, title, songs, runtimeMs, addedAt]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        artistId: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        year: { type: integer, format: int32 }
+        songs: { type: integer, format: int64 }
+        runtimeMs: { type: integer, format: int64 }
+        addedAt: { type: string, format: date-time }
+        pictures: { $ref: '#/components/schemas/Pictures' }
+    MusicArtist:
+      type: object
+      required: [id, libraryId, name, albums, songs]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        name: { type: string }
+        albums: { type: integer, format: int64 }
+        songs: { type: integer, format: int64 }
+    MusicSongPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        total: { type: integer, format: int64, description: 'How many in all. Only on the first page.' }
+        nextCursor: { type: string, description: 'Left out on the last page.' }
+    MusicAlbumPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
+        total: { type: integer, format: int64, description: 'How many in all. Only on the first page.' }
+        nextCursor: { type: string, description: 'Left out on the last page.' }
+    MusicArtistPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MusicArtist' } }
+        total: { type: integer, format: int64, description: 'How many in all. Only on the first page.' }
+        nextCursor: { type: string, description: 'Left out on the last page.' }
+    MusicHome:
+      type: object
+      required: [hero, albums, artists, songs, recent, albumCount, artistCount, songCount, likedCount]
+      properties:
+        hero: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
+        albums: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
+        artists: { type: array, items: { $ref: '#/components/schemas/MusicArtist' } }
+        songs: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        recent: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        albumCount: { type: integer, format: int64 }
+        artistCount: { type: integer, format: int64 }
+        songCount: { type: integer, format: int64 }
+        likedCount: { type: integer, format: int64 }
+    MusicLikes:
+      type: object
+      required: [ids]
+      properties:
+        ids: { type: array, items: { type: string } }
+    MusicFacts:
+      type: object
+      description: 'From Wikipedia, under CC BY-SA 4.0.'
+      required: [title, bio, url]
+      properties:
+        title: { type: string }
+        bio: { type: string }
+        url: { type: string, description: 'The article, to credit it with.' }
+    MusicArtistDetail:
+      type: object
+      required: [artist, albums, topSongs, songs, genres, online]
+      properties:
+        artist: { $ref: '#/components/schemas/MusicArtist' }
+        albums: { type: array, items: { $ref: '#/components/schemas/MusicAlbum' } }
+        topSongs: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        songs: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }
+        genres: { type: array, items: { type: string } }
+        facts: { $ref: '#/components/schemas/MusicFacts' }
+        online: { type: boolean, description: 'Whether facts are looked up online.' }
+    MusicExtra:
+      type: object
+      required: [name, kind, size]
+      properties:
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/MusicExtraKind' }
+        size: { type: integer, format: int64 }
+    MusicExtraList:
+      type: object
+      required: [files]
+      properties:
+        files: { type: array, items: { $ref: '#/components/schemas/MusicExtra' } }
+    MusicExtraText:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+    MusicLoudness:
+      type: object
+      description: 'What is not known is left out.'
+      properties:
+        trackGainDb: { type: number }
+        albumGainDb: { type: number }
+        trackPeak: { type: number }
+        albumPeak: { type: number }
+    MusicSongList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MusicSong' } }

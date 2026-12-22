@@ -188,6 +188,7 @@ async fn start(
             None
         }
     };
+    let library_db = db.clone();
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -261,7 +262,15 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let library = wms_library::Library::start(library_db, core.clone()).await?;
+    let online = wms_library::Online::new(
+        std::sync::Arc::new(wms_metadata::HttpFetch::new("WittyMediaServer").map_err(std::io::Error::other)?),
+        wms_pictures::ImageCache::new(config.data_dir.join("metadata").join("images")),
+    );
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .browse(library, online);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }

@@ -5,17 +5,27 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod artist_facts;
+mod browse_music;
 mod items;
 mod logos;
 mod modules;
+mod music_files;
+mod people;
 mod progress;
 mod search;
 
 use std::time::SystemTime;
 
+pub use artist_facts::{ArtistFacts, Online};
+pub use browse_music::{
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, Home, Listing, Song, SongQuery, SongSort, SongView,
+};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use logos::LogoRows;
 pub use modules::ItemModules;
+pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData};
+pub use people::{CreditGroup, FoundPerson, Person, PersonPage, PersonTitle};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use search::fts_query;
 use wms_core::Core;
@@ -75,6 +85,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0020_browse.sql"),
 ];
 
 /// Seconds since 1970.

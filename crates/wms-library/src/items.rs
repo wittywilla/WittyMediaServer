@@ -217,11 +217,11 @@ fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
 
 /// The rows a list reads: a title, what holds it and what holds that. A tree is at most three deep (show, season,
 /// episode; artist, album, track).
-const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
+pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
 
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
-const LIMIT_COLUMNS: Columns<'static> = Columns {
+pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {
     item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
@@ -237,7 +237,7 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
-fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
+pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     let clause = viewer.limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }

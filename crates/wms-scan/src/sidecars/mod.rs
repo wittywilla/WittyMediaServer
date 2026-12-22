@@ -11,6 +11,7 @@ pub mod clean;
 pub mod forget;
 pub mod health;
 pub mod json;
+pub mod loudness;
 pub mod nfo;
 pub mod nfo_write;
 pub mod people;

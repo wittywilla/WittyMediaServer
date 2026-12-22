@@ -279,7 +279,7 @@ fn le32(b: &[u8], at: usize) -> Option<u64> {
 }
 
 /// The manifest's bytes out of a ZIP archive, within the limits.
-fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
+pub(super) fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
     let tail_from = data.len().saturating_sub(22 + 65_535);
     let eocd = (tail_from..data.len().saturating_sub(21))
         .rev()

@@ -16,13 +16,41 @@ mod fs;
 mod items;
 mod libraries;
 mod modules;
+mod music_browse;
 mod name;
+mod people;
 mod playback;
 mod screens;
 mod server;
 mod settings;
 mod tasks;
 mod update;
+
+/// The library and what it looks up online, for the music and people operations.
+#[derive(Debug, Clone)]
+pub(crate) struct Browse {
+    pub library: wms_library::Library,
+    pub online: wms_library::Online,
+}
+
+/// An error from the library, as the contract says it.
+fn library_problem(error: wms_library::Error) -> Problem {
+    let words = error.to_string();
+    match error {
+        wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Invalid { field, .. } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(words)
+                .field(&format!("/{field}"))
+        }
+        wms_library::Error::Database(_) | wms_library::Error::Db(_) => Problem::internal(&words),
+    }
+}
+
+/// An id that may be left out. One that isn't a number leads nowhere.
+fn optional_number(id: Option<&str>) -> Result<Option<i64>, Problem> {
+    id.map(number).transpose()
+}
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

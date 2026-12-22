@@ -5231,6 +5231,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-release"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "clap",
+ "ed25519-dalek",
+ "flate2",
+ "getrandom 0.4.4",
+ "jiff",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "wms-update",
+ "zip",
+]
+
+[[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"

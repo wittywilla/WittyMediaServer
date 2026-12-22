@@ -420,6 +420,10 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
     if !protected {
         sanitize_unproven(c, said)?;
     }
+    if !protected && names(c, "table", "main")?.iter().any(|t| t == "module_settings") {
+        // The same for a module's secrets.
+        c.execute("DELETE FROM module_settings WHERE secret = 1", [])?;
+    }
     clean_text(c, "libraries", "name", 200)?;
     clean_text(c, "accounts", "name", 200)?;
     clean_text(c, "accounts", "display_name", 200)?;

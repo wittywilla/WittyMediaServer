@@ -250,6 +250,9 @@ pub struct Spec {
     pub hold_last_frame: bool,
     /// The player's playback rate when it asked for the stream; 0 means 1x.
     pub rate: f64,
+    /// The stream is a stretch of a longer input that starts this many seconds into it, and FFmpeg stops at
+    /// `duration`. None plays the input from its start.
+    pub stretch: Option<f64>,
 }
 
 impl Spec {
@@ -287,6 +290,7 @@ impl Spec {
             group: None,
             hold_last_frame: false,
             rate: 0.0,
+            stretch: None,
         }
     }
 

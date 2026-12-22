@@ -5620,6 +5620,7 @@ dependencies = [
  "axum",
  "jiff",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
@@ -5634,7 +5635,12 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "wms-core",
  "wms-db",
+ "wms-guard",
+ "wms-media",
+ "wms-notify",
+ "wms-play",
  "zip",
 ]
 

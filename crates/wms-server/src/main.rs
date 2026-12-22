@@ -191,6 +191,13 @@ async fn start(
         }
     };
     let core = Core::new(db.clone()).await?;
+    if let Some(m) = &modules {
+        let m = m.clone();
+        core.listen(move |h| {
+            let (kind, data) = module_event(h);
+            m.publish(kind, data);
+        });
+    }
     let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -268,6 +275,7 @@ async fn start(
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    let happens = library.events();
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups);
@@ -298,6 +306,7 @@ async fn start(
     if let Some(diag) = diag {
         app = app.diag(diag);
     }
+    let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
     let stop = async move {
@@ -308,6 +317,9 @@ async fn start(
     wms_http::serve(listener, app.router(), stop).await;
     scanning.abort();
     converting.abort();
+    if let Some(telling) = telling {
+        telling.abort();
+    }
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;
@@ -351,6 +363,54 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     match heard.await {
         Ok(reason) => reason,
         Err(_) => std::future::pending().await,
+    }
+}
+
+/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
+fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
+    use wms_core::Happened;
+    match h {
+        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
+        Happened::LibraryRemoved { id, kind } => {
+            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
+        }
+        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
+    }
+}
+
+/// Passes on to the modules what happens in the libraries and what people start and stop playing, as Module API 7's
+/// events. Falling behind misses some, and never holds up a scan or a player.
+async fn tell_modules(
+    modules: wms_modules::Modules,
+    mut library: tokio::sync::broadcast::Receiver<std::sync::Arc<wms_library::LibraryEvent>>,
+    mut playing: tokio::sync::broadcast::Receiver<wms_http::PlaybackEvent>,
+) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        let missed = tokio::select! {
+            event = library.recv() => match event {
+                Ok(event) => {
+                    for (kind, data) in event.for_modules() {
+                        modules.publish(kind, data);
+                    }
+                    continue;
+                }
+                Err(error) => error,
+            },
+            event = playing.recv() => match event {
+                Ok(event) => {
+                    let kind = if event.started { "playback.started" } else { "playback.stopped" };
+                    let data = serde_json::json!({ "item": event.item.to_string(), "user": event.user });
+                    modules.publish(kind, data);
+                    continue;
+                }
+                Err(error) => error,
+            },
+        };
+        match missed {
+            RecvError::Lagged(missed) => tracing::warn!(missed, "modules missed some events"),
+            RecvError::Closed => return,
+        }
     }
 }
 

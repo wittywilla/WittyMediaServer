@@ -592,6 +592,10 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "accounts") {
         c.execute("UPDATE accounts SET totp_secret = NULL, totp_on = 0, totp_last = 0, recovery_codes = NULL", [])?;
     }
+    // A module's secrets are its API keys and passwords: an administrator enters them again.
+    if tables.iter().any(|t| t == "module_settings") {
+        c.execute("DELETE FROM module_settings WHERE secret = 1", [])?;
+    }
     // A webhook's address is often its password (the token is in the path), and its secret signs for this server. The
     // email address stays: it is only where the notes go.
     if tables.iter().any(|t| t == "notify_channels") {

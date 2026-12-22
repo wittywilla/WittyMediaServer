@@ -6,7 +6,10 @@
 //! A catalogue is kept as it arrived, with its signature, in `<data>/module-stores/<id>`, and is read and checked
 //! again whenever it's asked for, so nothing about a store stays in memory and a changed file is never believed.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 use jiff::Timestamp;
@@ -20,7 +23,7 @@ use witty_hostkit::{
 use crate::{
     Error, Modules,
     fetch::{Reach, address},
-    manage::{Actor, note},
+    manage::{Actor, blocking, note},
     said,
 };
 
@@ -226,7 +229,7 @@ impl Modules {
             note(tx, "", "store-removed", None, &by, Some(&store.url))
         });
         write.await?;
-        gone(&self.store_folder(id))
+        cleared(self.store_folder(id)).await
     }
 
     /// Looks at a store now. Why it failed, when it does, is kept with the store.
@@ -349,12 +352,30 @@ fn both(file: &Path) -> Result<Option<Signed>, Error> {
     }
 }
 
-/// Removes a folder, if it's there.
+/// How long Windows gets to let go of a folder that a program ended in.
+const LET_GO: Duration = Duration::from_secs(3);
+
+/// Whether something still has the file open. Only Windows minds, and for a moment after a program ended too.
+fn held(e: &std::io::Error) -> bool {
+    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION and ERROR_DIR_NOT_EMPTY
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 145))
+}
+
+/// Removes a folder, if it's there. It can wait, so it isn't for the async runtime's own threads: see [`cleared`].
 pub(crate) fn gone(folder: &Path) -> Result<(), Error> {
-    match std::fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
+    let since = Instant::now();
+    loop {
+        match std::fs::remove_dir_all(folder) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if held(&e) && since.elapsed() < LET_GO => std::thread::sleep(Duration::from_millis(50)),
+            other => return Ok(other?),
+        }
     }
+}
+
+/// Removes a folder, if it's there, without holding anything else up.
+pub(crate) async fn cleared(folder: PathBuf) -> Result<(), Error> {
+    blocking(move || gone(&folder)).await
 }
 
 /// The name an administrator gave a kind of library, when there is one.

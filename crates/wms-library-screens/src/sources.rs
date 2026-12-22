@@ -41,6 +41,9 @@ pub(crate) const TYPES: &[&str] = &[
     "artists",
     "songs",
     "games",
+    "playlists",
+    "musicVideos",
+    "brands",
     "continuePlaying",
     "credits",
     "filmography",
@@ -298,8 +301,10 @@ impl LibrarySources {
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
             "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
-            "server.musicPlaylists" => Box::pin(self.music_playlists(ask, req)),
-            "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
+            // The server's own pages still ask by their names for these two.
+            "playlists" | "server.musicPlaylists" => Box::pin(self.playlists(ask, req)),
+            "musicVideos" | "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
+            "brands" => Box::pin(self.brands(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
             "markers" => Box::pin(self.markers(ask, req)),
@@ -393,9 +398,40 @@ impl LibrarySources {
         })
     }
 
+    /// Every collection the viewer can see; with a library, its film series and those that hold something of it that
+    /// they may see.
     async fn collections(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
-        let all = list.iter().filter(|c| c.system.is_none()).map(collection_card).collect();
+        if number(&req.source, "library").is_none() {
+            let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
+            let all = list.iter().filter(|c| c.system.is_none()).map(collection_card).collect();
+            return Ok(cut(all, &req));
+        }
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let mut all: Vec<ws::Item> = shelves
+            .collections
+            .into_iter()
+            .filter(|c| c.collection.is_none())
+            .enumerate()
+            .map(|(n, c)| ws::Item {
+                id: format!("series-{n}"),
+                kind: "collection".into(),
+                count: c.count,
+                icon: "collection".into(),
+                route: format!("/library/{library}?series={}", encode(&c.name)),
+                images: c
+                    .picture
+                    .map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")))
+                    .into_iter()
+                    .collect(),
+                title: c.name,
+                ..ws::Item::default()
+            })
+            .collect();
+        let lists = self.library.collections_of(&ask.viewer, library).await.map_err(failed)?;
+        all.extend(lists.iter().map(collection_card));
         Ok(cut(all, &req))
     }
 
@@ -673,41 +709,6 @@ impl LibrarySources {
             _ => Vec::new(),
         };
         Ok(cut(all, &req))
-    }
-
-    /// The lists with music of a library in them, by name, narrowed to those whose name has the words searched for.
-    async fn music_playlists(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let all = merged(&req.source, &req.filter);
-        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
-        let words = all.text("search").trim().to_lowercase();
-        let lists = self.library.music_playlists(&ask.viewer, library).await.map_err(failed)?;
-        let found =
-            lists.iter().filter(|c| c.name.to_lowercase().contains(&words)).map(collection_card).collect::<Vec<_>>();
-        Ok(cut(found, &req))
-    }
-
-    /// The videos of every music-video library the viewer has, by artist or newest first.
-    async fn music_videos(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let all = merged(&req.source, &req.filter);
-        let of_videos = wms_core::LibraryKind::MusicVideos;
-        let kinds = self.shown(ask).library_kinds().await;
-        let mut libraries: Vec<i64> = kinds.into_iter().filter(|(_, k)| *k == of_videos).map(|(id, _)| id).collect();
-        // With none named, a browse would look everywhere.
-        if libraries.is_empty() {
-            return Ok(ws::SourceResult::default());
-        }
-        libraries.sort_unstable();
-        let mut query = Browse {
-            libraries,
-            kinds: kinds_for(of_videos),
-            sort: sort_of(all.text_or("sort", "artist")),
-            descending: all.flag("desc", false),
-            offset: req.offset,
-            limit: want(&req),
-            ..Browse::default()
-        };
-        query.search = Some(all.text("search").to_owned()).filter(|t| !t.is_empty());
-        self.browsed(ask, query, &req).await
     }
 
     async fn books(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {

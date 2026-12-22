@@ -885,6 +885,35 @@ impl wms_library_screens::Scanning for Scans {
     }
 }
 
+/// The logos the server keeps and whether it can take stills, for the pages.
+pub struct PageArt(pub Arc<Scan>);
+
+impl std::fmt::Debug for PageArt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PageArt")
+    }
+}
+
+impl wms_library_screens::Art for PageArt {
+    fn stills(&self) -> bool {
+        self.0.ffmpeg().is_some()
+    }
+
+    fn logos<'a>(
+        &'a self,
+        kind: &'static str,
+        names: Vec<String>,
+    ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async move {
+            let Some(service) = self.0.shared.logos.get() else { return Default::default() };
+            let refs: Vec<_> =
+                names.into_iter().map(|name| wms_pictures::logos::LogoRef { kind: kind.to_owned(), name }).collect();
+            let Ok(found) = service.lookup(&refs, false).await else { return Default::default() };
+            found.into_iter().filter(|g| g.has).map(|g| (g.name, format!("/api/v2/logos/{}/image", g.id))).collect()
+        })
+    }
+}
+
 /// Where a title can be watched, asked of the metadata services through the scan's way out.
 pub struct WatchOffers(pub Arc<Scan>);
 

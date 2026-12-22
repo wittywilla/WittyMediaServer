@@ -6,6 +6,7 @@ name: msi-upgrade
 
 on:
   pull_request:
+    branches-ignore: [rust-server-0.10]
     paths:
       - packaging/windows/**
       - .github/workflows/msi-upgrade.yml

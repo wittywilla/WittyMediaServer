@@ -3,20 +3,7 @@
 # end, which fail, which are pending, and who owns each failure.
 name: e2e
 on:
-  push:
-    branches: [rust-server-0.10]
-  pull_request:
-    branches: [rust-server-0.10]
-    paths:
-      - "api/**"
-      - "crates/**"
-      - "web/**"
-      - "scripts/e2e/**"
-      - ".github/actions/**"
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - .github/workflows/e2e.yml
+  # By hand only while the rewrite is being built: the owner turned the automatic runs off on 2026-12-22.
   workflow_dispatch:
 
 permissions:

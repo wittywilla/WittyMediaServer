@@ -6,6 +6,7 @@ on:
   push:
     branches: [v0.8.0-alpha, master, main, 'v0.*']
   pull_request:
+    branches-ignore: [rust-server-0.10]
   workflow_dispatch:
 
 # Every job asks for only what it needs.

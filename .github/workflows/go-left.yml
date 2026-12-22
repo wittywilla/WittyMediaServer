@@ -6,9 +6,10 @@
 name: go-left
 on:
   push:
-    branches: [testing, nightly, alpha, rust-server-0.10]
+    branches: [testing, nightly, alpha]
     tags: ["v*"]
   pull_request:
+    branches-ignore: [rust-server-0.10]
   workflow_dispatch:
 
 permissions:

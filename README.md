@@ -196,7 +196,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 | | |
 |---|---|
 | [Metadata](docs/METADATA.md) · [Fixing wrong details](docs/FIXING-METADATA.md) · [The metadata folder](docs/METADATA-FOLDER.md) | Posters, plots and wrong matches |
-| [Live transcoding](docs/TRANSCODING.md) · [Library transcoding](docs/LIBRARY-TRANSCODING.md) · [Using the transcode manager](docs/TRANSCODE-MANAGER.md) | Converting video |
+| [Live transcoding](docs/TRANSCODING.md) · [Library transcoding](docs/LIBRARY-TRANSCODING.md) · [Using Tdarr](docs/TDARR.md) | Converting video |
 | [Modules and the store](docs/MODULE-STORE.md) | Adding, updating and trusting modules |
 | [Remote access](docs/REMOTE.md) | Watching away from home, safely |
 | [Backup and restore](docs/BACKUP.md) · [Repair](docs/REPAIR.md) · [WittyDiagnoser](docs/DIAGNOSER.md) | Keeping it healthy |

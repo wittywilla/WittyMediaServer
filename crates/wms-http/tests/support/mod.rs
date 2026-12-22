@@ -39,6 +39,36 @@ pub struct Server {
     /// The server's database.
     pub db: Db,
     _folder: TempDir,
+    /// Its turn among the servers that run FFmpeg, kept until the test ends.
+    _turn: Option<Turn>,
+}
+
+/// How many test servers may run FFmpeg at once. Windows starts each FFmpeg slowly, and a machine that is busy with
+/// other work then runs past the waits of tests that all convert at the same time.
+const TURNS: usize = if cfg!(windows) { 1 } else { 8 };
+
+static TURN: (std::sync::Mutex<usize>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
+
+/// One server's turn to run FFmpeg: given back when it is dropped.
+struct Turn;
+
+impl Turn {
+    /// Waits for a turn. Each test has a thread of its own, so waiting here holds up nothing else.
+    fn take() -> Turn {
+        let mut busy = TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *busy >= TURNS {
+            busy = TURN.1.wait(busy).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *busy += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) -= 1;
+        TURN.1.notify_one();
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -237,6 +267,7 @@ impl Server {
             locate,
             providers,
         } = opts;
+        let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
@@ -321,7 +352,18 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, modules, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server {
+            address,
+            app,
+            core,
+            modules,
+            library,
+            network,
+            data: folder.path().to_path_buf(),
+            db,
+            _folder: folder,
+            _turn: turn,
+        }
     }
 
     /// The image cache the server keeps pictures in.

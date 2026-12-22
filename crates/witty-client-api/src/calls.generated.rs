@@ -633,6 +633,106 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["libraries", library_id])?, None::<&()>).await
     }
 
+    /// What converting a library's files can do on this server.
+    pub async fn get_conversion_options(&self) -> Result<ConversionOptions, Error> {
+        self.send(Method::GET, path(&["libtranscode", "options"])?, None::<&()>).await
+    }
+
+    /// How conversions run on this server.
+    pub async fn get_conversion_settings(&self) -> Result<ConversionSettings, Error> {
+        self.send(Method::GET, path(&["libtranscode", "settings"])?, None::<&()>).await
+    }
+
+    /// Change how conversions run on this server.
+    pub async fn set_conversion_settings(&self, body: &ConversionSettingsChange) -> Result<ConversionSettings, Error> {
+        self.send(Method::PUT, path(&["libtranscode", "settings"])?, Some(body)).await
+    }
+
+    /// The libraries that hold video files to convert, with what each one's files should become.
+    pub async fn list_conversion_libraries(&self) -> Result<ConversionLibraries, Error> {
+        self.send(Method::GET, path(&["libtranscode", "libraries"])?, None::<&()>).await
+    }
+
+    /// Say what a library's files should become.
+    pub async fn set_conversion_rule(
+        &self,
+        library_id: &str,
+        body: &ConversionRule,
+    ) -> Result<ConversionLibrary, Error> {
+        self.send(Method::PUT, path(&["libtranscode", "libraries", library_id])?, Some(body)).await
+    }
+
+    /// A library's titles with a file, to choose one from.
+    pub async fn list_conversion_items(
+        &self,
+        library_id: &str,
+        query: &ListConversionItemsQuery,
+    ) -> Result<ConversionItems, Error> {
+        self.send(
+            Method::GET,
+            with_query(path(&["libtranscode", "libraries", library_id, "items"])?, query)?,
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// What converting would do to one title, without changing anything.
+    pub async fn preview_conversion(&self, library_id: &str, body: &ConversionTry) -> Result<ConversionPreview, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "preview"])?, Some(body)).await
+    }
+
+    /// Convert twenty seconds from the middle of a title and measure it.
+    pub async fn sample_conversion(&self, library_id: &str, body: &ConversionTry) -> Result<ConversionSample, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "sample"])?, Some(body)).await
+    }
+
+    /// Convert a library's files, or only look at what would happen.
+    pub async fn start_conversion(&self, library_id: &str, body: &ConversionStart) -> Result<ConversionStarted, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "runs"])?, Some(body)).await
+    }
+
+    /// The 30 newest conversions.
+    pub async fn list_conversion_runs(&self, query: &ListConversionRunsQuery) -> Result<ConversionRuns, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "runs"])?, query)?, None::<&()>).await
+    }
+
+    /// One conversion.
+    pub async fn get_conversion_run(&self, run_id: &str) -> Result<ConversionRun, Error> {
+        self.send(Method::GET, path(&["libtranscode", "runs", run_id])?, None::<&()>).await
+    }
+
+    /// The files of a conversion: those being worked on first, then those that failed.
+    pub async fn list_conversion_files(
+        &self,
+        run_id: &str,
+        query: &ListConversionFilesQuery,
+    ) -> Result<ConversionFiles, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "runs", run_id, "files"])?, query)?, None::<&()>).await
+    }
+
+    /// The originals that were kept, and the converted copies that wait beside theirs.
+    pub async fn list_conversion_leftovers(
+        &self,
+        query: &ListConversionLeftoversQuery,
+    ) -> Result<ConversionLeftovers, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "leftovers"])?, query)?, None::<&()>).await
+    }
+
+    /// Put the original of a converted file back.
+    pub async fn undo_conversion(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
+    }
+
+    /// Use the converted copy in place of the original it lies beside.
+    pub async fn use_converted_copy(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
+    }
+
+    /// Delete the original a conversion kept, or the copy that waits beside its original.
+    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
+    }
+
     /// Whether streaming listings are on, for which region, and which services list titles here.
     pub async fn get_listings(&self) -> Result<ListingStatus, Error> {
         self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await

@@ -227,7 +227,7 @@ impl App {
             output: block.rule.output,
             dry: body.dry,
             auto: false,
-            by: caller.viewer()?.account.display_name.clone(),
+            by: caller.viewer().map(|v| v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()))?,
         };
         if body.dry {
             // A recipe can be tried out before it is saved.

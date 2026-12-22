@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import '../../../pages/settings/logs/logs.css'
+import '../../shared/settings/logs/logs.css'
 import { date, num, t, tn } from '../../../i18n'
 import { IconCheck } from '../../../icons'
 import { Button, LinkButton } from '../../../ui/Button'

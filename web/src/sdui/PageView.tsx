@@ -18,7 +18,7 @@ import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
 import { t, tn, said, tx, bidi } from '../i18n'
 import { setWords } from './words'
-import { useInSettings } from '../pages/settings/open'
+import { useInSettings } from '../app/shared/settings/open'
 import './sdui.css'
 import './play.css'
 

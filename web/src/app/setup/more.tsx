@@ -20,7 +20,7 @@ import { TwoStep } from '../settings/YourAccount'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import '../appearance/appearance.css'
-import '../../pages/settings/settings.css'
+import '../shared/settings/settings.css'
 
 // The smaller steps of setup. Each one can be passed by, and all of it is in Settings afterwards.
 

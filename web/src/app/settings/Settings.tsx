@@ -2,8 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { Suspense, useId, useMemo, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import '../../pages/settings/settings.css'
-import '../../pages/settings/menu/menu.css'
+import '../shared/settings/settings.css'
+import '../shared/settings/menu/menu.css'
 import './shell.css'
 import { t, tx } from '../../i18n'
 import * as icons from '../../icons'

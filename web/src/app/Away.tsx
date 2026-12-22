@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { Link } from 'react-router-dom'
-import '../pages/settings/settings.css'
+import './shared/settings/settings.css'
 import { t } from '../i18n'
 import { LinkButton } from '../ui/Button'
 import { Approve, Invite } from './settings/YourAccount'

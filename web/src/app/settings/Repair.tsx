@@ -2,9 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import '../../pages/settings/repair.css'
+import '../shared/settings/repair.css'
 import { date, t, tn } from '../../i18n'
-import FindingCard from '../../pages/settings/FindingCard'
+import FindingCard from '../shared/settings/FindingCard'
 import { Button } from '../../ui/Button'
 import { Tabs } from '../../ui/Choice'
 import { Field, Input } from '../../ui/Field'

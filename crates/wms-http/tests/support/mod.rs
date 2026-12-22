@@ -143,7 +143,14 @@ impl Server {
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
+        // Nothing is asked of the internet: every address answers that there's nothing there.
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        let online = wms_library::Online::new(
+            std::sync::Arc::new(wms_metadata::FixtureFetch::new()),
+            wms_pictures::ImageCache::new(folder.path().join("images")),
+        );
         let mut app = App::new(core.clone(), "test".into(), network.clone())
+            .browse(library, online)
             .setup_from_home(setup_from_home)
             .backup(backups)
             .modules(modules);

@@ -151,3 +151,35 @@
 .pb-tile-check svg { inline-size: 1.125rem; block-size: 1.125rem; fill: currentColor; }
 .pb-picker-close { min-inline-size: 8rem; }
 @media (max-width: 32rem) { .pb-picker-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); } }
+
+/* ---- the phone and tablet bar (bar/SimpleChrome.tsx): the same top and timeline, −10, play and +30 large over the
+   middle of the picture, and Options and full screen under the timeline. Every target is 2.75rem (44px) or more. */
+.pbs .pb-ibtn { inline-size: 2.75rem; block-size: 2.75rem; }
+.pbs .pb-chip { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
+.pbs .pb-seek { block-size: 2.75rem; }
+/* Only the three buttons take a press: beside them a tap falls through to the picture. */
+.pb > .pbs-mid { position: absolute; inset-inline: 0; inset-block-start: 50%; translate: 0 -50%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-6); padding-inline: var(--sp-4); pointer-events: none; }
+.pbs-mid > button { pointer-events: auto; }
+.pb-hidden .pbs-mid > button { pointer-events: none; }
+.pbs-step, .pbs-play { display: inline-grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--pb-line); border-radius: var(--r-full); background: var(--pb-chip); color: var(--on-image); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--dur-2), transform var(--dur-1); }
+.pbs-step { min-inline-size: 3.5rem; min-block-size: 3.5rem; padding-inline: var(--sp-2); font-size: var(--text-md); }
+.pbs-play { inline-size: 4.5rem; block-size: 4.5rem; border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.pbs-play svg { inline-size: 2.25rem; block-size: 2.25rem; fill: currentColor; }
+.pbs-step:active:not([disabled]), .pbs-play:active:not([disabled]) { transform: scale(.94); }
+.pbs-step[disabled], .pbs-play[disabled] { cursor: default; opacity: .5; }
+.pbs :is(.pbs-step, .pbs-play):focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: var(--focus-offset-keys, 2px); }
+.pbs-row-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); }
+.pbs-end { display: flex; align-items: center; gap: var(--sp-1); margin-inline-start: auto; }
+/* Options: a list of rows in the app's sheet, in the look's own colours. */
+.pbs-rows { display: grid; padding: var(--sp-2); }
+.pbs-row { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 3rem; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
+.pbs-row:hover:not([disabled]), .pbs-row[aria-current="true"] { background: var(--bg-4); }
+.pbs-row[disabled] { cursor: default; opacity: .5; }
+.pbs-row:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: -3px; }
+.pbs-row-icon { display: inline-grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; flex: none; }
+.pbs-row-icon svg { inline-size: 1.25rem; block-size: 1.25rem; fill: currentColor; }
+.pbs-row-label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.pbs-row-value { max-inline-size: 45%; color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; text-align: end; }
+.pbs-pick { flex-wrap: wrap; }
+.pbs-pick select { min-block-size: 2.75rem; max-inline-size: 100%; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .pbs-step, .pbs-play { transition: none; } .pbs-step:active:not([disabled]), .pbs-play:active:not([disabled]) { transform: none; } }

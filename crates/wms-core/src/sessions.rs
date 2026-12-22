@@ -40,6 +40,8 @@ pub struct Viewer {
     pub limits: Limits,
     /// Until when this session may do things that can't be undone without the password again.
     pub(crate) confirmed_until: i64,
+    /// Where what they are refused is written down.
+    pub(crate) refusals: crate::activity::Refusals,
 }
 
 impl Viewer {
@@ -50,7 +52,11 @@ impl Viewer {
 
     /// Whether their limits let them do something; refused with words to show when not.
     pub fn may(&self, feature: crate::Feature) -> Result<(), Error> {
-        if self.limits.can(feature) { Ok(()) } else { Err(Error::FeatureOff(feature)) }
+        if self.limits.can(feature) {
+            return Ok(());
+        }
+        self.was_refused(crate::Refused::Feature(feature));
+        Err(Error::FeatureOff(feature))
     }
 }
 
@@ -253,7 +259,7 @@ impl Core {
         which: &'static str,
         value: impl wms_db::rusqlite::ToSql + Send + 'static,
     ) -> Result<Option<Viewer>, Error> {
-        let now = now();
+        let (now, refusals) = (now(), crate::activity::Refusals::new(self));
         let read = self.inner.db.read(move |c| {
             let sql = format!(
                 "SELECT {}, a.limits, s.id, s.last_seen_at, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
@@ -268,7 +274,7 @@ impl Core {
             });
             let Some((account, limits, session, seen, confirmed_until)) = row.optional()? else { return Ok(None) };
             let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until }, seen)))
+            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, refusals }, seen)))
         });
         let Some((viewer, seen)) = read.await? else { return Ok(None) };
         if now - seen >= SEEN_EVERY {

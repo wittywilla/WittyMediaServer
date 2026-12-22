@@ -41,6 +41,9 @@ pub enum Error {
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+    /// The server's rules couldn't do their part.
+    #[error(transparent)]
+    Core(#[from] wms_core::Error),
 }
 
 impl Error {
@@ -53,7 +56,6 @@ impl Error {
 #[derive(Debug, Clone)]
 pub struct Library {
     db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
     core: Core,
 }
 

@@ -3,13 +3,16 @@
 
 //! Where each account got to, and what it has watched.
 
-use wms_core::Viewer;
+use wms_core::{Core, Viewer, Watching};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Error, Library, items};
 
 /// Past this share of a title, it counts as watched (0.9's rule).
 pub const WATCHED_SHARE: f64 = 0.92;
+
+/// The most that playing on between two saves counts as time watched: devices save every 10 seconds.
+const MOST_BETWEEN_MS: i64 = 120_000;
 
 /// A start less than this far in begins from the start instead (LIB2-017).
 pub const RESUME_FLOOR_MS: i64 = 60_000;
@@ -61,7 +64,14 @@ pub struct ProgressInput {
     pub watched: Option<bool>,
 }
 
-fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, now: i64) -> Result<Progress, Error> {
+fn write(
+    tx: &Connection,
+    core: &Core,
+    viewer: &Viewer,
+    item_id: i64,
+    input: ProgressInput,
+    now: i64,
+) -> Result<Progress, Error> {
     let item = items::get(tx, viewer, item_id)?;
     if !item.kind.playable() {
         // A show or an album is marked by marking what it holds.
@@ -77,7 +87,7 @@ fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, n
         for child in children.into_iter().skip(1) {
             let child_item = items::get(tx, viewer, child);
             if matches!(child_item, Ok(ref c) if c.kind.playable()) {
-                write(tx, viewer, child, ProgressInput { position_ms: 0, watched: Some(watched) }, now)?;
+                write(tx, core, viewer, child, ProgressInput { position_ms: 0, watched: Some(watched) }, now)?;
             }
         }
         return Ok(Progress { position_ms: 0, watched, play_count: 0, updated_at: now });
@@ -97,6 +107,14 @@ fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, n
            updated_at = excluded.updated_at",
         params![viewer.account.id, item.id, position, item.runtime_ms, watched, play_count, now],
     )?;
+    // Playing on from the last place is time watched. A jump, or a mark made by hand, isn't.
+    if input.watched.is_none() {
+        let from = before.map_or(0, |b| b.position_ms);
+        let ms = (input.position_ms.max(0) - from).max(0);
+        let show = items::show_title(tx, item.id)?;
+        let ms = if ms > MOST_BETWEEN_MS { 0 } else { ms };
+        core.note_watched(tx, viewer, Watching { item: item.id, title: &item.title, show: show.as_deref(), ms })?;
+    }
     Ok(Progress { position_ms: position, watched, play_count, updated_at: now })
 }
 
@@ -105,7 +123,8 @@ impl Library {
     pub async fn save_progress(&self, viewer: &Viewer, item: i64, input: ProgressInput) -> Result<Progress, Error> {
         let viewer = viewer.clone();
         let now = crate::now();
-        self.db.write(move |tx| write(tx, &viewer, item, input, now)).await
+        let core = self.core.clone();
+        self.db.write(move |tx| write(tx, &core, &viewer, item, input, now)).await
     }
 
     /// Where the viewer got to in a title.

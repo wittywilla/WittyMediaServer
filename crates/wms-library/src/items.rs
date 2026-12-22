@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use wms_core::{Columns, Viewer};
+use wms_core::{Columns, Refused, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
 use crate::{Error, Library};
@@ -343,6 +343,14 @@ pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Erro
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
 }
 
+/// The name of the show an episode is from.
+pub(crate) fn show_title(c: &Connection, id: i64) -> Result<Option<String>, Error> {
+    let sql = format!(
+        "SELECT CASE WHEN p.kind = 'show' THEN p.title WHEN g.kind = 'show' THEN g.title END FROM {FROM} WHERE i.id = ?1"
+    );
+    Ok(c.prepare_cached(&sql)?.query_row([id], |r| r.get(0)).optional()?.flatten())
+}
+
 impl Library {
     /// A page of titles the viewer may see.
     pub async fn items(&self, viewer: &Viewer, query: Query) -> Result<Page, Error> {
@@ -352,7 +360,20 @@ impl Library {
 
     /// One title the viewer may see.
     pub async fn item(&self, viewer: &Viewer, id: i64) -> Result<Item, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| get(c, &viewer, id)).await
+        let person = viewer.clone();
+        let found = self.db.read(move |c| match get(c, &person, id) {
+            // Hidden by their limits: whoever looks after them can see it was asked for. The answer says nothing.
+            Err(Error::NotFound) if !person.limits.is_none() => {
+                let sql = "SELECT title FROM items WHERE id = ?1 AND missing = 0";
+                Ok(Err(c.prepare_cached(sql)?.query_row([id], |r| r.get::<_, String>(0)).optional()?))
+            }
+            other => other.map(Ok),
+        });
+        found.await?.map_err(|hidden| {
+            if let Some(title) = hidden {
+                viewer.was_refused(Refused::Title { item: id, title });
+            }
+            Error::NotFound
+        })
     }
 }

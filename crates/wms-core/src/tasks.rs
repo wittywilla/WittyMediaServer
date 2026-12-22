@@ -314,7 +314,9 @@ impl Core {
             Job::Housekeeping => {
                 self.start_task("housekeeping", "Clearing out what's no longer needed", |progress| async move {
                     progress.check()?;
-                    let write = core.inner.db.write(|tx| {
+                    let of = core.clone();
+                    let write = core.inner.db.write(move |tx| {
+                        crate::activity::prune(tx, &of)?;
                         let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
                         // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.
                         tx.execute_batch("PRAGMA optimize")?;

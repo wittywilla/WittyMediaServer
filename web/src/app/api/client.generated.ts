@@ -310,6 +310,60 @@ export interface ScreenTime {
   nextAt?: string
 }
 
+export interface Activity {
+  screenTime: ScreenTime
+  /** Its screen time on each day it played. */
+  days: ActivityDay[]
+  /** What it watched, once for each day. */
+  watched: WatchedTitle[]
+  /** What it asked for and was refused, once for each day. */
+  refused: RefusedRequest[]
+}
+
+export interface ActivityDay {
+  /** The day on the server's calendar, such as 2026-12-22. */
+  day: string
+  usedSeconds: number
+  /** Extra time a parent gave that day. */
+  extraSeconds: number
+}
+
+export interface WatchedTitle {
+  day: string
+  /** It may be gone since. */
+  itemId: string
+  title: string
+  /** The show an episode is from. */
+  show?: string
+  seconds: number
+  /** When it was last watched that day. */
+  at: string
+}
+
+/** title: something its limits hide. feature: something turned off for it. time: playing, with no screen time left. */
+export type RefusedKind = 'title' | 'feature' | 'time' | (string & {})
+
+export interface RefusedRequest {
+  kind: RefusedKind
+  /** For title. */
+  itemId?: string
+  /** For title. */
+  title?: string
+  feature?: LimitFeature
+  reason?: ScreenTimeReason
+  /** How often that day. */
+  times: number
+  /** The last time. */
+  at: string
+}
+
+export interface StreamLimits {
+  /** Lines, such as 1080. 0 for no limit. */
+  maxHeight: number
+  /** Picture and sound together. 0 for no limit. */
+  maxKbps: number
+}
+
 /** allowance is today's time used up, bedtime past the last hour, and early before the first. */
 export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | (string & {})
 
@@ -1708,6 +1762,10 @@ export const LIMITS = {
     schoolNightUntil: { minLength: 5, maxLength: 5 },
     weekendUntil: { minLength: 5, maxLength: 5 },
   },
+  StreamLimits: {
+    maxHeight: { minimum: 0, maximum: 8640 },
+    maxKbps: { minimum: 0, maximum: 1000000 },
+  },
   ExtraTime: {
     minutes: { minimum: 1, maximum: 1440 },
   },
@@ -1877,6 +1935,12 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `getActivity` can be asked. */
+export interface GetActivityQuery {
+  /** How many days, today included. 14 when left out. */
+  days?: number
+}
 
 /** What `downloadBackup` can be asked. */
 export interface DownloadBackupQuery {
@@ -2102,6 +2166,18 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
+
+/** What a profile with limits watched and was refused lately, for whoever looks after it. */
+export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
+
+/** Forget what was written down about a profile. Today's screen time stays. */
+export const clearActivity = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/activity`, undefined, options)
+
+/** The most an account may stream. */
+export const getStreamLimits = (http: Http, accountId: string, options?: Options): Promise<StreamLimits> => http.json('GET', `/accounts/${segment(accountId)}/stream-limits`, undefined, options)
+
+/** Set the most an account may stream. It holds from the next thing it plays. */
+export const setStreamLimits = (http: Http, accountId: string, body: StreamLimits, options?: Options): Promise<StreamLimits> => http.json('PUT', `/accounts/${segment(accountId)}/stream-limits`, body, options)
 
 /** Ask for a code that an adult can approve, to sign this device in. */
 export const startPairing = (http: Http, body: NewPairing, options?: Options): Promise<Pairing> => http.json('POST', '/pairings', body, options)

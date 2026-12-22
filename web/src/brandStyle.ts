@@ -181,3 +181,10 @@ export function partStyle(c: BrandColor | undefined): Record<string, string> | u
     default: return undefined
   }
 }
+
+// The badge's letter follows the name's colours: the first part that is not the plain text colour, unless it is the accent.
+export const markStyle = (parts?: StyledPart[]): Record<string, string> | undefined => {
+  const c = parts?.find((p) => p.color && p.color.kind !== 'fg' && p.color.kind !== 'accent')?.color
+  const st = partStyle(c)
+  return st ? (c?.kind === 'gradient' ? st : { color: st.color }) : undefined
+}

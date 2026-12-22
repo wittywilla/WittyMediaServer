@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// A server-driven page in the app: asked for with renderScreen (wire.ts), drawn by the renderer (sdui/PageView.tsx).
+// Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
+// runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { t } from '../../i18n'
+import { toast } from '../../ui/Toast'
+import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
+import { SduiError } from '../../sdui/errors'
+import { act as actOn } from '../../sdui/frame/act'
+import { applyItems, moreOf } from '../../sdui/model'
+import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
+import { firstOf } from '../../sdui/model'
+import { UpdateScreen } from '../../sdui/render/UpdateScreen'
+import { plan, withQuery } from '../../sdui/routes'
+import { ControlErrors, ControlSets } from '../../sdui/render/forms'
+import { startQueue, getItem, runCommand } from '../api/client.generated'
+import { mediaKind } from '../remote/rules'
+import { useRemote } from '../remote/RemoteProvider'
+import { Failed } from '../api/http'
+import { useSession } from '../session'
+import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
+import { CommandAsk, type Given } from './CommandAsk'
+import { CopyByHand } from './CopyByHand'
+import { Layer } from './Layer'
+import { copyText, pickFile, saveFile } from './files'
+import { sendUpload } from '../api/upload'
+import type { Action, Document } from '../../sdui/screens'
+import type { View } from '../../sdui/model'
+import { useDevice } from '../../sdui/useDevice'
+import { useHost } from '../../sdui/host'
+import { VersionError, type Older } from '../../sdui/version'
+import { openBook, playFor } from '../views/catalog'
+import Dialogs, { type Opened } from './Dialogs'
+import { Manage } from './ManageMenu'
+import { aboutPage, type ManageKey } from './manage'
+import { nativeScreen, ownAddress } from './natives'
+import { missingWords } from './words'
+import { streamPath } from '../player/media'
+import { LoadFailed, Spinner } from '../ui/parts'
+import { why } from '../words'
+
+type Problem = { status: number; message: string; older?: Older; error: unknown }
+const problemOf = (e: unknown): Problem => ({
+  status: e instanceof SduiError ? e.status : e instanceof VersionError ? 426 : 0,
+  message: (e as Error).message,
+  older: e instanceof VersionError ? e.older : undefined,
+  error: e,
+})
+
+/** Where a page is when that isn't the window's own address: in a layer over another page (Layer.tsx). */
+export type Place = {
+  pathname: string
+  search: string
+  change: (query: Record<string, string>) => void
+  layer: (to: string) => void
+  back: () => void
+  close: () => void
+  /** An Answer's `set` is for the page under it. */
+  set: (values: Record<string, unknown>) => void
+  title: (title: string) => void
+}
+
+export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
+  const device = useDevice()
+  const { user, libraries } = useHost()
+  const remote = useRemote()
+  const navigate = useNavigate()
+  const loc = useLocation()
+  const placeRef = useRef(place)
+  placeRef.current = place
+  // Going anywhere else from a layer closes it.
+  const nav = useCallback((to: string) => { placeRef.current?.close(); void navigate(to) }, [navigate])
+  const back = useCallback(() => { if (placeRef.current) placeRef.current.back(); else void navigate(-1) }, [navigate])
+  const [layer, setLayer] = useState('')
+  const [sets, setSets] = useState<{ n: number; values: Record<string, unknown> }>({ n: 0, values: {} })
+  const give = useCallback((values: Record<string, unknown>) => {
+    setDoc((was) => was && { ...was, root: setControls(was.root, values) })
+    setSets((s) => ({ n: s.n + 1, values }))
+  }, [])
+  const closeLayer = useCallback(() => setLayer(''), [])
+  const { http } = useSession()
+  const key = JSON.stringify(params)
+  const [doc, setDoc] = useState<Document | null>(() => kept(page, device, params))
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [busy, setBusy] = useState<Set<string>>(() => new Set())
+  const [failed, setFailed] = useState<Set<string>>(() => new Set())
+  const [n, setN] = useState(0)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [asking, setAsking] = useState<{ a: Action; from?: View; done: (ok: boolean) => void } | null>(null)
+  const [byHand, setByHand] = useState<string | null>(null)
+  const [sending, setSending] = useState<{ name: string; part: number; stop: () => void } | null>(null)
+  const running = useRef(false)
+  // The app's dialog over the page, and what had focus when it opened (the Manage button, or a button of the page).
+  const [opened, setOpened] = useState<Opened | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const openDialog = useCallback((what: ManageKey, id: string, name = '') => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setOpened({ what, id, name })
+  }, [])
+  const closeDialog = useCallback(() => {
+    setOpened(null)
+    const back = opener.current
+    requestAnimationFrame(() => { if (back?.isConnected) back.focus({ preventScroll: true }) })
+  }, [])
+  const reread = useCallback(() => setN((x) => x + 1), [])
+  const query = useCallback((q: Record<string, string>) => {
+    if (placeRef.current) placeRef.current.change(q)
+    else void navigate(withQuery(loc.pathname, loc.search, q), { replace: true })
+  }, [navigate, loc.pathname, loc.search])
+  const title = doc?.page.title
+  useEffect(() => { if (title) placeRef.current?.title(title) }, [title])
+  const docRef = useRef(doc)
+  docRef.current = doc
+
+  useEffect(() => onChange(() => setN((x) => x + 1)), [])
+  useEffect(() => {
+    const stop = new AbortController()
+    setProblem(null)
+    fetchPage(page, device, params, { signal: stop.signal }).then(setDoc, (e) => {
+      if (stop.signal.aborted) return
+      const found = problemOf(e)
+      // What is gone (a title taken out of its library) isn't left standing.
+      if (found.status === 404) setDoc(null)
+      setProblem(found)
+    })
+    return () => stop.abort()
+  }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => setOpened(null), [page, key])
+
+  // A photo has no page of the server's worth showing: the app's viewer is it.
+  const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
+  const photo = !place && doc?.page.kind === 'detail' && header?.kind === 'photo' && header.itemId && header.itemId === params.item ? header.itemId : ''
+  useEffect(() => { if (photo) void navigate('/photo/' + encodeURIComponent(photo), { replace: true }) }, [photo, navigate])
+
+  const more = useCallback((sectionId: string, url?: string, replace?: boolean) => {
+    // Without an address, the section's own further items.
+    const node = doc ? findNode(doc.root, sectionId) : null
+    const from = url || (node && moreOf(node)?.url)
+    if (!from) return
+    setBusy((b) => new Set(b).add(sectionId))
+    fetchItems(from, device).then((answer) => {
+      setFailed((f) => { const x = new Set(f); x.delete(sectionId); return x })
+      setDoc((was) => {
+        if (!was) return was
+        const next = { ...was, root: replaceNode(was.root, sectionId, (node) => applyItems(node, { ...answer, replace: replace || answer.replace })) }
+        remember(page, device, params, next)
+        return next
+      })
+    }, (e) => {
+      if (e instanceof VersionError) setProblem(problemOf(e))
+      else setFailed((f) => new Set(f).add(sectionId))
+    }).finally(() => setBusy((b) => { const x = new Set(b); x.delete(sectionId); return x }))
+  }, [device, page, key, doc]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A command: posted with the screen and section it was pressed in, then its Answer carried out step by step.
+  const run = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
+    if (!a.op || running.current) return false
+    running.current = true
+    setFailure(null)
+    const root = docRef.current?.root
+    const body = commandRequest(page, a, root && from ? sectionOf(root, from.id) : undefined, given)
+    let reply
+    try {
+      const r = await runCommand(http, a.op, body)
+      reply = readReply(r.status, await r.json().catch(() => ({})))
+    } catch (e) {
+      reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
+    } finally { running.current = false }
+    if (reply.kind === 'newer') { toast(t('This needs a newer server.'), { tone: 'warn' }); return false }
+    if (reply.kind === 'failed') { setFailure(reply.failure); return false }
+    setErrors({})
+    for (const step of stepsOf(reply.answer)) {
+      switch (step.do) {
+        // Answered: what was typed stays, with what is wrong beside it.
+        case 'errors': setErrors(step.errors); return true
+        case 'set': if (placeRef.current) placeRef.current.set(step.values); else give(step.values); break
+        case 'replace': setDoc((was) => was && { ...was, root: step.nodes.reduce((r, node) => replaceNode(r, node.id, () => node), was.root) }); break
+        // The whole page reads again; named sections come from a fresh read and only they change, so the rest of the
+        // page keeps what it has drawn.
+        case 'refresh':
+          if (step.sections === 'page') setN((x) => x + 1)
+          else {
+            const ids = step.sections
+            fetchPage(page, device, params).then(
+              (fresh) => setDoc((was) => was && { ...was, root: refreshSections(was.root, fresh.root, ids) }),
+              () => setN((x) => x + 1),
+            )
+          }
+          break
+        case 'go': actRef.current(step.action); break
+        case 'close': if (placeRef.current) placeRef.current.close(); else back(); break
+        case 'message': toast(step.text, { tone: TONE[step.tone] }); break
+      }
+    }
+    return true
+  }, [http, page, back, give, device, key]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An action with a file: it is asked for and sent, showing how far it has got, and its command then runs with its ID.
+  const begin = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
+    const step = plan(a)
+    if (step.do !== 'upload') return run(a, from, given)
+    const file = await pickFile(step.accept)
+    if (!file) return false
+    setFailure(null)
+    if (step.maxMb && file.size > step.maxMb * 1024 * 1024) { setFailure({ status: 413, title: t('That file is too large.'), detail: t('It can be at most {size} MB.', { size: step.maxMb }) }); return false }
+    const stop = new AbortController()
+    setSending({ name: file.name, part: 0, stop: () => stop.abort() })
+    try {
+      const upload = await sendUpload(page, step.name, file, { signal: stop.signal, progress: (part) => setSending((s) => s && { ...s, part }) })
+      return await run(a, from, { ...given, upload })
+    } catch (e) {
+      if (stop.signal.aborted) return false
+      const reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
+      if (reply.kind === 'failed') setFailure(reply.failure)
+      else toast(t('This needs a newer server.'), { tone: 'warn' })
+      return false
+    } finally { setSending(null) }
+  }, [run, page])
+
+  const play = useCallback((item: string, resume: boolean, kind?: string) => {
+    void playFor(http, item, resume, kind, libraries).then(
+      (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
+      (e) => toast(why(e), { tone: 'danger' }),
+    )
+  }, [http, libraries, nav])
+
+  const actRef = useRef<Handlers['act']>(() => {})
+  const moreRef = useRef(more)
+  moreRef.current = more
+  const act = useCallback<Handlers['act']>((a, from) => {
+    // Try again on a section that couldn't load: asked for again as the rest of its items are.
+    if (a?.type === 'command' && a.op === 'section.retry') {
+      const { node, url } = (a.params || {}) as { node?: string; url?: string }
+      if (node) moreRef.current(node, url)
+      return
+    }
+    const step = plan(a)
+    // Remote control of another device is a page here, not the administrators' switches for it.
+    if (a?.type === 'native' && a.to === 'remote') { nav('/remote'); return }
+    // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
+    // refresh) stay here.
+    if (a && (step.do === 'command' || step.do === 'upload')) {
+      if (asksFirst(a)) return new Promise<boolean>((done) => setAsking({ a, from, done }))
+      return begin(a, from)
+    }
+    if (step.do === 'tab') { query({ tab: step.tab }); return }
+    if (step.do === 'copy') { void copyText(step.text).then((ok) => { if (ok) toast(t('Copied'), { tone: 'ok' }); else setByHand(step.text) }); return }
+    if (step.do === 'download') { saveFile(step.url, step.filename); return }
+    // An address the web answers with a page of its own is never drawn as the server's, in a layer either.
+    if ((step.do === 'go' || step.do === 'layer') && ownAddress(step.to) !== step.to) { nav(ownAddress(step.to)); return }
+    if (step.do === 'layer') { if (placeRef.current) placeRef.current.layer(step.to); else setLayer(step.to); return }
+    if (step.do === 'go' || step.do === 'back' || step.do === 'open') {
+      actOn(a, { go: (to) => nav(to), back, open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
+      return
+    }
+    if (step.do === 'refresh') { setN((x) => x + 1); return }
+    // The app's page for an audiobook or photo, a module's player view when one claims the item's kind (a game), else
+    // the app's own player (views/catalog.ts). The action may say the kind (params.kind), or the page does.
+    if (step.do === 'play') {
+      const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
+      const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
+      if (step.shuffle) { void startQueue(http, { items: [step.item], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
+      play(step.item, step.resume, kind)
+      return
+    }
+    // A stream the server gives by address (plan checked it is this server's), in the app's own player.
+    if (step.do === 'stream') { nav(streamPath(step.url, { ...(step.title ? { title: step.title } : {}), muted: step.muted })); return }
+    if (step.do === 'screen') {
+      const what = nativeScreen(step.screen, step.item || a?.item)
+      switch (what.do) {
+        case 'go': nav(what.to); return
+        case 'share': openDialog('share', what.item); return
+        case 'play': play(what.item, true); return
+        case 'read': void openBook(http, what.item, true).then((to) => { if (to) nav(to) }, (e) => toast(why(e), { tone: 'danger' })); return
+        case 'playOn':
+          if (!remote.allowed) { toast(t('This profile can’t play on other devices here.'), { tone: 'warn' }); return }
+          void getItem(http, what.item).then((i) => remote.open({ item: i.id, title: i.title, kind: mediaKind(i.kind) }), (e) => toast(why(e), { tone: 'danger' }))
+          return
+        case 'say': toast(missingWords(what.what), { tone: 'warn' }); return
+      }
+    }
+    if (step.do === 'nothing') return
+    toast(t('This needs a newer server.'), { tone: 'warn' })
+  }, [nav, back, query, begin, http, play, openDialog, remote])
+  actRef.current = act
+
+  const handlers = useMemo<Handlers>(() => ({
+    act, more,
+    setQuery: query,
+    busy: (id) => busy.has(id), failed: (id) => failed.has(id),
+    menu: () => {},
+  }), [act, more, query, busy, failed])
+
+  if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
+  if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
+  if (!doc || photo) return <Spinner />
+  // A page in a layer is a follow-up form, with nothing of its own to manage.
+  const about = place ? null : aboutPage(doc.page, header, libraries)
+  const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
+  return (
+    <ControlErrors.Provider value={errors}>
+      {failure && <div className="sdui-problem" role="alert">
+        <strong>{failure.title}</strong>
+        {failure.detail && <p>{failure.detail}</p>}
+        {failure.fix && <p className="muted">{failure.fix}</p>}
+      </div>}
+      {about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
+      <ControlSets.Provider value={sets}><PageView doc={doc} device={device} handlers={handlers} /></ControlSets.Provider>
+      {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
+      {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
+      {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}
+      {byHand !== null && <CopyByHand text={byHand} onClose={() => setByHand(null)} />}
+      {sending && <div className="sdui-sending" role="status">
+        <span>{t('Sending {file}', { file: sending.name })}</span>
+        <progress max={1} value={sending.part} aria-label={t('Sending {file}', { file: sending.name })} />
+        <button type="button" className="btn sm" onClick={sending.stop}>{t('Cancel')}</button>
+      </div>}
+    </ControlErrors.Provider>
+  )
+}
+
+const TONE = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' } as const

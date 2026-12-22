@@ -1,11 +1,10 @@
 name: release tracking
 # Keeps one issue per release, "Release <version> tracking", labelled release, with the checklist
-# in .github/release-checklist.md. Releases are tagged from the alpha branch (testing, then nightly,
-# then alpha; see RELEASE-CHANNELS.md), so there are no release branches: the issue is opened, or
-# brought up to date, when this is started by hand for a version. Once the release is published,
-# the lines that name a file are ticked from the files the release has, and the issue is closed
-# when nothing is left. scripts/release-tracking.sh does the work, and running it twice changes
-# nothing the second time.
+# in .github/release-checklist.md. It is opened, or brought up to date, when this is started by hand for a
+# version: there are no release branches (RELEASE-CHANNELS.md). Once the release is published, the
+# lines that name a file are ticked from the files the release has, and the issue is closed when
+# nothing is left. scripts/release-tracking.sh does the work, and running it twice changes nothing
+# the second time.
 on:
   release:
     types: [published]
@@ -59,7 +58,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUBLISHED: ${{ inputs.published }}
-          EVENT: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if [ -n "$INPUT_VERSION" ]; then
@@ -67,10 +65,5 @@ jobs:
             [ "$INPUT_PUBLISHED" = true ] && mode=published
           else
             version="$RELEASE_TAG"; mode=published
-          fi
-          # Only a version is a release: a release with any other tag is nobody's.
-          if ! printf '%s' "$version" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)[0-9A-Za-z.-]*)?$'; then
-            echo "::notice::$version isn't a version: nothing to do"
-            exit 0
           fi
           bash scripts/release-tracking.sh "$mode" "$version"

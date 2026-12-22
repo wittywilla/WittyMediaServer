@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The music player: a bar along the bottom, and the Now playing view over the page. The theme's own colours. */
+
+.mu { position: fixed; color: var(--fg); background: var(--bg-2); }
+.mu audio { display: none; }
+.mu-bar { inset-inline: var(--sp-2); inset-block-end: calc(var(--sp-2) + env(safe-area-inset-bottom)); z-index: var(--z-dock); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+:root:has(.mu-bar) #main { padding-block-end: 8rem; }
+.mu-bar-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2); }
+.mu-bar-what { display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mu-bar .mu-art { inline-size: 3.5rem; block-size: 3.5rem; flex: none; }
+.mu-bar-mid { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.mu-bar-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); }
+.mu-art { object-fit: cover; border-radius: var(--r-md); background: var(--bg); }
+.mu-noart { display: grid; place-items: center; color: var(--fg-3); font-size: var(--text-xl); }
+.mu-words { display: grid; min-inline-size: 0; }
+.mu-title, .mu-words .mu-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-title { font-weight: 600; }
+.mu-sub { color: var(--fg-2); margin: 0; }
+.mu-num { font-variant-numeric: tabular-nums; min-inline-size: 3em; text-align: center; }
+.mu-transport { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+.mu-transport .mu-play { min-inline-size: var(--control-h-lg); min-block-size: var(--control-h-lg); }
+.mu-seek { display: flex; align-items: center; gap: var(--sp-2); inline-size: 100%; }
+.mu-seek input { flex: 1; min-inline-size: 0; }
+.mu input[type="range"] { accent-color: var(--accent); block-size: 1.8em; cursor: pointer; }
+.mu input:focus-visible, .mu button:focus-visible, .mu select:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: var(--focus-offset-keys, 2px); }
+.mu-volume { display: flex; align-items: center; gap: var(--sp-1); }
+.mu-volume input { inline-size: 7em; }
+
+/* Under dialogs, so "Play on another device" opens over it. */
+.mu-full { inset: 0; z-index: calc(var(--z-modal) - 1); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.mu-full:focus { outline: none; }
+.mu-full:has(.mu-panel) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 30rem); }
+.mu-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); }
+.mu-top p { flex: 1; margin: 0; text-align: center; font-weight: 600; }
+.mu-main { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-6); text-align: center; }
+.mu-main > * { flex: none; }
+.mu-main .mu-art { inline-size: min(22rem, 70vw, 42vh); block-size: min(22rem, 70vw, 42vh); box-shadow: var(--shadow); }
+.mu-main h1 { margin: 0; font-size: var(--text-xl); }
+.mu-main .mu-seek { max-inline-size: 36rem; }
+.mu-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); }
+.mu-pick { display: flex; align-items: center; gap: var(--sp-2); }
+
+.mu-panel { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: var(--sp-3); min-block-size: 0; overflow: auto; margin: 0 var(--sp-3) var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
+.mu-panel-head { display: flex; align-items: center; gap: var(--sp-2); }
+.mu-panel-head h2 { flex: 1; margin: 0; font-size: var(--text-md); }
+.mu-none { margin: 0; color: var(--fg-3); }
+
+.mu-queue { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
+.mu-queue li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); border-radius: var(--r-md); content-visibility: auto; contain-intrinsic-block-size: auto 3.5rem; }
+.mu-queue li[aria-current="true"] { background: var(--accent-soft); }
+.mu-queue li[data-dragged] { opacity: .5; }
+.mu-grip { display: inline-flex; color: var(--fg-3); cursor: grab; }
+.mu-entry { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; padding: var(--sp-1); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mu-entry img, .mu-entry .mu-noart { inline-size: 2.75rem; block-size: 2.75rem; flex: none; object-fit: cover; border-radius: var(--r-sm); }
+.mu-entry .mu-words { flex: 1; }
+.mu-len { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mu-acts { display: flex; align-items: center; margin-inline-start: auto; }
+.mu-elsewhere ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+
+/* The lyrics panel is the video player's, set into this view's column. */
+.mu-lyrics { padding: 0; }
+.mu-lyrics .ap-lyrics { position: static; inline-size: auto; flex: 1; min-block-size: 0; border: 0; }
+.mu-lyrics .ap-pill { background: var(--bg-2); color: var(--fg); border: 1px solid var(--border); }
+
+.mu-vocals { display: flex; align-items: center; gap: var(--sp-2); }
+.mu-vocals input { flex: 1; }
+.mu-big { flex: 1; display: grid; align-content: center; gap: var(--sp-4); text-align: center; }
+.mu-big-line { margin: 0; font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 700; line-height: 1.25; color: var(--fg-3); white-space: pre-wrap; }
+.mu-big-line .sung { color: var(--accent-text); }
+.mu-big-next { margin: 0; font-size: var(--text-lg); color: var(--fg-2); }
+.mu-big-plain { flex: 1; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; font-size: var(--text-lg); }
+
+@media (max-width: 760px) {
+  .mu-bar-in { grid-template-columns: minmax(0, 1fr) auto; }
+  .mu-bar-mid { grid-column: 1 / -1; grid-row: 2; }
+  .mu-bar-end .mu-volume input { display: none; }
+  .mu-full:has(.mu-panel) { grid-template-columns: minmax(0, 1fr); }
+  .mu-full:has(.mu-panel) .mu-main { display: none; }
+  .mu-panel { grid-column: 1; }
+}
+@media (prefers-reduced-motion: no-preference) { .mu-big-line span { transition: color var(--dur-2) var(--ease-standard); } }
+@media (forced-colors: active) { .mu-queue li[aria-current="true"], .mu-big-line .sung { outline: 1px solid Highlight; } }

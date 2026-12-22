@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/wittywilla/wittymediaserver/internal/db"
-	"github.com/wittywilla/wittymediaserver/internal/ebook"
 	"github.com/wittywilla/wittymediaserver/internal/mediatypes"
+	"github.com/wittywilla/wittymediaserver/internal/subtitle"
 )
 
 // Playlist files in a music library become collections of the songs they name. Only
@@ -32,7 +32,7 @@ const (
 
 // ParseEntries reads the entries of a playlist file, in order, as written.
 func ParseEntries(format string, b []byte) []string {
-	text := ebook.DecodeText(b)
+	text := subtitle.DecodeText(b)
 	switch format {
 	case "m3u":
 		return parseM3U(text)

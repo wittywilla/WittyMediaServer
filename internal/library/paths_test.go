@@ -135,13 +135,13 @@ func TestScanSkipsLinksLeavingTheLibrary(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("secrets"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	real := filepath.Join(lib, "real.pdf")
+	real := filepath.Join(lib, "real.mp4")
 	if err := os.WriteFile(real, []byte("%PDF"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	symlink(t, secret, filepath.Join(lib, "steal.pdf"))
-	symlink(t, real, filepath.Join(lib, "alias.pdf"))
-	got, err := discoverBooks(lib, nil)
+	symlink(t, secret, filepath.Join(lib, "steal.mp4"))
+	symlink(t, real, filepath.Join(lib, "alias.mp4"))
+	got, err := discoverClips(lib, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestScanSkipsLinksLeavingTheLibrary(t *testing.T) {
 		t.Errorf("a link inside the library should work: %v", names)
 	}
 	s := testScanner(t, lib)
-	if s.Store.LibraryFile(context.Background(), filepath.Join(lib, "steal.pdf")) {
+	if s.Store.LibraryFile(context.Background(), filepath.Join(lib, "steal.mp4")) {
 		t.Error("a link swapped in after a scan is still refused when serving")
 	}
 }
@@ -195,24 +195,6 @@ func TestSidecarArtIsContained(t *testing.T) {
 	}
 	if it.Poster != "" || it.Backdrop != "https://x.test/b.jpg" {
 		t.Errorf("poster %q, backdrop %q", it.Poster, it.Backdrop)
-	}
-}
-
-func TestSafeName(t *testing.T) {
-	for in, bad := range map[string][]string{`../../etc/x`: {"/"}, `a\b`: {`\`}, "CON": nil, "nul": nil, "x:y": {":"}, "..": {".."}} {
-		got := safeName(in)
-		for _, b := range bad {
-			if strings.Contains(got, b) {
-				t.Errorf("safeName(%q) = %q", in, got)
-			}
-		}
-		if !filepath.IsLocal(got) {
-			t.Errorf("safeName(%q) = %q is not a plain name", in, got)
-		}
-		switch strings.ToUpper(got) {
-		case "CON", "NUL", "AUX", "PRN":
-			t.Errorf("safeName(%q) = %q is a reserved device name", in, got)
-		}
 	}
 }
 

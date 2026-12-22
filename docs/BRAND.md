@@ -1,7 +1,7 @@
 # The family's logo: orbitw
 
 Every logo, icon and background of WittyMediaServer, WittyMediaClient, WittyMediaPlayer, WittyReader, the modules and
-the website is drawn by one program, `scripts/genicon`, from the drawings in `internal/brandart`. Nothing is drawn by
+the website is drawn by one program, `witty-icons` (`crates/witty-icons`), from its drawings. Nothing is drawn by
 hand and no picture is edited after it is made: change a drawing, then run `scripts/sync-brand.sh` in each repository.
 
 The logo is called **orbitw**: the W in its orbit.
@@ -82,7 +82,7 @@ next sync.
 The name is set as the website sets it: **Inter Bold (700)**, letter-spacing **-0.02em**, Inter's text optical size,
 with "Media" (or "Reader") in the accent: Witty**Media**Server, Witty**Media**Client, Witty**Media**Player,
 Witty**Reader**. Pictures draw it from the same font files the website and web client serve (`web/public/fonts`,
-`internal/brandart/fonts`: Inter 4.1, SIL Open Font License), with Inter's own kerning read from its GPOS table, so a
+`crates/witty-icons/fonts`: Inter 4.1, SIL Open Font License), with Inter's own kerning read from its GPOS table, so a
 generated name and the site's are letter for letter the same: checked by overlaying the two at 100 pixels, where their
 widths agree to a tenth of a pixel. The site and the web client pin the name to Inter's text optical size
 (`font-optical-sizing: none` on `.brand`) so this holds at every size. Other words in pictures (the line on the social
@@ -128,15 +128,17 @@ white forms above. The Windows tray shows the colour icon, grey while the server
 ## Generating it
 
 ```bash
-go run ./scripts/genicon -target kit -o .                         # every form of every logo, into docs/brand/orbitw
-go run ./scripts/genicon -target client -o ../WittyMediaClient    # one repository's set
-go run ./scripts/genicon -target client -o ../WittyMediaClient -check   # only check it is up to date
-go run ./scripts/genicon -sheet sheet.png                         # every design side by side, at real sizes
+cargo run --release -p witty-icons -- --target kit -o .                         # every form of every logo, into docs/brand/orbitw
+cargo run --release -p witty-icons -- --target client -o ../WittyMediaClient    # one repository's set
+cargo run --release -p witty-icons -- --target client -o ../WittyMediaClient --check   # only check it is up to date
+cargo run --release -p witty-icons -- --reference                               # this repository's own committed set
 ```
 
-Each repository has `scripts/sync-brand.sh`, which runs genicon with its own target, finding this repository beside it
-(or at `WITTY_SERVER`); `--check` fails if anything is out of date. `internal/brandart`'s tests fail if the web
-client's icons here aren't what the generator draws now.
+Each repository has `scripts/sync-brand.sh`, which runs witty-icons with its own target, finding this repository beside it
+(or at `WITTY_SERVER`); `--check` fails if anything is out of date. This repository's own pictures are the reference
+set: `web/public` (the server's web icons), `docs/brand/orbitw` (the kit) and `assets/icons/<target>` (every other
+target). CI runs `witty-icons --reference --check`, which fails when any of them differs from what the drawings make now.
+A picture counts as unchanged when it decodes to the same pixels, so a different PNG encoder never fails it.
 
 ## What is written where
 
@@ -153,11 +155,11 @@ client's icons here aren't what the generator draws now.
 
 Inside the apps' own screens the marks are drawn from generated code, sharp at any size: `BrandArt.swift`
 (`BrandArt.server`, `BrandArt.client`, painted by `BrandMark`) and `BrandArt.kt` (`BrandArt.Server`, `BrandArt.Client`
-ImageVectors). The web client and website show `icon.svg`; the tray draws the mark at run time (`internal/trayicon`).
+ImageVectors). The web client and website show `icon.svg`; the tray draws the mark at run time (`crates/wittymediaserver-tray/src/icon.rs`).
 
 ## How each format is made
 
-Everything starts as vector outlines (`internal/brandart/geom.go`): lines and cubic curves, built from circles,
+Everything starts as vector outlines (`crates/witty-icons/src/geom.rs`): lines and cubic curves, built from circles,
 rounded rectangles, thick arcs with round ends, rounded polygons and the W's single outline. A cut-out runs the other
 way round from the shape around it, so one non-zero fill rule gives every hole, the same in every format.
 
@@ -175,7 +177,7 @@ way round from the shape around it, so one non-zero fill rule gives every hole, 
 | **Asset catalogs** | The `Contents.json` for each icon set, image stack layer, Top Shelf and image set, written beside the pictures. |
 
 Words are glyph outlines from Inter (see [The name](#the-name)). Module marks are distance functions on a 128 grid
-(`modules.go`), each an original drawing, never a console's, disc format's, service's or studio's logo, so their icons
+(`modules.rs`), each an original drawing, never a console's, disc format's, service's or studio's logo, so their icons
 are PNG only.
 
 Backgrounds start from one quiet scene (`compose.go`, `wide.go`), made to sit behind words without pulling the eye:
@@ -188,7 +190,7 @@ installer and the website's hero and social picture are all that scene with the 
 
 ## Other designs
 
-The designs the owner saw are kept, complete, in `internal/brandart` (`marks.go`, `concepts2.go`), and any of them
+The designs the owner saw are kept, complete, in `crates/witty-icons` (`marks.rs`, `concepts.rs`), and any of them
 draws every file above with one flag:
 
 ```bash
@@ -205,24 +207,20 @@ WITTY_BRAND_CONCEPT=monogram scripts/sync-brand.sh
 | `dial` | a knob with a gauge and a lit dot |
 | `pills` | five rounded bars whose tops trace a W, like a sound meter |
 
-`go run ./scripts/genicon -sheet sheet.png` draws all of them side by side at real pixel sizes on dark, light and TV
-backgrounds.
-
 ## Changing it
 
-- **A colour:** change the theme (the CSS, then `scripts/design-tokens.py`), or the mapping in `looks` in `marks.go`.
-- **The design in use:** `DefaultConcept` in `marks.go`, then every repository's `scripts/sync-brand.sh` and
-  `go run ./scripts/genicon -target kit -o .` here.
+- **A colour:** change the theme (the CSS, then `scripts/design-tokens.py`), or the mapping in `looks` in `marks.rs`.
+- **The design in use:** `DEFAULT_CONCEPT` in `marks.rs`, then every repository's `scripts/sync-brand.sh` and
+  `witty-icons --target kit -o .` here.
 - **A new app:** a `Product` with its name, a `looks` entry with its own dot colour, its drawing in each design, and a
   target.
-- **A new module:** its mark in `ModuleMarks` (`modules.go`), then WittyModuleCatalog's `scripts/sync-brand.sh`.
-- **A new size or platform file:** the target's function in `targets.go`; the tests check every target's sizes.
+- **A new module:** its mark in `module_mark` (`modules.rs`), then WittyModuleCatalog's `scripts/sync-brand.sh`.
+- **A new size or platform file:** the target's function in `targets.rs`; the tests check every target's sizes.
 
-`internal/brandart`'s tests check that every target builds in every design, that each picture is the size its
-platform asks for, that store and home-screen icons are opaque and parallax layers are not, that every mark stays
-inside the launcher's safe circle, that the server and client marks differ, that cuts show as holes in the
-one-colour form, that ICO and ICNS files are well formed, that Inter's kerning is applied, and that the web client's
-icons in the repository are what the generator draws now.
+`witty-icons`'s tests check that every product draws at every small size, that each mark stays inside the launcher's
+safe circle, that cuts show as holes in the one-colour form, that store and home-screen icons are opaque, that ICO, ICNS,
+BMP and JPEG files are well formed, and that every module in the catalogue has a mark and a colour. The reference
+pictures in the repository are checked by `witty-icons --reference --check` (see [Generating it](#generating-it)).
 
 ---
 

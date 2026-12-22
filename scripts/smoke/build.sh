@@ -9,7 +9,7 @@
 #
 # Module repositories missing from that folder are cloned at SMOKE_MODULE_REF (the release branch
 # this checkout targets, else main). Writes <out>/bin/{wittymediaserver,wittyconnect,wittyrelay}
-# and <out>/catalog. SMOKE_SKIP_WEB=1 uses web/dist as it is.
+# and <out>/catalog. SMOKE_SKIP_WEB=1 uses web/dist-app as it is.
 #
 # SMOKE_MODULES=all puts every first-party module in the catalogue instead of WittyPlay and
 # WittyTuner (the layout checks run with all of them installed); SMOKE_ONLY_CATALOG=1 builds the

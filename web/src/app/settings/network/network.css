@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.net-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block: 0.25rem; }
+.net-copy code { overflow-wrap: anywhere; }
+.net-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.net-list small { display: block; }
+.net-choices { display: grid; gap: 0.5rem; }
+.net-choice { display: block; inline-size: 100%; text-align: start; padding: 0.75rem 1rem; border: 1px solid var(--border, currentColor); border-radius: 0.5rem; background: transparent; color: inherit; cursor: pointer; }
+.net-choice[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.net-choice:disabled { opacity: 0.6; cursor: default; }
+.net-choice b, .net-choice span { display: block; }
+.net-pill { font-size: 0.85em; font-weight: 600; margin-inline-start: 0.5rem; }

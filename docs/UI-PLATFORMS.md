@@ -7,7 +7,7 @@ one place. For the client apps' maintainers as much as for this repository.
 
 | Layer | Lives in | Reaches |
 |---|---|---|
-| Tokens: colour, type, space, shape, depth, motion, bar sizes | `web/src/styles.css`, written out by `scripts/design-tokens.py` to `themes/tokens.json` and `themes/*/theme.json` | every client, as data |
+| Tokens: colour, type, space, shape, depth, motion, bar sizes | `web/src/styles.css`, written out by `scripts/design-tokens.py` to `web/src/tokens.json` and `themes/*/theme.json` | every client, as data |
 | Page specs: what a page contains and how it is arranged | `pkg/sdui` (the server sends them) | every client that renders SDUI |
 | Shared parts: the page shell, header and hero, cards, rows, menus, dialogs, empty/loading/error states | `web/src/ui/`, `web/src/sdui/render/` | the web app and the desktop app; native clients implement the same part names |
 | A page's own CSS | `web/src/**/*.css` | that page in the web only |
@@ -32,14 +32,14 @@ also need.
    height whatever supplies them.
 5. **One element, one place.** A page's help link, notices and back link share the top of the page: the back link at
    the left, the help link in the corner on the same row, notices below.
-6. **The bar and the page share one column.** `--page-max` (1600px, exported as `layout.pageMax` in `themes/tokens.json`) is the
+6. **The bar and the page share one column.** `--page-max` (1600px, exported as `layout.pageMax` in `web/src/tokens.json`) is the
    widest a page gets, and `--page-inset` is that column's edge as padding or margin on anything full width. The top bar's
    contents use it, so on a wide screen the logo, the title and the grid start at the same x. Native clients: cap the
    page at `pageMax` and inset the bar the same way.
 7. **Touch targets are 44px or more** on a touch screen (`--control-h`), and 48px in the players' bars, 24px on a
    pointer, with the touch size reached by padding, not by drawing a larger control.
 
-8. **Every screen has a TV level.** `full`, `view` or `desktopOnly`, in `pkg/sdui/data/tvlevels.json` (or a page's
+8. **Every screen has a TV level.** `full`, `view` or `desktopOnly`, in `web/src/tvmode/tvlevels.json` (or a page's
    own `tv`). An editor that needs typing, files, drag handles or many fields is `desktopOnly`: on a television it is
    the card that says to use the WittyMediaClient app on a computer, or a web browser. Console and controller settings
    stay `full`. See [TV mode: what a television offers](TV-MODE.md).
@@ -66,7 +66,7 @@ not a bug.
 
 ## For the client apps
 
-Native clients read tokens from `themes/tokens.json` and render pages from the same SDUI specs. When a bug is
+Native clients read tokens from `web/src/tokens.json` and render pages from the same SDUI specs. When a bug is
 fixed in a token or in a spec, the client needs no change. When it is fixed in a shared web part, the client
 should have the part of the same name (card, row, header and hero, skeleton, empty state); if it draws its own,
 copy the rule above that the web fix is based on rather than the web's CSS. `docs/audits/ui-audit-0.8.1.md` lists

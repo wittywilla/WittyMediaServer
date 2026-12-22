@@ -1,0 +1,62 @@
+[package]
+name = "wms-modules"
+description = "Installed modules: their processes, their routes and the Host API they call"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+dunce.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sysinfo.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+witty-api.workspace = true
+witty-diag.workspace = true
+witty-doc.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
+witty-schemas.workspace = true
+witty-screens.workspace = true
+wms-db.workspace = true
+wms-net.workspace = true
+wms-guard.workspace = true
+wms-log.workspace = true
+wms-live.workspace = true
+wms-media.workspace = true
+wms-notify.workspace = true
+wms-update.workspace = true
+wms-words.workspace = true
+wms-pictures.workspace = true
+wms-play.workspace = true
+wms-sandbox.workspace = true
+
+# Puts the tests' modules in the box, as the server does for real ones. It isn't part of the server.
+[[bin]]
+name = "wms-modules-launcher"
+path = "src/bin/launcher.rs"
+test = false
+doc = false
+
+[dev-dependencies]
+wms-core.workspace = true
+witty.workspace = true
+witty-engine.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

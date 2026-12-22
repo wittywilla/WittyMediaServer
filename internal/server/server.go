@@ -22,28 +22,22 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/bufpool"
-	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/diagnose"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/identity"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/libtranscode"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/metrics"
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/portmap"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
-	"github.com/wittywilla/wittymediaserver/internal/separator"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
 )
 
@@ -51,7 +45,6 @@ type Server struct {
 	// parental is what parental controls remember between requests (parental.go).
 	parental parentalState
 
-	cds     cdDiscs
 	Cfg     *config.Config
 	DB      *db.DB
 	Log     *slog.Logger
@@ -60,9 +53,6 @@ type Server struct {
 	Scanner *library.Scanner
 	Auth    *auth.Service
 	HLS     *hls.Manager
-	DVD     *dvdsession.Manager
-	BD      *bdsession.Manager
-	Themes  *themes.Manager
 	Web     fs.FS
 	Version string
 	// Tasks is every background job; see api_tasks.go. Made in Handler.
@@ -107,17 +97,11 @@ type Server struct {
 	ModuleStores *modmgr.Stores  // the store's pages; nil with Modules
 	// Discovery announces the server on the home network; nil when it can't
 	// be reached from other devices.
-	Discovery interface{ Refresh() }
-	HTTPS     *remote.HTTPS     // the HTTPS port; nil until StartRemote
-	Conns     *remote.ConnLimit // open connections on both ports; nil for none
-	Mapper    *portmap.Keeper   // automatic port mapping; nil until StartRemote
-	// Channels and Live TV (see api_channels.go, api_tuners.go).
-	Channels   *channels.Store
-	TV         *livetv.Manager
-	silent     sync.Map  // tuner channels whose sound can't be decoded here
-	logoMisses sync.Map  // channel logos and sites that gave nothing lately, and when to try again
-	lyricsDown sync.Map  // online lyrics sources that couldn't be reached lately, and when: see askOnline
-	sdui       sduiState // ui_config.json and recent renders: see api_sdui.go
+	Discovery  interface{ Refresh() }
+	HTTPS      *remote.HTTPS     // the HTTPS port; nil until StartRemote
+	Conns      *remote.ConnLimit // open connections on both ports; nil for none
+	Mapper     *portmap.Keeper   // automatic port mapping; nil until StartRemote
+	lyricsDown sync.Map          // online lyrics sources that couldn't be reached lately, and when: see askOnline
 
 	mux        *http.ServeMux
 	logins     loginLimiter
@@ -130,18 +114,7 @@ type Server struct {
 		m map[string]*ffmpeg.Probe
 	}
 	stream      streamTokens
-	radio       radioLive
 	pair        pairings
-	connect     connectOffers       // a code and a link for one device: api_connect.go
-	introJob    introJob            // finding intros by ear: one run at a time
-	credits     creditsSearch       // finding credits after scans (credits_auto.go)
-	convertJobs convertJobs         // converting to and from .wittyinfo and .wittyaudio: one run of each at a time
-	mediaJobs   mediaJobs           // stems and canvases being made: one at a time
-	karaoke     karaokeAuto         // the separator found, and who asked for what lately
-	sepInstall  separatorInstall    // Demucs being installed with one press
-	sepWorker   separator.Worker    // the installed Demucs, kept running between songs
-	search      searchState         // the one search's index (search.go)
-	kLib        karaokeLibraryState // the whole music library separated in the background, if asked
 	subtitles   subtitleFiles
 	idOnce      sync.Once
 	id          *identity.Identity
@@ -163,14 +136,11 @@ type Server struct {
 	moduleFitForTest moduleFit
 	setupCode        string
 	setupCodeOnce    sync.Once
-	audioSlots       chan struct{}  // audio transcodes running at once
-	radioChecks      sync.WaitGroup // "check every station" runs on its own
+	audioSlots       chan struct{} // audio transcodes running at once
 	diagOnce         sync.Once
 	diag             *diagnose.Manager // WittyDiagnoser, started when first wanted
 	logoOnce         sync.Once
 	logoSvc          *library.Logos // the logo service, made when first wanted
-	// When the guide last told it about tuner channels: see noteTunerLogos.
-	tunerLogosNoted atomic.Int64
 
 	// WittyRemote and watch parties: see api_remote_control.go and api_syncplay.go.
 	remoteCtl remoteCtl
@@ -178,7 +148,7 @@ type Server struct {
 	// What sign-ins have open, ended when they end: see live_ends.go.
 	open openStreams
 
-	// Module API 6 (module_routes.go): the routes of the modules in use.
+	// Module API 5 (module_routes.go): the routes of the modules in use.
 	modRouting *moduleRouting
 	// integrations stands in for Modules.Integrations in tests.
 	integrations func() ([]modmgr.InUse, uint64)
@@ -190,6 +160,11 @@ type Server struct {
 	modTasks    map[string]*tasks.Handle
 	// hostModsForTest stands in for Modules in the host API's tests.
 	hostModsForTest hostModules
+	// extModsForTest and moduleCallForTest stand in for Modules in the extension points' tests.
+	extModsForTest    extModules
+	moduleCallForTest func(ctx context.Context, module, call string, args, out any) error
+	// jobs runs modules' background jobs (extensions.go).
+	jobs jobRunner
 
 	// Work the server started on its own, which Close ends and waits for: see background.
 	bgMu     sync.Mutex
@@ -224,31 +199,18 @@ func (s *Server) StartMetadata() {
 	s.applyTimeZone(context.Background())
 	logging.Go("statistics", func() { s.Metrics.Run(context.Background()) }, "cat", "server")
 	s.startNotifications(context.Background())
-	s.startKaraokeLibrary()
 	s.Scanner.OnScanned = func() {
-		logging.Go("channel suggestions", func() { // ready before the channels page asks
-			if err := s.Channels.WarmSuggestions(context.Background()); err != nil {
-				s.Log.Warn("could not make channel suggestions", "cat", "channels", "err", err)
-			}
-		}, "cat", "channels")
 		s.logos().Kick()
 		s.Scanner.KickListings()
-		s.hostEvents().publish("scan.finished", nil) // modules of API 6 hear of it (host_api.go)
+		s.hostEvents().publish("scan.finished", nil) // modules of API 5 hear of it (host_api.go)
 	}
 	after := s.Scanner.AfterScan
 	s.Scanner.AfterScan = func(id int64) {
 		if after != nil {
 			after(id)
 		}
-		s.kickMusicMatch(id)
 		s.afterModuleScan(id)
-		s.kickSearch() // the scanned library's part of the search index, rebuilt
 		s.noteNewEpisodes(id)
-		s.findCreditsAfterScan(id)
-	}
-	s.kickSearch() // the search index, read from every library once
-	if s.DB.GetSetting(context.Background(), "music.linksMatched", "") == "" {
-		s.kickMusicMatch(0) // songs and videos scanned before links existed
 	}
 	logging.Go("metadata start", func() {
 		ctx := context.Background()
@@ -271,13 +233,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/login", s.handleLogin)
 	m.HandleFunc("POST /api/logout", s.handleLogout)
 	m.HandleFunc("GET /api/profiles", s.handleProfiles)
-	m.HandleFunc("GET /api/themes", s.handleThemes)
-	m.HandleFunc("GET /api/themes/{id}/download", s.handleThemeDownload)
-	m.HandleFunc("GET /api/themes/{id}/{file...}", s.handleThemeFile)
 	m.HandleFunc("GET /api/health", s.handleHealth)
 	m.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	m.HandleFunc("POST /api/identity", s.handleIdentity)
-	m.HandleFunc("GET /api/themes/{id}/tokens.json", s.handleThemeTokens)
 	m.HandleFunc("POST /api/pair/start", s.handlePairStart)
 	m.HandleFunc("POST /api/pair/poll", s.handlePairPoll)
 	m.HandleFunc("POST /api/pair/redeem", s.handlePairRedeem)
@@ -321,10 +279,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/logos/{id}/candidates", s.requireAdmin(s.handleLogoCandidates))
 	m.Handle("PUT /api/logos/{id}", s.requireAdmin(s.handleLogoChange))
 	m.Handle("PUT /api/logos/{id}/upload", s.requireAdmin(s.handleLogoUpload))
-	m.Handle("GET /api/logos/{id}", s.requireAdmin(s.handleLogoGet))
-	m.Handle("PUT /api/logos/{id}/drawing", s.requireAdmin(s.handleLogoDrawing))
-	m.Handle("PUT /api/logos/{id}/own/{variant}", s.requireAdmin(s.handleLogoOwn))
-	m.Handle("DELETE /api/logos/{id}/own/{variant}", s.requireAdmin(s.handleLogoOwnRemove))
 	m.Handle("GET /api/brands", a(s.handleBrands))
 	m.Handle("GET /api/browse", a(s.handleBrowse))
 	m.Handle("GET /api/browse/facets", a(s.handleBrowseFacets))
@@ -379,14 +333,9 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/items/{id}/poster", a(s.handlePoster))
 	m.Handle("GET /api/items/{id}/artwork", s.requireAdmin(s.handleArtwork))
 	m.Handle("GET /api/items/{id}/recommend", a(s.handleRecommend))
-	m.Handle("GET /api/items/{id}/disc/thumb/{ttn}/{n}", a(s.handleDiscThumb))
 	m.Handle("GET /api/items/{id}/scene/{sec}", a(s.handleSceneThumb))
 	m.Handle("GET /api/artwork/preview", s.requireAdmin(s.handleArtPreview))
 	m.Handle("GET /api/prefs", a(s.handlePrefs))
-	m.Handle("POST /api/themes", s.requireAdmin(s.handleThemeUpload))
-	m.Handle("POST /api/themes/mine", a(s.handleThemeImportMine))
-	m.Handle("POST /api/themes/custom", s.requireAdmin(s.handleThemeCustom))
-	m.Handle("DELETE /api/themes/{id}", s.requireAdmin(s.handleThemeDelete))
 	m.Handle("GET /api/shows", a(s.handleShows))
 	m.Handle("GET /api/shows/genres", a(s.handleShowGenres))
 	m.Handle("GET /api/shows/networks", a(s.handleNetworks))
@@ -418,17 +367,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/items/{id}/play", a(s.handlePlayInfo))
 	m.Handle("GET /api/items/{id}/file", a(s.handleFile))
 	m.Handle("GET /api/items/{id}/stream", a(s.handleAudioStream))
-	s.cdRoutes(s.needing("wittycd", m))
-	m.Handle("GET /api/cd-covers/{release}", s.requireAdmin(s.handleCDCover))
-	m.Handle("GET /api/items/{id}/book", a(s.handleBookInfo))
-	m.Handle("GET /api/items/{id}/page/{n}", a(s.handleComicPage))
-	m.Handle("GET /api/items/{id}/epub/{file...}", a(s.handleEPUBFile))
-	m.Handle("GET /api/items/{id}/annotations", a(s.handleAnnotations))
-	m.Handle("POST /api/items/{id}/annotations", a(s.handleAddAnnotation))
-	m.Handle("PUT /api/annotations/{aid}", a(s.handleUpdateAnnotation))
-	m.Handle("DELETE /api/annotations/{aid}", a(s.handleDeleteAnnotation))
-	m.Handle("GET /api/items/{id}/search", a(s.handleBookSearch))
-	m.Handle("GET /api/dictionary", a(s.handleDictionary))
 	m.Handle("GET /api/music/albums", a(s.handleAlbums))
 	m.Handle("GET /api/music/artists", a(s.handleArtists))
 	m.Handle("GET /api/music/tracks", a(s.handleTracks))
@@ -441,40 +379,7 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/music/extras/{id}/file", a(s.handleMusicExtraFile))
 	m.Handle("GET /api/music/artist", a(s.handleMusicArtist))
 	m.Handle("GET /api/music/artist-photo", a(s.handleArtistPhoto))
-	m.Handle("GET /api/music/lyrics/{id}", a(s.handleLyrics))
-	m.Handle("PUT /api/music/lyrics/{id}/offset", a(s.handleLyricsOffset))
-	m.Handle("POST /api/music/lyrics/{id}/search", s.requireAdmin(s.handleLyricsSearch))
-	m.Handle("PUT /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsSave))
-	m.Handle("DELETE /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsForget))
-	m.Handle("DELETE /api/music/lyrics-cache", s.requireAdmin(s.handleLyricsClearCache))
-	m.Handle("GET /api/music/links", s.requireAdmin(s.handleMusicLinkSuggestions))
-	m.Handle("PUT /api/music/links", s.requireAdmin(s.handleMusicLinkTie))
-	m.Handle("DELETE /api/music/links", s.requireAdmin(s.handleMusicLinkUntie))
-	m.Handle("POST /api/music/links/match", s.requireAdmin(s.handleMusicLinkMatch))
-	m.Handle("GET /api/music/links/{id}", a(s.handleMusicLinks))
 	m.Handle("GET /api/music/videos", a(s.handleMusicVideos))
-	m.Handle("GET /api/music/links/{id}/candidates", s.requireAdmin(s.handleMusicLinkCandidates))
-	m.Handle("GET /api/podcasts", a(s.handlePodcasts))
-	m.Handle("GET /api/podcasts/search", s.requireAdmin(s.handlePodcastSearch))
-	m.Handle("POST /api/podcasts", s.requireAdmin(s.handleSubscribe))
-	m.Handle("PUT /api/podcasts/{id}", s.requireAdmin(s.handleUpdatePodcast))
-	m.Handle("POST /api/podcasts/{id}/refresh", s.requireAdmin(s.handleRefreshPodcast))
-	m.Handle("DELETE /api/podcasts/{id}", s.requireAdmin(s.handleUnsubscribe))
-	m.Handle("POST /api/items/{id}/download", s.requireAdmin(s.handleDownloadEpisode))
-	m.Handle("POST /api/items/{id}/dvd", a(s.handleDVDOpen))
-	m.Handle("GET /api/dvd/{sid}", a(s.handleDVDGet))
-	m.Handle("POST /api/dvd/{sid}/action", a(s.handleDVDAction))
-	m.Handle("DELETE /api/dvd/{sid}", a(s.handleDVDClose))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/overlay.png", a(s.handleDVDOverlay))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/highlight/{n}", a(s.handleDVDHighlight))
-	m.Handle("GET /api/dvd/{sid}/menu/{serial}/effect/{n}", a(s.handleDVDEffect))
-	m.Handle("GET /api/dvd/{sid}/sound/{n}", a(s.handleDVDSound))
-	m.Handle("GET /api/dvd/{sid}/bdj", a(s.handleBDJPoll))
-	m.Handle("GET /api/dvd/{sid}/bdj/frame/{n}", a(s.handleBDJFrame))
-	m.Handle("GET /api/bdj/status", s.requireAdmin(s.handleBDJStatus))
-	m.Handle("GET /api/dvd/{sid}/still/{name}", a(s.handleDVDStill))
-	m.Handle("GET /api/dvd/{sid}/subs", a(s.handleDVDSubs))
-	m.Handle("GET /api/dvd/{sid}/sub/{name}", a(s.handleDVDSub))
 	m.Handle("GET /api/hls/{id}/master.m3u8", a(s.handleHLSMaster))
 	m.Handle("GET /api/hls/{id}/subs/{file}", a(s.handleHLSSubtitle))
 	m.Handle("GET /api/hls/{id}/playlist.m3u8", a(s.handleHLSPlaylist))
@@ -490,9 +395,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/legal", http.HandlerFunc(s.handleLegal))
 	m.Handle("GET /api/legal/notices", http.HandlerFunc(s.handleLegalNotices))
 	m.Handle("POST /api/legal/acknowledge", s.requireAdmin(s.handleLegalAcknowledge))
-	m.Handle("GET /api/branding/logo", http.HandlerFunc(s.handleLogo))
-	m.Handle("PUT /api/branding/logo", s.requireAdmin(s.handleSetLogo))
-	m.Handle("DELETE /api/branding/logo", s.requireAdmin(s.handleDeleteLogo))
 	m.Handle("GET /api/system", s.requireAdmin(s.handleSystem))
 	m.Handle("GET /api/users", a(s.handleUsers))       // filtered by who may manage whom
 	m.Handle("POST /api/users", a(s.handleCreateUser)) // adults may add Kids profiles
@@ -565,7 +467,7 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/modules/web", s.requireUser(s.handleModulesWeb))
 	m.Handle("GET /api/modules/{id}/web/{version}/{path...}", s.requireUser(s.handleModuleWebFile))
 	m.Handle("POST /api/modules/{id}/failed", s.requireUser(s.handleModuleFailed))
-	// A module's own routes (module API 6): who may call each is checked in module_routes.go.
+	// A module's own routes (module API 5): who may call each is checked in module_routes.go.
 	m.HandleFunc("/api/modules/{id}/{path...}", s.handleModuleRoute)
 	m.Handle("GET /api/module-images/{module}/{name}", s.requireUser(s.handleModuleImage))
 	s.remoteRoutes(m)
@@ -621,22 +523,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("POST /api/collections/{id}/items", a(s.handleCollectionAdd))
 	m.Handle("DELETE /api/collections/{id}/items", a(s.handleCollectionRemove))
 
-	// Internet radio
-	m.Handle("GET /api/radio", a(s.handleRadioList))
-	m.Handle("POST /api/radio", s.requireAdmin(s.handleRadioAdd))
-	m.Handle("POST /api/radio/import", s.requireAdmin(s.handleRadioImport))
-	m.Handle("POST /api/radio/check", s.requireAdmin(s.handleRadioCheckAll))
-	m.Handle("GET /api/radio/directory/search", s.requireAdmin(s.handleRadioDirectorySearch))
-	m.Handle("GET /api/radio/directory/browse", s.requireAdmin(s.handleRadioDirectoryBrowse))
-	m.Handle("POST /api/radio/directory/add", s.requireAdmin(s.handleRadioDirectoryAdd))
-	m.Handle("GET /api/radio/{id}", a(s.handleRadioGet))
-	m.Handle("DELETE /api/radio/{id}", s.requireAdmin(s.handleRadioRemove))
-	m.Handle("GET /api/radio/{id}/now", a(s.handleRadioNow))
-	m.Handle("POST /api/radio/{id}/check", s.requireAdmin(s.handleRadioCheck))
-	m.Handle("POST /api/radio/{id}/lookup", s.requireAdmin(s.handleRadioLookup))
-	m.Handle("GET /api/radio/{id}/stream", a(s.handleRadioStream))
-	m.Handle("GET /api/radio/{id}/hls", a(s.handleRadioHLS))
-
 	// Year in review and recommendations, from this account's own record
 	m.Handle("GET /api/me/review", a(s.handleReview))
 	m.Handle("DELETE /api/me/history", a(s.handleClearHistory))
@@ -654,7 +540,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/share/{token}/hls/{id}/playlist.m3u8", s.handleShareHLSPlaylist)
 	m.HandleFunc("GET /api/share/{token}/hls/{id}/seg/{n}", s.handleShareHLSSegment)
 
-	s.channelRoutes(m)
+	m.Handle("GET /api/time", a(s.handleServerTime))
+	m.Handle("PUT /api/libraries/{id}/main", s.requireAdmin(s.handleLibraryShowMain))
 	s.useScanModules()
 	s.diagnoseRoutes(m)
 	s.metaFolderRoutes(m)
@@ -663,14 +550,11 @@ func (s *Server) Handler() http.Handler {
 	s.networkRoutes(m)
 	s.backupRoutes(m)
 	s.healthRoutes(m)
-	s.sduiRoutes(m)
-	s.themeRoutes(m)
+	s.extensionRoutes(m)
 	s.mediaExtrasRoutes(m)
 	s.wittyinfoRoutes(m)
 	s.wittyinfoConvertRoutes(m)
 	s.peopleRoutes(m)
-	s.karaokeRoutes(m)
-	s.separatorInstallRoutes(m)
 	s.remoteControlRoutes(m)
 	s.syncplayRoutes(m)
 	s.p2pRoutes(m)
@@ -788,8 +672,8 @@ func (s *Server) logRequest(r *http.Request, id string, sw *statusWriter, start 
 	s.Log.Log(ctx, lv, "http", args...)
 }
 
-// mediaSession is sessionFromPath, except that a disc's streams log under the
-// disc's session, and their requests should show up beside the rest of it.
+// mediaSession is sessionFromPath, except that a stream logs under its HLS session,
+// and its requests should show up beside the rest of it.
 func (s *Server) mediaSession(p string) string {
 	sess := sessionFromPath(p)
 	if strings.HasPrefix(p, "/api/hls/") && s.HLS != nil {
@@ -803,7 +687,7 @@ func (s *Server) mediaSession(p string) string {
 // sessionFromPath finds the session a media address belongs to, so the requests
 // of a playback show up beside everything else about it.
 func sessionFromPath(p string) string {
-	for _, prefix := range []string{"/api/hls/", "/api/dvd/"} {
+	for _, prefix := range []string{"/api/hls/"} {
 		if rest, ok := strings.CutPrefix(p, prefix); ok {
 			if i := strings.IndexByte(rest, '/'); i >= 0 {
 				rest = rest[:i]
@@ -870,8 +754,7 @@ func redactQuery(q string) string {
 	if err != nil {
 		return "(unreadable)"
 	}
-	// u: a part of a radio station. Sealed, but long, and of no use to anyone reading.
-	// The rest are what the log's own net calls secret (logging.Redact), which looks for them
+	// These are what the log's own net calls secret (logging.Redact), which looks for them
 	// after a "?" or "&": a query by itself has neither before its first name, so a pairing's
 	// check (k) or a watch party's seat (member) standing first went into the log as it was.
 	changed := false
@@ -888,7 +771,7 @@ func redactQuery(q string) string {
 }
 
 // secretQueryNames are the query parameters that sign someone in, seat them or prove something.
-var secretQueryNames = []string{"token", "st", "u", "k", "member", "code", "sid", "session", "sign", "hash", "ticket", "key", "secret", "password", "pin", "otp"}
+var secretQueryNames = []string{"token", "st", "k", "member", "code", "sid", "session", "sign", "hash", "ticket", "key", "secret", "password", "pin", "otp"}
 
 // headers sets the browser protections every response gets: no MIME
 // sniffing, no framing by other sites (clickjacking), no full URLs in
@@ -922,7 +805,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 // turns HTTPS off again should not be locked out of their own server for long.
 const hsts = "max-age=604800"
 
-// appCSP: the web UI's own scripts only; artwork and podcast images may come
+// appCSP: the web UI's own scripts only; artwork may come
 // from the internet, media and workers from blobs (HLS, PDF).
 const appCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https:; " +
 	"media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; frame-src 'self'; " +
@@ -1104,18 +987,7 @@ func (s *Server) requireUser(h http.HandlerFunc) http.Handler {
 		// the next person to ask for that address. Handlers that say more replace this.
 		w.Header().Set("Cache-Control", "private")
 		ctx := context.WithValue(context.WithValue(r.Context(), userKey, u), tokenKey, tok)
-		// A page this account was given in the last few seconds is reused for the same request
-		// (api_sdui.go, recentRenderFor); a change it makes, such as Watch later or Mark watched,
-		// is something the next page must show. Forgotten before, and again after, so a page put
-		// together while the change was being made isn't kept either.
-		changes := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
-		if changes {
-			s.forgetRecent(u.ID)
-		}
 		h(w, r.WithContext(ctx))
-		if changes {
-			s.forgetRecent(u.ID)
-		}
 	})
 }
 
@@ -1167,6 +1039,15 @@ func readJSONUpTo(r *http.Request, v any, limit int64) error {
 		return err
 	}
 	return nil
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func pathInt(r *http.Request, name string) (int64, bool) {

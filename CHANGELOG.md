@@ -8,46 +8,6 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
-## 0.9.5-alpha
-
-Released 2026-12-16.
-
-The last 0.9 release, and another for WittyTV. A channel's logo can stay up except during commercials and bumpers, and every library channel without a logo gets one drawn for what it plays. Logos can be shown in colour or with the channel's name under them, and each logo's white and dark versions can be fixed by hand. End credits can squeeze into a corner to show what's on next. On a phone, Live TV's guide bar folds to one line. The server is built with Go 1.27.5 and the newest network library, which fix published security problems.
-
-### Added
-
-- The short legal notices at the foot of pages have a **Hide** button that folds them to a small **Legal notice** button, which opens them again. The choice is kept with your account, so it follows you to every device, and **Settings → Appearance → Legal notices** turns them back on. **Settings → Legal** always has them in full.
-- A channel's logo over the picture can stay up all the time, leaving only while a commercial or bumper plays: choose **Always, except commercials and bumpers** under **Shows over**, in **Settings → Channels** for every channel or in a channel's own editor.
-- WittyTV channels can **squeeze the end credits into a box**: while a programme's credits roll, the picture shrinks into a framed corner and the rest of the screen shows what's on next. On by default where the credits are known; each channel chooses under **Coming up next**, or follows the server's setting.
-
-**Logos**
-
-- A logo's white and dark versions can now be fixed in its logo editor, shown beside the original: drawn automatically (with a finer or coarser cut), as the whole shape, inverted, or in full colour on a plate, or replaced by uploads of your own. The choice and the uploads stay through new downloads and every redraw.
-- WittyTV draws a logo for every library channel that has none of its own, matched to what the channel plays: 40 kinds, from each genre and decade to networks, studios, collections, show marathons, films, Saturday mornings, discs and followed stations, with over a thousand designs each. Every logo is an emblem (a bold frame with a picture for its kind) and the channel's name in WittyTV's own lettering, one colour on a transparent background, white on dark screens and dark on light ones, the same in the guide, the banner, the corner of the picture and every app. A channel keeps its design through restarts and renames, and channels next to each other always look different. Turn the name off with **Channel name on drawn logos** in **Settings → Library channels & WittyTV → Options**. A logo you upload or choose always comes first, and **No logo** still means none.
-
-**WittyTV**
-
-- Channel logos can be shown in colour, on a plate, instead of white (still the default), for every viewer, in Settings, Library channels & WittyTV. The channel's name can be shown under its logo, too.
-- The channel logo over the picture can sit in the corners of the video by its own aspect ratio (as before, so a 4:3 programme keeps it off the bars), of a 16:9 frame, or of the whole screen.
-
-### Changed
-
-- **The module API guide is `docs/MODULES-API6.md`,** named for the module API a 0.9 server takes (it was `MODULES-API5.md`). Help, the other guides and the server's comments link to the new name, and say module API 6 where they said API 5.
-- On a phone, Live TV's **Guide** bar is one line, the title, the set of channels and an arrow; the arrow opens **Find a channel** and the time buttons, and the app remembers which you left it on. The programme's buttons and the guide's are centred on the page.
-
-### Fixed
-
-- On a Mac, Settings' graphics status no longer says there's no graphics device when VideoToolbox encodes video on the chip: any hardware encoder that passes its test now counts as video encoding on the chip. `wittymediaserver hardware` says Windows and macOS list no devices and tests their encoders instead.
-- On a phone, the Live TV page in the **Classic** guide look squeezed the programme's name, times and buttons into a thin strip beside the preview. The preview now sits above them across the screen, as in every other look.
-
-**Logos**
-
-- White and dark logos keep their inner detail. Letters or shapes set inside a logo in a clearly different colour (light letters on a dark disc, coloured letters on a black backdrop) used to come out as a plain white blob; they're now cut out, while emblems, frames, outlines and shadows beside the logo stay. Logos already downloaded are redrawn once, the next time the server starts, with nothing downloaded again.
-
-### Security
-
-- Built with Go 1.27.5 and the newest `golang.org/x/net`, which fix published problems in HTTP/2, HTTP request handling, multipart uploads and JSON decoding.
-
 ## 0.9.4-alpha
 
 Released 2026-12-08.
@@ -1305,7 +1265,7 @@ Released 2026-11-16.
 - Feature `p2p`; routes under `/api/v1/p2p`.
 - Added: peer-to-peer connections on Apple TV, and a TV away from home joining by a code. The connector now builds for Apple TV as well as iPhone and iPad (`scripts/build-wittyconnect-mobile.sh apple`, with a pinned gomobile that has the tvOS targets, kept in `.tools/`), and inside an app it keeps its memory under a soft limit the app sets. A TV that has never been at home with its server can't take an invite link in, so it shows a code of eight letters and digits instead and someone signed in types it into **Settings → Remote Access → A TV that shows a code** (`POST /api/v1/p2p/join`, feature `p2p-join`): the server and the TV find each other through the address book under a key made from the code, and each proves to the other that it knows the code before the TV is put on the list and signed in. Works once, for fifteen minutes; signing a TV in as an administrator takes the administrator's password again. [docs/P2P.md](docs/P2P.md#joining-by-a-code) has the design and what a stranger can't do with it.
 - Licence: the server and every Witty module are now AGPL-3.0-or-later (they were Apache-2.0), and the client apps are GPL-3.0-or-later. Code forked or derived from another project keeps its own licence, such as WittyCouch Host's Moonlight-derived parts under the GPL-3.0.
-- Added: server-driven UI, built around what a media app is made of (`pkg/sdui`, `/api/v1/sdui`). `GET /api/v1/sdui/pages/{page}` renders a page for the profile and device (platform, form factor, device class, viewport, locale, capabilities), tvOS first, with ETags, 304 and `…/diff?since=<etag>` patches, and `GET /api/v1/sdui/topshelf` feeds a tvOS Top Shelf. A page is a list of **sections**: semantic components (`Hero`, `Shelf`, `Grid`, `DetailHeader`, `SeasonList`, `TrackList`, `FilterBar`, `Tabs`, `Banner`, `Notice`, `Text`, and a small layout set for pages of your own) filled from named **data sources** (`continueWatching`, `nextUp`, `recentlyAdded`, `genre`, `collection`, `savedView`, `liveNow`, `similar`, 27 in all) that the server answers through the profile's limits, a page of items at a time (`props.more.url`). Cards come in 14 styles and know which of an item's fields they show; nobody writes a field path. Pages layer: built-in pages, the administrator's, a page per library or kind of title (`match`), variants for a kind of profile or device, conditions on any section (device, platform, profile kind, feature switches, time of day, libraries present), and each profile's own order, hidden and pinned rows, density and card sizes (`/api/v1/sdui/pages/{page}/personal`), which a new parental switch, **Rearrange pages for themselves** (`editLayout`), turns off. The app's navigation is in the model (`/api/v1/sdui/navigation`); Settings is always in it and always the app's own screen, never a page. The catalogue describes itself (`/api/v1/sdui/catalog`: every component, source and property with label, help, type, default and choices), validation says where, what and how to fix it, and administrators get presets, a draft with a preview token for a real device, import and export, a diff between revisions and reset to default. A client says which catalogue revision and optional components it knows and is sent fallbacks for the rest. Colours come from theme tokens only; a page or section takes a theme **scope**. `ui_config.json` now holds only what was changed (`"version": 2`); a file in the earlier format is converted when first read and kept as `ui_config.v1.json`. A profile kept from something (games, Live TV, recording, watch parties, playing on other devices) gets none of its sections, navigation entries, data or buttons, whatever it arranged for itself; with screen time over nothing offers to play and the document says why (`screenTime`). [docs/SDUI.md](docs/SDUI.md) has the contract, a migration table and the reference, and [pkg/sdui/conformance](pkg/sdui/conformance/README.md) has 57 fixtures that renderers are tested against.
+- Added: server-driven UI, built around what a media app is made of (`pkg/sdui`, `/api/v1/sdui`). `GET /api/v1/sdui/pages/{page}` renders a page for the profile and device (platform, form factor, device class, viewport, locale, capabilities), tvOS first, with ETags, 304 and `…/diff?since=<etag>` patches, and `GET /api/v1/sdui/topshelf` feeds a tvOS Top Shelf. A page is a list of **sections**: semantic components (`Hero`, `Shelf`, `Grid`, `DetailHeader`, `SeasonList`, `TrackList`, `FilterBar`, `Tabs`, `Banner`, `Notice`, `Text`, and a small layout set for pages of your own) filled from named **data sources** (`continueWatching`, `nextUp`, `recentlyAdded`, `genre`, `collection`, `savedView`, `liveNow`, `similar`, 27 in all) that the server answers through the profile's limits, a page of items at a time (`props.more.url`). Cards come in 14 styles and know which of an item's fields they show; nobody writes a field path. Pages layer: built-in pages, the administrator's, a page per library or kind of title (`match`), variants for a kind of profile or device, conditions on any section (device, platform, profile kind, feature switches, time of day, libraries present), and each profile's own order, hidden and pinned rows, density and card sizes (`/api/v1/sdui/pages/{page}/personal`), which a new parental switch, **Rearrange pages for themselves** (`editLayout`), turns off. The app's navigation is in the model (`/api/v1/sdui/navigation`); Settings is always in it and always the app's own screen, never a page. The catalogue describes itself (`/api/v1/sdui/catalog`: every component, source and property with label, help, type, default and choices), validation says where, what and how to fix it, and administrators get presets, a draft with a preview token for a real device, import and export, a diff between revisions and reset to default. A client says which catalogue revision and optional components it knows and is sent fallbacks for the rest. Colours come from theme tokens only; a page or section takes a theme **scope**. `ui_config.json` now holds only what was changed (`"version": 2`); a file in the earlier format is converted when first read and kept as `ui_config.v1.json`. A profile kept from something (games, Live TV, recording, watch parties, playing on other devices) gets none of its sections, navigation entries, data or buttons, whatever it arranged for itself; with screen time over nothing offers to play and the document says why (`screenTime`). [docs/SDUI.md](docs/SDUI.md) has the contract, a migration table and the reference, and [pkg/sdui/conformance](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md) has 57 fixtures that renderers are tested against.
 - Added: the theme engine. `GET /api/v1/theme` resolves an account's colours from the server's theme and global overrides, the account's own choice, and per-module overrides, with WCAG AA contrast warnings. Administrators set them with `PUT /api/v1/theme/global` and `/api/v1/theme/modules/{module}`. `/api/themes` is unchanged. It resolves both looks of the automatic theme (`scheme`, `variants`), with contrast warnings for each, and the web app uses it: global colour overrides everywhere, and a module's on that module's pages. **Settings → Appearance → Module colours** sets a module's accent. See [docs/THEMES.md](docs/THEMES.md#the-theme-engine).
 - Added: secure pairing at `/api/v1/auth/pair`. A TV shows a QR code (`wms://pair?v=1&s=…&u=…&c=…&k=…`, with an ordinary `approveUrl` for phones without the app) and a 6-digit PIN that changes every 30 seconds (RFC 6238 TOTP from a secret only the server holds). The person approving types the PIN shown now; the one before it is accepted too, never the one that comes next. Each PIN works once, five wrong ones end the session, and a session lasts 5 minutes. Signing a device in as an administrator asks for that administrator's password again (`password`, and `otp` with two-factor sign-in), at `/api/v1/auth/pair/{session}/approve`, `/api/v1/pair/approve` and `/api/v1/pair/invite`: 403 with `reason: "password-required"` without it, so apps that approve as an administrator need to send it. The plain codes at `/api/pair` are otherwise unchanged, apart from `needsPin` in `/pair/info` and an optional `pin` in `/pair/approve` for these sessions. See [docs/CLIENT-API.md](docs/CLIENT-API.md#with-a-qr-code-and-a-pin-secure-pairing).
 - Added: canvas, a short looping video behind a song or title. It's found beside the media (`Song.canvas.mp4`, `canvas.mp4`, `.canvas/`) or in the metadata folder, or an administrator uploads one (MP4 or WebM, up to 30 MB, kept in the server's own folder). `GET /api/v1/media/{id}/canvas` and `…/canvas/file`, with byte ranges and stream tokens. See [docs/MUSIC.md](docs/MUSIC.md#canvas-a-looping-video-behind-the-song).
@@ -1426,7 +1386,7 @@ Released 2026-11-16.
     there first and restore a backup with an account of their own.
   - A module from another store now obeys `WMS_NO_MODULE_FORKS` and the refusal on systems that can't box it in, and a store you turn off can't
     install anything or be fetched. It keeps at most 64 MB of pictures. The key you were shown is the key that's pinned.
-  - Looking at a store on your own network, and giving Tdarr a new address, ask for your password: what comes back says what's listening there.
+  - Looking at a store on your own network, and giving the transcode manager a new address, ask for your password: what comes back says what's listening there.
   - Passphrases, several kinds of API key and `password: x` as a program prints it are taken out of logs. One log file or crash report goes
     through the same check as a bundle, and only asking in so many words turns sanitizing off.
   - An administrator's uninstall doesn't follow links left in other people's folders, and the Windows and Mac installers won't set rules
@@ -1492,7 +1452,7 @@ This is an alpha, so here's what has and hasn't been tried.
 - **FreeBSD:** the amd64 package and service passed in virtual machines, and a helper's limits were tried from inside one. No real hardware and no arm64.
 - **Apps:** Android ran on emulators only, including Android TV. iOS and tvOS have never been built.
 - **Game delay figures** were measured with the server and browser on one machine, not from a real screen. Firefox, Safari, phones, TVs and real networks weren't run.
-- **Tdarr** itself has never been run against this, because downloading it binds you to its licence.
+- **The transcode manager** itself has never been run against this, because downloading it binds you to its licence.
 
 ### Modules
 
@@ -1548,7 +1508,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - **Pictures, all through the guides and on the project's pages,** taken from a real server full of openly licensed films, music, books and games, with a credit under each one that shows someone's work. Help shows small copies, loaded only as they come into view.
 - **First-time setup, step by step:** a new guide with a picture of every page.
 - **Help, built in.** Every guide is in the app under **Help**, in the account menu, at the top of each settings page and on the sign-in page, with search. It works with no internet connection, and anyone can read it. Nothing sends you to GitHub to find out how something works any more.
-- **Guides rewritten** against the code, with new ones for libraries, accounts, apps, playing, a tour of Settings, what each media type supports, lyrics and karaoke, books, games, the metadata folder, uninstalling, the module store and Tdarr.
+- **Guides rewritten** against the code, with new ones for libraries, accounts, apps, playing, a tour of Settings, what each media type supports, lyrics and karaoke, books, games, the metadata folder, uninstalling, the module store and the transcode manager.
 
 ### Installing and uninstalling
 
@@ -1681,7 +1641,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - Cover art at the front of a video no longer gets taken for the picture. Mono sound that FFmpeg's AAC encoder refused now
   converts. DVDs in `.img` files, which FFmpeg took for pictures, get their thumbnails and play.
 
-### Library transcoding and Tdarr
+### Library transcoding and the transcode manager
 
 - **Library transcoding.** Convert a library's files ahead of time, under **Settings, Library transcoding**. Three plain presets (play on any
   device, save space, keep the best quality), with every detail open to change: sound tracks and subtitles by language, commentary, audio description, a
@@ -1692,7 +1652,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
   [the guide](docs/LIBRARY-TRANSCODING.md).
 - **New files can convert by themselves.** Turn it on for a library and, after a scan finds new files, each is left until it stops changing, then converted within the same limits, showing in the activity panel. A file that fails isn't tried again until it changes.
 - **HDR that doesn't mark its own frames** no longer stops live playback with "no path between colorspaces". It's made an ordinary picture like any other.
-- **Connect your own Tdarr.** See its nodes and what they're working on in the activity panel, and hand it libraries, over its documented API. Tdarr is a separate program under its own
+- **Connect your own transcode manager.** See its nodes and what they're working on in the activity panel, and hand it libraries, over its documented API. The transcode manager is a separate program under its own
   licence, and isn't included.
 - **The Transcoding page** is now **Live transcoding**, to tell it apart. Its controls have been checked, its text made plain, and a claim that a resolution limit leaves direct play alone,
   which wasn't true, put right.
@@ -1787,7 +1747,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - **Lyrics:** your own lyrics server stays the only place that connection goes: redirects stay on its host. A logo's preview waits until logo downloads are agreed to. Guide searches take turns. Bumper uploads leave room on the disk.
 - **Backups:** downloading a backup, deleting one, keeping fewer of them, and starting to replace a library's originals each ask for your password, so a stolen session can't take the way back. A backup with no password can't bring keys, this server's identity or a share on another machine when restored, and libraries that convert by themselves come back off. Backups can't turn on custom cores. Uploads and checks leave room on the disk.
 - **Removing a recording** only ever removes a file in the recordings folder.
-- **Conversions:** a split film's parts, and files being converted, are held to the same list of formats as anything else played from a library. Tdarr's key goes only to the address it was saved for, and changing the address asks for it again. Repair won't look at a share on another machine unless you allow those.
+- **Conversions:** a split film's parts, and files being converted, are held to the same list of formats as anything else played from a library. The transcode manager's key goes only to the address it was saved for, and changing the address asks for it again. Repair won't look at a share on another machine unless you allow those.
 - **Books and lyrics:** timed lyrics can't use up the processor or the memory, and book pages draw two at a time. Files inside an EPUB are never sent as scripts.
 - **Themes:** can no longer load anything from other sites. A stylesheet that names an outside address, even in a comment, is refused, and one already installed stops being served. Put images and fonts in the theme's ZIP. A theme's files opened on their own are sandboxed.
 - **Web:** the redirect to HTTPS only ever keeps the path and query. Files sent to a signed-in account are marked private for caches in front of the server. HTTPS stays on (HSTS) behind a trusted proxy that says the connection is encrypted. Links from metadata, stations and modules only ever go to web addresses.
@@ -1923,7 +1883,7 @@ and a remote access guide written around security.
 - **Pausing a station hangs up**, so the server isn't relaying it for nobody. A stream that drops reconnects by itself,
   and stations have a sleep timer.
 - For apps: `/items/{id}/playback` plays stations, and new routes under `/radio` (see
-  [CLIENT-API.md](docs/CLIENT-API.md#internet-radio)).
+  [CLIENT-API.md](docs/CLIENT-API.md)).
 - **Fixed:** listeners who weren't administrators were sent each station's address, which can hold a private key.
 ### WittyPlay: make a game yours
 

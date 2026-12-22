@@ -5,6 +5,8 @@ package library
 
 import (
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"testing"
 )
@@ -21,7 +23,7 @@ func TestInternetAddrOldForms(t *testing.T) {
 	}
 }
 
-// A feed's host learns this server's IPv6 address, and so its whole network: the router, and the
+// A host learns this server's IPv6 address, and so its whole network: the router, and the
 // server itself. Those are global addresses, but they aren't the internet.
 func TestSafeClientRefusesThisMachinesNetworks(t *testing.T) {
 	old := machineNets
@@ -66,5 +68,33 @@ func TestMachineNetsFromCards(t *testing.T) {
 		if has(s) != want {
 			t.Errorf("%s: %v in %v", s, has(s), got)
 		}
+	}
+}
+
+// What an address names may only come from the internet, never from this
+// machine or the local network.
+func TestPublicIP(t *testing.T) {
+	cases := map[string]bool{
+		"8.8.8.8": true, "1.1.1.1": true, "2606:4700:4700::1111": true,
+		"127.0.0.1": false, "::1": false, "10.0.0.1": false, "172.16.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
+		"0.0.0.0": false, "0.1.2.3": false, "100.64.0.1": false, "100.127.255.1": false, "198.18.0.1": false, "224.0.0.1": false, "240.0.0.1": false,
+		"fc00::1": false, "fe80::1": false, "ff02::1": false, "::ffff:127.0.0.1": false, "::ffff:192.168.1.1": false, "64:ff9b::7f00:1": false, "::": false,
+	}
+	for s, want := range cases {
+		if got := internetAddr(net.ParseIP(s)); got != want {
+			t.Errorf("%s: got %v, want %v", s, got, want)
+		}
+	}
+	if internetAddr(nil) {
+		t.Error("an unreadable address counts as public")
+	}
+}
+
+func TestSafeClientRefusesLocal(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("secret")) }))
+	defer srv.Close()
+	if res, err := SafeClient.Get(srv.URL); err == nil {
+		res.Body.Close()
+		t.Fatal("an address on this machine was fetched")
 	}
 }

@@ -26,8 +26,8 @@ func TestFolderThatCantBeListedKeepsItsItems(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{filepath.Join(root, "one.pdf"), filepath.Join(sub, "two.pdf"), filepath.Join(sub, "three.pdf")} {
-		if err := os.WriteFile(p, []byte("%PDF-"), 0o644); err != nil {
+	for _, p := range []string{filepath.Join(root, "one.mp3"), filepath.Join(sub, "two.mp3"), filepath.Join(sub, "three.mp3")} {
+		if err := os.WriteFile(p, []byte("\xFF\xD8\xFF"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -35,7 +35,7 @@ func TestFolderThatCantBeListedKeepsItsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(visible(t, s, lib.ID)); n != 3 {
-		t.Fatalf("found %d books", n)
+		t.Fatalf("found %d songs", n)
 	}
 	if err := os.Chmod(sub, 0); err != nil {
 		t.Fatal(err)
@@ -51,13 +51,13 @@ func TestFolderThatCantBeListedKeepsItsItems(t *testing.T) {
 	if err := os.Chmod(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(sub, "three.pdf")); err != nil {
+	if err := os.Remove(filepath.Join(sub, "three.mp3")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.scan(ctx, lib.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := visible(t, s, lib.ID); len(got) != 2 || got["three.pdf"] != nil {
+	if got := visible(t, s, lib.ID); len(got) != 2 || got["three.mp3"] != nil {
 		t.Errorf("after the folder is back: %d books", len(got))
 	}
 }

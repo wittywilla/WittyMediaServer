@@ -12,7 +12,7 @@ import (
 )
 
 // FeatureState is how the newer parts of a running server are doing: peer to peer,
-// module overrides, WittyPlay's emulators, karaoke's separator, the channels' health
+// module overrides, WittyPlay's emulators, the channels' health
 // checks and the pages' configuration. The server fills it in (DoctorEnv.Features); the
 // checks below read it, and the support bundle carries it as features.json. It holds no
 // secrets: no keys, invites, codes, addresses of devices or file contents.
@@ -20,8 +20,6 @@ type FeatureState struct {
 	P2P       *P2PState       `json:"p2p,omitempty"`
 	Overrides []OverrideState `json:"overrides"`
 	Modules   []ModuleHealth  `json:"modules"`
-	Separator *SeparatorState `json:"separator,omitempty"`
-	SDUI      *SDUIState      `json:"sdui,omitempty"`
 }
 
 // P2PState is the peer-to-peer node, as Settings shows it.
@@ -52,15 +50,6 @@ type OverrideState struct {
 	Source  string   `json:"source,omitempty"`
 }
 
-// SeparatorState is the program that separates vocals for karaoke.
-type SeparatorState struct {
-	Wanted  bool   `json:"wanted"` // karaoke may separate songs (the setting isn't "never")
-	Found   bool   `json:"found"`
-	Name    string `json:"name,omitempty"`
-	Version string `json:"version,omitempty"`
-	Looked  int    `json:"looked"` // how many folders were searched
-}
-
 // ModuleHealth is one installed module as the running server sees it, with what its own
 // checks found. A module declares its checks in its manifest (capabilities.doctor) and
 // answers them itself; the server names no module here.
@@ -88,19 +77,11 @@ type ModuleFinding struct {
 	Steps    []string `json:"steps,omitempty"`
 }
 
-// SDUIState is the pages' configuration.
-type SDUIState struct {
-	Revision     int64    `json:"revision"`
-	DraftPending bool     `json:"draftPending"`
-	Refused      []string `json:"refusedModules,omitempty"` // modules whose pages weren't loaded
-}
-
 func featureChecks() []Check {
 	return []Check{
 		{ID: "module-health", Area: AreaModules, Title: "Is every installed module running, and do its own checks pass?", Run: checkModuleHealth},
 		{ID: "p2p-reach", Area: AreaFeatures, Title: "Can devices away from home reach this server over a private connection?", Run: checkP2P},
 		{ID: "module-overrides", Area: AreaFeatures, Title: "Is any module running under a manual override?", Run: checkOverrides},
-		{ID: "separator", Area: AreaFeatures, Title: "Can karaoke separate vocals?", Run: checkSeparator},
 	}
 }
 
@@ -127,7 +108,7 @@ func notRunning(key, what string) []Issue {
 func checkP2P(ctx context.Context, e *DoctorEnv) []Issue {
 	f := e.features(ctx)
 	if f == nil {
-		return notRunning("features", i18n.T("Private connections, module overrides, emulators, karaoke and channel health"))
+		return notRunning("features", i18n.T("Private connections, module overrides, emulators and channel health"))
 	}
 	p := f.P2P
 	if p == nil || !p.On {
@@ -193,20 +174,6 @@ func checkOverrides(ctx context.Context, e *DoctorEnv) []Issue {
 				"Settings, WittyLog, Follow: Audit records lists every override and who made it."}})
 	}
 	return out
-}
-
-func checkSeparator(ctx context.Context, e *DoctorEnv) []Issue {
-	f := e.features(ctx)
-	if f == nil {
-		return nil // said once, by checkP2P
-	}
-	s := f.Separator
-	if s == nil || !s.Wanted || s.Found {
-		return nil
-	}
-	return []Issue{{Key: "separator", Severity: SevWarn, Safety: SafetyManual, Title: "Karaoke can't separate vocals: no separator was found",
-		What:  i18n.F("None of Demucs, Spleeter or audio-separator was found in the {looked} places the server looks. Karaoke uses the quick version instead, which turns the singer down but can't remove them.", "looked", s.Looked),
-		Steps: []string{i18n.T("In Settings, Metadata agents, Lyrics and music information, press Install Demucs: it says what it downloads before it starts."), i18n.T("Or install Demucs (pip install demucs), Spleeter or audio-separator yourself for the account that runs the server, then press Look again on that page.")}}}
 }
 
 func checkModuleHealth(ctx context.Context, e *DoctorEnv) []Issue {

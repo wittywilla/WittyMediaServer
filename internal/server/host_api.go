@@ -4,7 +4,6 @@
 package server
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,7 +29,7 @@ import (
 	"github.com/wittywilla/wittymodule/service"
 )
 
-// The host API (module API 6, docs/MODULES-API6.md): how a module's service asks this server for
+// The host API (module API 5, docs/MODULES-API5.md): how a module's service asks this server for
 // what only the server has. It listens on this machine only, on an address of its own that is
 // never the server's public one, and each service is given a secret of its own when it starts
 // (modules.Manager.SetHost). Every call made on someone's behalf is answered with that
@@ -84,7 +83,6 @@ func (s *Server) HostAPI() http.Handler {
 	h("DELETE "+b+"/items/{id}/poster", s.hostHeldPoster)
 	h("GET "+b+"/programs/{id}", s.hostProgram)
 	h("GET "+b+"/may", s.hostMay)
-	h("GET "+b+"/settings", s.hostSettings)
 	h("GET "+b+"/secrets/{name}", s.hostSecret)
 	h("POST "+b+"/images", s.hostImage)
 	h("POST "+b+"/sessions", s.hostSessionStart)
@@ -98,15 +96,8 @@ func (s *Server) HostAPI() http.Handler {
 	h("GET "+b+"/audit", s.hostAuditLog)
 	h("GET "+b+"/setup", s.hostSetupState)
 	h("POST "+b+"/setup/{id}", s.hostSetupDone)
-	h("GET "+b+"/discs/libbluray", s.hostLibbluray)
-	h("GET "+b+"/discs/{id}", s.hostDiscGet)
-	h("POST "+b+"/discs/{id}/rank", s.hostDiscRank)
-	h("PUT "+b+"/discs/{id}/choice", s.hostDiscChoose)
-	h("GET "+b+"/cds/{id}/matches", s.hostCDMatches)
-	h("PUT "+b+"/cds/{id}/release", s.hostCDRelease)
-	h("POST "+b+"/tv/guide/{source}", s.hostTVGuide)
-	h("DELETE "+b+"/tv/guide/{source}", s.hostTVGuideDrop)
-	h("GET "+b+"/tv/guide/ids", s.hostTVGuideIDs)
+	h("GET "+b+"/features/{name}", s.hostFeature)
+	h("POST "+b+"/features/{name}/{call}", s.hostFeatureCall)
 	return mux
 }
 
@@ -123,6 +114,7 @@ func (s *Server) StartHostAPI() error {
 	logging.Go("host api", func() { _ = srv.Serve(ln) }, "cat", "modules")
 	s.Modules.SetHost("http://" + ln.Addr().String())
 	s.hostEvents().publish("server.started", nil)
+	s.startJobRunner()
 	return nil
 }
 
@@ -254,7 +246,7 @@ func (s *Server) hostItems(w http.ResponseWriter, r *http.Request, module string
 		}
 		iq := library.ItemQuery{LibraryID: l.ID, Kind: q.Get("kind"), Search: q.Get("search"), Console: q.Get("facet.console"),
 			Sort: sort, Desc: q.Get("desc") == "1", MinRating: minRating, Genre: q.Get("genre"), IDs: ids,
-			Access: a, Brief: true, NoTotal: true, Limit: offset + limit}
+			Access: a, NoTotal: true, Limit: offset + limit}
 		items, _, err := s.Store.Items(r.Context(), iq)
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
@@ -415,24 +407,6 @@ func (s *Server) hostMay(w http.ResponseWriter, r *http.Request, module string) 
 		may = a.Time.Check(s.clock(), p.tracker.Usage(r.Context(), u.ID)).Allowed
 	}
 	writeJSON(w, 200, map[string]bool{"may": may})
-}
-
-func (s *Server) hostSettings(w http.ResponseWriter, r *http.Request, module string) {
-	u, _, err := s.onBehalf(r)
-	if err != nil {
-		writeJSON(w, 403, map[string]string{"error": err.Error()})
-		return
-	}
-	if u == nil {
-		// Everyone's: the server's own values, with defaults, and no one's own.
-		u = &auth.User{}
-	}
-	r = r.WithContext(context.WithValue(r.Context(), userKey, u))
-	out := s.moduleSettingValues(r, module)
-	if out == nil {
-		out = map[string]any{}
-	}
-	writeJSON(w, 200, out)
 }
 
 // secretKey is where an administrator's secret for a module is kept.

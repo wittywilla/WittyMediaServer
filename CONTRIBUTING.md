@@ -111,19 +111,18 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 | Folder | What it is |
 |---|---|
 | `cmd/wittymediaserver` | The server and its command line |
-| `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
-| `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
+| `crates/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
+| `crates/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
 | `cmd/wittyconnect`, `pkg/wittyconnect` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
 | `internal/server` | The HTTP API |
 | `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |
-| `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 6 module brings: its routes, screens, data and setup steps. See [Module API 6](docs/MODULES-API6.md) |
-| `pkg/sdui` | Server-driven screens: the pages every app draws. See [SDUI](docs/SDUI.md) |
+| `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 5 module brings: its routes, screens, data and setup steps. See [Module API 5](docs/MODULES-API5.md) |
 | `internal/hls`, `internal/ffmpeg` | On-demand transcoding, and choosing an encoder |
 | `internal/dvdsession`, `internal/bdsession` | Turning a disc engine's steps into what the browser shows |
 | `internal/mediatypes` | Every file type. [Supported formats](docs/SUPPORTED-FORMATS.md) is generated from it |
 | `internal/layout` | What a package holds, and what each program is called |
 | `internal/uninstall` | Removing everything, on every system |
-| `internal/themes`, `themes/` | Theme ZIP handling, and the built-in themes |
+| `themes/` | The three palettes the icons are drawn in |
 | `packaging/` | The installers: MSI, `.deb`, `.rpm`, AppImage, Flatpak, snap, and the macOS and FreeBSD `.pkg` |
 | `scripts/` | Developer tools, none of which ship: [its README](scripts/README.md) |
 | `web/src` | The React and TypeScript web app: the shell (top bar, side menu, layouts), setup, Settings, and the renderer for server-driven screens |

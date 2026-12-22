@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// A TimeGrid: a schedule of rows (channels, rooms), each holding what is on when, under a header of times and a line at
+// now, with the highlighted row's picture above it, playing live and muted once the highlight settles. Its rules are in
+// ../timeGrid.ts; how focus moves over it, in ../focus.ts. What plays in the preview is the app's (slot livePreview).
+
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { IconMinus, IconMute, IconPlus, IconVolume } from '../../icons'
+import { t, tx } from '../../i18n'
+import { Select } from '../../ui/Field'
+import { frameCode, loadedCode, type Pkg } from '../frame/code'
+import { setCorner, useCornerPlace } from '../frame/corner'
+import { useThemeJson } from '../frame/useThemeJson'
+import { lookVars, previewLeft, previewWide, secondLine, type DrawnLook } from '../guideLook'
+import { slot } from '../host'
+import type { ViewOf } from '../model'
+import { plan, serverStream } from '../routes'
+import type { ChannelPreview, GuideLook, GuidePreview, Picture as PictureRef } from '../screens'
+import { slotLabel } from '../model'
+import { across, gone, isOn, MARKS, place, samePage, shiftAction, shiftTo, windowOf, type Window } from '../timeGrid'
+import { ActionMenu } from './CardMenu'
+import { drawn, focusOf, usePage, usePress } from './context'
+import { sduiIcon } from './icons'
+
+type Draw = (image: PictureRef | undefined, title?: string, contain?: boolean) => ReactNode
+
+// When each page's `now` was first seen, so that the line keeps moving by this device's own clock however wrong it is,
+// also on a page drawn again from what was kept.
+const seen = new WeakMap<object, number>()
+
+/** The moment it is, in seconds since 1970 by the server's clock. Looked at twice a minute, and not while hidden. */
+function useNow(props: { now?: number }): number {
+  if (!seen.has(props)) seen.set(props, performance.now())
+  const read = () => (props.now ?? 0) + Math.floor((performance.now() - seen.get(props)!) / 1000)
+  const [, again] = useState(0)
+  useEffect(() => {
+    const look = () => { if (!document.hidden) again((n) => n + 1) }
+    const id = window.setInterval(look, 30_000)
+    document.addEventListener('visibilitychange', look)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', look) }
+  }, [])
+  // Whole half minutes, so that slots are drawn again only when the line moves.
+  const now = read()
+  return (props.now ?? 0) + Math.floor((now - (props.now ?? 0)) / 30) * 30
+}
+
+const percent = (f: number) => Math.round(f * 1e4) / 100 + '%'
+
+// The look a guide is drawn in, from witty-screens: null until its code is here, and the guide is then drawn in the
+// app's own colours (sdui.css).
+function useLook(look: GuideLook | undefined): { drawn: DrawnLook | null; ground: boolean } {
+  const [pkg, setPkg] = useState<Pkg | null>(loadedCode)
+  const theme = useThemeJson(true)
+  useEffect(() => {
+    if (pkg) return
+    let on = true
+    frameCode.load().then((p) => { if (on) setPkg(p) }, () => { /* the frame says so, and offers another try */ })
+    return () => { on = false }
+  }, [pkg])
+  const key = JSON.stringify(look || {})
+  return useMemo(() => {
+    if (!pkg) return { drawn: null, ground: false }
+    try {
+      const drawn = JSON.parse(pkg.guideLook(key, theme)) as DrawnLook
+      const own = (JSON.parse(theme) as { colors: Record<string, string> }).colors.bg || ''
+      // A look with colours of its own brings its own ground.
+      return { drawn, ground: drawn.tones.background.slice(0, 7).toLowerCase() !== own.slice(0, 7).toLowerCase() }
+    } catch (e) { console.warn('The guide\'s look:', e); return { drawn: null, ground: false } }
+  }, [pkg, key, theme])
+}
+
+const moreContrast = () => matchMedia('(prefers-contrast: more)').matches
+
+export function TimeGridView({ view, state, picture }: { view: ViewOf<'TimeGrid'>; state: ReactNode; picture: Draw }) {
+  const page = usePage()
+  const p = view.node.props || {}
+  const w = windowOf(p)
+  const now = useNow(p)
+  const { drawn: look, ground } = useLook(p.look)
+  const compact = page.layout.breakpoint === 'compact'
+  const second = secondLine(look?.shape, p.look)
+  const vars = useMemo(() => (look ? lookVars(look, p.look, page.tv ? 2 : compact ? 0 : 1, moreContrast()) : undefined), [look, p.look, page.tv, compact])
+  const box = useRef<HTMLElement | null>(null)
+  const highlight = useRef<(row: string | null) => void>(() => {})
+  // Where focus goes once the grid has moved on in time: the row it was on, and the time it was going to.
+  const after = useRef<{ row: string; at: number } | null>(null)
+
+  const go = (at: number | 'now') => {
+    if (page.inert || !p.shift) return
+    if (samePage(p.shift, page.doc.page.route)) page.setQuery({ at: String(at) })
+    else page.act(shiftAction(p.shift, at), view)
+  }
+  const goRef = useRef(go)
+  goRef.current = go
+
+  // The arrows ran past an edge (PageView's movePage says so): the window moves that way.
+  useEffect(() => {
+    const el = box.current
+    if (!el || !w || !p.shift) return
+    const past = (e: Event) => {
+      const { dir, row } = (e as CustomEvent<{ dir: 'earlier' | 'later'; row: string }>).detail
+      after.current = { row, at: dir === 'later' ? w.end : w.start - 1 }
+      goRef.current(shiftTo(w, dir))
+    }
+    el.addEventListener('sdui-shift', past)
+    return () => el.removeEventListener('sdui-shift', past)
+  }, [w?.start, w?.end, !!p.shift]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const to = after.current
+    after.current = null
+    const row = to && box.current?.querySelector(`[data-node="${CSS.escape(to.row)}"]`)
+    if (!row || !to) return
+    const stops = Array.from(row.querySelectorAll<HTMLElement>('[data-sdui-focus]'))
+    const there = stops.find((s) => Number(s.dataset.start) <= to.at && to.at < Number(s.dataset.end)) || (to.at >= (w?.start ?? 0) ? stops[0] : stops.at(-1))
+    there?.focus({ preventScroll: true })
+  }, [w?.start]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const id = 'sdui-h-' + view.id
+  const title = tx(p.title)
+  const waiting = view.state === 'deferred' || (page.busy(view.id) && !view.children.length)
+  const rows = view.children.filter((c): c is ViewOf<'TimeRow'> => c.type === 'TimeRow')
+  // The row the highlight is on, or was last on, is marked on the page itself: drawing the grid again for it would cost
+  // every move of the highlight.
+  const mark = (row: string | null) => {
+    highlight.current(row)
+    if (!row) return
+    box.current?.querySelector('[data-type="TimeRow"][data-current]')?.removeAttribute('data-current')
+    box.current?.querySelector(`[data-node="${CSS.escape(row)}"]`)?.setAttribute('data-current', '')
+  }
+  const rowOf = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-type="TimeRow"]')?.getAttribute('data-node') || null
+  return (
+    <section ref={box} {...drawn(view)} className="sdui-guide" style={vars as CSSProperties | undefined} data-look={look?.shape.name} data-edges={look?.shape.edges} data-capitals={look?.shape.capitals ? '' : undefined}
+      data-row-highlight={look?.shape.rowHighlight ? '' : undefined} data-shifts={p.shift ? '' : undefined} data-sdui-section={view.id} aria-busy={waiting || undefined}>
+      {(title || (p.shift && w)) && (
+        <div className="hub-head" data-sdui-head>
+          <div className="sdui-head-text">{title && <h2 id={id}>{title}</h2>}</div>
+          {p.shift && w && <Times w={w} now={now} go={go} inert={!!page.inert} />}
+        </div>
+      )}
+      {state}
+      <div className="sdui-guide-body" data-ground={ground ? '' : undefined}>
+      {p.preview && rows.length > 0 && (p.preview.corner ? <CornerPreview set={p.preview} rows={rows} tell={highlight} />
+        : <Preview set={p.preview} rows={rows} tell={highlight} picture={picture} look={look} chosen={p.look} compact={compact} />)}
+      {(rows.length > 0 || waiting) && (
+        <div role="grid" aria-label={view.label} data-nav-group className="sdui-guide-grid" data-compact={compact ? '' : undefined}
+          id={'sdui-in-' + view.id} onFocus={(e) => { const row = rowOf(e); if (row) mark(row) }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) mark(null) }}
+          onPointerOver={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(rowOf(e)) }} onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') mark(null) }}>
+          {w && <div className="sdui-guide-times" aria-hidden="true"><div className="sdui-guide-lanes">{(p.ticks || []).map((k) => <span key={k.at} style={{ insetInlineStart: percent(across(k.at, w)), width: percent(1800 / (w.end - w.start)) }}>{k.label}</span>)}</div></div>}
+          {waiting ? Array.from({ length: 6 }, (_, i) => <div key={i} className="sdui-guide-row sdui-ph" aria-hidden="true"><i className="skel" /></div>)
+            : w && rows.map((r, i) => <Row key={r.id} view={r} w={w} now={now} picture={picture} striped={!!look?.shape.stripes && i % 2 === 1} logos={p.look?.logos !== false} progress={p.look?.progress !== false} second={second} />)}
+          {w && !waiting && now >= w.start && now < w.end && p.look?.nowLine !== false && <i className="sdui-guide-now" aria-hidden="true" style={{ '--at': across(now, w) } as CSSProperties} />}
+        </div>
+      )}
+      </div>
+    </section>
+  )
+}
+
+// Earlier, now, later, and another day: for a mouse and a finger, and for whoever would rather not walk there.
+function Times({ w, now, go, inert }: { w: Window; now: number; go: (at: number | 'now') => void; inert: boolean }) {
+  const page = usePage()
+  const day = 86_400
+  const name = new Intl.DateTimeFormat(page.device.locale || undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const dayOf = (at: number) => new Date(at * 1000).toDateString()
+  const days = Array.from({ length: 9 }, (_, i) => i - 1).map((k) => ({ value: String(k), label: k === 0 ? t('Today') : name.format(new Date((now + k * day) * 1000)) }))
+  const shown = days.find((d) => dayOf(now + Number(d.value) * day) === dayOf(w.start))?.value ?? ''
+  return (
+    <div className="sdui-guide-nav">
+      <button type="button" className="btn sm" disabled={inert} onClick={() => go(shiftTo(w, 'earlier'))}>{t('Earlier')}</button>
+      <button type="button" className="btn sm" disabled={inert} onClick={() => go('now')}>{t('Now')}</button>
+      <button type="button" className="btn sm" disabled={inert} onClick={() => go(shiftTo(w, 'later'))}>{t('Later')}</button>
+      <Select inputSize="sm" aria-label={t('Day')} value={shown} disabled={inert} options={shown ? days : [{ value: '', label: name.format(new Date(w.start * 1000)) }, ...days]}
+        onChange={(e) => { if (e.target.value) go(e.target.value === '0' ? 'now' : w.start + (Number(e.target.value) - (shown ? Number(shown) : Math.round((w.start - now) / day))) * day) }} />
+    </div>
+  )
+}
+
+type Second = 'details' | 'subtitle' | null
+
+const Row = memo(function Row({ view, w, now, picture, striped, logos, progress, second }: { view: ViewOf<'TimeRow'>; w: Window; now: number; picture: Draw; striped: boolean; logos: boolean; progress: boolean; second: Second }) {
+  const p = view.node.props || {}
+  return (
+    <div {...drawn(view)} role="row" aria-label={view.label} className={'sdui-guide-row' + (p.dim ? ' dim' : '')} data-striped={striped ? '' : undefined}>
+      <div role="rowheader" className="sdui-guide-channel">
+        {p.number && <span className="sdui-guide-number">{p.number}</span>}
+        {p.logo && logos && <span className="sdui-guide-logo">{picture(p.logo, undefined, true)}</span>}
+        <span className="sdui-guide-name" title={p.title}>{p.title}</span>
+      </div>
+      <div role="presentation" className="sdui-guide-lane">
+        {view.children.map((c) => (c.type === 'TimeSlot' ? <Slot key={c.id} view={c} w={w} now={isOn(c.node.props || {}, now) ? now : 0} past={(c.node.props?.end ?? 0) <= now} progress={progress} second={second} /> : null))}
+      </div>
+    </div>
+  )
+})
+
+const HOLD_MS = 500
+
+// now: the moment it is while the slot is on, else 0, so that the others aren't drawn again as time passes.
+const Slot = memo(function Slot({ view, w, now, past, progress, second }: { view: ViewOf<'TimeSlot'>; w: Window; now: number; past: boolean; progress: boolean; second: Second }) {
+  const page = usePress()
+  const p = view.node.props || {}
+  const { action, focus } = view.node
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const hold = useRef<number | undefined>(undefined)
+  const held = useRef(false)
+  useEffect(() => () => window.clearTimeout(hold.current), [])
+  const at = place(p, w)
+  if (!at) return null
+  const does = !page.inert && plan(action, { externalLinks: page.externalLinks }).do !== 'nothing'
+  const more = !page.inert && p.actions?.length ? p.actions : null
+  const act = () => { if (does) page.act(action, view) }
+  const open = (el: HTMLElement, x?: number, y?: number) => {
+    if (!more) return
+    const r = el.getBoundingClientRect()
+    held.current = true
+    setMenu({ x: x || r.left + 8, y: y || r.bottom })
+  }
+  const stopHold = () => window.clearTimeout(hold.current)
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    if (e.repeat) { if (!held.current) open(e.currentTarget); return }
+    held.current = false
+    // Holding Select offers what else can be done; without that, a press acts at once.
+    if (!more) act()
+  }
+  return <>
+    <div {...drawn(view)} {...focusOf(view.node)} role="gridcell" className="sdui-guide-slot" data-kind={p.kind === 'gap' ? 'gap' : now ? 'on' : past ? 'past' : undefined}
+      data-start={p.start} data-end={p.end} data-tv-first={focus?.default || undefined}
+      aria-label={slotLabel(p, !!now)} aria-haspopup={more ? 'menu' : undefined} aria-expanded={more ? !!menu : undefined}
+      tabIndex={focus || does || more ? 0 : undefined} title={p.title} style={{ insetInlineStart: percent(at.at), width: percent(at.wide) }}
+      onClick={() => { if (held.current) { held.current = false; return } act() }}
+      onKeyDown={keys} onKeyUp={(e) => { if (more && (e.key === 'Enter' || e.key === ' ') && !held.current) { e.preventDefault(); act() } held.current = false }}
+      onContextMenu={(e: MouseEvent<HTMLElement>) => { if (more) { e.preventDefault(); stopHold(); open(e.currentTarget, e.clientX, e.clientY); held.current = false } }}
+      onPointerDown={(e) => { held.current = false; if (more && e.pointerType === 'touch') { const { currentTarget: el, clientX: x, clientY: y } = e; hold.current = window.setTimeout(() => open(el, x, y), HOLD_MS) } }}
+      onPointerUp={stopHold} onPointerCancel={stopHold} onPointerLeave={stopHold}>
+      <span className="sdui-guide-words">
+        {view.text.title && <b data-part="title">{view.text.title}</b>}
+        {/* What this look doesn't show is there still, for what reads the page. */}
+        {view.text.subtitle && <span className="sdui-guide-sub" data-part="subtitle" hidden={second !== 'subtitle'}>{view.text.subtitle}</span>}
+        {second === 'details' ? (p.time || view.text.details) && <span className="sdui-guide-sub">{p.time}{p.time && view.text.details ? ' · ' : ''}{view.text.details && <span data-part="details">{view.text.details}</span>}</span>
+          : view.text.details && <span data-part="details" hidden>{view.text.details}</span>}
+      </span>
+      {!!p.flags?.length && <span className="sdui-guide-marks" aria-hidden="true">{p.flags.map((f) => MARKS[f] && <span key={f} data-flag={f}>{sduiIcon(MARKS[f])}</span>)}</span>}
+      {now > 0 && progress && <span className="progress" aria-hidden="true"><i style={{ width: percent(gone(p, now)) }} /></span>}
+    </div>
+    {menu && more && <ActionMenu label={p.title || t('Options')} x={menu.x} y={menu.y} onClose={() => setMenu(null)}
+      entries={more.map((m) => ({ key: m.id, label: tx(m.label), action: m.action }))} act={(a) => page.act(a, view)} />}
+  </>
+})
+
+// The highlighted row's live stream, once the highlight has settled on it, one at a time. What this browser can't play,
+// and a person who asked for less motion, keep the picture.
+function useLive(set: GuidePreview, rows: ViewOf<'TimeRow'>[], tell: { current: (row: string | null) => void }) {
+  const page = usePage()
+  const [on, setOn] = useState<{ row: string; inside: boolean } | null>(null)
+  const [live, setLive] = useState('')
+  tell.current = (row) => setOn((was) => (row ? (was?.row === row && was.inside ? was : { row, inside: true }) : was && { ...was, inside: false }))
+  const shown = rows.find((r) => r.id === on?.row) || rows[0]
+  const p: ChannelPreview = shown.node.props?.preview || { title: shown.node.props?.title || '' }
+  const stream = page.inert || page.reducedMotion || p.slate ? null : serverStream(p.live)
+  const inside = !!on?.inside
+  const keep = set.mode === 'last'
+  useEffect(() => {
+    if (!on || !stream || (!inside && !keep)) { setLive(''); return }
+    if (!inside) return // the last one goes on
+    setLive('')
+    const id = window.setTimeout(() => setLive(stream), Math.max(0, set.settleMs))
+    return () => window.clearTimeout(id)
+  }, [on?.row, stream, inside, keep, set.settleMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { shown, p, live: live && live === stream ? live : '', stop: () => setLive('') }
+}
+
+// How wide this device's person made the preview, over what the page says: in points.
+const WIDTH = 'witty.guidePreview'
+const keptWidth = () => { try { return Number(localStorage.getItem(WIDTH)) || 0 } catch { return 0 } }
+
+// Above the grid: the highlighted row's picture and what is on it, at one height whatever is highlighted, so moving
+// the highlight never moves the grid. The stream's buttons are in a strip under the picture or over its foot.
+function Preview({ set, rows, tell, picture, look, chosen, compact }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null) => void }; picture: Draw; look: DrawnLook | null; chosen?: GuideLook; compact: boolean }) {
+  const page = usePage()
+  const { shown, p, live } = useLive(set, rows, tell)
+  const [sound, setSound] = useState(!!set.sound)
+  const [width, setWidth] = useState(keptWidth)
+  const screen = useRef<HTMLDivElement | null>(null)
+  const Live = slot('livePreview')
+  const shape = look?.shape
+  const resize = (by: number) => {
+    const next = Math.round(Math.max(180, (screen.current?.offsetWidth || 0) / page.pt * by))
+    setWidth(next)
+    try { localStorage.setItem(WIDTH, String(next)) } catch { /* only until the page is left */ }
+  }
+  const row = shown.node.props || {}
+  const wide = previewWide(shape, { width: width || set.width }, compact)
+  return (
+    <div className="sdui-guide-preview" data-side={previewLeft(shape, chosen) ? 'left' : 'right'} data-compact={compact ? '' : undefined} data-bar={set.bar} data-nav-skip style={{ '--g-wide': wide } as CSSProperties}>
+      {shape?.art && chosen?.art !== false && p.picture && <div className="sdui-guide-art" aria-hidden="true">{picture(p.picture)}</div>}
+      <div className="sdui-guide-box">
+        <div className="sdui-guide-screen" ref={screen}>
+          {p.slate ? <span className="sdui-guide-slate">{p.slateText || t('Back soon')}</span> : picture(p.picture, p.title)}
+          {live && Live && <Live key={live} url={live} muted={!sound} title={p.title} />}
+        </div>
+        {!page.inert && (
+          <div className="sdui-guide-bar">
+            <button type="button" className="ibtn" aria-pressed={sound} aria-label={t('Preview with sound')} title={t('Preview with sound')} onClick={() => setSound(!sound)}>{sound ? <IconVolume /> : <IconMute />}</button>
+            <button type="button" className="ibtn" aria-label={t('Smaller preview')} title={t('Smaller preview')} onClick={() => resize(1 / 1.2)}><IconMinus /></button>
+            <button type="button" className="ibtn" aria-label={t('Larger preview')} title={t('Larger preview')} onClick={() => resize(1.2)}><IconPlus /></button>
+          </div>
+        )}
+      </div>
+      <div className="sdui-guide-about">
+        <p className="sdui-guide-of">{row.number && <span className="sdui-guide-number">{row.number}</span>}<span>{row.title}</span></p>
+        <b>{p.title}</b>
+        {p.time && <p className="sdui-guide-small">{p.time}</p>}
+        {p.text && <p className="sdui-guide-text">{p.text}</p>}
+        {p.next && <p className="sdui-guide-small">{p.next}</p>}
+      </div>
+    </div>
+  )
+}
+
+// A guide that has the whole page: the stream plays in the corner of the app's frame, which says where that is and has
+// its name, Expand (what a press on the channel does) and Close.
+function CornerPreview({ set, rows, tell }: { set: GuidePreview; rows: ViewOf<'TimeRow'>[]; tell: { current: (row: string | null) => void } }) {
+  const page = usePage()
+  const { shown, p, live, stop } = useLive(set, rows, tell)
+  const place = useCornerPlace()
+  const Live = slot('livePreview')
+  const label = [shown.node.props?.number, shown.node.props?.title].filter(Boolean).join(' ')
+  const on = shown.children.find((c): c is ViewOf<'TimeSlot'> => c.type === 'TimeSlot' && c.node.props?.progress !== undefined)
+  const to = (on?.node.action?.type === 'navigate' && on.node.action.to) || page.doc.page.route || ''
+  const stopRef = useRef(stop)
+  stopRef.current = stop
+  const there = !!live && !!Live
+  useEffect(() => {
+    if (!there) return
+    setCorner({ label, to, stop: () => stopRef.current() })
+    return () => setCorner(null)
+  }, [there, label, to])
+  if (!there || !place || !Live) return null
+  return createPortal(<div className="sdui-guide-corner" style={{ left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h }}><Live key={live} url={live} muted={!set.sound} title={p.title} /></div>, document.body)
+}

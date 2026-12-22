@@ -15,7 +15,6 @@ It's best for lots of small fixes at once, for fixing things when the server won
 - [What can go in a file](#what-can-go-in-a-file)
 - [Files beside your media](#files-beside-your-media)
 - [How it's kept safe](#how-its-kept-safe)
-- [On the command line](#on-the-command-line)
 
 ## Where it is
 
@@ -262,7 +261,7 @@ These are separate from the metadata folder. They live next to your films and sh
 
 ### What the server writes: saveMetadata
 
-The setting is **Save information and artwork next to your media**, under **Settings → Metadata agents**. Its name on the command line and in the API is `saveMetadata`. It's on by default.
+The setting is **Save information and artwork next to your media**, under **Settings → Metadata agents**. Its name in the API is `saveMetadata`. It's on by default.
 
 With it on, the server writes the files listed in [What is saved next to your media](METADATA.md#what-is-saved-next-to-your-media): NFO files, `poster.jpg`, `fanart.jpg` and so on. With it off, nothing is written next to your media, your details stay in the server's database, and the metadata folder still works as usual. Turn it off if your media is read-only or you'd rather the server stayed out of those folders.
 
@@ -312,29 +311,6 @@ This folder can hold anything, including something you were sent or downloaded. 
 - **Only an administrator can apply.** It goes through the same checks as the edit dialog, and every change is recorded in **History**.
 
 The same cleaning is done to anything read from beside your media: `.nfo`, `.metadata.json`, `.info.json`, `.wittycd.json`, and the details inside a book or comic. A link beside your media may be an ordinary part of your folders, so it can be followed there, but it must end at an ordinary file within the size limit.
-
-## On the command line
-
-These work on any system, with the server stopped, for instance if it won't start. Add `-data <folder>` if yours isn't the default.
-
-```
-wittymediaserver metadata export
-wittymediaserver metadata export -library 3
-wittymediaserver metadata check
-wittymediaserver metadata apply
-wittymediaserver metadata apply --apply
-wittymediaserver metadata undo <batch>
-```
-
-| Command | What it does |
-|---|---|
-| `metadata export` | Writes the files. `-library` takes a library's number, for only that one |
-| `metadata check` | Says what's wrong with them, by file and line. It needs no database |
-| `metadata apply` | Says what they would change. Nothing changes |
-| `metadata apply --apply` | Changes it, and tells you the batch |
-| `metadata undo <batch>` | Takes back everything that apply changed |
-
-`check` and `apply` end with a non-zero exit code if a file has a problem, so they can be used in a script. If a server is running on the same folder, `apply --apply` and `undo` refuse and point you to Settings, because the server is the one holding those files.
 
 ---
 

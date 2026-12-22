@@ -26,8 +26,7 @@ var compressedLists = regexp.MustCompile(`^/api/(` +
 	`home|items|browse|browse/facets|browse/shelves|shows|search|genres|brands|libraries|collections|` +
 	`guide|channels|recommended|me/recommended|` +
 	`libraries/\d+/(albums|artists|filters)|shows/\d+(/seasons)?|items/\d+|` +
-	`music/[a-z]+|photos(/[a-z]+)?|modulestore(/[a-z]+)?|games(/[a-z]+)?|views/\d+/titles|collections/\d+|` +
-	`podcasts|radio)$`)
+	`music/[a-z]+|photos(/[a-z]+)?|modulestore(/[a-z]+)?|games(/[a-z]+)?|views/\d+/titles|collections/\d+)$`)
 
 // Smaller than this isn't worth it: a few packets either way.
 const compressAtLeast = 2 << 10

@@ -1,0 +1,13 @@
+{
+  "startMs": 500,
+  "idleMB": 8,
+  "idleCpuPercent": 0.5,
+  "listeningMB": 10,
+  "listeningCpuPercent": 0.5,
+  "busyMB": 20,
+  "signInFloodMB": 80,
+  "idleAfterFloodMB": 8,
+  "requestP95Ms": 25,
+  "connectIdleMB": 16,
+  "connectIdleCpuPercent": 0.5
+}

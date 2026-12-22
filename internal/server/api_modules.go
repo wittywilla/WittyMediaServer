@@ -92,7 +92,6 @@ func (s *Server) handleModuleInstall(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditModule(r, "module-older", id, "to version "+b.Version)
 	}
-	s.noteModulesInstalling(r.Context(), []string{id})
 	var err error
 	if b.Version == "" {
 		err = s.Modules.Install(id)
@@ -268,16 +267,13 @@ func (s *Server) handleModuleRemove(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		// A module of API 6 is told first, and whether to keep its data (?keepData=0 to
+		// A module of API 5 is told first, and whether to keep its data (?keepData=0 to
 		// remove it; kept unless someone says so). One that can't be told still goes.
 		if err := s.Modules.Uninstall(id, r.URL.Query().Get("keepData") != "0"); err != nil {
 			s.Log.WarnContext(r.Context(), "a module couldn't be told it is being taken off", "cat", "modules", "module", id, "err", err)
 		}
 		if err := s.Modules.RemoveModule(id, libs); err != nil {
 			return err
-		}
-		if id == tunerModule {
-			s.forgetWittyTVLook(r.Context())
 		}
 		return nil
 	})
@@ -303,14 +299,9 @@ func (s *Server) handleModulesInstalled(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.noteModulesInstalling(r.Context(), b.Installed)
-	hadTuner := s.Modules.Installed(tunerModule)
 	if err := s.Modules.SetInstalled(b.Installed, libs); err != nil {
 		writeModuleErr(w, err)
 		return
-	}
-	if hadTuner && !slices.Contains(b.Installed, tunerModule) {
-		s.forgetWittyTVLook(r.Context())
 	}
 	s.Log.InfoContext(r.Context(), "modules chosen", "cat", "modules-store", "installed", b.Installed, "by", userFrom(r).Name)
 	writeJSON(w, 200, s.Modules.Report())

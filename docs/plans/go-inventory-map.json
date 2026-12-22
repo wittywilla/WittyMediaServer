@@ -1,0 +1,2814 @@
+{
+  "capability WittyBluray: BD-J (Java) titles": {
+    "covered-by": "WittyBluray: BD-J process, probe and frames (crates/witty-bluray/src/session/bdj.rs, java_link.rs), GET /bdj/status and /sessions/{sid}/bdj + WittyBluray: remote_java_runs_a_title_over_the_link, crates/witty-bluray/src/tests/link.rs + WittyBluray: a_probe_over_the_link_says_what_java_said, crates/witty-bluray/src/tests/link.rs + WittyBluray: closing_the_session_ends_java, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the module starts and watches its own Java process; the server does not"
+  },
+  "capability WittyBluray: chapters, audio, subtitles and angles": {
+    "covered-by": "WittyBluray: Playlist::chapters, Nav::set_audio, set_subtitle, set_angle (crates/witty-bluray/src/chapters.rs, nav.rs), GET /sessions/{sid}/subs + WittyBluray: chapters_across_play_items, crates/witty-bluray/src/tests/robust.rs + WittyBluray: action_angle_records_the_choice_and_changes_the_stream, crates/witty-bluray/src/tests/session.rs + WittyBluray: a_films_picture_subtitles_come_with_their_times_and_pictures, crates/witty-bluray/src/tests/subtitles.rs",
+    "differs": "the viewer's choices are actions on the module's own session, not calls to a helper"
+  },
+  "capability WittyBluray: disc analysis: main feature, playlist ranking, consistency, capabilities": {
+    "covered-by": "WittyBluray: Disc::analyze, Disc::consistency (crates/witty-bluray/src/heuristics.rs, consistency.rs), GET /discs/{item}/analysis (crates/wittybluray/src/routes.rs) + WittyBluray: rank_scenarios_simple_movie, crates/witty-bluray/src/tests/heuristics.rs + WittyBluray: backup_fallback_and_repair, crates/witty-bluray/src/tests/robust.rs",
+    "differs": "the module analyses its own discs in-process; there are no optional helper capabilities to ask about"
+  },
+  "capability WittyBluray: disc menus: buttons, menu calls, menu state, timers, blocked operations": {
+    "covered-by": "WittyBluray: Nav::press_button, menu_call, set_menu_state, nav_timer_fired, forbids (crates/witty-bluray/src/nav.rs, session/menu.rs) + WittyBluray: button_jumps_and_calls, crates/witty-bluray/src/tests/quirks/nav.rs + WittyBluray: action_tick_changes_nothing_until_the_timer_runs_out, crates/witty-bluray/src/tests/session.rs + WittyBluray: locked_actions_are_refused_unless_ignored, crates/witty-bluray/src/tests/session.rs",
+    "differs": "menus are drawn and driven by the module's session, and the viewer can turn disc locks off"
+  },
+  "capability WittyBluray: play titles, playlists and clips, and seek": {
+    "covered-by": "WittyBluray: Nav::play_title, play_playlist, skip_item, set_time (crates/witty-bluray/src/nav.rs); clips from CLPI (clpi.rs) + WittyBluray: action_title_plays_a_playlist_from_a_chapter, crates/witty-bluray/src/tests/session.rs + WittyBluray: stream_selection_and_chapters, crates/witty-bluray/src/tests/quirks/nav.rs + WittyBluray: entry_point_map_times, crates/witty-bluray/src/tests/robust.rs",
+    "differs": "navigation runs inside the module's session, so the server asks for no playlist or clip"
+  },
+  "capability WittyDVD: disc analysis: titles, main feature and read statistics": {
+    "covered-by": "WittyDVD: title ranking on GET and POST /discs/{item}/analysis (crates/wittydvd/src/routes.rs, crates/witty-dvd/src/heuristics.rs) and ReadStats (crates/witty-dvd/src/open.rs) + WittyDVD: analysis_and_choice, crates/wittydvd/src/tests.rs + WittyDVD: bad_sectors_are_padded, crates/witty-dvd/src/open.rs",
+    "differs": "the module ranks the disc itself and its page shows the ranking; no helper process is asked"
+  },
+  "env GOGC": "compat",
+  "env GOMEMLIMIT": {
+    "covered-by": "wms-config variable WITTY_MEMORY_LIMIT (the memory-limit key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "a limit on the server's own work, not Go's collector"
+  },
+  "env OneDrive": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveCommercial": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveConsumer": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env WITTYPLAY_WRITES_LIMITED": {
+    "covered-by": "wittyplay-hostsandbox linux::confine restart marker + linux/tests.rs: limits_hold_on_other_threads",
+    "differs": "none"
+  },
+  "env WMS_ALLOW_NETWORK_PATHS": {
+    "covered-by": "wms-config variable WITTY_ALLOW_NETWORK_PATHS (the allow-network-paths key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_CACHE_DIR": {
+    "covered-by": "wms-config variable WITTY_CACHE_DIR (the cache-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_DEV": {
+    "covered-by": "wms-config variable WITTY_DEV (--dev) + crates/wms-config/src/tests.rs defaults_need_no_file",
+    "differs": "serves the web app from web/dist on disk"
+  },
+  "env WMS_DOCUMENTS_DIR": {
+    "covered-by": "wms-config variable WITTY_DOCUMENTS_DIR + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop"
+  },
+  "env WMS_GAMING_CUSTOM_CORES": {
+    "covered-by": "wms-config variable WITTY_GAMING_CUSTOM_CORES (the gaming-custom-cores key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_GAMING_NO_CUSTOM_CORES": {
+    "covered-by": "WITTY_GAMING_CUSTOM_CORES=0 (--gaming-custom-cores=false) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "one switch, on or off, instead of a pair"
+  },
+  "env WMS_JAVA": "dropped SET-036",
+  "env WMS_LISTEN": {
+    "covered-by": "wms-config variable WITTY_LISTEN (the listen key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG": {
+    "covered-by": "wms-config variable WITTY_LOG (the log-level key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG_DIR": {
+    "covered-by": "wms-config variable WITTY_LOG_DIR (the log-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_CONNECTIONS": {
+    "covered-by": "wms-config variable WITTY_MAX_CONNECTIONS (the max-connections key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_TRANSCODES": {
+    "covered-by": "wms-config variable WITTY_MAX_TRANSCODES (the max-transcodes key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_METADATA_DIR": {
+    "covered-by": "wms-config variable WITTY_METADATA_DIR (the metadata-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_NO_BROWSER": {
+    "covered-by": "wms-config variable WITTY_NO_BROWSER + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is"
+  },
+  "env WMS_P2P_PORT": {
+    "covered-by": "wms-config variable WITTY_P2P_PORT (the p2p-port key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_POINTER_FILE": {
+    "covered-by": "wms-config variable WITTY_POINTER_FILE + crates/wms-config/src/location.rs the_pointer_wins_and_a_missing_folder_stops_the_start"
+  },
+  "env WMS_PUBLIC_URL": {
+    "covered-by": "wms-config variable WITTY_PUBLIC_URL (the public-url key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_REMOTE_ACCESS": {
+    "covered-by": "wms-config variable WITTY_REMOTE_ACCESS (the remote-access key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_SETUP_FROM_HOME": {
+    "covered-by": "wms-config variable WITTY_SETUP_FROM_HOME (the setup-from-home key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_STEM_SEPARATOR": {
+    "covered-by": "wms-config variable WITTY_STEM_SEPARATOR (the stem-separator key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TEST_CATALOG": "compat",
+  "env WMS_TRANSCODE_DIR": {
+    "covered-by": "wms-config variable WITTY_TRANSCODE_DIR (the transcode-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TRUSTED_PROXIES": {
+    "covered-by": "wms-config variable WITTY_TRUSTED_PROXIES (the trusted-proxies key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_WATCH_STDIN": {
+    "covered-by": "wms-config variable WITTY_WATCH_STDIN, which the tray sets + crates/wittymediaserver-tray/src/launcher.rs the_server_is_told_why_and_its_end_is_reported"
+  },
+  "event update": {
+    "covered-by": "GET /events kind tasks (what a person may see of the tasks, as they change) + crates/wms-http/tests/flows.rs live_events_reach_only_those_they_are_for",
+    "differs": "every kind of change comes on the one stream"
+  },
+  "event user.deleted": {
+    "covered-by": "Module API event user.deleted, published when an account is deleted (crates/wms-server/src/main.rs) + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "flag wittymediaserver --java": "dropped SET-036",
+  "flag wittymediaserver bluray": "compat",
+  "flag wittymediaserver cd": "compat",
+  "flag wittymediaserver disc": "compat",
+  "flag wittymediaserver dvd": "compat",
+  "flag wittymediaserver-tray --java": "dropped SET-036",
+  "hostcall cell": {
+    "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall cellEnded": {
+    "covered-by": "WittyDVD: Nav::cell_ended (crates/witty-dvd/src/nav.rs) + WittyDVD: link_next_pg_at_last_program, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall clone": {
+    "covered-by": "WittyDVD: Nav is Clone, for the what-if copy (crates/witty-dvd/src/nav.rs) + WittyDVD: clone_is_independent, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall current": {
+    "covered-by": "WittyDVD: Nav::current, answered by GET /sessions/{sid} (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall diag.finding": {
+    "covered-by": "WittyDisc: Job::add and Finding with its severity, what, fix, details and more (crates/witty-disc-check/src/report.rs) + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "findings come back together in the check's answer, not as notifications one at a time"
+  },
+  "hostcall diag.label": {
+    "covered-by": "WittyBluray: the disc check names the disc from its files or its metadata (crates/wittybluray/src/diagnose.rs) + WittyBluray: disc_check::a_check_names_a_disc_from_its_metadata, crates/wittybluray/src/tests.rs + WittyDVD: diagnose::tests::a_disc_check_names_the_disc",
+    "differs": "The module puts the label in its check answer; no host call. In WittyBluray rust-0.10 298e64e; WittyDVD's label test lands with WittyDVD#46."
+  },
+  "hostcall diag.progress": {
+    "covered-by": "WittyDisc: Job::progress says how far along the check is (crates/witty-disc-check/src/report.rs) + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "the engine calls the job directly, with no notification from a helper to the server"
+  },
+  "hostcall diag.step": {
+    "covered-by": "WittyDisc: Job::step says the phase and how far along it is (crates/witty-disc-check/src/report.rs) + WittyDVD: the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar, crates/witty-dvd/src/diagnose/tests.rs",
+    "differs": "the engine calls the job directly, and the module passes the phase on to the host as a job's progress"
+  },
+  "hostcall diagnose": {
+    "covered-by": "WittyDVD: POST /discs/{item}/check runs the engine's check in the module (crates/wittydvd/src/check.rs) + WittyDVD: a_disc_is_checked_by_an_administrator, crates/wittydvd/src/tests.rs + WittyBluray: a_real_disc_is_checked_through_its_files, crates/wittybluray/src/tests.rs",
+    "differs": "the check runs in the module's own process, not in a helper the server calls, so there is no call to make"
+  },
+  "hostcall flac": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, FLAC made by the module + WittyCD: flac_from_a_sample, crates/wittycd/src/tests/stream.rs",
+    "differs": "The module encodes FLAC itself and streams it; there is no start/next/stop call sequence."
+  },
+  "hostcall flacnext": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, FLAC streamed in one response + WittyCD: flac_from_a_sample, crates/wittycd/src/tests/stream.rs",
+    "differs": "One streamed response replaces asking for the next FLAC block."
+  },
+  "hostcall flacstop": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs)?format=flac, encoder ends when the response is dropped, with a cap on concurrent encodes + WittyCD: too_many_flac_streams_are_refused, crates/wittycd/src/tests/stream.rs",
+    "differs": "Dropping the response stops the encoder; there is no explicit stop call."
+  },
+  "hostcall goUp": {
+    "covered-by": "WittyDVD: Nav::go_up, reached by the return key (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall graphics": {
+    "covered-by": "WittyCD: GET /cds/{id}/graphics (crates/wittycd/src/routes.rs) over WittyDisc Disc::read_graphics (crates/witty-disc-image/src/graphics.rs) + WittyDisc: cdg_sidecar, crates/witty-disc-image/src/tests/wittycd.rs",
+    "differs": "CD+G packets are read by the module from the image or its .cdg sidecar; the server no longer asks for them."
+  },
+  "hostcall job.run": {
+    "covered-by": "Modules::run_job + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "hostcall menu": {
+    "covered-by": "WittyDVD: menu pictures built by Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall menuKey": {
+    "covered-by": "WittyDVD: Nav::menu_key (crates/witty-dvd/src/nav.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall nav": {
+    "covered-by": "WittyDVD: Nav::new with NavOptions (crates/witty-dvd/src/nav.rs) + WittyDVD: random_pgc, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall next": {
+    "covered-by": "WittyDVD: Nav::next_chapter (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall open": {
+    "covered-by": "WittyCD: POST /cds/{id}/check opens the image in the module and checks it (crates/wittycd/src/routes.rs) + WittyCD: the_check_of_open_discs, crates/wittycd/src/tests/itemfs.rs",
+    "differs": "the module opens its own image, so there is no call to make; a CD check reads every audio sector"
+  },
+  "hostcall openMenu": {
+    "covered-by": "WittyDVD: Nav::open_menu (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall playTitle": {
+    "covered-by": "WittyDVD: Nav::play_title, reached by the title and chapter actions (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall press": {
+    "covered-by": "WittyDVD: Nav::press_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall prev": {
+    "covered-by": "WittyDVD: Nav::prev_chapter (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall range": {
+    "covered-by": "WittyDVD: file extents cut across disc files (crates/witty-dvd/src/open.rs) + WittyDVD: slice_extents_cuts_across_files, crates/witty-dvd/src/open.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall read": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), byte ranges of the stream + WittyCD: pcm_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
+    "differs": "Ranges are answered by the module's own route rather than by host calls per chunk."
+  },
+  "hostcall resume": {
+    "covered-by": "WittyDVD: Nav::resume (crates/witty-dvd/src/nav.rs) + WittyDVD: call_ss_resume_cell, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall runs": {
+    "covered-by": "WittyDVD: title runs (crates/witty-dvd/src/runs.rs) + WittyDVD: title_runs_join_cells_of_one_recording, crates/witty-dvd/src/runs.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall select": {
+    "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall setAngle": {
+    "covered-by": "WittyDVD: Nav::set_angle, reached by the angle action (crates/witty-dvd/src/nav.rs) + WittyDVD: angle_switching_during_playback, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall setAudio": {
+    "covered-by": "WittyDVD: Nav::set_audio, reached by the audio action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
+  },
+  "hostcall setSubs": {
+    "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
+  },
+  "hostcall settings.changed": {
+    "covered-by": "the settings.changed module event, sent when a module's settings change + crates/wms-modules/tests/modules.rs a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "hostcall spu": {
+    "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall start": {
+    "covered-by": "WittyDVD: Nav::start (crates/witty-dvd/src/nav.rs) + WittyDVD: random_pgc, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall stepPGC": {
+    "covered-by": "WittyDVD: Nav::step_pgc and Nav::pgc_of (crates/witty-dvd/src/nav.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall stream": {
+    "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), WAV and PCM made from the disc image in-process + WittyCD: wav_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
+    "differs": "The module streams its own audio from the image; the server no longer asks a module process to open a stream."
+  },
+  "hostcall stream.Manager.StopAll": "compat",
+  "hostcall subs": {
+    "covered-by": "WittyDVD: a cell's sub-pictures (crates/witty-dvd/src/player/pictures.rs) + WittyDVD: real_disc_subtitles, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the player takes the disc from the same process and keeps no wire call for it"
+  },
+  "hostcall syncCell": {
+    "covered-by": "WittyDVD: Nav::sync_title_cell, called when the viewer's position moves (crates/witty-dvd/src/player/session.rs) + WittyDVD: chained_feature_plays_as_one_film, crates/witty-dvd/src/player/tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall tick": {
+    "covered-by": "WittyDVD: Nav::tick (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",
+    "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall where": {
+    "covered-by": "WittyDVD: CheckOutcome::where_fn words a place in a file (crates/witty-dvd/src/diagnose.rs) and WittyBluray's (crates/witty-bluray/src/diagnose.rs) + WittyDVD: a_place_in_a_file_is_worded, crates/witty-dvd/src/diagnose/tests.rs + WittyBluray: a_clean_disc_is_described, crates/witty-bluray/src/tests/diagnose.rs",
+    "differs": "the damage scan asks the engine in the same process, so there is no call to make"
+  },
+  "job task-type:guide": {
+    "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
+    "differs": "refreshing a guide is the guide-source module's own task; WittyTV keeps what it puts, and gives up on a stalled one (ingest_test.rs::stalled_guide_is_given_up_on)"
+  },
+  "job task-type:module": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "a call, not a task with progress"
+  },
+  "job task-type:recording": {
+    "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"
+  },
+  "job task:Recording {}": {
+    "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
+  },
+  "route DELETE /api/channels/bumpers/item/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/bumpers/item/{id} + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route DELETE /api/channels/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route DELETE /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
+  },
+  "route DELETE /api/dvd/{}": {
+    "covered-by": "WittyDisc: DELETE /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: another_person_holding_the_session_id_gets_404_and_closes_nothing, crates/witty-disc-routes/tests/http.rs",
+    "differs": "one close route serves DVD and Blu-ray sessions alike, with no 'bd' id prefix"
+  },
+  "route DELETE /api/module-uploads/{}": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "nothing is kept between upload and install, so there is nothing to discard"
+  },
+  "route DELETE /api/podcasts/{}": {
+    "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
+    "differs": "downloaded files stay when a show goes"
+  },
+  "route DELETE /api/radio/{}": {
+    "covered-by": "WittyRadio command wittyradio:station.remove + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route DELETE /api/recording-rules/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route DELETE /api/recordings/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/recordings/{id} + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route DELETE /api/sdui/config/navigation": {
+    "covered-by": "resetMenuPersonal ?for=everyone + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "the test resets a page for everyone; the menu is the same code under :menu"
+  },
+  "route DELETE /api/sdui/config/pages/{}": {
+    "covered-by": "resetPagePersonal ?for=everyone + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "puts everyone's arrangement back; there is no authored page to remove"
+  },
+  "route DELETE /api/sdui/navigation/personal": {
+    "covered-by": "resetMenuPersonal DELETE /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "no test resets the menu's own arrangement yet; it is the page's code under the :menu page id"
+  },
+  "route DELETE /api/sdui/pages/{}/personal": {
+    "covered-by": "resetPagePersonal DELETE /api/v2/screens/{screenId}/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route DELETE /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route DELETE /api/tv/favourites/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv/favourites/{key} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route DELETE /api/tv/reminders/{}": {
+    "covered-by": "WittyTV module route DELETE /m/wittytv/tv/reminders/{id} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route DELETE /api/users/{}": {
+    "covered-by": "DELETE /accounts/{accountId}; its sign-ins end with it + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "the last administrator and one's own account can't be deleted"
+  },
+  "route GET /api/auth/pair/{}": {
+    "covered-by": "POST /pairings/{pairingId}/claim (the device asks whether it was answered) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/info": {
+    "covered-by": "POST /pairings/find (an adult types the code and sees which device asks) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/pin": {
+    "covered-by": "the code POST /pairings returns, shown on the device and typed on the approving one + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/bdj/status": {
+    "covered-by": "WittyBluray: GET /bdj/status (crates/wittybluray/src/routes.rs) + WittyBluray: bdj_status_is_for_administrators, crates/wittybluray/src/tests.rs",
+    "differs": "the status is asked of the separate BD-J process, so a crashed Java cannot take the module down"
+  },
+  "route GET /api/brands": {
+    "covered-by": "listBrands GET /api/v2/browse/brands + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
+  },
+  "route GET /api/capabilities": {
+    "covered-by": "GET /server (product, name with its colours, id, API version, server version for signed-in people, setupRequired) + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge",
+    "differs": "playback profiles and the item kinds come with playback; the key to pin comes with the identity proof"
+  },
+  "route GET /api/cd-covers/{}": {
+    "covered-by": "WittyCD: GET /cds/{id}/cover (crates/wittycd/src/routes.rs) + WittyCD: cover_is_a_picture_for_a_release, crates/wittycd/src/tests/api.rs",
+    "differs": "the release is the release query of the disc's cover route, and a bad id never reaches the network"
+  },
+  "route GET /api/cd/{}": {
+    "covered-by": "WittyCD: GET /cds/{id} (crates/wittycd/src/routes.rs) + WittyCD: the_disc_for_a_player, crates/wittycd/src/tests/api.rs",
+    "differs": "the module serves its own route under its host path"
+  },
+  "route GET /api/cd/{}/audio": {
+    "covered-by": "WittyCD: GET /cds/{item}/stream (crates/wittycd/src/routes.rs) + WittyCD: wav_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
+    "differs": "the audio route is the stream route, which also takes PCM and answers byte ranges"
+  },
+  "route GET /api/cd/{}/graphics": {
+    "covered-by": "WittyCD: GET /cds/{id}/graphics (crates/wittycd/src/routes.rs) + WittyDisc: cdg_sidecar, crates/witty-disc-image/src/tests/wittycd.rs",
+    "differs": "the CD+G packets are read by the shared disc-image library"
+  },
+  "route GET /api/channels": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route GET /api/channels/bumpers": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/bumpers + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/discs": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/discs + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/networks/refresh": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/networks/refresh + crates/wittytv-suggest/src/tests/options_test.rs::network_facts_progress_follows_one_fill_at_a_time"
+  },
+  "route GET /api/channels/new-defaults": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/new-defaults + crates/wittytv-store/src/tests/api_test.rs::test_new_channel_gets_default_commercials"
+  },
+  "route GET /api/channels/options": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/options + crates/wittytv-suggest/src/tests/options_test.rs::editor_options_gather_every_picker"
+  },
+  "route GET /api/channels/suggestions": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/suggestions + crates/wittytv-suggest/src/tests/suggest_test.rs::suggestions_come_best_first_with_the_names_go_gives"
+  },
+  "route GET /api/channels/videos": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/videos + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route GET /api/channels/{}": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route GET /api/channels/{}/history": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id}/history + crates/wittytv-store/src/tests/channels_test.rs::test_bim_003_last_twenty_versions_kept"
+  },
+  "route GET /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route GET /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header",
+    "differs": "also /channels/{id}/made-logo draws a logo for a channel with none"
+  },
+  "route GET /api/diagnose/browse": {
+    "covered-by": "listFolder GET /api/v2/fs?discs=true (crates/wms-http/src/api/fs.rs) + browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_refuses, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/dvd/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: get_session_answers_the_presentation_then_delete_ends_it, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the session route is mounted by each disc module under its own host path, and a session id held by someone else answers 404"
+  },
+  "route GET /api/dvd/{}/bdj": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/bdj (crates/witty-disc-routes/src/lib.rs); WittyBluray: Java application poll (crates/witty-bluray/src/session/mod.rs) + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
+    "differs": "the poll goes to the module's own BD-J process, and a disc without Java answers gone"
+  },
+  "route GET /api/dvd/{}/bdj/frame/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/bdj/frame (crates/witty-disc-routes/src/lib.rs); WittyBluray: BD-J graphics frame (crates/witty-bluray/src/session/mod.rs) + WittyDisc: a_disc_without_java_polls_gone_and_has_no_frame, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the frame has no number in its path; the newest frame is always the one served"
+  },
+  "route GET /api/dvd/{}/menu/{}/effect/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/art/{art}/effect/{n} (crates/witty-disc-routes/src/lib.rs); WittyBluray: menu page transitions (crates/witty-bluray/src/session/menu.rs) + WittyDisc: art_is_a_cached_png_or_404, crates/witty-disc-routes/tests/http.rs",
+    "differs": "only Blu-ray menus have page transitions; DVD menus answer 404 for effect, as Go's DVD session did"
+  },
+  "route GET /api/dvd/{}/menu/{}/highlight/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/art/{art}/highlight/{n} (crates/witty-disc-routes/src/lib.rs); WittyDVD: Session::art (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
+    "differs": "one art route takes the picture kind in its path, and the animation frame is the f query"
+  },
+  "route GET /api/dvd/{}/menu/{}/overlay.png": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/art/{art}/overlay/{n} (crates/witty-disc-routes/src/lib.rs); WittyDVD: menu pictures (crates/witty-dvd/src/player/session.rs) + WittyDVD: overlays_and_highlight_pictures, crates/witty-dvd/src/player/tests.rs",
+    "differs": "one art route takes the picture kind in its path instead of one route per kind"
+  },
+  "route GET /api/dvd/{}/sound/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/sound/{id} (crates/witty-disc-routes/src/lib.rs); WittyBluray: button sounds (crates/witty-bluray/src/session/mod.rs) + WittyDisc: sound_is_a_cached_wav_or_404, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the route is the same for every disc kind, and a DVD answers 404 because it has no button sounds"
+  },
+  "route GET /api/dvd/{}/still/{}": {
+    "covered-by": "WittyDisc: GET /discs/{item}/thumb/{ttn}/{n} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: a_chapter_picture_is_a_cached_jpeg_and_bad_asks_are_404, crates/witty-disc-routes/tests/http.rs",
+    "differs": "a still is asked for by title and chapter, not by a cache file name"
+  },
+  "route GET /api/dvd/{}/sub/{}": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/subpic/{key} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: subpic_is_a_cached_png_or_404, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the picture is named by a key the subs answer gives"
+  },
+  "route GET /api/dvd/{}/subs": {
+    "covered-by": "WittyDisc: GET /sessions/{sid}/subs (crates/witty-disc-routes/src/lib.rs); WittyDVD: subtitle windows (crates/witty-dvd/src/player/pictures.rs) + WittyDisc: subs_answer_an_array_and_a_read_error_answers_400, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the answer is a bare array of events, and the window is the ttn, stream, from and to queries"
+  },
+  "route GET /api/guide": {
+    "covered-by": "WittyTV module route GET /m/wittytv/guide + crates/wittytv/src/tests.rs::guide_answers"
+  },
+  "route GET /api/guide/search": {
+    "covered-by": "WittyTV module route GET /m/wittytv/guide/search + SDUI page the_search_page + crates/wittytv-guide/src/tests/api_test.rs::guide_search_is_checked"
+  },
+  "route GET /api/items/{}/disc/thumb/{}/{}": {
+    "covered-by": "WittyDisc: GET /discs/{item}/thumb/{ttn}/{n} (crates/witty-disc-routes/src/lib.rs, thumbs.rs) + WittyDisc: a_chapter_picture_is_a_cached_jpeg_and_bad_asks_are_404, crates/witty-disc-routes/tests/http.rs + WittyDVD: a_scene_picture_is_taken_past_a_fade, crates/wittydvd/src/tests.rs (branch expand-thumbs)",
+    "differs": "the module serves the picture on its own route; the Scenes shelf's pictures made in the background past a fade land with WittyDVD#44"
+  },
+  "route GET /api/logos": {
+    "covered-by": "listLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/credits": {
+    "covered-by": "getLogoCredits (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs credits_name_only_the_brands_a_limited_account_can_see",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/preview": {
+    "covered-by": "getLogoPreview (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/status": {
+    "covered-by": "getLogoService (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/{}/candidates": {
+    "covered-by": "listLogoCandidates (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/logos/{}/image": {
+    "covered-by": "getLogoImage (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/me/limits": {
+    "covered-by": "GET /accounts/{accountId}/limits for one's own account + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "the app reads the limits and draws what is off; the server sends no feature list"
+  },
+  "route GET /api/me/screen-time": {
+    "covered-by": "GET /accounts/{accountId}/screen-time + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
+  "route GET /api/parental/pin": {
+    "covered-by": "GET /settings parentsPinSet (the PIN itself is never shown) + crates/wms-http/tests/flows.rs switching_profile"
+  },
+  "route GET /api/podcasts": {
+    "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
+    "differs": "module route /podcasts; shows are library items"
+  },
+  "route GET /api/podcasts/search": {
+    "covered-by": "WittyRadio command wittyradio:podcast.search (the podcast directory, plus the open index with an admin's keys) + podcast_search::the_open_index_is_signed_and_merged_without_duplicates",
+    "differs": "adds an optional second directory, merged"
+  },
+  "route GET /api/profiles/household": {
+    "covered-by": "GET /profiles (who the sign-in screen shows) and GET /accounts (who an adult looks after) + crates/wms-http/tests/flows.rs whos_watching"
+  },
+  "route GET /api/radio": {
+    "covered-by": "WittyRadio source of stations (GET /stations) with each person's last played + tests::what_a_person_last_played_is_theirs_alone",
+    "differs": "favourite flag waits on an SDK reaction call"
+  },
+  "route GET /api/radio/directory/browse": {
+    "covered-by": "WittyRadio directory browse source (facets, cached for hours) + tests::the_directory_is_for_administrators_follows_its_setting_and_adds_only_what_it_says"
+  },
+  "route GET /api/radio/directory/search": {
+    "covered-by": "WittyRadio command wittyradio:directory.search + directory::the_directory_is_limited_in_size_servers_and_patience"
+  },
+  "route GET /api/radio/{}": {
+    "covered-by": "WittyRadio station item and stations source + tests::a_station_is_an_item_whose_address_stays_with_administrators",
+    "differs": "the stream address is shown to administrators only"
+  },
+  "route GET /api/radio/{}/hls": {
+    "covered-by": "WittyRadio route GET /stations/{id}/hls (rewritten, sealed parts) + tests::an_hls_station_leads_back_here_and_only_here"
+  },
+  "route GET /api/radio/{}/now": {
+    "covered-by": "WittyRadio route GET /stations/{id}/now + tests::icy_titles_leave_the_audio_and_the_station_describes_itself"
+  },
+  "route GET /api/radio/{}/stream": {
+    "covered-by": "WittyRadio route GET /stations/{id}/stream (relayed as sound, ICY titles taken out) + tests::a_station_is_relayed_as_sound_and_never_as_a_page",
+    "differs": "records the play in the person's history"
+  },
+  "route GET /api/recording-rules": {
+    "covered-by": "WittyTV module route GET /m/wittytv/recording-rules + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route GET /api/recordings": {
+    "covered-by": "WittyTV module route GET /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route GET /api/sdui/catalog": {
+    "covered-by": "witty_screens::catalogue() (WittyModule crates/witty-screens/src/catalogue.rs, data in schemas/sdui/9/catalogue) + WittyModule crates/witty-screens/tests/host.rs a_server_holds_little_of_the_catalogue",
+    "differs": "apps carry the catalogue in the witty-screens crate and schemas; no route serves it"
+  },
+  "route GET /api/sdui/config/navigation": {
+    "covered-by": "getMenuPersonal ?for=everyone + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "everyone's arrangement of the built-in menu, not an authored navigation"
+  },
+  "route GET /api/sdui/config/pages/{}": {
+    "covered-by": "getPagePersonal ?for=everyone (administrators only) + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
+    "differs": "reads everyone's arrangement of a built-in or module page; administrators no longer author page content"
+  },
+  "route GET /api/sdui/experience": {
+    "covered-by": "renderMenu's shell: witty_screens::shell_for(the look in force) in wms-screens menu() (PR #1166) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device",
+    "differs": "the look in force is always the catalogue's first until chooseLook (PUT /looks/current, planned) lands; the test does not assert the shell"
+  },
+  "route GET /api/sdui/experiences": {
+    "covered-by": "witty_screens::catalogue().experiences (schemas/sdui/9/catalogue/experiences.json, src/experience.rs) + WittyModule crates/witty-screens/tests/frame.rs every_menu_style_has_a_golden_frame",
+    "differs": "every look is catalogue data each app has; no route lists them"
+  },
+  "route GET /api/sdui/navigation": {
+    "covered-by": "renderMenu POST /api/v2/menu (wms-screens menu(), witty_screens::render_navigation) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device"
+  },
+  "route GET /api/sdui/navigation/personal": {
+    "covered-by": "getMenuPersonal GET /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "the test reads the menu's arrangement; saving it shares the page's code path (arrangements under :menu)"
+  },
+  "route GET /api/sdui/pages/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId} (crates/wms-http/src/api/screens.rs render_screen, wms-screens, PR #1166) + crates/wms-http/tests/screens.rs the_home_page_is_rendered_for_the_person_and_kept_by_its_tag",
+    "differs": "one route draws every page; the device is described in the body, not read from headers"
+  },
+  "route GET /api/sdui/pages/{}/diff": {
+    "covered-by": "renderScreen with If-None-Match: 304 or the whole page under a new ETag (screens.rs answer), and witty_screens::diff/apply (witty-screens src/diff.rs) for the app + crates/wms-http/tests/screens.rs the_home_page_is_rendered_for_the_person_and_kept_by_its_tag",
+    "differs": "the server never sends patches; an app that wants them works them out with witty_screens::diff"
+  },
+  "route GET /api/sdui/pages/{}/personal": {
+    "covered-by": "getPagePersonal GET /api/v2/screens/{screenId}/personal?for=me (wms-core arrangements.rs) + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route GET /api/setup/post-update": {
+    "covered-by": "wittymediaserver setup --post-update lists what waits + crates/wms-server/tests/cli.rs setup_after_an_update_says_nothing_waits_on_a_fresh_folder",
+    "differs": "a terminal, not a web page; no module host lists modules yet, so none ever waits"
+  },
+  "route GET /api/tv-sets": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route GET /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route GET /api/tv/favourites": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/favourites + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route GET /api/tv/reminders": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/reminders + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route GET /api/tv/settings": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "route GET /api/tv/{}/catchup": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/catchup + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive"
+  },
+  "route GET /api/tv/{}/catchup/{}/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/catchup (D25) + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/catchup/{}/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/catchup (D25) + crates/wittytv/src/tests/live.rs::catch_up_opens_the_archive",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/live/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/live/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_tuner_channel_through_the_fake_tuner",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/live/work": {
+    "covered-by": "WittyTV host transcoder session opened by module route GET /m/wittytv/tv/{key}/tune (D25) + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "no separate work address: the host runs the encoder"
+  },
+  "route GET /api/tv/{}/logo": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/logo (a tuner channel's playlist logo, fetched once, kept 7 days, private addresses refused) + crates/wittytv/src/tests/tunerlogo.rs::tuner_logo_is_fetched_once_and_kept",
+    "differs": "a network or studio chosen as the logo comes through the server's logo service as the row's brand; the route serves only the playlist's picture"
+  },
+  "route GET /api/tv/{}/programme": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/programme + crates/wittytv-guide/src/tests/programme_test.rs::programme_at_has_details"
+  },
+  "route GET /api/tv/{}/shift/{}/playlist.m3u8": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/startover (D25) + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream",
+    "differs": "the host serves the playlist, not the module"
+  },
+  "route GET /api/tv/{}/shift/{}/seg/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... opened by module route GET /m/wittytv/tv/{key}/startover (D25) + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream",
+    "differs": "the host serves the segments, not the module"
+  },
+  "route GET /api/tv/{}/startover": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/startover + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream"
+  },
+  "route GET /api/tv/{}/timeline": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/timeline + crates/wittytv/src/tests/live.rs::the_timeline_reads_the_schedule_only"
+  },
+  "route GET /api/tv/{}/tune": {
+    "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/tune + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule"
+  },
+  "route GET /api/users": {
+    "covered-by": "GET /accounts (the people a viewer may see: everyone to an administrator, themselves and the kids they look after to an adult) + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "route GET /{}/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the gate is the host's"
+  },
+  "route HEAD /{}/{}": {
+    "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
+    "differs": "the gate is the host's"
+  },
+  "route POST /api/auth/pair": {
+    "covered-by": "POST /pairings + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route POST /api/auth/pair/{}/approve": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve true + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "approving an administrator's sign-in takes the password again"
+  },
+  "route POST /api/auth/pair/{}/deny": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve false + crates/wms-http/tests/flows.rs a_code_can_be_refused_or_taken_back"
+  },
+  "route POST /api/channels": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route POST /api/channels/bumpers": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/bumpers + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
+  },
+  "route POST /api/channels/bumpers/upload": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/bumpers/upload + crates/wittytv/src/tests.rs::bumper_uploads_are_checked"
+  },
+  "route POST /api/channels/clip-preview": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clip-preview + crates/wittytv/src/tests/live.rs::the_clip_preview_plays_the_chosen_title"
+  },
+  "route POST /api/channels/clone/candidates": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/candidates + crates/wittytv-clone/tests/clone_test.rs::test_clone_candidates"
+  },
+  "route POST /api/channels/clone/import": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/import + crates/wittytv-clone/tests/clone_test.rs::test_clone_import_and_refresh"
+  },
+  "route POST /api/channels/clone/stations": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/stations + crates/wittytv-clone/tests/clone_test.rs::test_xmltv_import"
+  },
+  "route POST /api/channels/clone/upload": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/clone/upload + crates/wittytv/src/tests.rs::clone_routes_read_an_uploaded_guide"
+  },
+  "route POST /api/channels/from-network": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/from-network + crates/wittytv-suggest/src/tests/network_test.rs::from_network_builds_validates_and_counts"
+  },
+  "route POST /api/channels/networks/refresh": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/networks/refresh + crates/wittytv-suggest/src/tests/options_test.rs::network_facts_progress_follows_one_fill_at_a_time"
+  },
+  "route POST /api/channels/preview": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/preview + crates/wittytv-store/src/tests/api_test.rs::test_preview_checks_and_plays_a_draft"
+  },
+  "route POST /api/channels/{}/rebuild": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/rebuild + crates/wittytv-store/src/tests/channels_test.rs::test_bim_007_rebuild_keeps_what_is_on_now"
+  },
+  "route POST /api/channels/{}/reset": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/reset + crates/wittytv-store/src/tests/reset_test.rs::test_reset_starts_the_new_schedule_now"
+  },
+  "route POST /api/channels/{}/restore": {
+    "covered-by": "WittyTV module route POST /m/wittytv/channels/{id}/restore + crates/wittytv-store/src/tests/channels_test.rs::restore_brings_back_exactly_that_version"
+  },
+  "route POST /api/diagnose/disc": {
+    "covered-by": "WittyDVD: POST /discs/{item}/check, damage scan and menu crawl (crates/wittydvd/src/check.rs, routes.rs) + WittyDVD: a_disc_is_checked_by_an_administrator, crates/wittydvd/src/tests.rs + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyBluray: a_disc_is_checked_by_an_administrator, crates/wittybluray/src/tests.rs + WittyDisc: damage_scan_of_an_image, crates/witty-disc-check/src/damage/tests.rs",
+    "differs": "each module checks its own library discs by item id, one check at a time in a short line; a disc outside the libraries can't be named by path"
+  },
+  "route POST /api/dvd/{}/action": {
+    "covered-by": "WittyDisc: POST /sessions/{sid}/action (crates/witty-disc-routes/src/lib.rs) + WittyDisc: an_action_answers_the_new_presentation, crates/witty-disc-routes/tests/http.rs",
+    "differs": "one action route for both disc kinds, answered by the module's own session"
+  },
+  "route POST /api/items/{}/download": {
+    "covered-by": "WittyRadio command wittyradio:episode.download + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
+    "differs": "the file is kept in the module's folder, not the library's (LIB-082 partial)"
+  },
+  "route POST /api/items/{}/dvd": {
+    "covered-by": "WittyDisc: POST /discs/{item}/sessions opens a disc session (crates/witty-disc-routes/src/lib.rs) + WittyDisc: open_answers_the_session_the_presentation_and_the_disc, crates/witty-disc-routes/tests/http.rs + WittyDisc: open_refuses_an_item_that_is_not_a_disc_or_does_not_exist, crates/witty-disc-routes/tests/http.rs",
+    "differs": "the session is opened on the module that owns the disc, and the answer carries the session, the presentation, the disc's info and its stream"
+  },
+  "route POST /api/login": {
+    "covered-by": "POST /sessions (password, tap profile, two-factor code) + crates/wms-http/tests/flows.rs signing_in_and_out",
+    "differs": "adds two-factor sign-in and slows guessing down"
+  },
+  "route POST /api/logos/lookup": {
+    "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route POST /api/logout": {
+    "covered-by": "DELETE /sessions/{sessionId} (current) + crates/wms-http/tests/flows.rs signing_in_and_out"
+  },
+  "route POST /api/module-uploads": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step: the package is checked and installed, nothing waits to be confirmed"
+  },
+  "route POST /api/module-uploads/{}/install": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step with the upload"
+  },
+  "route POST /api/modules/{}/disable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled false + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called"
+  },
+  "route POST /api/modules/{}/enable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled true and the capabilities agreed to + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "agreeing to what it asks for is part of turning it on"
+  },
+  "route POST /api/podcasts": {
+    "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
+    "differs": "an SDUI command, not a REST route"
+  },
+  "route POST /api/podcasts/{}/refresh": {
+    "covered-by": "WittyRadio command wittyradio:feed.refresh and job podcasts-refresh + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates"
+  },
+  "route POST /api/profiles/switch": {
+    "covered-by": "POST /sessions/switch + crates/wms-http/tests/flows.rs switching_profile"
+  },
+  "route POST /api/radio": {
+    "covered-by": "WittyRadio command wittyradio:station.add + tests::stations_are_added_by_address_and_from_playlists_and_removed"
+  },
+  "route POST /api/radio/check": {
+    "covered-by": "WittyRadio job radio-refresh (checks when radioChecks is on) + tests::checks_do_not_blame_stations_when_this_server_is_offline",
+    "differs": "runs as a declared job"
+  },
+  "route POST /api/radio/directory/add": {
+    "covered-by": "WittyRadio command wittyradio:directory.add + directory::stations_are_found_by_id_and_by_address_and_clicked_once"
+  },
+  "route POST /api/radio/import": {
+    "covered-by": "WittyRadio command wittyradio:station.import (pls/m3u) + playlist::pls_and_m3u_give_names_and_addresses"
+  },
+  "route POST /api/radio/{}/check": {
+    "covered-by": "WittyRadio command wittyradio:station.check + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
+  },
+  "route POST /api/radio/{}/lookup": {
+    "covered-by": "WittyRadio command wittyradio:station.lookup + tests::checks_try_a_station_and_a_lookup_keeps_private_addresses_private"
+  },
+  "route POST /api/recording-rules": {
+    "covered-by": "WittyTV module route POST /m/wittytv/recording-rules + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route POST /api/recordings": {
+    "covered-by": "WittyTV module route POST /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
+  },
+  "route POST /api/sdui/validate": {
+    "covered-by": "witty_screens::validate_page/validate_navigation/validate_placements via `witty screens check` (WittyModule witty-cli) and savePagePersonal's 422 + WittyModule crates/witty-cli/tests/cli.rs screens_are_checked_with_the_module",
+    "differs": "pages are checked where they are written (the SDK); the server checks only arrangements"
+  },
+  "route POST /api/setup": {
+    "covered-by": "POST /setup/account + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "from outside the home network the code the server shows is needed"
+  },
+  "route POST /api/setup/complete": {
+    "covered-by": "the first account ends setup: GET /server says setupRequired is false + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "no separate finishing step; the wizard's later pages use the ordinary routes"
+  },
+  "route POST /api/setup/post-update/finish": {
+    "covered-by": "wittymediaserver setup --post-update --finish + crates/wms-update/src/post_update.rs options_run_in_the_order_given_then_finish",
+    "differs": "a terminal, not a web page"
+  },
+  "route POST /api/tv-sets": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route POST /api/tv-sets/{}/channels": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv-sets/{id}/channels + crates/wittytv/src/tests/pages.rs::a_channel_is_ticked_into_sets_at_once"
+  },
+  "route POST /api/tv/reminders": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv/reminders + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route POST /api/tv/{}/leave": {
+    "covered-by": "WittyTV module route POST /m/wittytv/tv/{key}/leave + crates/wittytv/src/tests/live.rs::leaving_ends_the_stream_when_the_last_viewer_goes"
+  },
+  "route POST /api/users": {
+    "covered-by": "POST /accounts + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "an administrator account asks for the password again; kids and guests may have none"
+  },
+  "route POST /api/users/{}/screen-time/extra": {
+    "covered-by": "POST /accounts/{accountId}/screen-time/extra + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
+  "route PUT /api/channels/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
+  },
+  "route PUT /api/channels/{}/logo": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
+  },
+  "route PUT /api/logos/consent": {
+    "covered-by": "setLogoConsent (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/logos/{}": {
+    "covered-by": "changeLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/logos/{}/upload": {
+    "covered-by": "uploadLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
+    "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/parental/pin": {
+    "covered-by": "PATCH /settings parentsPin (4 to 12 digits, empty takes it away) + crates/wms-http/tests/flows.rs switching_profile",
+    "differs": "used when a kept-on-device child leaves the device"
+  },
+  "route PUT /api/podcasts/{}": {
+    "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
+    "differs": "an SDUI command"
+  },
+  "route PUT /api/recording-rules/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
+  },
+  "route PUT /api/sdui/navigation/personal": {
+    "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "no test saves the menu's own arrangement yet; it is the page's code under the :menu page id"
+  },
+  "route PUT /api/sdui/pages/{}/personal": {
+    "covered-by": "savePagePersonal PUT /api/v2/screens/{screenId}/personal?for=me, checked with witty-screens + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route PUT /api/settings": {
+    "covered-by": "PATCH /settings (all of a change, or none) + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
+  },
+  "route PUT /api/tv-sets/order": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/order + crates/wittytv/src/tests/pages.rs::a_sets_channels_are_put_in_order"
+  },
+  "route PUT /api/tv-sets/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
+  },
+  "route PUT /api/tv/favourites/{}": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv/favourites/{key} + crates/wittytv/src/tests.rs::favourites_and_reminders"
+  },
+  "route PUT /api/tv/settings": {
+    "covered-by": "WittyTV module route PUT /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "route PUT /api/users/{}/access": {
+    "covered-by": "PUT /accounts/{accountId}/limits + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "one Limits document: ages by kind, libraries, genres, tags, titles, time rules, features turned off"
+  },
+  "route PUT /api/users/{}/password": {
+    "covered-by": "PUT /accounts/{accountId}/password (and DELETE for a child's) + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "changing an administrator's password takes a confirmed session"
+  },
+  "route PUT /api/users/{}/profile": {
+    "covered-by": "PUT /accounts/{accountId} (name, display name, picture) + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "setting bdjEnabled": {
+    "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
+    "differs": "it is WittyBluray's module preference, and the module needs the programs permission from the host to start Java The module's key is `bdj`."
+  },
+  "setting blurayAge": {
+    "covered-by": "WittyBluray: the age preference, set into PSR 13 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
+    "differs": "A module preference named age, 255 when unset; in WittyBluray rust-0.10 298e64e."
+  },
+  "setting blurayLibbluray": {
+    "covered-by": "WittyBluray: the blurayLibbluray preference allows a second opinion from libbluray (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: a_second_opinion_is_asked_only_when_the_setting_is_on, crates/wittybluray/src/tests.rs + WittyBluray: with_the_setting_off_libbluray_is_not_asked, crates/wittybluray/tests/libbluray_process.rs",
+    "differs": "the module asks a libbluray process of its own, never for an encrypted disc, and only administrators see the answer The module's key is `libbluray`."
+  },
+  "setting blurayRegion": {
+    "covered-by": "WittyBluray: the region preference, set into PSR 20 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
+    "differs": "A module preference named region, read per session, instead of a server setting; in WittyBluray rust-0.10 298e64e."
+  },
+  "setting brandColouring": {
+    "covered-by": "PATCH /settings nameColouring + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandMark": {
+    "covered-by": "PATCH /settings nameMark + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandName": {
+    "covered-by": "PATCH /settings serverName + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
+  },
+  "setting brandSpans": {
+    "covered-by": "PATCH /settings nameSpans + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting config.allowNetworkPaths": {
+    "covered-by": "wms-config key allow-network-paths of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.cacheDir": {
+    "covered-by": "wms-config key cache-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.dataDir": {
+    "covered-by": "wms-config key data-dir (flag, WITTY_DATA_DIR, pointer file, the system's folder) of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_data_folder_is_chosen_in_order",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffmpeg": {
+    "covered-by": "wms-config key ffmpeg of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffprobe": {
+    "covered-by": "wms-config key ffprobe of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.gamingCustomCores": {
+    "covered-by": "wms-config key gaming-custom-cores of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.javaPath": "dropped SET-013",
+  "setting config.listen": {
+    "covered-by": "wms-config key listen of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logDir": {
+    "covered-by": "wms-config key log-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logLevel": {
+    "covered-by": "wms-config key log-level of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxConnections": {
+    "covered-by": "wms-config key max-connections of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxTranscodes": {
+    "covered-by": "wms-config key max-transcodes of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.metadataDir": {
+    "covered-by": "wms-config key metadata-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.openBrowser": {
+    "covered-by": "wms-config key open-browser of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.p2pPort": {
+    "covered-by": "wms-config key p2p-port of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.portable": {
+    "covered-by": "wms-config key a config.toml beside the program makes the server portable of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_search_order_picks_the_first_file",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.publicUrl": {
+    "covered-by": "wms-config key public-url of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.remoteAccess": {
+    "covered-by": "wms-config key remote-access of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.setupFromHome": {
+    "covered-by": "wms-config key setup-from-home of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.stemSeparator": {
+    "covered-by": "wms-config key stem-separator of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.transcodeDir": {
+    "covered-by": "wms-config key transcode-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.trustedProxies": {
+    "covered-by": "wms-config key trusted-proxies of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting discCountry": {
+    "covered-by": "WittyDVD: the discCountry preference, seeded into the player's country register for parental tables (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs + WittyDVD: tests::parental_level_and_country_reach_the_disc, crates/wittydvd/src/tests.rs",
+    "differs": "each module keeps its own country preference (WittyBluray's is named country), not one server-wide setting; DVD's tests land with WittyDVD#46."
+  },
+  "setting dvdParental": {
+    "covered-by": "WittyDVD: the dvdParental preference, seeded into the parental level register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs + WittyDVD: tests::parental_level_and_country_reach_the_disc, crates/wittydvd/src/tests.rs",
+    "differs": "it is a WittyDVD module preference rather than a server setting, and the level a viewer sets is the module's, not the server's; DVD's tests land with WittyDVD#46."
+  },
+  "setting dvdRegion": {
+    "covered-by": "WittyDVD: the dvdRegion preference, seeded into the player's region register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: region_register, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "it is a WittyDVD module preference rather than a server setting, and only DVDs read it"
+  },
+  "setting dvdStart": {
+    "covered-by": "WittyDVD: the dvdStart preference goes into every DVD's play route (crates/wittydvd/src/prefs.rs, scan.rs, routes.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyDVD: a_new_dvd_start_sets_every_dvds_route_again, crates/wittydvd/src/tests.rs",
+    "differs": "it is WittyDVD's preference; a Blu-ray starts the way the viewer's app chooses"
+  },
+  "setting dvrFolder": {
+    "covered-by": "WittyTV setting dvrFolder (same key, in the DVR's settings) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked"
+  },
+  "setting dvrLibrary": {
+    "covered-by": "WittyTV setting dvrLibrary (same key) + crates/wittytv-dvr/src/tests/names_test.rs::recordings_folder_setting_is_checked",
+    "differs": "rescan after a recording is done by the host's rescan call"
+  },
+  "setting guideKey": {
+    "covered-by": "WittyTV secret setting guideKey (the guide link's {key}) + crates/wittytv-clone/tests/clone_test.rs::test_guide_key_link_rules"
+  },
+  "setting guideKeyHost": {
+    "covered-by": "WittyTV keeps the key's one site in its own tv_meta + crates/wittytv-clone/tests/clone_test.rs::test_guide_key_goes_to_one_site_only",
+    "differs": "the module's, not a server setting"
+  },
+  "setting insertFx": {
+    "covered-by": "WittyDVD: the insertFx preference and a disc's own insertFx in the play route (crates/wittydvd/src/prefs.rs, scan.rs; crates/witty-disc-routes/src/dialogs.rs) + WittyDVD: dvd_start_goes_into_the_play_route, crates/wittydvd/src/tests.rs + WittyBluray: saving_a_discs_settings_sets_its_play_route_again, crates/wittybluray/tests/disc_settings.rs + WittyDVD: tests::the_disc_animation_setting_goes_into_every_play_address, crates/wittydvd/src/tests.rs",
+    "differs": "the tests prove a disc's own insert effect reaching its play route; the module-wide default is read by the same code but has no test of its own; DVD's tests land with WittyDVD#46."
+  },
+  "setting insertSound": {
+    "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",
+    "differs": "A module preference read for each disc view instead of a server setting; in WittyCD #45 (f3f869f)."
+  },
+  "setting kidsManagedBy": {
+    "covered-by": "PATCH /settings adultsManageKids + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
+  "setting lastRunVersion": {
+    "covered-by": "post_update::LAST_RUN_VERSION kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
+  },
+  "setting logFlight": {
+    "covered-by": "PUT /logs flight + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting logTrace": {
+    "covered-by": "PUT /logs trace + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting loginStyle": {
+    "covered-by": "PATCH /settings signInScreen (profiles or names) + crates/wms-http/tests/flows.rs whos_watching"
+  },
+  "setting menuLanguage": {
+    "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
+    "differs": "each disc module keeps its own menu language, so the server no longer shares one across discs; the server's own language is uiLanguage"
+  },
+  "setting pairRequirePin": {
+    "covered-by": "every pairing needs its code typed on an approving device + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "always on; no switch to turn it off"
+  },
+  "setting parentalPin": {
+    "covered-by": "PATCH /settings parentsPin, kept hashed as a password is + crates/wms-http/tests/flows.rs switching_profile"
+  },
+  "setting postUpdateFrom": {
+    "covered-by": "post_update::POST_UPDATE_FROM kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
+  },
+  "setting profilesRemote": {
+    "covered-by": "PATCH /settings profilesAway + crates/wms-http/tests/flows.rs whos_watching"
+  },
+  "setting radioChecks": {
+    "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
+    "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting radioDirectory": {
+    "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
+    "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting schema.games": "compat",
+  "setting schema.libtranscode": "compat",
+  "setting schema.metadata": "compat",
+  "setting schema.music": "compat",
+  "setting schema.wittytv": "compat",
+  "setting serverId": {
+    "covered-by": "wms-instance identity: the server's ID and key, made once and kept + crates/wms-core/src/lib.rs the_server_has_one_identity_kept_across_starts"
+  },
+  "setting serverKey": {
+    "covered-by": "wms-instance identity: the server's ID and key, made once and kept + crates/wms-instance/src/identity.rs load_keeps_the_identity"
+  },
+  "setting settings.ini.port": {
+    "covered-by": "PUT /network and the port key of config.toml + crates/wms-http/tests/flows.rs the_port_is_chosen_for_the_next_start",
+    "differs": "config.toml replaces settings.ini"
+  },
+  "setting setupDone": {
+    "covered-by": "an account exists: GET /server setupRequired + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere"
+  },
+  "setting tvBackgroundPlay": {
+    "covered-by": "WittyTV setting tvBackgroundPlay (same key), sent to apps in the guide display answer + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvBumperLibrary": {
+    "covered-by": "WittyTV the shared bumper library, kept in the module's own table and chosen on SDUI source wittytv.bumperLibrary (no setting) + crates/wittytv/src/tests/pages_chan_fill.rs::the_bumper_library_adds_removes_and_moves_uploads",
+    "differs": "a stored choice, no longer a server setting"
+  },
+  "setting tvCopyVideo": {
+    "covered-by": "WittyTV setting tvCopyVideo (same key) + crates/wittytv/src/tests.rs::manifest_and_settings_are_whole"
+  },
+  "setting tvFindCredits": {
+    "covered-by": "WittyTV setting tvFindCredits (same key) + crates/wittytv/src/tests.rs::manifest_and_settings_are_whole"
+  },
+  "setting tvLibraryBufferMin": {
+    "covered-by": "WittyTV setting tvLibraryBufferMin (same key), a live window on the playout + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvLogoBug": {
+    "covered-by": "WittyTV setting tvLogoBug (same key), channels follow it unless they set their own + crates/wittytv-channels/src/tests/bug_test.rs::test_channel_follows_default_bug_unless_it_has_its_own"
+  },
+  "setting tvMaxHeight": {
+    "covered-by": "WittyTV setting tvMaxHeight (same key), caps every quality choice + crates/wittytv/src/tests/live.rs::quality_choices_are_read"
+  },
+  "setting tvNewAds": {
+    "covered-by": "WittyTV setting tvNewAds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads"
+  },
+  "setting tvNewAdsBetween": {
+    "covered-by": "WittyTV setting tvNewAdsBetween (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsBreakAds": {
+    "covered-by": "WittyTV setting tvNewAdsBreakAds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsBreakEveryMin": {
+    "covered-by": "WittyTV setting tvNewAdsBreakEveryMin (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvNewAdsLibraries": {
+    "covered-by": "WittyTV setting tvNewAdsLibraries (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads"
+  },
+  "setting tvNewAdsMaxSeconds": {
+    "covered-by": "WittyTV setting tvNewAdsMaxSeconds (same key) + crates/wittytv-channels/src/tests/defaults_test.rs::test_new_channel_ads_validate"
+  },
+  "setting tvStartOver": {
+    "covered-by": "WittyTV setting tvStartOver (same key), turns start over, pause and skip breaks off + crates/wittytv/src/tests/live.rs::start_over_is_the_viewers_own_stream"
+  },
+  "setting tvTheme": {
+    "covered-by": "WittyTV setting tvTheme (same key) + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once"
+  },
+  "setting tvTunerBufferMin": {
+    "covered-by": "WittyTV setting tvTunerBufferMin (same key) + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "setting tvUpNext": {
+    "covered-by": "WittyTV setting tvUpNext (same key), a channel follows it or has its own + crates/wittytv/src/tests/pages_chan_look.rs::coming_up_next_follows_the_server_or_is_the_channels_own"
+  },
+  "setting wittytvLookAsk": {
+    "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
+    "differs": "renamed to tvLookAsked"
+  },
+  "event user.deleted": {
+    "covered-by": "wms-server's module_event sends user.deleted to the modules that ask + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "hostcall settings.changed": {
+    "covered-by": "wms-modules tells a module which settings changed + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs",
+    "differs": "a Module API 7 event, not a call"
+  },
+  "env WMS_GAMING_TESTCORE": {
+    "planned": "module WittyPlay: showing the test game console",
+    "by": "SET-066"
+  },
+  "event library.removed": {
+    "covered-by": "module event library.removed, from Happened::LibraryRemoved (crates/wms-server/src/main.rs) + crates/wms-core/src/happened.rs: a_removed_library_and_playing_are_told",
+    "differs": "the test proves the server is told; main.rs passes it on"
+  },
+  "event scan.finished": {
+    "covered-by": "module event library.scan.finished (crates/wms-library/src/events.rs for_modules) + crates/wms-library/tests/scan.rs: a_scan_says_how_far_it_is_and_the_events_carry_the_same_scan",
+    "differs": "renamed; every library, not only a module's"
+  },
+  "hostcall scan.choices": {
+    "planned": "library: the values a module's library can be held to, such as a console",
+    "by": "RT2-007"
+  },
+  "hostcall scan.describe": {
+    "planned": "library: the module describing the items its scan found",
+    "by": "PLAY-566"
+  },
+  "hostcall scan.identify": {
+    "covered-by": "scanIdentify: ModuleScans (crates/wms-http/src/scan_modules.rs), Modules::identify (crates/wms-modules/src/scan.rs) + a_games_library_is_scanned_by_its_module_and_a_group_of_files_is_one_item, crates/wms-http/tests/scan_modules.rs + a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_stays_the_servers, crates/wms-http/tests/scan_modules.rs",
+    "differs": "one call for each file, with no last call for the whole library: files of one item share a group"
+  },
+  "job task-type:convert": {
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "job task-type:intros": {
+    "covered-by": "the intros task started by detectIntros POST /api/v2/shows/{showId}/detect-intros (crates/wms-http/src/api/scan.rs) + crates/wms-http/tests/scan.rs: listings_networks_and_listening_answer_as_the_old_server_did"
+  },
+  "job task-type:metadata": {
+    "covered-by": "the metadata task of exportMetadataFolder POST /api/v2/metadata-folder/export (crates/wms-http/src/api/metafolder.rs) + crates/wms-http/tests/scan.rs: the_metadata_folder_is_written_in_the_background_and_read_back_as_no_change",
+    "differs": "streaming listings are refreshed by refreshListings, outside the task list"
+  },
+  "job task-type:scan": {
+    "planned": "library: scans in the list of running tasks",
+    "by": "RT4-078"
+  },
+  "job task-type:transcode": {
+    "planned": "library: conversions for playback in the list of running tasks",
+    "by": "RT4-078"
+  },
+  "route DELETE /api/annotations/{}": {
+    "planned": "readers: deleting your note",
+    "by": "RT1-006"
+  },
+  "route DELETE /api/hls/{}": {
+    "covered-by": "stopPlayback DELETE /api/v2/playbacks/{playbackId} + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route DELETE /api/items/{}/progress": {
+    "covered-by": "clearWatched DELETE /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
+    "differs": "clears what was watched and where you got to"
+  },
+  "route DELETE /api/karaoke/separator": {
+    "planned": "karaoke: removing the separator",
+    "by": "RT1-182"
+  },
+  "route DELETE /api/libtranscode/files/{}/leftover": {
+    "covered-by": "deleteConversionLeftover DELETE /api/v2/libtranscode/files/{fileId}/leftover + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
+  },
+  "route DELETE /api/media/{}/canvas": {
+    "planned": "canvas: removing an uploaded canvas (deleteCanvas removes one made here)",
+    "by": "RT2-106"
+  },
+  "route DELETE /api/media/{}/canvas/loop": {
+    "planned": "canvas: clearing the loop points",
+    "by": "RT2-111"
+  },
+  "route DELETE /api/media/{}/stems/{}": {
+    "planned": "karaoke: removing an uploaded part",
+    "by": "RT2-119"
+  },
+  "route DELETE /api/meta/{}/{}/link": {
+    "covered-by": "detachItem DELETE /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "on the item"
+  },
+  "route DELETE /api/music/lyrics-cache": {
+    "planned": "library: clearing the looked-up lyrics",
+    "by": "RT3-037"
+  },
+  "route DELETE /api/music/lyrics/{}": {
+    "planned": "library: forgetting a song's lyrics",
+    "by": "RT3-036"
+  },
+  "route DELETE /api/views/{}": {
+    "planned": "library: deleting a saved view",
+    "by": "LAY-168"
+  },
+  "route GET /api/agents": {
+    "covered-by": "listMetadataAgents GET /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "an agent's header shows its name only"
+  },
+  "route GET /api/artwork/credits": {
+    "covered-by": "getArtworkCredits GET /api/v2/artwork/credits + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen"
+  },
+  "route GET /api/artwork/preview": {
+    "covered-by": "previewArtwork GET /api/v2/artwork/preview + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen",
+    "differs": "400 for a file outside the libraries too"
+  },
+  "route GET /api/browse": {
+    "covered-by": "browseTitles GET /api/v2/browse + crates/wms-http/tests/browse.rs: titles_are_found_by_every_filter_and_in_every_order"
+  },
+  "route GET /api/browse/facets": {
+    "covered-by": "getBrowseFilters GET /api/v2/browse/filters + crates/wms-http/tests/browse.rs: the_filters_say_how_many_titles_each_value_has"
+  },
+  "route GET /api/browse/shelves": {
+    "covered-by": "getBrowseShelves GET /api/v2/browse/shelves + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
+  },
+  "route GET /api/dictionary": {
+    "planned": "library: word look-up for the readers",
+    "by": "RT1-113"
+  },
+  "route GET /api/discover/where-to-watch": {
+    "planned": "library: where to watch a title by its service id, not only one in the library",
+    "by": "RT1-114"
+  },
+  "route GET /api/genres": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source genres (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/hls/{}/master.m3u8": {
+    "covered-by": "getPlaybackMaster GET /api/v2/playbacks/{playbackId}/master.m3u8 + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops + crates/wms-http/tests/playback.rs: a_robust_stream_offers_a_ladder_of_steps"
+  },
+  "route GET /api/hls/{}/playlist.m3u8": {
+    "covered-by": "getPlaybackPlaylist GET /api/v2/playbacks/{playbackId}/playlist.m3u8 + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route GET /api/hls/{}/seg/{}": {
+    "covered-by": "getPlaybackSegment GET /api/v2/playbacks/{playbackId}/segments/{segment} + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route GET /api/hls/{}/subs/{}": {
+    "covered-by": "getPlaybackSubtitles GET /api/v2/playbacks/{playbackId}/subtitles/{file} + crates/wms-http/tests/playback.rs: subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads_them"
+  },
+  "route GET /api/hls/{}/work": {
+    "covered-by": "getPlaybackWork GET /api/v2/playbacks/{playbackId}/work + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route GET /api/home": {
+    "covered-by": "renderScreen POST /api/v2/screens/home (sources continueWatching, nextUp, recentlyAdded; crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "the home page is drawn by the server; saved views as rows come with the views entries"
+  },
+  "route GET /api/items/{}/annotations": {
+    "planned": "readers: listing your notes and highlights",
+    "by": "RT1-149"
+  },
+  "route GET /api/items/{}/artwork": {
+    "covered-by": "listTitleArtwork GET /api/v2/meta/{target}/{id}/artwork + crates/wms-http/tests/meta.rs: the_artwork_choices_ask_every_source_that_has_the_title",
+    "differs": "part of the title editor"
+  },
+  "route GET /api/items/{}/backdrop": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} (the title's -backdrop picture) + crates/wms-http/tests/pictures.rs: a_picture_comes_by_the_id_the_title_tells + crates/wms-http/tests/pictures.rs: what_is_missing_is_not_found",
+    "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/items/{}/book": {
+    "planned": "readers: a book's reading information",
+    "by": "RT1-153"
+  },
+  "route GET /api/items/{}/credits": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source credits (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a route"
+  },
+  "route GET /api/items/{}/epub/{}": {
+    "planned": "readers: a file inside a book",
+    "by": "RT1-161"
+  },
+  "route GET /api/items/{}/file": {
+    "covered-by": "getItemFile GET /api/v2/items/{itemId}/file + crates/wms-http/tests/shows.rs: a_titles_own_file_is_sent_whole_or_in_pieces"
+  },
+  "route GET /api/items/{}/image": {
+    "planned": "photos: a picture at a chosen width",
+    "by": "RT1-163"
+  },
+  "route GET /api/items/{}/original": {
+    "planned": "photos: the untouched original, held to the download limits",
+    "by": "RT1-165"
+  },
+  "route GET /api/items/{}/page/{}": {
+    "planned": "readers: one page as a picture",
+    "by": "RT1-166"
+  },
+  "route GET /api/items/{}/play": {
+    "covered-by": "startPlayback POST /api/v2/items/{itemId}/playback (length, sound and subtitle tracks, chapters) + crates/wms-http/tests/playback.rs: songs_and_films_say_how_they_play",
+    "differs": "one call starts playing and says what there is"
+  },
+  "route GET /api/items/{}/poster": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} with the id the title tells + crates/wms-http/tests/pictures.rs: a_picture_comes_by_the_id_the_title_tells + crates/wms-http/tests/pictures.rs: a_title_the_viewer_may_not_see_has_no_picture_for_them",
+    "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/items/{}/recommend": {
+    "covered-by": "getWatchNext GET /api/v2/items/{itemId}/watch-next + crates/wms-http/tests/shows.rs: one_title_is_picked_to_watch_next",
+    "differs": "a show comes with the episode to start it with"
+  },
+  "route GET /api/items/{}/scene/{}": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId}, as N-scene-S + crates/wms-http/tests/shows.rs: a_frame_of_a_video_is_shown_at_any_second"
+  },
+  "route GET /api/items/{}/search": {
+    "planned": "readers: searching the words of a book",
+    "by": "RT1-177"
+  },
+  "route GET /api/items/{}/subtitles/{}": {
+    "covered-by": "the subtitle track addresses that startPlayback gives (GET /api/v2/playbacks/{playbackId}/subtitles/{file}) + crates/wms-http/tests/playback.rs: songs_and_films_say_how_they_play + crates/wms-http/tests/playback.rs: subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads_them",
+    "differs": "asked for through a playback"
+  },
+  "route GET /api/karaoke/separator": {
+    "planned": "karaoke: the separator's state",
+    "by": "RT1-183"
+  },
+  "route GET /api/karaoke/status": {
+    "planned": "karaoke: separator, automatic separation and cache use",
+    "by": "RT1-185"
+  },
+  "route GET /api/libtranscode/leftovers": {
+    "covered-by": "listConversionLeftovers GET /api/v2/libtranscode/leftovers + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/libraries": {
+    "covered-by": "listConversionLibraries GET /api/v2/libtranscode/libraries + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/libraries/{}/items": {
+    "covered-by": "listConversionItems GET /api/v2/libtranscode/libraries/{libraryId}/items + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/options": {
+    "covered-by": "getConversionOptions GET /api/v2/libtranscode/options + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/runs": {
+    "covered-by": "listConversionRuns GET /api/v2/libtranscode/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/runs/{}": {
+    "covered-by": "getConversionRun GET /api/v2/libtranscode/runs/{runId} + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/runs/{}/files": {
+    "covered-by": "listConversionFiles GET /api/v2/libtranscode/runs/{runId}/files + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/settings": {
+    "covered-by": "getConversionSettings GET /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
+  },
+  "route GET /api/libtranscode/tdarr": {
+    "covered-by": "getTranscodeManager GET /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
+  },
+  "route GET /api/media-types": {
+    "planned": "library: which formats and codecs the server plays",
+    "by": "RT2-105"
+  },
+  "route GET /api/media/{}/canvas": {
+    "planned": "canvas: loop points, a canvas beside the media and the limits, beyond getCanvas",
+    "by": "RT2-107"
+  },
+  "route GET /api/media/{}/canvas/file": {
+    "planned": "canvas: the canvas video, including one beside the media and the away-from-home limit",
+    "by": "RT2-109"
+  },
+  "route GET /api/media/{}/karaoke": {
+    "planned": "karaoke: the state for a song",
+    "by": "RT2-114"
+  },
+  "route GET /api/media/{}/markers": {
+    "covered-by": "the segments that startPlayback gives (field segments) + crates/wms-http/tests/playback.rs: a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits",
+    "differs": "markers come with the playback"
+  },
+  "route GET /api/media/{}/stems": {
+    "planned": "karaoke: the separated parts of a song",
+    "by": "RT2-118"
+  },
+  "route GET /api/media/{}/stems/{}": {
+    "planned": "karaoke: playing one part",
+    "by": "RT2-120"
+  },
+  "route GET /api/media/{}/where-to-watch": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source watchOptions (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: where_to_watch_has_a_row_for_each_way_with_a_link_when_there_is_one",
+    "differs": "a page source instead of a route"
+  },
+  "route GET /api/meta/show/{}/episodes": {
+    "covered-by": "getEpisodeMap GET /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
+    "differs": "the target is a path parameter"
+  },
+  "route GET /api/meta/{}/{}/attached": {
+    "covered-by": "getItem GET /api/v2/items/{itemId}, field attached + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "part of the title itself"
+  },
+  "route GET /api/music/albums": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source albums, and listItems GET /api/v2/items with kind album + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/music/artist": {
+    "planned": "library: an artist's page with most-played songs and what is known online",
+    "by": "RT3-028"
+  },
+  "route GET /api/music/artist-photo": {
+    "planned": "library: an artist's picture",
+    "by": "RT3-029"
+  },
+  "route GET /api/music/artists": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source artists, and listItems GET /api/v2/items with kind artist + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/music/extras/{}": {
+    "planned": "library: the extra files kept beside a song",
+    "by": "RT3-030"
+  },
+  "route GET /api/music/extras/{}/file": {
+    "planned": "library: opening an extra file beside a song",
+    "by": "RT3-031"
+  },
+  "route GET /api/music/home": {
+    "planned": "library: the shelves of a music library's front page",
+    "by": "RT3-026"
+  },
+  "route GET /api/music/likes": {
+    "planned": "library: the songs this person liked",
+    "by": "RT3-027"
+  },
+  "route GET /api/music/loudness/{}": {
+    "planned": "library: a song's loudness for levelling",
+    "by": "RT3-032"
+  },
+  "route GET /api/music/lyrics/{}": {
+    "covered-by": "getLyrics GET /api/v2/music/lyrics/{itemId} + crates/wms-http/tests/lyrics.rs: online_lyrics_are_off_until_the_owner_turns_them_on",
+    "differs": "saved lyrics and the person's own timing offset are their own entries"
+  },
+  "route GET /api/music/radio/{}": {
+    "planned": "library: songs like a given song",
+    "by": "RT3-033"
+  },
+  "route GET /api/music/songs": {
+    "planned": "library: every song with its views, sorts and filters",
+    "by": "RT3-025"
+  },
+  "route GET /api/music/tracks": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source tracks (one album's songs or an artist's) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/people": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source search, in people (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "people are found by search"
+  },
+  "route GET /api/people/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source filmography, with the person page's subject (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a server-drawn person page"
+  },
+  "route GET /api/people/{}/photo": {
+    "covered-by": "getPicture GET /api/v2/pictures/person-{id} + crates/wms-http/tests/pictures.rs: a_persons_photo_is_fetched_once_and_served_by_their_number",
+    "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/photos/ai": {
+    "planned": "photos: the report on local picture recognition",
+    "by": "RT3-089"
+  },
+  "route GET /api/photos/folders": {
+    "covered-by": "RT3-087 + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs"
+  },
+  "route GET /api/photos/list": {
+    "covered-by": "RT3-086 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
+  },
+  "route GET /api/photos/map": {
+    "covered-by": "RT3-088 + WittyPhotos: map_groups, crates/wittyphotos/src/tests.rs"
+  },
+  "route GET /api/photos/months": {
+    "covered-by": "RT3-085 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
+  },
+  "route GET /api/photos/{}": {
+    "covered-by": "RT3-090 + WittyPhotos: photo_details, crates/wittyphotos/src/tests.rs"
+  },
+  "route GET /api/shows": {
+    "covered-by": "listItems GET /api/v2/items with kind show (library, search, sort) and the browse page sources + crates/wms-http/tests/library.rs: titles_come_in_pages_without_repeats + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "shows are items; genre and network filters are the browse source's"
+  },
+  "route GET /api/shows/genres": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source genres with the shows library (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/shows/networks": {
+    "covered-by": "listBrands GET /api/v2/browse/brands with kind network + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
+  },
+  "route GET /api/shows/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source episodes, with the title page's subject and seasons (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library",
+    "differs": "a server-drawn show page"
+  },
+  "route GET /api/shows/{}/art/{}": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} + crates/wms-http/tests/shows.rs: a_shows_pictures_stand_in_for_each_other"
+  },
+  "route GET /api/shows/{}/artwork": {
+    "covered-by": "listTitleArtwork GET /api/v2/meta/{target}/{id}/artwork with target show + crates/wms-http/tests/meta.rs: the_artwork_choices_ask_every_source_that_has_the_title",
+    "differs": "part of the title editor; the test asks for an item's choices"
+  },
+  "route GET /api/shows/{}/credits": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source credits with a season + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a route"
+  },
+  "route GET /api/videos": {
+    "covered-by": "listVideos GET /api/v2/videos + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
+  },
+  "route GET /api/videos/feed": {
+    "covered-by": "listForYou GET /api/v2/libraries/{libraryId}/for-you + crates/wms-http/tests/collections.rs: the_for_you_feed_follows_likes_and_keeps_its_order",
+    "differs": "one library at a time"
+  },
+  "route GET /api/videos/tags": {
+    "covered-by": "listVideoTags GET /api/v2/videos/tags + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
+  },
+  "route GET /api/videos/{}": {
+    "covered-by": "getVideo GET /api/v2/videos/{itemId} + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
+  },
+  "route GET /api/videos/{}/related": {
+    "covered-by": "listRelatedVideos GET /api/v2/videos/{itemId}/related + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
+  },
+  "route GET /api/views/{}/titles": {
+    "planned": "library: the titles a saved view finds",
+    "by": "LAY-169"
+  },
+  "route POST /api/agents/test": {
+    "covered-by": "testMetadataAgent POST /api/v2/agents/test + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen"
+  },
+  "route POST /api/items/{}/annotations": {
+    "planned": "readers: adding a note or highlight",
+    "by": "RT1-150"
+  },
+  "route POST /api/items/{}/download": {
+    "planned": "podcasts: keeping an episode in its library",
+    "by": "RT1-159"
+  },
+  "route POST /api/items/{}/progress": {
+    "covered-by": "saveProgress PUT /api/v2/items/{itemId}/progress and setWatched POST /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: where_you_got_to_is_kept_for_you_alone + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
+    "differs": "watched is its own route; a disc title's place is kept by the disc module"
+  },
+  "route POST /api/items/{}/stream-token": {
+    "covered-by": "the playback address startPlayback gives, which stands for the sign-in + crates/wms-http/tests/playback.rs: a_playback_address_only_fetches_and_dies_with_its_sign_in",
+    "differs": "no separate token"
+  },
+  "route POST /api/karaoke/separator/install": {
+    "planned": "karaoke: installing the separator",
+    "by": "RT1-184"
+  },
+  "route POST /api/libraries/{}/upload": {
+    "planned": "library: uploading into a photo or short library",
+    "by": "RT2-015"
+  },
+  "route POST /api/libtranscode/files/{}/undo": {
+    "covered-by": "undoConversion POST /api/v2/libtranscode/files/{fileId}/undo + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
+  },
+  "route POST /api/libtranscode/files/{}/use-copy": {
+    "covered-by": "useConvertedCopy POST /api/v2/libtranscode/files/{fileId}/use-copy + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
+  },
+  "route POST /api/libtranscode/libraries/{}/preview": {
+    "covered-by": "previewConversion POST /api/v2/libtranscode/libraries/{libraryId}/preview + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route POST /api/libtranscode/libraries/{}/runs": {
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route POST /api/libtranscode/libraries/{}/sample": {
+    "covered-by": "sampleConversion POST /api/v2/libtranscode/libraries/{libraryId}/sample + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route POST /api/libtranscode/tdarr/send": {
+    "covered-by": "sendToTranscodeManager POST /api/v2/libtranscode/manager/send + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "named for what it is"
+  },
+  "route POST /api/libtranscode/tdarr/test": {
+    "covered-by": "testTranscodeManager POST /api/v2/libtranscode/manager/test + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
+  },
+  "route POST /api/match/accept": {
+    "covered-by": "acceptMatches POST /api/v2/match/accept + crates/wms-http/tests/shows.rs: several_matches_are_accepted_at_once"
+  },
+  "route POST /api/media/{}/canvas/generate": {
+    "covered-by": "makeCanvas POST /api/v2/items/{itemId}/canvas + crates/wms-http/tests/playback.rs: a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title + crates/wms-http/tests/playback.rs: a_canvas_task_reports_progress_and_can_be_cancelled",
+    "differs": "a task instead of a media job"
+  },
+  "route POST /api/media/{}/karaoke/prepare": {
+    "planned": "karaoke: making a karaoke version",
+    "by": "RT2-115"
+  },
+  "route POST /api/meta/{}/{}/link": {
+    "covered-by": "attachItem PUT /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "on the item"
+  },
+  "route POST /api/metadata/test": {
+    "covered-by": "RT2-155 + a_provider_key_is_tried_before_it_is_saved, crates/wms-http/tests/providers.rs"
+  },
+  "route POST /api/music/lyrics/{}/search": {
+    "planned": "library: searching the lyrics services",
+    "by": "RT3-039"
+  },
+  "route POST /api/views": {
+    "planned": "library: saving a filter as a view",
+    "by": "LAY-166"
+  },
+  "route PUT /api/agents": {
+    "covered-by": "setMetadataAgents PUT /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "a kept header never follows an agent to another server"
+  },
+  "route PUT /api/annotations/{}": {
+    "planned": "readers: changing your highlight",
+    "by": "RT1-007"
+  },
+  "route PUT /api/browse/categories": {
+    "covered-by": "arrangeCategories PUT and resetCategories DELETE /api/v2/libraries/{libraryId}/categories + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator",
+    "differs": "reset is a call of its own"
+  },
+  "route PUT /api/hls/{}/rate": {
+    "covered-by": "setPlaybackRate PUT /api/v2/playbacks/{playbackId}/rate + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops",
+    "differs": "the rate is in per cent"
+  },
+  "route PUT /api/items/{}": {
+    "covered-by": "editTitle PUT /api/v2/meta/{target}/{id} (fields and locks), with refreshTitle and the art routes + crates/wms-http/tests/meta.rs: fields_are_edited_locked_reverted_and_left_alone + crates/wms-http/tests/meta.rs: the_sources_are_searched_previewed_and_suggested",
+    "differs": "the title editor; DVD play mode and insert effect are the disc module's"
+  },
+  "route PUT /api/libraries/{}/main": {
+    "planned": "library: whether a commercials library shows on the main page",
+    "by": "RT2-009"
+  },
+  "route PUT /api/libtranscode/libraries/{}": {
+    "covered-by": "setConversionRule PUT /api/v2/libtranscode/libraries/{libraryId} + crates/wms-http/tests/convert_library.rs: every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
+  },
+  "route PUT /api/libtranscode/settings": {
+    "covered-by": "setConversionSettings PUT /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
+  },
+  "route PUT /api/libtranscode/tdarr": {
+    "covered-by": "setTranscodeManager PUT /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
+  },
+  "route PUT /api/media/{}/canvas": {
+    "planned": "canvas: uploading a canvas",
+    "by": "RT2-108"
+  },
+  "route PUT /api/media/{}/canvas/loop": {
+    "planned": "canvas: setting the loop points",
+    "by": "RT2-112"
+  },
+  "route PUT /api/media/{}/canvas/source": {
+    "planned": "canvas: uploading a video to cut a canvas from",
+    "by": "RT2-113"
+  },
+  "route PUT /api/media/{}/markers": {
+    "planned": "library: saving or resetting a video's skip markers",
+    "by": "RT2-117"
+  },
+  "route PUT /api/media/{}/stems/{}": {
+    "planned": "karaoke: uploading a part",
+    "by": "RT2-121"
+  },
+  "route PUT /api/meta/show/{}/episodes": {
+    "covered-by": "remapEpisodes PUT /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
+    "differs": "answers how many files changed"
+  },
+  "route PUT /api/music/lyrics/{}": {
+    "planned": "library: an administrator saving a song's lyrics",
+    "by": "RT3-035"
+  },
+  "route PUT /api/music/lyrics/{}/offset": {
+    "planned": "library: a person's own lyrics timing offset",
+    "by": "RT3-038"
+  },
+  "route PUT /api/shows/{}": {
+    "covered-by": "editTitle PUT /api/v2/meta/{target}/{id} with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered + crates/wms-http/tests/meta.rs: fields_are_edited_locked_reverted_and_left_alone",
+    "differs": "the title editor; the tests open a show's editor and edit fields on an item"
+  },
+  "route PUT /api/shows/{}/view": {
+    "planned": "library: a show's own episode layout",
+    "by": "RT4-055"
+  },
+  "route PUT /api/videos/{}": {
+    "covered-by": "editVideo PUT /api/v2/videos/{itemId} + crates/wms-http/tests/videos.rs: a_videos_own_details_are_edited_and_a_scan_keeps_them"
+  },
+  "route PUT /api/views/{}": {
+    "planned": "library: changing a saved view",
+    "by": "RT4-160"
+  },
+  "setting agents": {
+    "covered-by": "SET-186 + custom_agents_are_checked_tried_and_kept_with_their_keys_unseen, crates/wms-http/tests/providers.rs"
+  },
+  "setting agesFilled": "compat",
+  "setting animeTitles": {
+    "covered-by": "SET-129 + crates/wms-http/src/scan.rs: the_free_services_and_the_anime_titles_are_as_the_settings_say"
+  },
+  "setting karaokeAuto": {
+    "planned": "karaoke: when karaoke is made by itself",
+    "by": "BIM-294"
+  },
+  "setting karaokeCacheMB": {
+    "planned": "karaoke: the size of its cache",
+    "by": "SET-157"
+  },
+  "setting karaokeDevice": {
+    "planned": "karaoke: what separation runs on",
+    "by": "SET-158"
+  },
+  "setting karaokeLibrary": {
+    "planned": "karaoke: making it for the whole library when idle",
+    "by": "SET-155"
+  },
+  "setting libraryEndsEarly": {
+    "covered-by": "the scan keeps a file's early end with its title, shown in the library health check + crates/wms-library/tests/scan.rs: a_file_that_ends_before_its_header_says_is_given_where_it_really_ends + crates/wms-scan/src/sidecars/health.rs: finds_each_kind",
+    "differs": "kept on the title, not as one setting"
+  },
+  "setting libraryGrouping": {
+    "covered-by": "libraryGrouping in the settings' values, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "differs": "the server puts the folders where they belong; in Go the web page did"
+  },
+  "setting libtranscode.settings": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), every field + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.acknowledged": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field acknowledged + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.enabled": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field enabled + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.hoursFrom": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursFrom + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.hoursOn": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursOn + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.hoursTo": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursTo + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.lowPriority": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field lowPriority + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.maxJobs": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field maxJobs + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.minFreeGb": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field minFreeGb + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.pauseWhileStreaming": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field pauseWhileStreaming + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.settleSeconds": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field settleSeconds + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.threads": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field threads + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.settings.useHardware": {
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field useHardware + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
+  },
+  "setting libtranscode.tdarr": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled, url, keySet and mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.enabled": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.keySet": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field keySet + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.mappings": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.url": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field url + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarrKey": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field (the key, kept apart and never sent back) + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting listingsConsent": {
+    "covered-by": "setListings PUT /api/v2/listings/settings (the accepted statements, kept by wms-library describe/listings.rs) + crates/wms-library/tests/describe.rs: listings_are_off_until_accepted",
+    "differs": "the accepted version is kept with the listings"
+  },
+  "setting listingsConsentAt": {
+    "covered-by": "SET-174 + listings_are_turned_on_once_accepted_and_asked_for_in_the_background, crates/wms-http/tests/scan.rs"
+  },
+  "setting listingsRegion": {
+    "covered-by": "setListings PUT /api/v2/listings/settings, region + crates/wms-library/tests/describe.rs: listings_are_off_until_accepted",
+    "differs": "kept with the listings"
+  },
+  "setting logoConsent": {
+    "covered-by": "setLogoConsent PUT /api/v2/logos/consent + crates/wms-http/tests/library.rs: consent_gates_downloads_and_counts_are_for_administrators + crates/wms-pictures/src/logos/tests.rs: downloads_after_consent_and_credits"
+  },
+  "setting logoConsentAt": {
+    "covered-by": "set_consent keeps when the answer was given (crates/wms-pictures/src/logos/service.rs) + crates/wms-pictures/src/logos/tests.rs: downloads_after_consent_and_credits",
+    "differs": "the test proves the consent; no test reads the time back"
+  },
+  "setting logoMatteVersion": {
+    "covered-by": "remake_variants redraws kept logos when the matte version moves (crates/wms-pictures/src/logos/service.rs) + crates/wms-pictures/src/logos/tests.rs: remake_variants_redraws_kept_logos"
+  },
+  "setting lyricsLrclib": {
+    "covered-by": "Settings lyricsOnline (changeSettings PATCH /api/v2/settings) + crates/wms-http/tests/lyrics.rs: online_lyrics_are_off_until_the_owner_turns_them_on",
+    "differs": "one switch for online lyrics"
+  },
+  "setting lyricsMirror": {
+    "planned": "library: another address for the lyrics service",
+    "by": "SET-163"
+  },
+  "setting lyricsMusixmatchKey": {
+    "planned": "library: a second lyrics service's key",
+    "by": "SET-164"
+  },
+  "setting music.linksMatched": "compat",
+  "setting musicInfoOnline": {
+    "planned": "library: looking up artist information online",
+    "by": "SET-165"
+  },
+  "setting navDefault": {
+    "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=everyone + crates/wms-http/tests/screens.rs: a_page_is_arranged_for_me_and_for_everyone_and_put_back",
+    "differs": "everyone's arrangement of the menu"
+  },
+  "setting searchRecent.{}": {
+    "covered-by": "listRecentSearches, rememberSearch and forgetRecentSearches /api/v2/search/recent + crates/wms-http/tests/collections.rs: history_statistics_and_recent_searches",
+    "differs": "kept for each account"
+  },
+  "setting streamLimits.{}": {
+    "covered-by": "SET-226 + an_administrator_sets_the_most_an_account_may_stream, crates/wms-http/tests/activity.rs + an_accounts_own_limits_hold_only_that_account, crates/wms-http/tests/playback.rs"
+  },
+  "setting streamPrefs.{}": {
+    "covered-by": "SET-225 + streaming_choices_for_home_and_away, crates/wms-http/tests/me.rs + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
+  },
+  "setting tvmaze": {
+    "covered-by": "SET-125 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
+  },
+  "setting uiLanguage": {
+    "covered-by": "SET-087 + the_language_the_server_is_set_to_wins, crates/wms-http/tests/words.rs"
+  },
+  "setting wikidata": {
+    "covered-by": "SET-126 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
+  },
+  "env WMS_DATA_DIR": {
+    "covered-by": "WITTY_DATA_DIR (crates/wms-config) + the_data_folder_is_chosen_in_order, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_DATA_DIR"
+  },
+  "env WMS_MODULE_CATALOG": "dropped SET-072",
+  "env WMS_MODULE_FEED": "dropped SET-072",
+  "env WMS_NO_DIALOG": {
+    "covered-by": "WITTY_NO_DIALOG (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_NO_DIALOG"
+  },
+  "env WMS_PPROF": "dropped SET-056",
+  "env WMS_RESTARTED": {
+    "covered-by": "WITTY_RESTARTED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_RESTARTED"
+  },
+  "env WMS_SUPERVISED": {
+    "covered-by": "WITTY_SUPERVISED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_SUPERVISED"
+  },
+  "env WMS_TRAY_RESTART": {
+    "covered-by": "WITTY_TRAY_RESTART (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_TRAY_RESTART"
+  },
+  "env WMS_UPDATE_CHANGELOG": "dropped SET-072",
+  "env WMS_UPDATE_FEED": "dropped SET-072",
+  "env WMS_UPDATE_KEY": "dropped SET-072",
+  "event bye": {
+    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command": {
+    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:audio": {
+    "covered-by": "sendRemoteCommand audio (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:mute": {
+    "covered-by": "sendRemoteCommand mute (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:navigate": {
+    "covered-by": "sendRemoteCommand navigate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:next": {
+    "covered-by": "sendRemoteCommand next (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:pause": {
+    "covered-by": "sendRemoteCommand pause (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:previous": {
+    "covered-by": "sendRemoteCommand previous (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:rate": {
+    "covered-by": "sendRemoteCommand rate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:resume": {
+    "covered-by": "sendRemoteCommand resume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:seek": {
+    "covered-by": "sendRemoteCommand seek (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:stop": {
+    "covered-by": "sendRemoteCommand stop (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:subtitle": {
+    "covered-by": "sendRemoteCommand subtitle (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:volume": {
+    "covered-by": "sendRemoteCommand volume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event device": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
+    "differs": "titles aren't shown until the Rust server has a library"
+  },
+  "event gone": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs"
+  },
+  "event hello": {
+    "covered-by": "openRemoteChannel (crates/wms-together) + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event sample": {
+    "covered-by": "streamMetrics + the_stream_sends_readings_and_ends_with_the_connection, crates/wms-http/tests/diag.rs"
+  },
+  "event snapshot": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
+    "differs": "titles aren't shown until the Rust server has a library"
+  },
+  "event wittyconnect cmd:enrol": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect cmd:quit": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:addrs": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:code": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:enrol": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:error": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + join_wants_a_request_it_can_read, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:joined": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:ready": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:state": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "flag wittyconnect join": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the program is now wittymediaserver-connect"
+  },
+  "flag wittyconnect keygen": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) keygen + keygen_gives_a_key_and_its_id, crates/wittymediaserver-connect/tests/program.rs",
+    "differs": "the program is now wittymediaserver-connect"
+  },
+  "flag wittymediaserver --help": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver --uninstall": {
+    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver -h": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver -v": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) version + the_version_is_printed, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver /uninstall": {
+    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --from-command": "compat",
+  "flag wittymediaserver config port --listen": "compat",
+  "flag wittymediaserver doctor --data": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) doctor --data + doctor_treats_a_missing_data_folder_as_a_new_install_and_makes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor reset-password": {
+    "covered-by": "reset-password (crates/wms-server/src/commands/account.rs) + a_password_comes_from_input_a_prompt_or_the_generator_never_the_command_line, crates/wms-server/src/commands/account.rs + the_list_shows_every_account_with_its_kind, crates/wms-server/src/commands/account.rs",
+    "differs": "'doctor reset-password' is now just 'reset-password'"
+  },
+  "flag wittymediaserver help": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs --days": {
+    "covered-by": "logs zip --days (crates/wms-diag/src/logs_cmd.rs) + days_are_one_to_fourteen, crates/wms-diag/src/logs_cmd.rs"
+  },
+  "flag wittymediaserver logs --out": "compat",
+  "flag wittymediaserver logs --output": {
+    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
+    "differs": "written after the subcommand: logs zip or logs sanitize"
+  },
+  "flag wittymediaserver logs --raw": {
+    "covered-by": "logs zip --raw + zip_raw_keeps_names_and_a_broken_database_does_not_stop_it, crates/wms-diag/src/logs_cmd.rs"
+  },
+  "flag wittymediaserver logs -o": {
+    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
+    "differs": "written after the subcommand: logs zip or logs sanitize"
+  },
+  "flag wittymediaserver uninstall --dryrun": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall --keepdata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall --quiet": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removebackups": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removedata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removerecordings": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --silent": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --uninstall": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall -q": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall -s": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall -y": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --dryrun": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall --keepdata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall --quiet": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removebackups": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removedata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removerecordings": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --silent": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --uninstall": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall -q": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall -s": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall -y": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "route ANY /debug/pprof": "dropped RT4-176",
+  "route ANY /debug/pprof/cmdline": "dropped RT4-176",
+  "route ANY /debug/pprof/profile": "dropped RT4-176",
+  "route ANY /debug/pprof/symbol": "dropped RT4-176",
+  "route ANY /debug/pprof/trace": "dropped RT4-176",
+  "route ANY /debug/wms": "dropped RT4-176",
+  "route ANY /debug/wms/sql": "dropped RT4-176",
+  "route DELETE /api/diagnose/jobs/{}": {
+    "covered-by": "cancelDiagnoserJob + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route DELETE /api/users/{}/2fa": {
+    "covered-by": "resetTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
+    "differs": "an administrator can't reset another administrator's"
+  },
+  "route GET /api/diagnose/jobs": {
+    "covered-by": "listDiagnoserJobs + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/jobs/{}": {
+    "covered-by": "getDiagnoserJob + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/jobs/{}/report": {
+    "covered-by": "getDiagnoserReport and its text form + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/targets": {
+    "covered-by": "listDiagnoserTargets (crates/wms-http/src/api/diagnoser.rs) + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/me/2fa": {
+    "covered-by": "getTwoFactor (crates/wms-http/src/api, GET /api/v2/me/two-factor) + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/reach/{}": {
+    "covered-by": "GET /api/v2/reach/{nonce} (crates/wms-http/src/reach.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
+  },
+  "route GET /api/system/tasks": {
+    "covered-by": "listTasks (crates/wms-http/src/api/tasks.rs, Core::tasks) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
+    "differs": "administrators only; running and finished tasks come in one list"
+  },
+  "route GET /api/system/tasks/history": {
+    "covered-by": "listTasks (finished tasks are in the same list, the last 200) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
+    "differs": "no paging or filters by type, state or library; administrators only"
+  },
+  "route GET /api/system/tasks/stream": {
+    "covered-by": "streamEvents sends task events + live_events_reach_only_those_they_are_for, crates/wms-http/tests/flows.rs",
+    "differs": "one event stream for everything; tasks go to administrators only"
+  },
+  "route POST /api/diagnose/storage": {
+    "covered-by": "checkStorage + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route POST /api/me/2fa/confirm": {
+    "covered-by": "turnOnTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
+    "differs": "turning it on needs the password confirmed first"
+  },
+  "route POST /api/me/2fa/disable": {
+    "covered-by": "turnOffTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/me/2fa/setup": {
+    "covered-by": "startTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/approve": {
+    "covered-by": "answerPairing (approve) + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs",
+    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  },
+  "route POST /api/pair/deny": {
+    "covered-by": "answerPairing (refuse) + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/info": {
+    "covered-by": "findPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/poll": {
+    "covered-by": "claimPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/start": {
+    "covered-by": "startPairing POST /api/v2/pairings + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs",
+    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  },
+  "route POST /api/remote/obtain": {
+    "covered-by": "obtainCertificate + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
+  },
+  "route POST /api/remote/selfcheck": {
+    "covered-by": "checkRemote + the_checklist_stops_without_an_address_and_goes_on_with_one, crates/wms-http/tests/remote.rs"
+  },
+  "route POST /api/system/tasks/{}/cancel": {
+    "covered-by": "cancelTask (Core::cancel_task) + one_of_a_kind_runs_at_a_time_and_stops_when_asked, crates/wms-core/src/tasks.rs",
+    "differs": "administrators only"
+  },
+  "route POST /debug/wms/free": "dropped RT4-176",
+  "route PUT /api/remote": {
+    "covered-by": "changeRemote PATCH /api/v2/remote (crates/wms-http/src/api/remote.rs) + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs",
+    "differs": "a PATCH; several settings are kept but not yet enforced (listed as their own settings)"
+  },
+  "setting logCategories": {
+    "covered-by": "the older list is still read when logLevels is unset (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  },
+  "setting logLevels": {
+    "covered-by": "log settings levels (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  },
+  "setting notifySmtpFrom": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpHost": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpPassword": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpPort": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpSecurity": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpUser": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting p2p": {
+    "covered-by": "getP2pSettings/updateP2pSettings (crates/wms-p2p/src/settings.rs) + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs",
+    "differs": "the speed limit through relays is stored but not applied (setting p2p.relayKbps)"
+  },
+  "setting p2p.devicesOnly": {
+    "covered-by": "updateP2pSettings devicesOnly + only_listed_devices_get_in, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.enabled": {
+    "covered-by": "updateP2pSettings enabled + the_owner_turns_it_on_after_reading_who_is_contacted, crates/wms-http/tests/p2p.rs"
+  },
+  "setting p2p.layers": {
+    "covered-by": "updateP2pSettings layers + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.ownRelays": {
+    "covered-by": "updateP2pSettings ownRelays, used first by the helper + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + the_owners_relay_is_registered_with_first, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.port": {
+    "covered-by": "updateP2pSettings port + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.relayForOthers": {
+    "covered-by": "updateP2pSettings relayForOthers, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.shareKbps": {
+    "covered-by": "updateP2pSettings shareKbps, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.shareMaxHeight": {
+    "covered-by": "updateP2pSettings shareMaxHeight, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.staticRelays": {
+    "covered-by": "updateP2pSettings staticRelays + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs"
+  },
+  "setting p2pKey": {
+    "covered-by": "the server's key, kept in its own table (crates/wms-p2p) + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + a_new_key_ends_every_invite_and_every_address, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting remoteAccess.acceptTerms": {
+    "covered-by": "changeRemote acceptTerms + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.certFile": {
+    "covered-by": "changeRemote certFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.domain": {
+    "covered-by": "changeRemote domain + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.email": {
+    "covered-by": "changeRemote email, given to the certificate authority + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
+  },
+  "setting remoteAccess.externalPort": {
+    "covered-by": "changeRemote externalPort, part of the address given out + start_up_keys_outrank_the_setting, crates/wms-remote/tests/words_settings.rs + validate_every_choice, crates/wms-remote/tests/words_settings.rs",
+    "differs": "the router is only asked to forward the encrypted port under its own number"
+  },
+  "setting remoteAccess.httpsMode": {
+    "covered-by": "changeRemote httpsMode, the encrypted port opens and closes + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.httpsPort": {
+    "covered-by": "changeRemote httpsPort + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.keyFile": {
+    "covered-by": "changeRemote keyFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.method": {
+    "covered-by": "changeRemote method + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.portMapping": {
+    "covered-by": "changeRemote portMapping, the router is asked to forward the port + the_router_is_looked_for_and_remembered_and_nothing_else_is_asked, crates/wms-http/tests/remote.rs + port_mapping_only_when_everything_is_on, crates/wms-remote/tests/words_settings.rs"
+  },
+  "setting remoteAccess.publicUrl": {
+    "covered-by": "changeRemote publicUrl + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteControl.others": {
+    "covered-by": "setRemoteControlAccount + only_an_administrators_word_lets_an_account_steer_another_accounts_devices, crates/wms-http/tests/together.rs"
+  },
+  "setting remoteLastProof": {
+    "covered-by": "the last outside test is kept and shown (crates/wms-remote/src/service.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
+  },
+  "setting statsViewers": {
+    "covered-by": "changeSettings statsViewers, read by the statistics routes + statistics_follow_the_owners_choice_of_who_may_see_them, crates/wms-http/tests/diag.rs"
+  },
+  "flag wittyinfo --help": {
+    "covered-by": "wittyinfo --help (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -h": {
+    "covered-by": "wittyinfo -h (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -v": {
+    "covered-by": "wittyinfo -v + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_AUTHOR": {
+    "covered-by": "wittyinfo's WITTYINFO_AUTHOR (crates/wittyinfo/src/files.rs) + new_takes_the_author_from_the_variable, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_FFPROBE": {
+    "covered-by": "wittyinfo's WITTYINFO_FFPROBE (crates/wittyinfo/src/probe.rs) + match_with_a_stand_in_ffprobe, crates/wittyinfo/tests/cli.rs"
+  },
+  "route GET /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/export": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/export + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route POST /api/wittyinfo/file/0/import": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): POST api/import + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/files/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/files/images/{name} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route HEAD /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): HEAD api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route ANY /api/wittyinfo/file/0/use-anyway": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs) + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "the old address did nothing for the one file being edited, which is used as it is"
+  },
+  "route GET /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-166 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-167 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-165 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/{}/{}/export": {
+    "covered-by": "RT4-168 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/{}/{}/files/{}": {
+    "covered-by": "RT4-169 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/images/{}": {
+    "covered-by": "RT4-170 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}/images/{}": {
+    "covered-by": "RT4-171 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/{}/{}/import": {
+    "covered-by": "RT4-172 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
+    "covered-by": "RT4-173 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
+    "covered-by": "RT4-174 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/{}/{}/use-anyway": {
+    "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/convert": {
+    "covered-by": "RT4-162 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/convert/counts": {
+    "covered-by": "RT4-163 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/convert/report": {
+    "covered-by": "RT4-164 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/health/library": {
+    "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/health/library/check": {
+    "covered-by": "RT1-134 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/health/library/check": {
+    "covered-by": "RT1-135 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/health/library/fix": {
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/legal": {
+    "covered-by": "RT1-186 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
+  },
+  "route POST /api/legal/acknowledge": {
+    "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "route GET /api/legal/notices": {
+    "covered-by": "RT2-002 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
+  },
+  "route GET /api/licenses": {
+    "planned": "system: list the licences",
+    "by": "RT2-036"
+  },
+  "route GET /api/licenses/{}": {
+    "planned": "system: one licence's text",
+    "by": "RT2-037"
+  },
+  "route GET /api/status": {
+    "covered-by": "RT4-056 + the_first_account_needs_the_code_from_elsewhere, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/time": {
+    "planned": "system: the server's clock",
+    "by": "RT4-103"
+  },
+  "route DELETE /api/system/tasks/history": {
+    "planned": "system: forget the task history",
+    "by": "RT4-079"
+  },
+  "route DELETE /api/system/tasks/history/{}": {
+    "planned": "system: forget one finished task",
+    "by": "RT4-081"
+  },
+  "route POST /api/system/tasks/{}/pause": {
+    "planned": "system: pause a task",
+    "by": "RT4-084"
+  },
+  "route POST /api/system/tasks/{}/resume": {
+    "planned": "system: resume a task",
+    "by": "RT4-085"
+  },
+  "route POST /api/system/tasks/{}/retry": {
+    "planned": "system: retry a task",
+    "by": "RT4-086"
+  },
+  "route POST /api/fs/pick": {
+    "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
+  },
+  "setting libraryHealthSetAside": {
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "setting legalAck": {
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "setting legalAckAt": {
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "job task-type:update": {
+    "planned": "system: updates shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "job task-type:diagnose": {
+    "planned": "system: diagnoses shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "route POST /api/pair/invite": {
+    "covered-by": "POST /pairings/invites + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/redeem": {
+    "covered-by": "POST /pairings/redeem + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/offer": {
+    "covered-by": "POST /pairings/invites + a_code_for_an_administrator_takes_the_password_and_ends_with_its_session, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect/offer": {
+    "covered-by": "GET /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "a code that ended with a restart answers 404"
+  },
+  "route DELETE /api/connect/offer": {
+    "covered-by": "DELETE /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect": {
+    "covered-by": "GET /pairings/invites/{inviteId}, GET /sessions and GET /p2p/status + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "the open code, the devices signed in and whether devices away can connect are read one by one"
+  },
+  "route POST /api/connect/hello": {
+    "covered-by": "POST /pairings/challenge + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/answer": {
+    "covered-by": "POST /pairings/prove + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "setting p2pPending": {
+    "covered-by": "open peer-to-peer invites and codes are kept in the database (crates/wms-p2p/src/store.rs) + an_open_invite_outlives_a_restart, crates/wms-p2p/src/service/tests.rs",
+    "differs": "there is no setting: the invites have their own tables. A sign-in code still ends with a restart"
+  },
+  "setting p2p.relayKbps": {
+    "covered-by": "relayKbps in PUT /p2p/settings, kept to by the helper + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs + everything_through_relays_shares_one_pace, crates/wittymediaserver-connect/src/forward.rs"
+  },
+  "route POST /api/data-location/old/delete": {
+    "covered-by": "DELETE /data-location/old + the_kept_copy_is_deleted_by_a_confirmed_administrator, crates/wms-http/tests/data_location.rs"
+  },
+  "route POST /api/reset/copies/delete": {
+    "covered-by": "DELETE /reset/copies/{name} + a_copy_from_a_reset_is_listed_and_deleted, crates/wms-http/tests/care.rs"
+  },
+  "setting remoteAccess.enabled": {
+    "covered-by": "RemoteSettings.enabled + nobody_away_gets_in_until_the_owner_opens_the_server, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.trustedProxies": {
+    "covered-by": "RemoteSettings.trusted_proxies + only_a_proxy_the_owner_named_says_who_is_asking, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.homeNets": {
+    "covered-by": "RemoteSettings.home_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.awayNets": {
+    "covered-by": "RemoteSettings.away_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.allowPlainAway": {
+    "covered-by": "RemoteSettings.allow_plain_away + unencrypted_connections_take_a_warning_accepted_and_the_password, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.maxHeight": {
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
+  },
+  "setting remoteAccess.maxBitrate": {
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
+  },
+  "setting moduleUpdateCheck": {
+    "covered-by": "moduleUpdateCheck (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting moduleAutoInstall": {
+    "covered-by": "moduleAutoInstall (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting logModules": {
+    "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
+  },
+  "setting gpuPathsOff": {
+    "covered-by": "SET-110 + the_owners_quality_settings_reach_ffmpeg, crates/wms-http/tests/playback.rs + playback_settings_are_checked_and_for_administrators, crates/wms-http/tests/flows.rs"
+  },
+  "setting tmdbKey": {
+    "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-079"
+  },
+  "setting tvdbKey": {
+    "planned": "system: the metadata area reads tvdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-080"
+  },
+  "setting tvdbPin": {
+    "planned": "system: the metadata area reads tvdbPin (kept and checked in crates/wms-settings)",
+    "by": "SET-081"
+  },
+  "setting musicbrainz": {
+    "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
+    "by": "SET-127"
+  },
+  "setting saveMetadata": {
+    "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
+    "by": "SET-103"
+  },
+  "setting noPoster": {
+    "planned": "system: the metadata area reads noPoster (kept and checked in crates/wms-settings)",
+    "by": "SET-143"
+  },
+  "flag wittymediaserver doctor --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver setup -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --listen": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log-dir": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_CONFIG": {
+    "covered-by": "WITTY_CONFIG (crates/wms-config) + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_CONFIG"
+  },
+  "flag wittymediaserver backup --parts": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "refused, as before"
+  },
+  "flag wittymediaserver backup --password-file": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password-stdin": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --yes": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup -o": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_BACKUP_PASSWORD": {
+    "covered-by": "WITTY_BACKUP_PASSWORD + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_BACKUP_PASSWORD"
+  },
+  "flag wittymediaserver config --portable": {
+    "covered-by": "wittymediaserver config init --portable + a_starter_file_is_valid_and_not_replaced, crates/wms-config/src/tests.rs + every_command_explains_itself, crates/wms-server/tests/cli.rs",
+    "differs": "the flag belongs to config init"
+  },
+  "flag wittymediaserver config port --port": {
+    "covered-by": "wittymediaserver config port <port> + config_port_shows_the_port_saves_one_and_says_what_outranks_it, crates/wms-server/tests/cli.rs",
+    "differs": "the port is given without a flag"
+  },
+  "flag wittymediaserver metadata": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --apply": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --config": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --data": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --dry-run": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --ffmpeg": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --ffprobe": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --library": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --listen": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --log": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --log-dir": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --max-transcodes": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --public-url": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --trusted-proxies": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata export": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata undo": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_DOCKER": {
+    "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_DOCKER"
+  },
+  "env container": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "env TERM_PROGRAM": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "event command:play": {
+    "covered-by": "sendRemoteCommand, type play + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:cast": {
+    "covered-by": "sendRemoteCommand, type cast + taking_over_hands_what_is_playing_to_another_device, crates/wms-http/tests/together.rs"
+  },
+  "event wittyconnect cmd:network-changed": {
+    "covered-by": "wittymediaserver-connect client mode: networkChanged + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"networkChanged\"}"
+  },
+  "event wittyconnect cmd:addrs": {
+    "covered-by": "wittymediaserver-connect client mode: addrs + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"addrs\"}"
+  },
+  "flag wittymediaserver backup --ask-password": {
+    "covered-by": "wittymediaserver backup --ask-password + a_backups_password_can_be_typed, crates/wms-server/tests/cli.rs"
+  },
+  "setting p2pKeyNew": {
+    "covered-by": "Service::to_invite_again, the device list's words and a note to administrators + devices_that_knew_a_lost_key_wait_for_a_new_invite, crates/wms-p2p/src/service/tests.rs + administrators_hear_once_that_devices_must_be_invited_again, crates/wms-server/src/commands/areas.rs",
+    "differs": "worked out from when the key was made, so no setting is kept; it also covers a key changed on purpose"
+  },
+  "setting notifySeen.{}": {
+    "covered-by": "Library::new_episodes (crates/wms-library/src/items.rs), told by the scan (crates/wms-http/src/scan.rs) + new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators, crates/wms-http/tests/scan.rs"
+  },
+  "job task-type:backup": {
+    "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
+    "differs": "a backup is shown on the Backup page, not among the background tasks"
+  }
+}

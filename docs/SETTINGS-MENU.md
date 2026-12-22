@@ -4,7 +4,7 @@ One list of settings, drawn the same way by every client: the server's web pages
 web's TV mode, the desktop app (which shows the web pages), the Android phone and TV app, and the iPhone, iPad and
 Apple TV app. It is the Android phone app's **You** page: its groups, rows, order and words.
 
-The list is [`pkg/sdui/data/settingsmenu.json`](../pkg/sdui/data/settingsmenu.json). The SDUI catalogue carries it as
+The list is [`web/src/pages/settings/menu/settingsmenu.json`](../web/src/pages/settings/menu/settingsmenu.json). The SDUI catalogue carries it as
 `settingsMenu`, and the apps keep a copy in `shared/data/settingsmenu.json` for a server older than it (their CI
 checks that copy against this file).
 
@@ -40,7 +40,7 @@ add their own screens (Top menu on a TV).
 
 ## What a TV can't change
 
-The TV table ([`tvlevels.json`](../pkg/sdui/data/tvlevels.json), [TV-MODE.md](TV-MODE.md)) decides, by a row's `path`
+The TV table ([`tvlevels.json`](../web/src/tvmode/tvlevels.json), [TV-MODE.md](TV-MODE.md)) decides, by a row's `path`
 or `part`. A `desktopOnly` row stays in its place, shows what is set (its summary's first line, else "On a computer"),
 and opens the panel that says where to change it: on a TV device the setting's own address in words and as a QR code,
 with what is set now; on a computer in TV mode, Leave TV mode. A `view` row opens its page with the values shown and

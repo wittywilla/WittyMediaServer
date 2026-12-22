@@ -1,0 +1,4 @@
+{
+  "why": "Preview runs: rust-server-0.10 with open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. In a group, a branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
+  "branches": []
+}

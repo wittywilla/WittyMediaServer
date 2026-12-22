@@ -77,7 +77,7 @@ Collected so each can be one `owner-step` or `needs-owner` issue, with step-by-s
 
 ## Rules for every chat
 
-The standing rules in [ROADMAP.md](ROADMAP.md#standing-rules-every-plan-here-keeps), plus the worker rules from 0.6.0 that prevented or would have prevented accidents:
+The standing rules in [ROADMAP.md](ROADMAP.md#standing-rules-for-010x), plus the worker rules from 0.6.0 that prevented or would have prevented accidents:
 
 - Never touch another chat's worktree, processes or test servers. No `pkill` by name, no `git reflog expire`, no `git gc --prune=now` on the shared repository.
 - Never run a build from `dist\test-all` or anything that opens `%LOCALAPPDATA%\WittyMediaServer`.

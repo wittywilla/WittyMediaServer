@@ -387,17 +387,10 @@ func (m *Manager) StageUpload(u Upload) (*UploadInfo, error) {
 		}
 		info.Problems = append(info.Problems, UploadProblem{Kind: OverrideIncomplete, Text: text})
 	}
-	m.mu.Lock()
-	checks := m.cfg.UIChecks
-	m.mu.Unlock()
 	if _, err := m.readIntegration(stage, man); err != nil && info.Refusal == "" {
 		// What a module adds to the server is never overridden: it's how the server keeps it
 		// to its own routes and screens.
 		info.Refusal = "Its " + wittymodule.IntegrationFile + " can't be used: " + sentence(err.Error())
-	}
-	if _, err := readUI(stage, man, checks); err != nil {
-		kinds = append(kinds, OverrideIncomplete)
-		info.Problems = append(info.Problems, UploadProblem{Kind: OverrideIncomplete, Text: sentence(err.Error()) + " It would run with nothing of its own in any app."})
 	}
 	for _, k := range kinds {
 		if !slices.ContainsFunc(info.Problems, func(p UploadProblem) bool { return p.Kind == k }) {
@@ -492,7 +485,7 @@ func (m *Manager) RemoveOverride(id string, libraries map[string][]string) error
 		delete(m.mods, id)
 		m.order = slices.DeleteFunc(m.order, func(x string) bool { return x == id })
 		_ = os.RemoveAll(m.modDir(id))
-		m.uiGen++
+		m.useGen++
 		m.log.Info("module override taken back: the module is gone", "cat", "modules-store", "module", id, "version", ov.Version, "kinds", ov.Kinds)
 		return m.saveState()
 	}

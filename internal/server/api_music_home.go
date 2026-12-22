@@ -18,10 +18,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
-	"github.com/wittywilla/wittymediaserver/internal/lyrics"
 )
 
 // What a music library's pages ask for beyond lists of albums: its front page, a
@@ -199,7 +200,7 @@ func r128Of(v string) *float64 {
 
 // GET /api/music/loudness/{id}: the volume correction a file is tagged with, if any.
 func (s *Server) handleMusicLoudness(w http.ResponseWriter, r *http.Request) {
-	it := s.lyricsItem(w, r)
+	it := s.musicItem(w, r)
 	if it == nil {
 		return
 	}
@@ -215,7 +216,7 @@ func (s *Server) handleMusicLoudness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out loudness
-	if !it.IsCDTrack() && !isWeb(it.Path) && s.Tools != nil && s.Tools.FFprobe != "" && s.Store.LibraryFile(r.Context(), it.Path) {
+	if !isWeb(it.Path) && s.Tools != nil && s.Tools.FFprobe != "" && s.Store.LibraryFile(r.Context(), it.Path) {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		if p, err := s.Tools.ProbeFile(ctx, it.Path); err == nil {
@@ -254,6 +255,73 @@ func (s *Server) handleMusicLoudness(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// ---------------------------------------------------------------- which song
+
+func init() {
+	settingKeys = append(settingKeys, "musicInfoOnline")
+	settingDefaults["musicInfoOnline"] = "0"
+	settingChecks["musicInfoOnline"] = oneOf("0", "1")
+}
+
+// musicItem is the song asked about. A music video tied to a song this person may hear
+// stands for that song.
+func (s *Server) musicItem(w http.ResponseWriter, r *http.Request) *library.Item {
+	id, ok := pathInt(r, "id")
+	if !ok {
+		writeErr(w, 400, "bad id")
+		return nil
+	}
+	it, err := s.visibleItem(r, id)
+	if err == nil && it.Kind == "audio" {
+		return it
+	}
+	if err != nil || it.Kind != "video" || s.linkRole(r.Context(), it) != "video" {
+		writeErr(w, 404, "not found")
+		return nil
+	}
+	links, _ := s.musicLinks().Of(r.Context(), it.ID)
+	for _, l := range links {
+		if l.State != "tied" {
+			continue
+		}
+		if song, err := s.visibleItem(r, l.SongID); err == nil {
+			return song
+		}
+	}
+	return it
+}
+
+// musicInfoAgent says who is asking, as Wikimedia asks of apps.
+const musicInfoAgent = "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)"
+
+// decodeText turns a text file's bytes into text: UTF-8, or UTF-16 with a byte order
+// mark, or Latin-1 for the older files that are neither.
+func decodeText(b []byte) string {
+	if len(b) >= 2 && (b[0] == 0xFF && b[1] == 0xFE || b[0] == 0xFE && b[1] == 0xFF) {
+		big := b[0] == 0xFE
+		u := make([]uint16, 0, len(b)/2)
+		for i := 2; i+1 < len(b); i += 2 {
+			if big {
+				u = append(u, uint16(b[i])<<8|uint16(b[i+1]))
+			} else {
+				u = append(u, uint16(b[i+1])<<8|uint16(b[i]))
+			}
+		}
+		return string(utf16.Decode(u))
+	}
+	if len(b) >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF {
+		return strings.ToValidUTF8(string(b[3:]), "")
+	}
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	r := make([]rune, len(b))
+	for i, c := range b {
+		r[i] = rune(c)
+	}
+	return string(r)
+}
+
 // ---------------------------------------------------------------- booklets
 
 var extraExts = map[string]string{".pdf": "booklet", ".txt": "text", ".md": "text", ".nfo": "text", ".log": ""}
@@ -270,7 +338,7 @@ type musicExtra struct {
 // belong to one song and ripping logs nobody means to read.
 func (s *Server) listExtras(ctx context.Context, it *library.Item) []musicExtra {
 	out := []musicExtra{}
-	if it.IsCDTrack() || isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
+	if isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
 		return out
 	}
 	entries, err := os.ReadDir(filepath.Dir(it.Path))
@@ -290,7 +358,7 @@ func (s *Server) listExtras(ctx context.Context, it *library.Item) []musicExtra 
 		if kind == "" || !e.Type().IsRegular() || strings.HasPrefix(name, ".") {
 			continue
 		}
-		// "Song.txt" beside "Song.mp3" is that song's words, read by the lyrics.
+		// "Song.txt" beside "Song.mp3" is that song's words, not the album's booklet.
 		if kind == "text" && stems[strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))+"|false"] {
 			continue
 		}
@@ -305,7 +373,7 @@ func (s *Server) listExtras(ctx context.Context, it *library.Item) []musicExtra 
 
 // GET /api/music/extras/{id}: what there is to read beside a song's album.
 func (s *Server) handleMusicExtras(w http.ResponseWriter, r *http.Request) {
-	it := s.lyricsItem(w, r)
+	it := s.musicItem(w, r)
 	if it == nil {
 		return
 	}
@@ -315,7 +383,7 @@ func (s *Server) handleMusicExtras(w http.ResponseWriter, r *http.Request) {
 // GET /api/music/extras/{id}/file?name=: one of them. The name has to be one the
 // listing gave, so it can't lead anywhere else.
 func (s *Server) handleMusicExtraFile(w http.ResponseWriter, r *http.Request) {
-	it := s.lyricsItem(w, r)
+	it := s.musicItem(w, r)
 	if it == nil {
 		return
 	}
@@ -343,7 +411,7 @@ func (s *Server) handleMusicExtraFile(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "couldn't read that")
 			return
 		}
-		writeJSON(w, 200, map[string]string{"text": lyrics.Decode(b)})
+		writeJSON(w, 200, map[string]string{"text": decodeText(b)})
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
@@ -446,7 +514,7 @@ func (s *Server) lookUpArtist(ctx context.Context, name string) *artistFacts {
 			cancel()
 			return nil
 		}
-		req.Header.Set("User-Agent", lyrics.UserAgent)
+		req.Header.Set("User-Agent", musicInfoAgent)
 		res, err := library.SafeClient.Do(req)
 		if err != nil {
 			cancel()
@@ -487,7 +555,7 @@ func (s *Server) saveArtistPicture(ctx context.Context, name, src string) bool {
 	if err != nil {
 		return false
 	}
-	req.Header.Set("User-Agent", lyrics.UserAgent)
+	req.Header.Set("User-Agent", musicInfoAgent)
 	res, err := library.SafeClient.Do(req)
 	if err != nil {
 		return false

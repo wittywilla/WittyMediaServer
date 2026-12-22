@@ -51,36 +51,41 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 - Shortcuts and menu entries.
 - Firewall rules and registry entries, on Windows.
 
-**Removed if you say yes to the second question.** It removes only these names, from the top of each data folder:
+**Removed if you say yes to the second question.** It removes only these names, from the top of each data folder it finds:
 
 | In the data folder | What it is |
 |---|---|
-| `wms.db`, `wms.db-wal`, `wms.db-shm` | Library, accounts and settings |
+| `server.db`, `server.db-wal`, `server.db-shm` | Library, accounts and settings |
+| `server.lock`, `instance.lock`, `instance.pid`, `instance.json` | What keeps a second server off the folder, and where the running one is |
+| `run`, `statistics.json` | How the last runs went, and how busy the server was |
+| `config.toml`, `data-location.toml` | The server's settings file, and where the data folder is |
 | `cache` | Artwork and other caches |
 | `transcode` | Temporary video |
-| `logs`, `wms.log` | Logs |
+| `logs`, `service.log` | Logs |
 | `crash` | Crash reports |
-| `instance.lock`, `instance.json` | What keeps a second server off the folder, and where the running one is |
 | `diagnostics` | Saved diagnostic reports |
 | `certs` | HTTPS certificates |
 | `branding` | Your server's logo |
-| `channel-logos` | TV channel logos |
-| `bumpers` | TV bumpers |
-| `lyrics-corrections` | Lyrics you corrected |
-| `modules` | Downloaded modules |
+| `channel-logos`, `clone-guides`, `bumpers` | TV channel logos, guides and bumpers |
+| `separator` | The karaoke voice separator |
+| `modules`, `module-data` | Downloaded modules, and what they keep |
 | `themes` | Themes |
-| `gaming` | Game saves, cores and settings |
-| `gamerigs`, `wittycouch` | Game PC pairings |
 | `metadata` | Text files for fixing titles by hand |
 | `setup-code.txt` | The code for setting up from another device |
 | `update-withdrawn.json` | Which releases were withdrawn |
 | `reset-request.json`, `reset-result.json` | A waiting reset, and the last result |
 | `restore-staged`, `restore-request.json`, `restore-result.json` | A backup on its way back, and the last result |
 | `repair-request.json`, `repair-result.json` | A waiting repair, and the last result |
+| `move-request.json`, `move-result.json`, `moved-from.json`, `MOVED.txt`, `.wms-moving` | A move of the data folder |
+| `README.txt` | A note about the folder |
 | `before-reset-` and anything after it | Copies kept by an earlier reset |
 | `repair-stage-` and anything after it | A repair that didn't finish |
 
-Your `wms.json` settings file goes too, and the data folder itself once it's empty. On a Mac, so do the app's caches and preferences in your Library folder. On Linux and FreeBSD, the service's `wms` account goes as well.
+The data folder itself goes once it's empty. On a Mac, the app's caches and preferences in your Library folder go too. On Linux and FreeBSD, so does the service's `wms` account.
+
+**A data folder you chose in setup or Settings** is found through `data-location.toml`, or `data-dir` in your `config.toml`, and cleared by the same list. Those two files go too. [The data folder](DATA-FOLDER.md#how-the-server-finds-it) says where they are. Run as an administrator, the uninstaller follows only your own files, not another person's: each person who chose a folder of their own runs it from their account.
+
+**A portable copy** keeps its data in `data`, in the program's folder. It stays unless you say yes to the second question.
 
 **Removed only if you say yes to their own question:**
 
@@ -97,9 +102,9 @@ An empty one goes with the rest. A silent removal and `apt purge` leave these if
 - **Anything it didn't make,** such as a file you put in the data folder. It stays, and the list says so.
 - **Artwork and details saved beside your media files,** which are yours to keep with those files.
 - **Originals kept by library transcoding,** in hidden `.wittymedia-originals` folders beside your media. See [Library transcoding](LIBRARY-TRANSCODING.md).
-- **A folder you chose yourself,** such as a cache on another drive, in [`wms.json`](CONFIG.md#what-you-can-set), a log folder or a recordings folder in Settings. These are listed for you to delete.
+- **A folder you chose yourself,** such as a cache on another drive, in [`config.toml`](CONFIG.md#what-you-can-set), a log folder or a recordings folder in Settings.
 
-**Other people's settings.** Run as an administrator or with `sudo`, it also clears what other accounts on the computer have: their data folders, settings files and shortcuts. Other accounts' recordings and backups get the same questions.
+**Other people's settings.** Run as an administrator or with `sudo`, it also clears what other accounts on the computer have: their data folders in the usual place, and shortcuts. Other accounts' recordings and backups get the same questions.
 
 ## Windows
 
@@ -115,7 +120,7 @@ An empty one goes with the rest. A silent removal and `apt purge` leave these if
 | It removes | Where |
 |---|---|
 | The program | `C:\Program Files\WittyMediaServer`, `%LOCALAPPDATA%\Programs\WittyMediaServer`, or the folder an unzipped copy is in. Only the files it knows |
-| The service and the old boot task | Both named `WittyMediaServer` |
+| The service | Named `WittyMediaServer` |
 | The installer's record | Windows Installer's own entry for it |
 | The firewall rule | Named `WittyMediaServer` |
 | Starting at sign-in | The `WittyMediaServer` value in `Software\Microsoft\Windows\CurrentVersion\Run`, in `HKCU` and `HKLM` |
@@ -123,8 +128,7 @@ An empty one goes with the rest. A silent removal and `apt purge` leave these if
 | The installer's choices | `Software\WittyWilla\WittyMediaServer`, in `HKCU` and `HKLM`, and `Software\WittyWilla` once it's empty |
 | Shortcuts | The Start menu and desktop, for you and for everyone |
 | The command on the path | The installer's entry in `PATH` |
-| If you say yes: your data | The folder first-time setup chose (`Documents\WittyMediaServer` by default, named in `%APPDATA%\WittyMediaServer\data-location.json`), `%LOCALAPPDATA%\WittyMediaServer`, `C:\ProgramData\WittyMediaServer`, a `data` folder beside a portable copy, and whichever folder `WMS_DATA_DIR` or the service's settings name |
-| If you say yes: settings | `%APPDATA%\WittyMediaServer\wms.json`, or a `wms.json` in the program's folder |
+| If you say yes: your data | `%LOCALAPPDATA%\WittyMediaServer`, `C:\ProgramData\WittyMediaServer`, and whichever folder `WITTY_DATA_DIR` or the service's settings name. Not `%APPDATA%\WittyMediaServer`, or the folder setup chose |
 
 ## macOS
 
@@ -145,8 +149,7 @@ Dragging the app to the Trash only removes the app, and leaves the service and e
 | The service | `/Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist` |
 | Starting at sign-in | `~/Library/LaunchAgents/com.wittywilla.wittymediaserver.tray.plist` |
 | The installer's record | `com.wittywilla.wittymediaserver.app` and `.service`, in `pkgutil` |
-| An older copy | `/opt/wittymediaserver` |
-| If you say yes: your data | The folder first-time setup chose (`~/Documents/WittyMediaServer` by default), `~/Library/Application Support/WittyMediaServer`, or the folder the service names |
+| If you say yes: your data | `~/Library/Application Support/WittyMediaServer`, the folder the service names, or `WITTY_DATA_DIR`. Not the folder setup chose |
 | If you say yes: caches and preferences | In `~/Library`: `Caches/com.wittywilla.wittymediaserver`, `Preferences/com.wittywilla.wittymediaserver.plist`, `Saved Application State/com.wittywilla.wittymediaserver.savedState`, `Logs/WittyMediaServer`, `HTTPStorages/com.wittywilla.wittymediaserver`, `WebKit/com.wittywilla.wittymediaserver` |
 
 ## Linux
@@ -179,17 +182,19 @@ Use your own folder if you chose one with `--prefix`. This removes the program f
 
 If you say yes to your data, it removes:
 
-- `/var/lib/wittymediaserver`, or the folder the service names
-- `/etc/wittymediaserver/wms.json`
-- for you, and for everyone when run with `sudo`: `~/.local/share/wittymediaserver`, `~/.config/wittymediaserver/wms.json`, and the folder `~/.config/wittymediaserver/data-location.json` names (`~/Documents/WittyMediaServer` by default)
-- for you, if you set them: the same folders under `XDG_DATA_HOME` and `XDG_CONFIG_HOME`
+- `/var/lib/wittymediaserver`, and the folder the service or `WITTY_DATA_DIR` names
+- `/etc/wittymediaserver/config.toml`
+- for you, and for everyone when run with `sudo`: `~/.local/share/wittymediaserver`
+- for you, if you set it: the same folder under `XDG_DATA_HOME`
 - the `wms` account
 
 It always removes `~/.config/autostart/wittymediaserver.desktop` and `~/.local/share/applications/wittymediaserver.desktop`, and each `.conf` file in `/etc/systemd/system/wittymediaserver.service.d`, including what you set with `sudo systemctl edit wittymediaserver`. They're all listed before anything happens.
 
 **What stays even so:**
 
-- Someone else's folders under their own `XDG_DATA_HOME` or `XDG_CONFIG_HOME`, because only they have those settings. Run the command as them, or name the data folder with `WMS_DATA_DIR`.
+- `~/.config/wittymediaserver`, with your `config.toml` and `data-location.toml`.
+- The folder setup chose, such as `~/Documents/WittyMediaServer`.
+- Someone else's folders under their own `XDG_DATA_HOME`, because only they have those settings. Run the command as them, or name the data folder with `WITTY_DATA_DIR`.
 
 ## FreeBSD
 
@@ -206,7 +211,7 @@ wittymediaserver --uninstall
 
 The package removes `/usr/local/lib/wittymediaserver`, `/usr/local/bin/wittymediaserver`, `/usr/local/etc/rc.d/wittymediaserver`, and `/usr/local/share/doc/wittymediaserver`. `rc.conf` is left alone by `pkg delete`: to tidy it, run `sysrc -x wittymediaserver_enable`.
 
-If you say yes to your data, it removes `/var/db/wittymediaserver`, or the folder `wittymediaserver_data` names, `/usr/local/etc/wittymediaserver/wms.json`, and the `wms` account.
+If you say yes to your data, it removes `/var/db/wittymediaserver`, or the folder `wittymediaserver_data` names, `/usr/local/etc/wittymediaserver/config.toml`, and the `wms` account.
 
 With `install.sh`, use `/opt/wittymediaserver/bin/wittymediaserver --uninstall`, or your own `--prefix`.
 
@@ -292,7 +297,7 @@ Then delete these in File Explorer:
 
 - The program: `C:\Program Files\WittyMediaServer`, `%LOCALAPPDATA%\Programs\WittyMediaServer`
 - Shortcuts, named `WittyMediaServer`: `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, `%ProgramData%\Microsoft\Windows\Start Menu\Programs`, and your desktop and the public desktop
-- Your data, if you want it gone: the folder `%APPDATA%\WittyMediaServer\data-location.json` names (`Documents\WittyMediaServer` by default), `%LOCALAPPDATA%\WittyMediaServer`, `%APPDATA%\WittyMediaServer`, `C:\ProgramData\WittyMediaServer`
+- Your data, if you want it gone: the folder `%APPDATA%\WittyMediaServer\data-location.toml` names (`Documents\WittyMediaServer` by default), `%LOCALAPPDATA%\WittyMediaServer`, `%APPDATA%\WittyMediaServer`, `C:\ProgramData\WittyMediaServer`
 
 If `wittymediaserver` is still found in new terminals, remove its `bin` folder from `PATH`, under **Edit the system environment variables** in the Start menu.
 
@@ -314,6 +319,8 @@ Your data, if you want it gone, after looking inside:
 ```bash
 rm -rf "$HOME/Library/Application Support/WittyMediaServer"
 ```
+
+If setup put your data somewhere else, such as `~/Documents/WittyMediaServer`, delete that folder too.
 
 Then the caches and preferences in the [table above](#macos).
 

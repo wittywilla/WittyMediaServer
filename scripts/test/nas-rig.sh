@@ -66,7 +66,7 @@ if [ -n "$browser" ] && command -v node >/dev/null; then
   ids=$(python3 - "$NASPLAY_STATE" <<'PY'
 import json, sys, urllib.request
 st = json.load(open(sys.argv[1]))
-r = urllib.request.Request(st['url'] + '/api/items?limit=50&kind=video', headers={'Authorization': 'Bearer ' + st['token']})
+r = urllib.request.Request(st['url'] + '/api/v2/items?limit=100&kind=movie', headers={'Authorization': 'Bearer ' + st['token']})
 print(' '.join(str(i['id']) for i in json.load(urllib.request.urlopen(r))['items'] if i["title"] in ("Kilo", "Lima")))
 PY
 )

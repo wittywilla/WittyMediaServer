@@ -10,11 +10,9 @@
     msiexec /i x.msi /qn MSIINSTALLPERUSER=1 AUTOSTART=1
     msiexec /i x.msi /qn MSIINSTALLPERUSER="" INSTALLSERVICE=1 ADDFIREWALL=1 AUTOSTART="" PORT=8096
 
-  PORT is optional. It goes into settings.ini in the data folder, the same file Settings → Network
-  saves in: C:\ProgramData\WittyMediaServer for the service, or the installing account's own data
-  folder: where first-time setup put it (Documents\WittyMediaServer by default), found the way the
-  server finds it, or %LOCALAPPDATA%\WittyMediaServer before setup has run. Left out, the port stays what it was: an upgrade from a service
-  that 0.6 started with -listen carries that port over.
+  PORT is optional. It goes into config.toml in the data folder, where Settings → Network saves
+  it too: C:\ProgramData\WittyMediaServer for the service, or the installing account's own data
+  folder, found the way the server finds it. Left out, the port stays what it was.
 
   Installed apps shows our own entry in place of the MSI's, because only that can ask whether to
   keep your library: Uninstall WittyMediaServer.exe asks, and then removes the MSI as well.
@@ -41,14 +39,6 @@
                   DowngradeErrorMessage="A newer version of WittyMediaServer is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <!-- 0.9 can't bring data from before 0.8.0 up to date (the server refuses it at start). A copy
-         older than 0.8.0 installed here means such data: stop before anything is replaced, and say
-         how to get through. FindRelatedProducts sets BEFORE080; LaunchConditions comes after it. -->
-    <Upgrade Id="6f3c2a9e-58d1-4b77-9c1e-2d7a40b5e8c3">
-      <UpgradeVersion Minimum="0.0.0" Maximum="0.8.0" IncludeMinimum="yes" IncludeMaximum="no" OnlyDetect="yes" Property="BEFORE080" />
-    </Upgrade>
-    <Launch Condition="NOT BEFORE080 OR REMOVE" Message="WittyMediaServer older than 0.8.0 is installed here, and its data was made before 0.8.0, which this version can't bring up to date. Install 0.8.5-alpha once and start it, so it brings everything up to date, then install this one. 0.8.5-alpha: https://github.com/wittywilla/WittyMediaServer/releases/tag/v0.8.5-alpha" />
-
     <Icon Id="app.ico" SourceFile="!(bindpath.res)\icon.ico" />
 
     <!-- Hides the MSI's own line in Installed apps: see the note at the top. -->
@@ -58,12 +48,6 @@
     <!-- Scope above starts this as just for this account, and Windows Installer then points
          Program Files at %LOCALAPPDATA%\Programs itself. MSIINSTALLPERUSER="" means everyone. -->
     <Property Id="PORT" Secure="yes" />
-    <!-- The service's command line from before 0.7.0, which had the port in it as -listen. Read
-         before the old copy is removed, for CarryPort below. -->
-    <Property Id="OLDSERVICECMD" Secure="yes">
-      <RegistrySearch Id="FindOldService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\WittyMediaServer" Name="ImagePath" Type="raw" />
-    </Property>
-
     <!-- The choices, with what someone gets by clicking Next. An upgrade keeps the last answers. -->
     <Property Id="AUTOSTART" Value="1" Secure="yes" />
     <Property Id="DESKTOPSHORTCUT" Secure="yes">
@@ -106,30 +90,29 @@
       <Custom Action="StopRunningApp" Before="InstallValidate" Condition="(WIX_UPGRADE_DETECTED OR REMOVE) AND NOT UPGRADINGPRODUCTCODE" />
       <!-- Before the service first starts: it holds password hashes and sessions. -->
       <Custom Action="SecureServiceData" Before="StartServices" Condition="NOT REMOVE AND INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone)" />
-      <!-- The port into settings.ini, once its folder is secured, and before the service starts. -->
-      <Custom Action="CarryPort" After="SecureServiceData" Condition="NOT REMOVE AND INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone)" />
-      <Custom Action="CarryPortUser" After="InstallFiles" Condition="NOT REMOVE AND PORT AND NOT (INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone))" />
+      <!-- The port into config.toml, once its folder is secured, and before the service starts. -->
+      <Custom Action="SavePort" After="SecureServiceData" Condition="NOT REMOVE AND PORT AND INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone)" />
+      <Custom Action="SavePortUser" After="InstallFiles" Condition="NOT REMOVE AND PORT AND NOT (INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone))" />
     </InstallExecuteSequence>
 
     <!-- Failing here never stops an install: all that's left is something to tidy by hand. -->
     <!-- Run as the person installing, which is who started the tray app and server. The
          service is stopped by its ServiceControl as the old copy is removed. -->
     <SetProperty Action="SetStopRunningApp" Id="WixQuietExecCmdLine" Before="StopRunningApp" Sequence="execute"
-                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$d='[INSTALLFOLDER]'; $p=Get-Process WittyMediaServer -EA 0 | ?{$_.Path -like ($d+'*')}; $p | Stop-Process -Force; Start-Sleep -Seconds 3; Get-Process wittymediaserver,wms,ffmpeg,ffprobe,wittyplay-game-runner -EA 0 | ?{$_.Path -like ($d+'*')} | Stop-Process -Force&quot;" />
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$d='[INSTALLFOLDER]'; $p=Get-Process WittyMediaServer -EA 0 | ?{$_.Path -like ($d+'*')}; $p | Stop-Process -Force; Start-Sleep -Seconds 3; Get-Process wittymediaserver,ffmpeg,ffprobe,wittyplay-game-runner -EA 0 | ?{$_.Path -like ($d+'*')} | Stop-Process -Force&quot;" />
     <CustomAction Id="StopRunningApp" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="immediate" Return="ignore" />
 
     <SetProperty Action="SetSecureServiceData" Id="SecureServiceData" Before="SecureServiceData" Sequence="execute"
                  Value="&quot;[BinFolder]wittymediaserver.exe&quot; --secure-service-data &quot;[CommonAppDataFolder]WittyMediaServer&quot;" />
     <CustomAction Id="SecureServiceData" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="check" Impersonate="no" />
 
-    <!-- PORT if it was given, otherwise the port in the old service's command line, if any. The old
-         command line goes last, as words of its own. Failing leaves the port as it was. -->
-    <SetProperty Action="SetCarryPort" Id="CarryPort" Before="CarryPort" Sequence="execute"
-                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; config port -data &quot;[CommonAppDataFolder]WittyMediaServer&quot; -in-data -port &quot;[PORT]&quot; -from-command [OLDSERVICECMD]" />
-    <CustomAction Id="CarryPort" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="no" />
-    <SetProperty Action="SetCarryPortUser" Id="CarryPortUser" Before="CarryPortUser" Sequence="execute"
-                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; config port -in-data -port &quot;[PORT]&quot;" />
-    <CustomAction Id="CarryPortUser" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="yes" />
+    <!-- PORT, when it was given. Failing leaves the port as it was. -->
+    <SetProperty Action="SetSavePort" Id="SavePort" Before="SavePort" Sequence="execute"
+                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; --data &quot;[CommonAppDataFolder]WittyMediaServer&quot; config port --in-data &quot;[PORT]&quot;" />
+    <CustomAction Id="SavePort" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="no" />
+    <SetProperty Action="SetSavePortUser" Id="SavePortUser" Before="SavePortUser" Sequence="execute"
+                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; config port &quot;[PORT]&quot;" />
+    <CustomAction Id="SavePortUser" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="yes" />
 
     <!-- Open the app at the end, if the box stays ticked. -->
     <CustomAction Id="OpenApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]WittyMediaServer.exe&quot;" Return="asyncNoWait" Impersonate="yes" />
@@ -152,12 +135,6 @@
       <Component Id="Marker">
         <File Id="Marker" Source="!(bindpath.pkg)\package-info.json" KeyPath="yes" />
       </Component>
-      <!-- settings.ini, for someone to change the port in Notepad. Once it's there it's kept through
-           upgrades and repairs, as a changed one is theirs; Uninstall WittyMediaServer.exe removes it. -->
-      <Component Id="SettingsFile" NeverOverwrite="yes" Permanent="yes">
-        <File Id="SettingsFile" Source="!(bindpath.pkg)\settings.ini" KeyPath="yes" />
-      </Component>
-
       <!-- The server: Windows Installer registers a service for the file its component holds,
            so there are two components, of which one is installed. -->
       <Component Id="ServerPlain" Guid="2e4b7c1d-96a3-4f08-b5d2-7a1c3e9f6d40" Directory="BinFolder" Condition="NOT (INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone))">
@@ -168,8 +145,8 @@
         <ServiceInstall Id="Service" Name="WittyMediaServer" DisplayName="WittyMediaServer"
                         Description="Your media server, running in the background."
                         Type="ownProcess" Start="auto" ErrorControl="normal" Account="NT AUTHORITY\LocalService"
-                        Arguments="--windows-service serve -data &quot;[CommonAppDataFolder]WittyMediaServer&quot;">
-          <!-- The port is in settings.ini, not here, so Settings → Network can change it. Asked to
+                        Arguments="--windows-service serve --data &quot;[CommonAppDataFolder]WittyMediaServer&quot;">
+          <!-- The port is in config.toml, not here, so Settings → Network can change it. Asked to
                restart, the server exits with an error code, and the rule below starts it again:
                that needs failure actions for an error code too, not only for a crash. -->
           <ServiceConfig FailureActionsWhen="failedToStopOrReturnedError" OnInstall="yes" OnReinstall="yes" />
@@ -241,7 +218,7 @@
       <!-- Only for everyone: lets other devices on the home network connect. A firewall that
            refuses, or one that's switched off, doesn't stop the install: Windows just asks later.
            The rule is for the server program, not one port, so it follows the port when it's
-           changed in Settings or settings.ini. Apps find the server on UDP 9797 whatever it is. -->
+           changed in Settings or config.toml. Apps find the server on UDP 9797 whatever it is. -->
       <Component Id="FirewallRule" Guid="7d40b6f2-93e1-4c58-a06d-5e8f2b7c1a94" Condition="ADDFIREWALL=&quot;1&quot; AND $(var.Everyone)">
         <RegistryValue Root="HKLM" Key="Software\WittyWilla\WittyMediaServer" Name="Firewall" Type="string" Value="1" KeyPath="yes" />
         <fw:FirewallException Id="FirewallTcp" Name="WittyMediaServer" Description="Other devices on your home network connect to your media server."

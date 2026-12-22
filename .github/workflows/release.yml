@@ -9,6 +9,25 @@ on:
 permissions: {}
 
 jobs:
+  # 0.10.0 and later: no Go left, and every check in docs/plans/GO-REMOVAL.md "Required before 0.10.0" closed.
+  # Publishing needs this job.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Every build of the Rust server passes it: the dated testing and nightly builds that come first
+      # (v2026.12.22-testing.1), and 0.10.0-alpha and all after it. Only a 0.9 tag, which is the Go server, doesn't.
+      - name: The gate before any build of the Rust server is published
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v0.[0-9].*) echo "a 0.9 or older tag: the Go server, no gate" ;;
+            *) python3 scripts/rust/go-left.py --release ;;
+          esac
+
   # FreeBSD has no prebuilt static FFmpeg; build one in a FreeBSD VM so the
   # FreeBSD archive is as self-contained as the others. If this job fails the
   # release still ships (FreeBSD then uses ffmpeg from `pkg install ffmpeg`).
@@ -17,34 +36,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/ffmpeg-freebsd.yml
 
-  # The macOS app needs CGO (Cocoa), so build it natively for both
-  # architectures and hand it to the packaging job.
-  tray-macos:
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Build the app (arm64 + amd64)
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          mkdir -p tray/arm64 tray/amd64
-          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o tray/arm64/WittyMediaServer ./cmd/wittymediaserver-tray
-          CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o tray/amd64/WittyMediaServer ./cmd/wittymediaserver-tray
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: tray-darwin
-          path: tray
-
   # npm packages' code runs during a web build, so it runs here, apart from what builds the server:
-  # a bad package can spoil a page, and can't reach the Go source or the program the signature vouches for.
+  # a bad package can spoil a page, and can't reach the source or the programs the signature vouches for.
   web:
     runs-on: ubuntu-latest
     permissions:
@@ -56,17 +49,113 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
+      - uses: ./.github/actions/frame-wasm
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web-dist
-          path: web/dist
+          path: web/dist-app
+          if-no-files-found: error
+
+  # Each system's programs are built on that system (Linux builds all four of its processors), with the web app
+  # inside the server.
+  binaries:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux/amd64, runner: ubuntu-latest }
+          - { target: linux/arm64, runner: ubuntu-latest }
+          - { target: linux/arm, runner: ubuntu-latest }
+          - { target: linux/386, runner: ubuntu-latest }
+          - { target: windows/amd64, runner: windows-latest }
+          - { target: windows/arm64, runner: windows-latest }
+          - { target: darwin/amd64, runner: macos-latest }
+          - { target: darwin/arm64, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Only for the icon of the Windows programs (scripts/genicon).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: startsWith(matrix.target, 'windows/')
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web-dist
+          path: web/dist-app
+      - name: The C compiler for musl, and zig for the other processors
+        if: startsWith(matrix.target, 'linux/')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.15.2 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Build the programs
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" "$TARGET"
+          # One folder per system, whatever the artifact is called.
+          echo "NAME=bin-${TARGET%/*}-${TARGET#*/}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ env.NAME }}
+          path: dist/bin
+          if-no-files-found: error
+
+  # FreeBSD's programs are built in a FreeBSD VM. amd64 only: Rust has no standard library for arm64.
+  binaries-freebsd:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web-dist
+          path: web/dist-app
+      - name: Build the programs
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          SHA: ${{ github.sha }}
+        with:
+          release: "14.4"
+          usesh: true
+          mem: 12288
+          envs: REF_NAME REF_TYPE SHA
+          prepare: pkg install -y bash rustup-init
+          run: |
+            rustup-init -y --profile minimal --default-toolchain none
+            . "$HOME/.cargo/env"
+            VERSION="${REF_NAME#v}"; [ "$REF_TYPE" = tag ] || VERSION="dev-$(printf %.8s "$SHA")"
+            BUILD_ONLY=1 SKIP_WEB=1 bash scripts/build-release.sh "$VERSION" freebsd/amd64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bin-freebsd-amd64
+          path: dist/bin
           if-no-files-found: error
 
   archives:
-    needs: [ffmpeg-freebsd, tray-macos, web]
-    # Package even when the FreeBSD FFmpeg build failed; the macOS tray and web client are required.
-    if: ${{ !cancelled() && needs.tray-macos.result == 'success' && needs.web.result == 'success' }}
+    needs: [ffmpeg-freebsd, binaries, binaries-freebsd]
+    # Package even when the FreeBSD FFmpeg build failed; every system's programs are required.
+    if: ${{ !cancelled() && needs.binaries.result == 'success' && needs.binaries-freebsd.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -82,26 +171,20 @@ jobs:
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: web-dist
-          path: web/dist
+          pattern: bin-*
+          path: dist/bin
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         continue-on-error: true
         with:
           name: ffmpeg-freebsd-amd64
           path: .tools/ffmpeg-freebsd/amd64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: tray-darwin
-          path: .tools/tray-darwin
       - name: Build release archives (all platforms)
         env:
           FFMPEG_FREEBSD_DIR: ${{ github.workspace }}/.tools/ffmpeg-freebsd
-          TRAY_DARWIN_DIR: ${{ github.workspace }}/.tools/tray-darwin
-          SCREENSCRAPER_DEV_ID: ${{ secrets.SCREENSCRAPER_DEV_ID }} # empty until there is one
-          SCREENSCRAPER_DEV_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          SKIP_WEB=1 scripts/build-release.sh "$VERSION"
+          BIN_DIR="$PWD/dist/bin" SKIP_WEB=1 scripts/build-release.sh "$VERSION"
       - name: Build the .deb and .rpm
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
@@ -217,12 +300,13 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           mkdir stage signed
+          cargo build --locked -p witty-release
           for a in arm64 amd64; do
             name="wittymediaserver-$VERSION-darwin-$a"
             tar -xzf "dist/$name.tar.gz" -C stage
             # Unsigned, macOS's Local Network privacy keeps the server off the network.
             packaging/macos/sign-app.sh "stage/$name"
-            go run ./scripts/pack "stage/$name" "signed/$name.tar.gz"
+            target/debug/witty-release pack "stage/$name" "signed/$name.tar.gz"
             packaging/macos/build-pkg.sh "$VERSION" "stage/$name" "$a" installers
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -264,7 +348,7 @@ jobs:
           run: |
             VERSION="${REF_NAME#v}"; [ "$REF_TYPE" = tag ] || VERSION="dev-$(printf %.8s "$SHA")"
             mkdir -p stage installers
-            for a in amd64 arm64; do
+            for a in amd64; do
               tar -xzf "dist/wittymediaserver-$VERSION-freebsd-$a.tar.gz" -C stage
               sh packaging/freebsd/build-pkg.sh "$VERSION" "stage/wittymediaserver-$VERSION-freebsd-$a" "$a" installers
             done
@@ -392,10 +476,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: false
+      # Built before the step that has the key: nothing that is compiled here can read it.
+      - name: Build the signing tool
+        run: cargo build --locked -p witty-release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sums
@@ -410,9 +493,9 @@ jobs:
           if [ -z "$SIGNING_KEY" ]; then echo "::warning::no signing key: this release is unsigned"; exit 0; fi
           key="$RUNNER_TEMP/release.key"
           (umask 077; printf '%s\n' "$SIGNING_KEY" > "$key")
-          go run ./scripts/sign sign -key "$key" -expect "wittymediaserver-${GITHUB_REF_NAME#v}" signed/*SHA256SUMS.txt
+          target/debug/witty-release sign --key "$key" --expect "wittymediaserver-${GITHUB_REF_NAME#v}" signed/*SHA256SUMS.txt
           rm -f "$key"
-          go run ./scripts/sign verify signed/*SHA256SUMS.txt
+          target/debug/witty-release verify signed/*SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: signature
@@ -421,8 +504,8 @@ jobs:
 
   # Publishing runs no project code at all.
   publish:
-    needs: [checksums, sign]
-    if: ${{ !cancelled() && needs.checksums.result == 'success' && needs.sign.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    needs: [gate, checksums, sign]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.checksums.result == 'success' && needs.sign.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -575,6 +658,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/frame-wasm
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         id: meta
         env:

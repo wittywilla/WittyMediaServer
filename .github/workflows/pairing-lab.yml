@@ -3,49 +3,31 @@ name: pairing-lab
 # UDP blocked, the owner's own WittyRelay, direct), phone states and server states, on the first
 # try: scripts/pairing-lab/README.md says what each case is and how to read the results.
 #
-#   every pull request and push to testing, nightly or alpha that touches pairing (the paths below): the fast
+#   every pull request and push to nightly or alpha that touches pairing (the paths below): the fast
 #     set (about a dozen cases). Other changes wait for the nightly run, which keeps the runner queue short.
 #   nightly, on the nightly branch: the whole matrix, in shards
 #   by hand (Actions, pairing-lab, Run workflow; or gh workflow run pairing-lab.yml -r <branch> -f set=full):
 #     the whole matrix before a release tag. tag.yml wants every check on the commit green, this one included.
 on:
   pull_request:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
     paths:
-      - 'internal/p2p/**'
-      - 'internal/remote/**'
-      - 'internal/auth/**'
-      - 'internal/identity/**'
-      - 'internal/server/api_p2p*'
-      - 'internal/server/api_connect*'
-      - 'internal/server/api_pair*'
-      - 'internal/server/api_auth*'
-      - 'internal/server/p2p_*'
-      - 'pkg/wittyconnect/**'
-      - 'cmd/wittyconnect/**'
-      - 'cmd/wittymediaserver/**'
+      - 'crates/wms-p2p/**'
+      - 'crates/wittymediaserver-connect/**'
+      - 'crates/wms-core/src/pairing.rs'
+      - 'crates/wms-http/src/api/p2p*'
+      - 'crates/wms-http/src/api/accounts*'
       - 'scripts/pairing-lab/**'
-      - 'go.mod'
-      - 'go.sum'
       - '.github/workflows/pairing-lab.yml'
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
     paths:
-      - 'internal/p2p/**'
-      - 'internal/remote/**'
-      - 'internal/auth/**'
-      - 'internal/identity/**'
-      - 'internal/server/api_p2p*'
-      - 'internal/server/api_connect*'
-      - 'internal/server/api_pair*'
-      - 'internal/server/api_auth*'
-      - 'internal/server/p2p_*'
-      - 'pkg/wittyconnect/**'
-      - 'cmd/wittyconnect/**'
-      - 'cmd/wittymediaserver/**'
+      - 'crates/wms-p2p/**'
+      - 'crates/wittymediaserver-connect/**'
+      - 'crates/wms-core/src/pairing.rs'
+      - 'crates/wms-http/src/api/p2p*'
+      - 'crates/wms-http/src/api/accounts*'
       - 'scripts/pairing-lab/**'
-      - 'go.mod'
-      - 'go.sum'
       - '.github/workflows/pairing-lab.yml'
   schedule:
     - cron: '23 3 * * *'
@@ -55,9 +37,9 @@ on:
         description: 'fast, full, or a filter such as "net=symmetric-relay way=link"'
         default: full
       relay_ref:
-        description: 'WittyRelay tag or branch (empty means alpha)'
+        description: 'WittyRelay tag or branch (empty means rust-0.10)'
       server_ref:
-        description: 'Test this WittyMediaServer ref instead (for example the tag v0.9.5-alpha, to see what a release does)'
+        description: 'Test this WittyMediaServer ref instead (one with the Rust server)'
 
 permissions:
   contents: read
@@ -84,10 +66,8 @@ jobs:
           PICK: ${{ inputs.server_ref }}
         run: |
           ref=${PICK:-${{ github.sha }}}
-          if [ "$EVENT" = schedule ]; then
-            # Nightly: the branch the nightly builds come from.
-            ref=nightly
-          fi
+          # Nightly: the branch the nightly builds come from.
+          [ "$EVENT" = schedule ] && ref=nightly
           set=fast
           [ "$EVENT" = schedule ] && set=full
           [ "$EVENT" = workflow_dispatch ] && set=${SET:-full}
@@ -122,13 +102,14 @@ jobs:
         with:
           persist-credentials: false
           repository: wittywilla/WittyRelay
-          ref: ${{ inputs.relay_ref || 'alpha' }}
+          ref: ${{ inputs.relay_ref || 'rust-0.10' }}
           path: relay
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: ./lab/.github/actions/rust-setup
         with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache-dependency-path: srv/go.sum
+          name: pairing-lab
+          workspaces: |
+            srv
+            relay
       - name: Build the server, WittyRelay and the lab's phone
         run: bash lab/scripts/pairing-lab/lab.sh build "$RUNNER_TEMP/plab" srv relay
       # The server won't start without FFmpeg: the static build scripts/ffmpeg.lock names, kept between runs.

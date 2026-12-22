@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs'
 import { applyPatches } from './patch.ts'
 import { plan, resolve, withQuery } from './routes.ts'
 import { focusMap, next } from './focus.ts'
-import { body, draftOf, fromOldHome, move, setCardSize, setHidden, setPinned } from './personal.ts'
-import { breakpoint, describe, deviceKey, query } from './device.ts'
+import { body, draftOf, move, setCardSize, setHidden, setPinned } from './personal.ts'
+import { breakpoint, describe, deviceKey, query, localeFor } from './device.ts'
 
-const fixture = (name) => JSON.parse(readFileSync(new URL(`../../../pkg/sdui/conformance/fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
 
 const doc = () => ({
-  version: 1, catalog: 2, page: { id: 'p', kind: 'custom', title: 'P' }, layout: { formFactor: 'web', breakpoint: 'large', spacing: {}, text: {} }, meta: {},
+  version: 9, page: { id: 'p', kind: 'custom', title: 'P' }, layout: { formFactor: 'web', breakpoint: 'large', spacing: {}, text: {} }, meta: {},
   root: { type: 'Page', id: 'page', children: [
     { type: 'Shelf', id: 'a', props: { title: 'A' }, children: [{ type: 'Card', id: 'a:1' }, { type: 'Card', id: 'a:2' }] },
     { type: 'Text', id: 't', props: { text: 'hello' } },
@@ -65,6 +65,15 @@ test('routes: an address is a page with parameters, or one of the app\'s own scr
   assert.equal(resolve('/help/getting-started'), null)
 })
 
+test('copy, download and upload: what each needs, and only this server’s files', () => {
+  assert.deepEqual(plan({ type: 'copy', params: { text: 'a code' } }), { do: 'copy', text: 'a code' })
+  assert.deepEqual(plan({ type: 'copy', params: {} }), { do: 'nothing' })
+  assert.deepEqual(plan({ type: 'download', url: '/api/v2/backups/3/file', params: { filename: '../a/b.zip' } }), { do: 'download', url: '/api/v2/backups/3/file', filename: '..ab.zip' })
+  for (const url of ['https://elsewhere.example/x', '//elsewhere.example/api/x', '/web/x', '/api/../x', '/api/%2e%2e/x', undefined]) assert.deepEqual(plan({ type: 'download', url }), { do: 'nothing' }, String(url))
+  assert.deepEqual(plan({ type: 'upload', op: 'backup.restore', params: { name: 'backup', accept: ['.zip', 3], maxMb: 5 } }), { do: 'upload', op: 'backup.restore', name: 'backup', accept: ['.zip'], maxMb: 5 })
+  assert.deepEqual(plan({ type: 'upload', op: 'backup.restore', params: {} }), { do: 'nothing' })
+})
+
 test('actions: each type comes to one step, and anything unknown or unsafe to nothing', () => {
   assert.deepEqual(plan({ type: 'navigate', to: '/item/3' }), { do: 'go', to: '/item/3' })
   assert.deepEqual(plan({ type: 'navigate', to: '//elsewhere.example' }), { do: 'nothing' })
@@ -72,21 +81,18 @@ test('actions: each type comes to one step, and anything unknown or unsafe to no
   assert.deepEqual(plan({ type: 'play', item: '3', params: { resume: false } }), { do: 'play', item: '3', resume: false })
   // An album page's Shuffle and Add to queue: every song of its album, in a new order or after what is playing.
   assert.deepEqual(plan({ type: 'play', item: '3', params: { resume: false, shuffle: true } }), { do: 'play', item: '3', resume: false, shuffle: true })
-  assert.deepEqual(plan({ type: 'command', op: 'queue.add', item: '3' }), { do: 'queue', item: '3' })
-  assert.deepEqual(plan({ type: 'command', op: 'queue.add' }), { do: 'nothing' })
   assert.deepEqual(plan({ type: 'native', to: 'settings' }), { do: 'go', to: '/settings' })
   assert.deepEqual(plan({ type: 'native', to: 'share', params: { item: '7' } }), { do: 'screen', screen: 'share', item: '7' })
   assert.deepEqual(plan({ type: 'external', url: 'https://example.org/' }), { do: 'open', url: 'https://example.org/' })
   assert.deepEqual(plan({ type: 'external', url: 'javascript:alert(1)' }), { do: 'nothing' })
   assert.deepEqual(plan({ type: 'external', url: 'https://example.org/' }, { externalLinks: false }), { do: 'nothing' })
   assert.deepEqual(plan({ type: 'back' }), { do: 'back' })
-  assert.deepEqual(plan({ type: 'command', op: 'watched.set', item: '5' }), { do: 'request', method: 'POST', path: '/items/5/progress', body: { watched: true } })
-  assert.deepEqual(plan({ type: 'command', op: 'watched.clear', item: '5' }), { do: 'request', method: 'DELETE', path: '/items/5/progress' })
-  assert.deepEqual(plan({ type: 'command', op: 'watchLater.add', item: '5' }), { do: 'request', method: 'POST', path: '/collections/watch-later/items', body: { items: [5] } })
-  assert.deepEqual(plan({ type: 'command', op: 'watchLater.add', item: 'show-8' }), { do: 'request', method: 'POST', path: '/collections/watch-later/items', body: { shows: [8] } })
   assert.deepEqual(plan({ type: 'command', op: 'selectTab', params: { tab: 'artists' } }), { do: 'tab', tabs: '', tab: 'artists' })
   assert.deepEqual(plan({ type: 'command', op: 'refresh' }), { do: 'refresh' })
-  assert.deepEqual(plan({ type: 'command', op: 'format-disk' }), { do: 'nothing' })
+  // Which commands there are is the server's to know: any op is posted to it, and so its button is a button.
+  assert.deepEqual(plan({ type: 'command', op: 'watched.set', item: '5' }), { do: 'command', op: 'watched.set' })
+  assert.deepEqual(plan({ type: 'command', op: 'madeuptv:record' }), { do: 'command', op: 'madeuptv:record' })
+  assert.deepEqual(plan({ type: 'command' }), { do: 'nothing' })
   assert.deepEqual(plan({ type: 'teleport', to: '/x' }), { do: 'nothing' })
   assert.deepEqual(plan(undefined), { do: 'nothing' })
   assert.equal(withQuery('/library/1', '?genre=Drama&sort=title', { genre: '', decade: '1990' }), '/library/1?sort=title&decade=1990')
@@ -205,11 +211,6 @@ test('customise: move, hide and pin as the server will apply them', () => {
   assert.deepEqual(body(d, { ...info, editable: false }), {})
 })
 
-test('customise: what the web app kept before carries over', () => {
-  assert.deepEqual(fromOldHome({ v: 2, order: ['jump', 'hero'], hidden: ['continue-reading', 'onnow'] }), { order: ['jump', 'hero'], hidden: ['jump', 'onnow'] })
-  assert.deepEqual(fromOldHome({ v: 1, order: ['continue'], hidden: [] }), null)
-})
-
 test('device: what each kind of window says it is', () => {
   const facts = { width: 1440, height: 900, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en-GB', uhd: false }
   assert.equal(describe(facts).formFactor, 'web')
@@ -223,8 +224,8 @@ test('device: what each kind of window says it is', () => {
   assert.notEqual(deviceKey(describe(facts), 1440), deviceKey(describe(facts), 1000))
   assert.equal(deviceKey(describe(facts), 1440), deviceKey(describe(facts), 1300))
   const q = new URLSearchParams(query(describe({ ...facts, reducedMotion: true }), { library: '3', tab: undefined }))
-  assert.equal(q.get('catalog'), '8'); assert.equal(q.get('viewport'), '1440x900'); assert.equal(q.get('library'), '3')
-  assert.equal(q.get('views'), 'guide,photoTimeline,photoMap,coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.equal(q.has('tab'), false)
+  assert.equal(q.has('catalog'), false, 'the version is the document\'s, not a request parameter'); assert.equal(q.get('viewport'), '1440x900'); assert.equal(q.get('library'), '3')
+  assert.equal(q.get('views'), 'coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.ok(!q.get('capabilities').includes('moduleViews')); assert.equal(q.has('tab'), false)
 })
 
 test('the app\'s own tools: which pages get them, and which music tabs open the app\'s own page', async () => {
@@ -251,7 +252,7 @@ test('a browser names itself once, randomly, and the name goes with every reques
   assert.match(a, /^web-[a-z0-9]+$/)
   assert.equal(deviceName(false, store, () => 'zzzz'), a, 'kept')
   assert.match(deviceName(true, new Map() && { getItem: () => null, setItem: () => {} }, () => 'q1'), /^desktop-q1$/)
-  const d = describe({ width: 1280, height: 800, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en', uhd: false }, [], a)
+  const d = describe({ width: 1280, height: 800, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en', uhd: false }, a)
   assert.equal(new URLSearchParams(query(d)).get('device'), a)
 })
 
@@ -264,7 +265,8 @@ test('a streaming-service filter goes to a page as service, never as the device\
 })
 
 test('catalogue commands: {item} and the parameters fill the path and the body', async () => {
-  const { commandRequest, plan, setCommandSpecs } = await import('./routes.ts')
+  const { commandRequest, requestOf, setCommandSpecs } = await import('./oldCommands.ts')
+  const { plan } = await import('./routes.ts')
   const join = { op: 'wittyplay.room.join', method: 'POST', path: '/api/modules/wittyplay/play/join', body: '{"room":"{item}","code":"{code}"}', params: [{ name: 'code', type: 'string' }] }
   assert.deepEqual(commandRequest(join, { type: 'command', op: join.op, item: 'abc' + '"', params: { code: 'K 9"' } }), { do: 'request', method: 'POST', path: '/modules/wittyplay/play/join', body: { room: 'abc"', code: 'K 9"' } })
   // Not given: an empty string.
@@ -275,14 +277,16 @@ test('catalogue commands: {item} and the parameters fill the path and the body',
   assert.deepEqual(commandRequest(assign, { type: 'command', op: assign.op, item: 'a', params: { user: 'x' } }), { do: 'nothing' }, 'a required parameter that is missing')
   // Through plan, once the catalogue is known; the two client-handled ops need none.
   setCommandSpecs([join])
-  assert.equal(plan({ type: 'command', op: join.op, item: 's', params: { code: 'z' } }).do, 'request')
+  assert.equal(requestOf({ type: 'command', op: join.op, item: 's', params: { code: 'z' } }).do, 'request')
+  assert.deepEqual(requestOf({ type: 'command', op: 'watched.set', item: '5' }), { do: 'request', method: 'POST', path: '/items/5/progress', body: { watched: true } })
+  assert.deepEqual(requestOf({ type: 'command', op: 'watchLater.add', item: 'show-8' }), { do: 'request', method: 'POST', path: '/collections/watch-later/items', body: { shows: [8] } })
   assert.deepEqual(plan({ type: 'command', op: 'rewind.open' }), { do: 'client', op: 'rewind.open', params: {} })
-  assert.deepEqual(plan({ type: 'command', op: 'nothing.here' }), { do: 'nothing' })
+  assert.deepEqual(requestOf({ type: 'command', op: 'nothing.here' }), { do: 'nothing' })
   setCommandSpecs([])
 })
 
 test('command params: bool, ints and an object built from a Form\'s controls', async () => {
-  const { commandRequest, objectParam } = await import('./routes.ts')
+  const { commandRequest, objectParam } = await import('./oldCommands.ts')
   const online = { op: 'wittyplay.online.set', method: 'PUT', path: '/api/modules/wittyplay/games/online/me', body: '{"sharePlaying":"{sharePlaying}","appearOnline":"{appearOnline}"}', params: [{ name: 'sharePlaying', type: 'bool', required: true }, { name: 'appearOnline', type: 'bool', required: true }] }
   assert.deepEqual(commandRequest(online, { type: 'command', op: online.op, params: { sharePlaying: true, appearOnline: false } }).body, { sharePlaying: true, appearOnline: false })
   const kids = { op: 'x.kids', method: 'POST', path: '/api/k', body: '{"see":"{see}"}', params: [{ name: 'see', type: 'ints' }] }
@@ -290,4 +294,12 @@ test('command params: bool, ints and an object built from a Form\'s controls', a
   assert.deepEqual(objectParam('rule', { 'rule.yearFrom': 1990, 'rule.title': '', 'rule.genres[]': 'Drama, Comedy,', other: 1 }), { yearFrom: 1990, genres: ['Drama', 'Comedy'] })
   const smart = { op: 'collection.createSmart', method: 'POST', path: '/api/collections/smart', body: '{"name":"{name}","rule":"{rule}"}', params: [{ name: 'name', type: 'string', required: true }, { name: 'rule', type: 'object' }] }
   assert.deepEqual(commandRequest(smart, { type: 'command', op: smart.op, params: { name: 'Old', 'rule.yearTo': 1999 } }).body, { name: 'Old', rule: { yearTo: 1999 } })
+})
+
+test('pages are asked for in the app’s language, in the way the device writes it', () => {
+  assert.equal(localeFor('en', ['en-GB', 'fr']), 'en-GB')
+  assert.equal(localeFor('fr', ['en-GB', 'fr-CA']), 'fr-CA')
+  assert.equal(localeFor('de', ['en-GB']), 'de')
+  assert.equal(localeFor('pt-BR', ['pt-PT']), 'pt-BR')
+  assert.equal(localeFor('', ['nl']), 'nl')
 })

@@ -1,64 +1,50 @@
 {
   "_": "Most a first visit to each route may fetch, in bytes as sent (compressed). Checked by scripts/bundle-budget.mjs in CI (#643). 'code' is the route's own page code, as the build's manifest names it; the app's entry comes with every route.",
   "routes": {
-    "Home, a library, search (server-drawn pages)": {
+    "Home, a library, search, a title, the TV guide (server-drawn pages)": {
       "code": [
-        "chunk:SduiPage"
+        "../src/app/screens/ServerFrame.tsx",
+        "../src/app/screens/ScreenPage.tsx"
       ],
-      "js": 356352,
+      "js": 364544,
       "css": 78848
-    },
-    "A title's page": {
-      "code": [
-        "chunk:SduiPage",
-        "src/sdui/extras/DetailExtras.tsx"
-      ],
-      "js": 371712,
-      "css": 80896
-    },
-    "TV guide": {
-      "code": [
-        "chunk:SduiPage",
-        "src/sdui/render/NativeViewHost.tsx",
-        "src/pages/tv/GuidePage.tsx"
-      ],
-      "js": 410624,
-      "css": 99328
     },
     "Settings": {
       "code": [
-        "chunk:SettingsPage"
+        "../src/app/screens/ServerFrame.tsx",
+        "../src/app/settings/Settings.tsx"
       ],
       "js": 452608,
       "css": 89088
     },
     "Help": {
       "code": [
-        "src/pages/HelpPage.tsx"
+        "../src/app/screens/ServerFrame.tsx",
+        "../src/app/help/Help.tsx"
       ],
-      "js": 328704,
+      "js": 330752,
       "css": 70656
     },
     "Sign-in": {
-      "code": [
-        "src/pages/AuthPage.tsx"
-      ],
-      "js": 319488,
+      "code": [],
+      "js": 322560,
       "css": 69632
     },
     "Playing a video": {
       "code": [
-        "chunk:SduiPage",
-        "src/player/VideoPlayer.tsx"
+        "../src/app/screens/ServerFrame.tsx",
+        "../src/app/player/PlayRoute.tsx",
+        "../src/app/player/MediaPlayer.tsx"
       ],
       "js": 595968,
       "css": 83968
     },
     "Reading a book": {
       "code": [
-        "src/pages/Reader.tsx"
+        "../src/app/screens/ServerFrame.tsx",
+        "../src/app/read/ReadRoute.tsx"
       ],
-      "js": 316416,
+      "js": 319488,
       "css": 69632
     }
   },

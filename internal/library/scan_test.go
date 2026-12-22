@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/db/dbtest"
+	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 )
 
 func scanFixture(t *testing.T) (*Scanner, *Library, string) {
@@ -25,16 +26,16 @@ func scanFixture(t *testing.T) (*Scanner, *Library, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	root := filepath.Join(t.TempDir(), "books")
+	root := filepath.Join(t.TempDir(), "music")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	st := &Store{DB: d}
-	lib, err := st.CreateLibrary(context.Background(), "Books", "books", []string{root})
+	lib, err := st.CreateLibrary(context.Background(), "Music", "music", []string{root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Scanner{Store: st, ImagesDir: t.TempDir(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &Scanner{Store: st, ImagesDir: t.TempDir(), Tools: &ffmpeg.Tools{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	return s, lib, root
 }
 
@@ -57,21 +58,21 @@ func TestLibraryFolderAwayKeepsItems(t *testing.T) {
 	s, lib, root := scanFixture(t)
 	ctx := context.Background()
 	write := func(name string) {
-		if err := os.WriteFile(filepath.Join(root, name), []byte("%PDF-"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("\xFF\xD8\xFF"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("one.pdf")
-	write("two.pdf")
+	write("one.mp3")
+	write("two.mp3")
 	if err := s.scan(ctx, lib.ID); err != nil {
 		t.Fatal(err)
 	}
 	got := visible(t, s, lib.ID)
 	if len(got) != 2 {
-		t.Fatalf("found %d books", len(got))
+		t.Fatalf("found %d songs", len(got))
 	}
 	// Someone edits a title by hand.
-	one := got["one.pdf"]
+	one := got["one.mp3"]
 	one.Title = "My Title"
 	if err := s.Store.UpdateItem(ctx, one); err != nil {
 		t.Fatal(err)
@@ -86,7 +87,7 @@ func TestLibraryFolderAwayKeepsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(visible(t, s, lib.ID)); n != 2 {
-		t.Fatalf("%d books left while the folder is away", n)
+		t.Fatalf("%d songs left while the folder is away", n)
 	}
 	// Mounted again, but empty: an unmounted mount point looks like this.
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -96,7 +97,7 @@ func TestLibraryFolderAwayKeepsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(visible(t, s, lib.ID)); n != 2 {
-		t.Fatalf("%d books left under an empty mount point", n)
+		t.Fatalf("%d songs left under an empty mount point", n)
 	}
 	if err := os.Remove(root); err != nil {
 		t.Fatal(err)
@@ -107,36 +108,36 @@ func TestLibraryFolderAwayKeepsItems(t *testing.T) {
 
 	// A file really deleted is hidden; put back unchanged, it returns with its
 	// edit, and without being read again.
-	saved, err := os.ReadFile(filepath.Join(root, "one.pdf"))
+	saved, err := os.ReadFile(filepath.Join(root, "one.mp3"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := os.Stat(filepath.Join(root, "one.pdf"))
+	st, err := os.Stat(filepath.Join(root, "one.mp3"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(root, "one.pdf")); err != nil {
+	if err := os.Remove(filepath.Join(root, "one.mp3")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.scan(ctx, lib.ID); err != nil {
 		t.Fatal(err)
 	}
 	got = visible(t, s, lib.ID)
-	if len(got) != 1 || got["two.pdf"] == nil {
+	if len(got) != 1 || got["two.mp3"] == nil {
 		t.Fatalf("after deleting a file: %v", got)
 	}
-	if err := os.WriteFile(filepath.Join(root, "one.pdf"), saved, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "one.mp3"), saved, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(filepath.Join(root, "one.pdf"), st.ModTime(), st.ModTime()); err != nil {
+	if err := os.Chtimes(filepath.Join(root, "one.mp3"), st.ModTime(), st.ModTime()); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.scan(ctx, lib.ID); err != nil {
 		t.Fatal(err)
 	}
 	got = visible(t, s, lib.ID)
-	if got["one.pdf"] == nil || got["one.pdf"].Title != "My Title" {
-		t.Fatalf("the file came back without its edit: %+v", got["one.pdf"])
+	if got["one.mp3"] == nil || got["one.mp3"].Title != "My Title" {
+		t.Fatalf("the file came back without its edit: %+v", got["one.mp3"])
 	}
 }
 

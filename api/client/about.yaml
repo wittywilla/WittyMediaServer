@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /legal/notices:
+    get:
+      operationId: getLegalNotices
+      tags: [about]
+      summary: The short legal notices, and the owner's own notice. Anyone may ask, signed in or not.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: The notices.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalNotices' }
+        default: { $ref: '#/components/responses/Problem' }
+  /legal:
+    get:
+      operationId: getLegal
+      tags: [about]
+      summary: The whole legal page, with the owner's own notice. Anyone may ask, signed in or not.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalText' }
+        default: { $ref: '#/components/responses/Problem' }
+  /legal/owner:
+    put:
+      operationId: setOwnerNotice
+      tags: [about]
+      summary: Write the notice and contact details shown to the people using this server. Anyone can read them.
+      description: Both are trimmed. Empty takes one away. The contact is one line.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OwnerNotice' }
+      responses:
+        '200':
+          description: As saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnerNotice' }
+        default: { $ref: '#/components/responses/Problem' }
+  /legal/acknowledge:
+    get:
+      operationId: getLegalAcknowledgement
+      tags: [about]
+      summary: Whether an administrator still has to read the current legal notice.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What was last acknowledged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalAcknowledgement' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: acknowledgeLegalNotice
+      tags: [about]
+      summary: Record that an administrator read the current legal notice. It stays on this server.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What was recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalAcknowledgement' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licenses:
+    get:
+      operationId: listLicenses
+      tags: [about]
+      summary: Everything in this server that someone else made, with its licence.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The groups, and the components in the order of the groups.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenseList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /licenses/{licenseId}:
+    get:
+      operationId: getLicenseText
+      tags: [about]
+      summary: One component's full licence text. 404 when there's no such component, or no text of it here.
+      x-witty-auth: user
+      parameters:
+        - { name: licenseId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LicenseText' }
+        default: { $ref: '#/components/responses/Problem' }
+  /media-types:
+    get:
+      operationId: getMediaTypes
+      tags: [about]
+      summary: The file formats and codecs this server knows, and which of them work on this computer.
+      description: Only administrators are told which FFmpeg this is.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaTypes' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    LegalNotices:
+      type: object
+      required: [version, ackVersion, linkText, ack, notices, page, owner]
+      properties:
+        version: { type: integer, format: int64, description: The version of the wording. }
+        ackVersion: { type: integer, format: int64, description: The version of the first-run acknowledgement. }
+        linkText: { type: string, description: The words of the link to the legal page. }
+        ack: { type: string, description: The first-run acknowledgement. }
+        notices: { type: array, items: { $ref: '#/components/schemas/LegalNotice' } }
+        page: { type: string, description: The address of the legal page on this server. }
+        owner: { $ref: '#/components/schemas/OwnerNotice' }
+    LegalText:
+      type: object
+      required: [updated, sections, services, page, owner]
+      properties:
+        updated: { type: string, description: 'When the words last changed, as a day.' }
+        sections: { type: array, items: { $ref: '#/components/schemas/LegalSection' } }
+        services: { type: array, items: { $ref: '#/components/schemas/LegalService' }, description: Outside services and what each one receives. }
+        page: { type: string, description: The address of the legal page on this server. }
+        owner: { $ref: '#/components/schemas/OwnerNotice' }
+    LegalSection:
+      type: object
+      required: [id, title, body]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        body: { type: array, items: { type: string }, description: 'Paragraphs. One that starts with "- " is a bullet. The only markup is **bold** and [text](address).' }
+    LegalService:
+      type: object
+      required: [name, hosts, gets, when, control]
+      properties:
+        name: { type: string }
+        hosts: { type: array, items: { type: string }, description: The addresses the server contacts. }
+        gets: { type: string, description: What it receives. }
+        when: { type: string }
+        control: { type: string, description: How to turn it off or on. }
+    LegalNotice:
+      type: object
+      required: [kind, text, section]
+      properties:
+        kind: { type: string, description: 'Where it belongs, such as general or metadata.' }
+        text: { type: string }
+        section: { type: string, description: The part of the legal page it links to. }
+    OwnerNotice:
+      type: object
+      additionalProperties: false
+      required: [notice, contact]
+      properties:
+        notice: { type: string, maxLength: 8000, description: 'At most 4000 characters.' }
+        contact: { type: string, maxLength: 600, description: 'One line, at most 300 characters.' }
+    LegalAcknowledgement:
+      type: object
+      required: [needed, version]
+      properties:
+        needed: { type: boolean, description: Whether an administrator should be asked to read it. }
+        version: { type: integer, format: int64, description: The version that was acknowledged. 0 is never. }
+        at: { type: string, format: date-time, description: When. }
+    LicenseList:
+      type: object
+      required: [groups, components]
+      properties:
+        groups: { type: array, items: { $ref: '#/components/schemas/LicenseGroup' } }
+        components: { type: array, items: { $ref: '#/components/schemas/LicensedComponent' } }
+    LicenseGroup:
+      type: object
+      required: [id, title, about]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        about: { type: string }
+    LicensedComponent:
+      type: object
+      required: [id, group, name, license, url, hasText]
+      properties:
+        id: { type: string }
+        group: { type: string }
+        name: { type: string }
+        version: { type: string }
+        license: { type: string }
+        url: { type: string }
+        note: { type: string }
+        hasText: { type: boolean, description: Whether the server has its full licence text. }
+    LicenseText:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+    MediaTypes:
+      type: object
+      required: [version, formats, codecs]
+      properties:
+        version: { type: integer, format: int32, description: Goes up when a field changes meaning. }
+        ffmpeg: { type: string, description: 'FFmpeg''s own line about itself. Only for administrators.' }
+        formats: { type: array, items: { $ref: '#/components/schemas/MediaFormat' } }
+        codecs: { type: array, items: { $ref: '#/components/schemas/MediaCodec' } }
+    MediaFormat:
+      type: object
+      required: [id, name, category, extensions, mime, libraries, plays, playsText, needs, available]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string, description: 'video, audio, subtitle, photo, book, comic, disc, playlist or sidecar.' }
+        extensions: { type: array, items: { type: string } }
+        mime: { type: string }
+        libraries: { type: array, items: { type: string }, description: The kinds of library that take it. }
+        plays: { type: string, description: How it reaches the viewer. }
+        playsText: { type: string, description: The same in words. }
+        needs: { type: string, description: 'What has to be there for it to work, in words.' }
+        notes: { type: string }
+        folder: { type: boolean, description: A folder laid out in a known way rather than a file. }
+        available: { type: boolean, description: 'False when this computer lacks what it needs.' }
+    MediaCodec:
+      type: object
+      required: [id, name, kind, text, browser]
+      properties:
+        id: { type: string, description: FFmpeg's name for it. }
+        name: { type: string }
+        kind: { type: string, description: 'video, audio or subtitle.' }
+        notes: { type: string }
+        text: { type: boolean, description: A subtitle made of text rather than pictures. }
+        browser: { type: boolean, description: Whether common browsers decode it by themselves. }

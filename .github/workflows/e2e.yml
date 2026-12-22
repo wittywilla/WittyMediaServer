@@ -1,0 +1,306 @@
+# The end-to-end run (scripts/e2e/README.md): the Rust server, the real modules built from their pinned commits, and
+# the web app in headless Chromium, together, in parity flows. The report says which parity rows are proven end to
+# end, which fail, which are pending, and who owns each failure.
+name: e2e
+on:
+  # By hand only while the rewrite is being built: the owner turned the automatic runs off on 2026-12-22.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  # A newer push to a pull request replaces its run. On a branch every run finishes (a newer one
+  # waits), so the base always has a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # What to build: one job per pinned module, from scripts/e2e/modules.json.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      modules: ${{ steps.plan.outputs.modules }}
+      sdk: ${{ steps.plan.outputs.sdk }}
+      client: ${{ steps.plan.outputs.client }}
+      variants: ${{ steps.plan.outputs.variants }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Every parity row a step names is on a parity page
+        run: python3 scripts/e2e/e2e.py --server none --list > /dev/null
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, subprocess
+          pins = json.load(open("scripts/e2e/modules.json"))
+          ids = [m["id"] for m in pins["modules"] if not m.get("pending")]
+          print("modules=" + json.dumps(ids))
+          print("sdk=" + pins["sdk"]["rev"])
+          print("client=" + pins["client"]["rev"])
+          # The previews test other open branches, so a pull request runs them only when it changes the e2e test
+          # itself. Every merge runs them.
+          previews = json.load(open("scripts/e2e/preview.json"))["branches"]
+          variants = ["base", *sorted({"preview-" + g for b in previews for g in b["groups"]})]
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              files = subprocess.check_output(["git", "diff", "--name-only", "HEAD^1", "HEAD"], text=True).split("\n")
+              if not any(f.startswith("scripts/e2e/") or f == ".github/workflows/e2e.yml" for f in files):
+                  variants = ["base"]
+          print("variants=" + json.dumps(variants))
+          EOF
+
+  # The SDK's witty CLI, once, at the commit the server's module host is built against.
+  witty:
+    needs: plan
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: witty
+          # Built against the C library of the machine it is for.
+          key: witty-cli-${{ runner.os }}-${{ runner.environment }}-${{ needs.plan.outputs.sdk }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: witty-cli
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          REV: ${{ needs.plan.outputs.sdk }}
+        run: cargo install --locked --git https://github.com/wittywilla/WittyModule --rev "$REV" witty-cli --root witty
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: witty-cli
+          path: witty/bin/witty
+          retention-days: 3
+
+  module:
+    needs: [plan, witty]
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJson(needs.plan.outputs.modules) }}
+    # The packages are static, so they run on GitHub's machines wherever they were built.
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 120  # a machine's first run also builds each SDK's CLI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: witty-cli
+          path: tools
+      # The package itself, kept until the pins or the way it is built change: most runs build no module.
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pkg
+          key: e2e-package-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json', 'scripts/e2e/build-modules.py') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: chmod +x tools/witty
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
+        run: sudo apt-get install -y --no-install-recommends musl-tools
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      # On our own machine the build folder and the tools stay there, and its cargo folder is shared with other builds,
+      # so nothing is restored into it.
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: mkdir -p out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: e2e-${{ matrix.id }}
+          workspaces: out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: |
+          tools="$HOME/WittyDev/cache/ci/$RUNNER_NAME/e2e-tools"
+          mkdir -p "$tools" && ln -sfn "$tools" out/.tools
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/target
+            out/.tools
+          key: e2e-module-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json') }}
+          restore-keys: e2e-module-${{ matrix.id }}-
+      - name: Build and pack
+        if: steps.built.outputs.cache-hit != 'true'
+        env:
+          ID: ${{ matrix.id }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/out/target
+        run: python3 scripts/e2e/build-modules.py --out out --witty tools/witty --only "$ID" --no-disc-maker
+      - if: steps.built.outputs.cache-hit != 'true'
+        env:
+          ID: ${{ matrix.id }}
+        run: mkdir -p pkg && cp out/*.wmod pkg/ 2>/dev/null || true; cp out/packages.json "pkg/packages-$ID.json"
+      # A module that didn't build is tried again next time.
+      - if: steps.built.outputs.cache-hit != 'true' && hashFiles('pkg/*.wmod') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pkg
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: module-${{ matrix.id }}
+          path: pkg
+          retention-days: 3
+
+  # The server as it ships, with the web app inside it, and the synthetic disc maker. The preview-* variants are the
+  # same with a group of the open branches in scripts/e2e/preview.json merged at their pinned commits, so their
+  # pieces are tested before they land.
+  server:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.plan.outputs.variants) }}
+    # A preview whose branches don't merge or build is reported, not a failed check: only the base is gating.
+    continue-on-error: ${{ matrix.variant != 'base' }}
+    # The base is built on linux-box, for this repository's own branches only (see rust.yml). The previews are debug
+    # builds against the system's C library, so they are built on the Linux that runs them.
+    runs-on: ${{ (matrix.variant == 'base' && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60  # the release build links the whole program at once (lto = "fat")
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ matrix.variant != 'base' && '0' || '1' }}
+      - name: Merge the open branches
+        if: matrix.variant != 'base'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: mkdir -p bin && python3 scripts/e2e/preview.py "${VARIANT#preview-}" bin/preview.json
+      - uses: ./.github/actions/rust-setup
+        with:
+          name: e2e-${{ matrix.variant }}
+          workspaces: |
+            .
+            scripts/e2e/disc-maker
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: web/package-lock.json
+      # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyModule.
+      - uses: ./.github/actions/frame-wasm
+      - name: The web app, which is part of the program
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
+      # The base is the server as it ships: built for release (musl, as Linux gets it), exactly as locked, so "What the server cost" is what a
+      # user's machine sees and is compared with scripts/rust/budgets.json on every run. The previews stay debug builds
+      # (quicker, and for finding bugs), and their merged Cargo.lock may need settling.
+      - name: The server
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          if [ "$VARIANT" = base ]; then
+            # The Linux program ships as a musl build, as rust.yml's budgets measure it: its allocator matters here.
+            [ "$RUNNER_ENVIRONMENT" = self-hosted ] || sudo apt-get install -y --no-install-recommends musl-tools
+            rustup target add x86_64-unknown-linux-musl
+            cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
+            mkdir -p bin && cp target/x86_64-unknown-linux-musl/release/wittymediaserver bin/
+          else
+            cargo build -p wms-server && mkdir -p bin && cp target/debug/wittymediaserver bin/
+          fi
+      # musl too, for the base: it runs on a different Linux from the one that built it.
+      - name: The disc makers
+        env:
+          TARGET: ${{ matrix.variant == 'base' && 'x86_64-unknown-linux-musl' || 'x86_64-unknown-linux-gnu' }}
+        run: |
+          cd scripts/e2e/disc-maker && cargo build --release --target "$TARGET"
+          cp "target/$TARGET/release/e2e-disc-maker" "target/$TARGET/release/e2e-bluray-maker" ../../../bin/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: server-${{ matrix.variant }}
+          path: bin
+          retention-days: 3
+
+  # Only the base run fails the job: the preview's failures are reported (and sent to their owners) but its branches
+  # aren't merged yet.
+  e2e:
+    needs: [plan, module, server]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.plan.outputs.variants) }}
+    continue-on-error: ${{ matrix.variant != 'base' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: server-${{ matrix.variant }}
+          path: bin
+      - name: The server was built
+        if: steps.server.outcome != 'success'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          echo "::error::The server ($VARIANT) didn't build, so there is nothing to test: see the 'server ($VARIANT)' job. A branch made before the base's latest workflow changes may need the base merged in."
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: module-*
+          path: pkg
+          merge-multiple: true
+      - name: The packages, as one list (a module whose job didn't finish is reported as failed)
+        env:
+          WANTED: ${{ needs.plan.outputs.modules }}
+        run: python3 scripts/e2e/merge-packages.py pkg --wanted "$WANTED" --disc-maker bin/e2e-disc-maker --bluray-maker bin/e2e-bluray-maker
+      - run: chmod +x bin/* && sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: scripts/e2e/web/package-lock.json
+      # The Rust client's journey tests, run against this server (scenario client), at its pinned commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: wittywilla/WittyMediaClient
+          ref: ${{ needs.plan.outputs.client }}
+          path: client
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: client -> target
+          key: client
+      - name: Headless Chromium for the web check
+        run: cd scripts/e2e/web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: The scenarios
+        id: run
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          more=(--release)  # the base is a release build: its costs are compared with the budgets
+          if [ "$VARIANT" != base ]; then more=(--preview bin/preview.json); fi
+          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report --client client "${more[@]}"
+      - name: The report
+        if: always()
+        run: test -f e2e-report/e2e-report.md && cat e2e-report/e2e-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-report-${{ matrix.variant }}
+          path: e2e-report
+          retention-days: 30

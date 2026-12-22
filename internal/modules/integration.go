@@ -12,30 +12,57 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 	"github.com/wittywilla/wittymodule/host"
 )
 
-// A module of API 6 says what it adds to this server in integration.json (wittymodule
+// The module API this server speaks: 7, and only 7, from 0.9.5-alpha (docs/MODULES-API5.md has what
+// API 5 added, which API 6 and 7 keep; API 7's extension points and shared features are
+// WittyModule's docs/EXTENSION-POINTS.md and features.go and extensions.go here). The numbers are the server's own: it decides what it takes, and
+// the published wittymodule a server is built with may be older than the contract here (a test
+// keeps wittymodule's from getting ahead of these). A module built for an older server is turned
+// off, its data kept, until it's updated.
+//
+// A module of API 5 and later owns its whole feature: a version carries integration.json, saying
+// which routes it answers, what its web bundle adds, its data and its lifecycle. A version built
+// for another API isn't taken.
+const (
+	API    = 7
+	MinAPI = 7
+)
+
+// A module of API 5 says what it adds to this server in integration.json (wittymodule
 // Integration): its routes, what its web bundle adds to the web app, its data and its
 // lifecycle. The server reads it from the version's folder, checks it before the version is
-// used, and applies it while the version is in use (docs/MODULES-API6.md).
+// used, and applies it while the version is in use (docs/MODULES-API5.md).
 
 // Offers is what this server offers a module, host feature by host feature: the versions a
 // module's integration.json ranges are checked against.
 func Offers() map[string]int {
 	return map[string]int{
-		wittymodule.HostHTTP: 1,
-		wittymodule.HostWeb:  5,
-		wittymodule.HostSDUI: sdui.CatalogRevision,
-		wittymodule.HostAPI:  HostAPIVersion,
+		wittymodule.HostHTTP:     1,
+		wittymodule.HostWeb:      WebHostVersion,
+		wittymodule.HostAPI:      HostAPIVersion,
+		wittymodule.HostExt:      ExtVersion,
+		wittymodule.HostFeatures: FeaturesVersion,
 	}
 }
 
 // HostAPIVersion is the host API this server offers: 2 since scan hooks (PATCH /items/{id},
-// POST /libraries/{id}/scan).
-const HostAPIVersion = 2
+// POST /libraries/{id}/scan); 3 since shared features (GET /features/{name}, POST
+// /features/{name}/{call}).
+const HostAPIVersion = 3
+
+// WebHostVersion is the web app's host object a bundle is given: 6 since shared features
+// (host.features).
+const WebHostVersion = 6
+
+// ExtVersion is the extension points this server offers (integration.json extends): 1 has menus,
+// actions, player controls and jobs.
+const ExtVersion = 1
+
+// FeaturesVersion is the shared-feature registry (provides, uses): 1.
+const FeaturesVersion = 1
 
 // ReservedPaths are the first parts of /api/modules/{id}/... that are the server's own, which a
 // module's route can't start with.
@@ -104,13 +131,17 @@ func (m *Manager) Integrations() ([]InUse, uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []InUse
+	blocked := m.featuresLocked().blocked
 	for _, id := range m.order {
 		e := m.mods[id]
+		if _, out := blocked[id]; out {
+			continue
+		}
 		if e.integ != nil && e.dir != "" && !e.state.Disabled {
 			out = append(out, InUse{ID: id, Name: e.man.Name, Version: e.man.Version, Integration: e.integ})
 		}
 	}
-	return out, m.uiGen
+	return out, m.useGen
 }
 
 // Integration is one module's integration in use, nil when it has none: a module with none in
@@ -119,6 +150,9 @@ func (m *Manager) Integration(id string) *wittymodule.Integration {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if e := m.mods[id]; e != nil && e.dir != "" && !e.state.Disabled {
+		if _, out := m.featuresLocked().blocked[id]; out {
+			return nil
+		}
 		return e.integ
 	}
 	return nil
@@ -160,4 +194,14 @@ func (m *Manager) Known(id string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.mods[id] != nil
+}
+
+// Name is a module's name, for an app to show; its ID when it has none.
+func (m *Manager) Name(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.mods[id]; e != nil && e.man != nil && e.man.Name != "" {
+		return e.man.Name
+	}
+	return id
 }

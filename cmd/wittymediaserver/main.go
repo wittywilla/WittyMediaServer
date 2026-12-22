@@ -49,9 +49,6 @@ func run(args []string) int {
 		switch args[0] {
 		case modules.SandboxFlag:
 			return modules.RunSandboxed(args[1:])
-		case "disc", "dvd", "bluray", "cd":
-			fmt.Fprintf(os.Stderr, "wittymediaserver %s has gone. Looking inside a disc is now a developer's tool in each disc module's project, wittydvd, wittybluray or wittycd, which playing discs doesn't need. The DVD, Blu-ray and Music guides say how to get it.\n", args[0])
-			return 2
 		case "config":
 			return cmdConfig(args[1:])
 		case "serve":
@@ -111,7 +108,7 @@ var startExe, _ = os.Executable()
 
 // version is stamped by the release scripts (-X main.version=...); this is
 // the default for source builds.
-var version = "0.9.5-alpha"
+var version = "0.9.4-alpha"
 
 func usage() {
 	fmt.Println(`WittyMediaServer
@@ -156,7 +153,5 @@ usage:
                              --test also times a film and a channel with each encoder and the processor
   wittymediaserver health
                              exits 0 if the server on this machine answers: the container's health check
-  wittymediaserver version
-
-Tools for looking inside discs are in each disc module's project, not in its download: wittydvd, wittybluray and wittycd.`)
+  wittymediaserver version`)
 }

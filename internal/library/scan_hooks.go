@@ -24,7 +24,7 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// Scan hooks (module API 6, docs/MODULES-API6.md#scan-hooks). A module that owns a kind of
+// Scan hooks (module API 5, docs/MODULES-API5.md#scan-hooks). A module that owns a kind of
 // library (WittyPlay: games) says so in its integration.json's scan part. The server still
 // walks the library's folders, keeps the items and checks who may see them; the module says
 // what the files are (scan.identify) and what's known about each item (scan.describe). What
@@ -58,7 +58,7 @@ type ScanModules interface {
 
 // ownScans are the kinds of library the server's own walks know what to make of.
 var ownScans = map[string]bool{"movies": true, "discs": true, "shows": true, "anime": true, "videos": true, "commercials": true,
-	"music": true, "audiobooks": true, "podcasts": true, "books": true, "photos": true, "shorts": true, "channels": true,
+	"music": true, "audiobooks": true, "podcasts": true, "photos": true, "shorts": true, "channels": true,
 	"musicvideos": true, "radio": true}
 
 // OwnScan says whether the server scans a kind of library by itself, without a module.

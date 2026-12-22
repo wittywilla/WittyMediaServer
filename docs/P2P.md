@@ -31,8 +31,8 @@ It is off until the owner turns it on. Off, no node exists, no socket is open, n
 | Where | What |
 |---|---|
 | `internal/p2p` | Both ends: the node (`host.go`), the server's end (`node.go`), the app's end (`client.go`, `keeper.go`), streams as connections (`conn.go`), invites (`p2p.go`, `enrol.go`) |
-| `internal/portmap` | Asking the home router: UPnP IGD, NAT-PMP, PCP, IPv6 firewall pinholes (`holder.go`, `pcp.go`, `upnp6.go`) |
-| `internal/remote/p2p.go` | The mark that makes a peer-to-peer request count as coming from the internet |
+| `crates/wms-remote/src/portmap` | Asking the home router: UPnP IGD, NAT-PMP, PCP, IPv6 firewall pinholes (`holder.rs`, `pcp.rs`, `natpmp.rs`, `upnp.rs`) |
+| `crates/wms-remote/src/p2p.rs` | The mark that makes a peer-to-peer request count as coming from the internet |
 | `internal/server/api_p2p.go` | Settings, the device list, invites, the routes, the connection test |
 | `pkg/wittyconnect` | The app's side, ready to use: a local HTTP address that leads to the server |
 | `pkg/wittyconnect/mobile` | The same for gomobile: Android and Apple, Apple TV included |
@@ -122,7 +122,7 @@ Protocol IDs, all under `/wittymedia/`:
 | `/wittymedia/relay-info/1.0.0` | Answered by every relay that carries whole connections: one `RelayOffer`, in enrolment's framing. See [WittyRelay](#wittyrelay-and-what-relays-allow) |
 | `/wittyrelay/register/1.0.0` | WittyRelay only: a server registers and lists its devices |
 
-Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` is an ordinary sign-in code: the app redeems it at `POST /api/v1/pair/redeem` over the new connection, like a code typed on a TV.
+Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
 
 An **invite link**: `wittymedia://p2p/<connection ID>?s=<secret>&n=<server name>&a=<multiaddr>&a=…`, with at most six addresses, so it fits a QR code a phone reads easily. The addresses are hints and nothing in the link is trusted: the ID is what gets dialled and proved.
 
@@ -282,12 +282,12 @@ Throughput over loopback, one stream, 64 MiB (`go test -v -run Throughput ./inte
 
 No test reaches the internet. Nodes listen on 127.0.0.1 or on a network simulated in the process, the DHT in tests speaks under a protocol name of its own (`/wittytest`) so it couldn't join the public one, and routers are fakes.
 
-- `internal/portmap`: PCP, NAT-PMP (UDP and TCP) and UPnP with IPv6 pinholes against fake routers on local sockets; the `Holder`'s renewals, back-off, shared-address detection, refusal of another outside port, and clean removal, driven by a clock of its own.
+- `crates/wms-remote/tests/portmap.rs`: PCP, NAT-PMP (UDP and TCP) and UPnP with IPv6 pinholes against fake routers on local sockets; the `Holder`'s renewals, back-off, shared-address detection, refusal of another outside port, and clean removal, driven by a clock of its own.
 - `internal/p2p`, unit: the connection keeper (back-off, reconnect, upgrade, network change) with a fake link and clock; back-off; the try limiter; the pacer; invites; the address a connection is counted under.
 - `internal/p2p`, integration: HTTP with ranges, events and upgrades over a direct connection; the device list, revoking, the brief pass for the connection test; open mode; the per-device connection limit; enrolment and its limits; a relayed path through a community relay, paced; a public relay used for setup only; finding the server through a DHT; working with the DHT down; reconnecting when the server restarts; port mappings announced only when they lead somewhere and removed on close; nothing mapped with the layer off; prompt shutdown.
 - `internal/p2p/join_test.go`: a device that shows a code, in an address book of this machine's own: joining, once only; a stranger announcing itself under the code's key; guessing; running out; nothing without the address book.
 - `internal/p2p/holepunch_test.go`: a relayed connection turned into a direct one through [simnet](https://github.com/marcopolo/simnet)'s firewall, which lets a node behind it send out and nothing in uninvited.
-- `internal/remote`, `internal/server`: the rules in [the security model](#the-security-model), end to end.
+- `crates/wms-remote`, `internal/server`: the rules in [the security model](#the-security-model), end to end.
 - `internal/server/p2p_join_test.go`: who may type a code in, the administrator's password, the device signed in as the account that typed it, a code dying with that sign-in.
 - `pkg/wittyconnect`, `cmd/wittyconnect`: the secret, the `Host` check, ranges, events, sockets, errors in words, the helper's whole life.
 

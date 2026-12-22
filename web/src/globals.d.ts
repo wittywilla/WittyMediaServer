@@ -2,3 +2,4 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Set at build time by vite.config.ts.
 declare const __PDF_ASSETS__: string
+

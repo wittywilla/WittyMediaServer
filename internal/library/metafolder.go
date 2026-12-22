@@ -225,7 +225,7 @@ func (s *Store) ExportMetadata(ctx context.Context, dir string, libraryID int64,
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		rows, err = s.DB.QueryContext(ctx, `SELECT id, IFNULL(show_id, 0) FROM items WHERE library_id = ? AND missing = 0 AND cd_disc IS NULL ORDER BY id`, l.ID)
+		rows, err = s.DB.QueryContext(ctx, `SELECT id, IFNULL(show_id, 0) FROM items WHERE library_id = ? AND missing = 0 ORDER BY id`, l.ID)
 		if err != nil {
 			return nil, err
 		}

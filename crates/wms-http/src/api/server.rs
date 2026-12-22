@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the server is, live events, the contract, and its port.
+
+use axum::response::{IntoResponse, Response};
+use http::{HeaderValue, header};
+use witty_client_api::types::*;
+use wms_api::{Outcome, rt::Upload, server::ServerApi};
+
+use super::{name::*, *};
+use crate::{App, Caller, events};
+
+impl ServerApi for App {
+    async fn get_health(&self, caller: Caller) -> Outcome<Health> {
+        // Which version a server lacks is nobody's business on the network.
+        let update = self.updater.as_ref().filter(|_| caller.origin.here).and_then(wms_update::Updater::available);
+        Ok(Health { ok: true, instance: self.instance.clone(), update }.into())
+    }
+
+    async fn get_time(&self, _: Caller) -> Outcome<ServerTime> {
+        Ok(ServerTime { ms: jiff::Timestamp::now().as_millisecond() }.into())
+    }
+
+    async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
+        let settings = self.core.settings().await.map_err(problem)?;
+        let setup_required = self.core.setup_required().await.map_err(problem)?;
+        let admin = caller.viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
+        let open = admin
+            && self.remote.as_ref().is_some_and(|remote| {
+                let state = remote.state();
+                state.on && state.cfg.allow_plain_away
+            });
+        let picture = match settings.name_mark.kind {
+            wms_core::MarkKind::Image => self.brand_address().await?,
+            _ => None,
+        };
+        let info = ServerInfo {
+            product: "WittyMediaServer".into(),
+            name_parts: settings.name_parts().into_iter().map(name_part).collect(),
+            mark: NameBadge {
+                kind: mark_kind(settings.name_mark.kind),
+                shown: settings.name_mark.shown(&settings.server_name),
+                picture,
+            },
+            name: settings.server_name,
+            id: self.core.server_id().into(),
+            fingerprint: Some(self.core.fingerprint()),
+            api: CONTRACT_VERSION.into(),
+            version: caller.viewer.as_ref().map(|_| env!("CARGO_PKG_VERSION").into()),
+            setup_required,
+            setup_code_required: (setup_required && !self.sets_up_freely(&caller)).then_some(true),
+            unencrypted: caller.origin.plain_away().then_some(true),
+            open_unencrypted: open.then_some(true),
+            ui_language: settings.ui_language.into(),
+            after_update: self.held_up().await.then_some(true),
+        };
+        Ok(info.into())
+    }
+
+    async fn get_server_logo(&self, _: Caller, _: GetServerLogoQuery) -> Outcome<Response> {
+        Ok(self.brand_picture().await?.into())
+    }
+
+    async fn upload_server_logo(&self, _: Caller, body: Upload) -> Outcome<()> {
+        self.set_brand_picture(body.all().await?.to_vec()).await?;
+        Ok(().into())
+    }
+
+    async fn remove_server_logo(&self, _: Caller) -> Outcome<()> {
+        self.remove_brand_picture().await?;
+        Ok(().into())
+    }
+
+    async fn get_about(&self, _: Caller) -> Outcome<About> {
+        let installed = match &self.modules {
+            Some(modules) => modules.list().await.map_err(|e| wms_api::Problem::internal(&e))?,
+            None => Vec::new(),
+        };
+        let modules = installed.into_iter().filter(|m| m.enabled).map(|m| AboutModule {
+            id: m.id,
+            name: m.name,
+            version: m.version,
+            summary: m.summary,
+        });
+        Ok(About { version: env!("CARGO_PKG_VERSION").into(), modules: modules.collect() }.into())
+    }
+
+    async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
+        if !self.asks.allow(caller.origin.address) {
+            return Err(wms_api::Problem::new(
+                http::StatusCode::TOO_MANY_REQUESTS,
+                "too_many",
+                "Too many asks. Wait a minute.",
+            ));
+        }
+        let signature = self.core.prove(&body.nonce).ok_or_else(|| {
+            wms_api::Problem::new(
+                http::StatusCode::BAD_REQUEST,
+                "invalid",
+                "The nonce must be base64 of 16 to 64 bytes",
+            )
+            .field("/nonce")
+        })?;
+        Ok(IdentityProof {
+            server_id: self.core.server_id().into(),
+            public_key: self.core.public_key(),
+            fingerprint: self.core.fingerprint(),
+            signature,
+        }
+        .into())
+    }
+
+    async fn get_contract(&self, _: Caller) -> Outcome<Response> {
+        let json = [(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))];
+        Ok((json, wms_api::CONTRACT).into_response().into())
+    }
+
+    async fn stream_events(&self, caller: Caller) -> Outcome<Response> {
+        let events = self.core.events(caller.viewer()?, caller.last_event.as_deref()).map_err(problem)?;
+        Ok(events::answer(events).into())
+    }
+
+    async fn get_network(&self, _: Caller) -> Outcome<Network> {
+        Ok(self.network_now().into())
+    }
+
+    async fn change_port(&self, _: Caller, body: PortChange) -> Outcome<Network> {
+        // The contract has kept it from 1 to 65535.
+        self.network.choose(u16::try_from(body.port).unwrap_or(0))?;
+        Ok(self.network_now().into())
+    }
+
+    async fn restart_server(&self, caller: Caller) -> Outcome<()> {
+        tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting, as an administrator asked");
+        self.network.ask_restart(wms_instance::StopReason::Api, "asked for in Settings");
+        Ok(().into())
+    }
+}
+
+impl App {
+    fn network_now(&self) -> Network {
+        let (port, set_by, next) = self.network.now();
+        let set_by = match set_by {
+            wms_config::SetBy::Default => PortSetBy::Default,
+            wms_config::SetBy::File => PortSetBy::File,
+            wms_config::SetBy::Command => PortSetBy::Command,
+        };
+        Network { port: port.into(), set_by, next_port: next.into() }
+    }
+}

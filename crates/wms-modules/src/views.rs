@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What an app needs to run a module's views: the list of them, short-lived signed addresses for what a view's frame
+//! loads without a session, and what each person keeps and sets for a module.
+//!
+//! An address is signed for one app session, module, view and use. It says nothing about the person: whoever answers
+//! it looks up the session as it is then, so an address dies with the sign-in it was made in. The key is made at every
+//! start.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::{Arc, PoisonError},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    body::Body,
+    http::{Request, Response},
+};
+use jiff::Timestamp;
+use serde_json::{Value, json};
+use witty_api::{Problem, module::Person};
+use witty_doc::Op;
+use witty_hostkit::{
+    routes::{self, Auth},
+    socket::{self, Opened, Wanted},
+    token::Claims,
+};
+use witty_manifest::{Manifest, SettingsPage};
+
+use crate::{Actor, Came, Modules, ROUTE_TIME, Running, asked, data, rows, schema};
+
+/// How long an address for a view's files, or for media, works.
+pub const FILES: Duration = Duration::from_secs(3600);
+
+/// Something about the modules that apps show changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Changed {
+    /// A module was installed, removed, turned on or off, or updated.
+    Module(String),
+    /// A module's settings: a person's own, or the server's when there is none.
+    Settings {
+        /// The module.
+        module: String,
+        /// Whose.
+        account: Option<i64>,
+    },
+}
+
+/// The views of a module that is on.
+#[derive(Debug, Clone)]
+pub struct Views {
+    /// The module: its views, and which open items and books.
+    pub manifest: Manifest,
+    /// The routes this person may call.
+    pub operations: Vec<Op>,
+}
+
+/// Where addresses of books are, under a module's own routes. No view can be called this.
+pub const BOOKS: &str = "~book";
+
+/// What a view asks an address for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Use {
+    /// The view's own files.
+    Files,
+    /// A WebSocket to a route of the module, filled in and with its query.
+    Socket(String),
+    /// Audio, video or a picture a route of the module answers.
+    Media(String),
+    /// One part of one book, for a reader view. The server answers it, not the module.
+    Book {
+        /// The book.
+        item: i64,
+        /// Which part of it.
+        part: BookPart,
+    },
+}
+
+/// What of a book an address opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BookPart {
+    /// A page of a comic, from 0.
+    Page(u32),
+    /// A chapter, or what a chapter names, by its path in the book.
+    Chapter(String),
+    /// The file itself.
+    File,
+}
+
+/// How long an address for part of a book works.
+pub const BOOK: Duration = Duration::from_secs(600);
+
+/// A signed address, without what comes before the module's own routes (`/api/v2/modules/<id>`).
+#[derive(Debug, Clone)]
+pub struct Address {
+    /// The path, and the query.
+    pub path: String,
+    /// When it stops working.
+    pub expires: Timestamp,
+}
+
+/// What a good address was made for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pass {
+    /// The view.
+    pub view: String,
+    /// The app session it was made in.
+    pub session: i64,
+    /// What it opens.
+    pub what: Use,
+}
+
+/// A module's settings, of the server or of one person.
+#[derive(Debug, Clone)]
+pub struct Sheet {
+    /// The schema of these settings only.
+    pub schema: Value,
+    /// The pages they are drawn on.
+    pub pages: Vec<SettingsPage>,
+    /// Every value, defaults included. Secrets are left out.
+    pub values: BTreeMap<String, Value>,
+    /// Which are set, secrets included.
+    pub set: Vec<String>,
+}
+
+fn refused(why: &str) -> Problem {
+    Problem::new(403, "WM2009", "This address doesn't open that", why).fix("Ask for a new one.")
+}
+
+fn off(id: &str) -> Problem {
+    Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"))
+}
+
+fn db(e: impl Into<crate::Error>) -> Problem {
+    data::Failed::Db(e.into()).into()
+}
+
+/// The addresses of sockets that were connected to, until they'd have run out anyway.
+#[derive(Debug, Default)]
+pub(crate) struct Used(std::sync::Mutex<HashMap<String, Instant>>);
+
+impl Used {
+    /// Whether this is the first time.
+    fn first(&self, ticket: &str) -> bool {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, at| at.elapsed() <= socket::CONNECT);
+        all.insert(ticket.to_owned(), Instant::now()).is_none()
+    }
+}
+
+/// Reads a filled-in route such as `/rooms/4/live?since=x` as a call of `op`.
+fn wanted(view: &str, op: &Op, target: &str) -> Result<Wanted, Problem> {
+    let whole = url::Url::parse(&format!("http://m{target}")).map_err(|e| Problem::mismatch(e.to_string()))?;
+    let plain = |s: &str| {
+        let text = s.replace('+', "%2B");
+        url::form_urlencoded::parse(text.as_bytes()).next().map(|(k, _)| k.into_owned()).unwrap_or_default()
+    };
+    let names = op.path.split('/').zip(whole.path().split('/'));
+    let path = names
+        .filter_map(|(t, v)| Some((t.strip_prefix('{')?.strip_suffix('}')?.to_owned(), plain(v))))
+        .collect::<BTreeMap<_, _>>();
+    let query = whole.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    Ok(Wanted { view: view.to_owned(), operation: op.id.clone(), path, query })
+}
+
+/// Checks that a route is written as one: a path from the root, with nothing that means another when it's read.
+fn target_fits(target: &str) -> Result<&str, Problem> {
+    let path = target.split('?').next().unwrap_or_default();
+    let odd = target.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '#' | '\\'))
+        || path.split('/').any(|s| matches!(s, "." | ".."))
+        || path.contains("//")
+        || target.contains("signed=");
+    if !path.starts_with('/') || odd || target.parse::<axum::http::Uri>().is_err() {
+        return Err(Problem::mismatch("path is one of the module's routes, filled in, such as /rooms/4/live?since=x"));
+    }
+    Ok(path)
+}
+
+impl Modules {
+    /// Hears what changes about the modules, for the apps. The first one given stays.
+    pub fn on_change(&self, f: impl Fn(Changed) + Send + Sync + 'static) {
+        let _ = self.0.heard.set(Box::new(f));
+    }
+
+    fn module_on(&self, id: &str) -> Result<Arc<Running>, Problem> {
+        self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(|| off(id))
+    }
+
+    /// The views of every module that is on and has some, in the order the modules were installed.
+    pub async fn views(&self, person: &Person) -> Result<Vec<Views>, crate::Error> {
+        let order = self.0.db.read(|c| {
+            let mut q = c.prepare_cached("SELECT id FROM modules WHERE enabled = 1 ORDER BY installed_at, id")?;
+            let ids = q.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, crate::Error>(ids)
+        });
+        let order = order.await?;
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        let on = order.iter().filter_map(|id| running.get(id)).filter(|m| !m.manifest.views.is_empty());
+        let may = |op: &&Op| match routes::auth(op) {
+            Auth::User | Auth::Ticket => true,
+            Auth::Admin => person.admin,
+            Auth::Host => false,
+        };
+        Ok(on
+            .map(|m| Views {
+                manifest: m.manifest.clone(),
+                operations: m.routes.iter().flat_map(|r| r.all()).filter(may).cloned().collect(),
+            })
+            .collect())
+    }
+
+    /// Makes an address for a view, for a person in their app session.
+    pub fn sign_view(
+        &self,
+        id: &str,
+        view: &str,
+        session: i64,
+        person: &Person,
+        what: &Use,
+    ) -> Result<Address, Problem> {
+        let m = self.module_on(id)?;
+        if !m.manifest.views.contains_key(view) {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("{id} has no view {view}")));
+        }
+        let book;
+        let (kind, target, lasts) = match what {
+            Use::Files => ("files", "", FILES),
+            Use::Socket(t) => ("socket", t.as_str(), socket::CONNECT),
+            Use::Media(t) => ("media", t.as_str(), FILES),
+            Use::Book { item, part } => {
+                if !m.manifest.extends.readers.iter().any(|r| r.view == view) {
+                    return Err(refused("the view reads no books"));
+                }
+                let (kind, part) = match part {
+                    BookPart::Page(n) => ("page", n.to_string()),
+                    BookPart::Chapter(path) => ("chapter", path.clone()),
+                    BookPart::File => ("file", String::new()),
+                };
+                book = format!("{item}/{part}");
+                (kind, book.as_str(), BOOK)
+            }
+        };
+        if matches!(what, Use::Socket(_) | Use::Media(_)) {
+            let path = target_fits(target)?;
+            let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
+            let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;
+            if socket::is_socket(op) != (kind == "socket") {
+                let why = if kind == "socket" { "isn't a socket" } else { "is a socket, not media" };
+                return Err(Problem::mismatch(format!("{} {why}", op.id)));
+            }
+        }
+        let made = [kind, target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
+        let lasts = if matches!(what, Use::Book { .. }) { *self.0.book_lasts.get().unwrap_or(&lasts) } else { lasts };
+        let claims = Claims { module: id.into(), process: view.into(), person: None, capabilities: made.into() };
+        let (ticket, expires) = self.0.views.mint(claims, lasts);
+        let path = match what {
+            Use::Files => format!("/views/{view}/{ticket}/"),
+            Use::Socket(_) | Use::Media(_) => {
+                format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' })
+            }
+            Use::Book { .. } => format!("/views/{BOOKS}/{ticket}"),
+        };
+        Ok(Address { path, expires })
+    }
+
+    /// Reads the signed part of an address: what it was made for, if it is good still.
+    pub fn view_pass(&self, id: &str, ticket: &str) -> Result<Pass, Problem> {
+        let c = self.0.views.verify(ticket).map_err(|p| refused(&p.detail))?;
+        if c.module != id {
+            return Err(refused("it was made for another module"));
+        }
+        let [kind, target, session, _] = c.capabilities.as_slice() else { return Err(refused("it can't be read")) };
+        let what = match kind.as_str() {
+            "files" => Use::Files,
+            "socket" => Use::Socket(target.clone()),
+            "media" => Use::Media(target.clone()),
+            _ => {
+                let cant = || refused("it can't be read");
+                let (item, rest) = target.split_once('/').ok_or_else(cant)?;
+                let part = match kind.as_str() {
+                    "page" => BookPart::Page(rest.parse().map_err(|_| cant())?),
+                    "chapter" => BookPart::Chapter(rest.to_owned()),
+                    "file" => BookPart::File,
+                    _ => return Err(cant()),
+                };
+                Use::Book { item: item.parse().map_err(|_| cant())?, part }
+            }
+        };
+        let session = session.parse().map_err(|_| refused("it can't be read"))?;
+        Ok(Pass { view: c.process, session, what })
+    }
+
+    /// Whether a view of a module that is on is a reader of books of this format.
+    pub fn reads_format(&self, id: &str, view: &str, format: &str) -> bool {
+        self.module_on(id).is_ok_and(|m| {
+            let mut entries = m.manifest.extends.readers.iter().filter(|r| r.view == view);
+            entries.any(|r| r.formats.iter().any(|f| f.trim_start_matches('.').eq_ignore_ascii_case(format)))
+        })
+    }
+
+    /// Whether a view is one of the module's readers.
+    pub fn is_reader(&self, id: &str, view: &str) -> bool {
+        self.module_on(id).is_ok_and(|m| m.manifest.extends.readers.iter().any(|r| r.view == view))
+    }
+
+    /// Changes how long addresses for books work, for a test that waits one out. The first one given stays.
+    pub fn book_addresses_last(&self, lasts: Duration) {
+        let _ = self.0.book_lasts.set(lasts);
+    }
+
+    /// The folder of a view's files, and the origins outside it may show pictures from.
+    pub fn view_folder(&self, id: &str, view: &str) -> Result<(PathBuf, Vec<String>), Problem> {
+        let m = self.module_on(id)?;
+        let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
+        Ok((m.dir.join(&v.root), v.images.clone()))
+    }
+
+    /// Answers a request that came with an address signed for media, whose route may be one for tickets.
+    pub async fn signed_request(
+        &self,
+        id: &str,
+        person: Person,
+        came: Came,
+        r: Request<Body>,
+    ) -> Result<Response<Body>, Problem> {
+        self.pass_on(id, Some(person), came, r, true).await
+    }
+
+    /// Opens the module's side of a socket a view was given `ticket` for, which works once.
+    pub async fn open_socket(
+        &self,
+        id: &str,
+        person: Person,
+        came: Came,
+        pass: &Pass,
+        ticket: &str,
+    ) -> Result<Opened, Problem> {
+        let Use::Socket(target) = &pass.what else { return Err(refused("it isn't for a socket")) };
+        let m = self.module_on(id)?;
+        let none = || Problem::new(404, "WM3007", "There is no such operation", target.clone());
+        let path = target.split('?').next().unwrap_or_default();
+        // Looked at again: the person may have changed since, and so may the module.
+        let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(&person), |_| true)?;
+        if !socket::is_socket(op) {
+            return Err(refused("the route isn't a socket any more"));
+        }
+        let wanted = wanted(&pass.view, op, target)?;
+        let slot = m.sockets.slot()?;
+        if !self.0.used.first(ticket) {
+            return Err(refused("it was used already"));
+        }
+        let main = m.manifest.main().unwrap_or("main").to_owned();
+        let process = Some(routes::process(op)).filter(|p| !p.is_empty()).unwrap_or(&main);
+        let p = m.processes.get(process).ok_or_else(|| off(id))?;
+        let asked = asked(&self.0, id, &m, Some(person), came, process, ROUTE_TIME);
+        socket::open(p.acquire().await?, slot, &asked, op, &wanted, m.sockets.limits()).await
+    }
+
+    /// The keys a person keeps for a module, in order, and the bytes they take.
+    pub async fn kept_keys(&self, id: &str, account: i64) -> Result<(Vec<String>, i64), Problem> {
+        self.module_on(id)?;
+        let module = id.to_owned();
+        Ok(self.0.db.read(move |c| data::person_keys(c, &module, account)).await?)
+    }
+
+    /// A value a person keeps for a module, as JSON.
+    pub async fn kept_value(&self, id: &str, account: i64, key: &str) -> Result<String, Problem> {
+        self.module_on(id)?;
+        let (module, key) = (id.to_owned(), key.to_owned());
+        Ok(self.0.db.read(move |c| data::person_value(c, &module, account, &key)).await?)
+    }
+
+    /// Keeps a value, given as JSON, for a person of a module.
+    pub async fn keep_value(&self, id: &str, account: i64, key: &str, json: &str) -> Result<(), Problem> {
+        self.module_on(id)?;
+        data::key_fits(key)?;
+        let value: Value =
+            serde_json::from_str(json).map_err(|e| Problem::mismatch(format!("the value isn't JSON: {e}")))?;
+        let (module, key) = (id.to_owned(), key.to_owned());
+        Ok(self.0.db.write(move |tx| data::put_person_value(tx, &module, account, &key, &value)).await?)
+    }
+
+    /// Removes a value a person keeps for a module. One that isn't there is no error.
+    pub async fn drop_value(&self, id: &str, account: i64, key: &str) -> Result<(), Problem> {
+        self.module_on(id)?;
+        let (module, key) = (id.to_owned(), key.to_owned());
+        Ok(self.0.db.write(move |tx| data::remove_person_value(tx, &module, account, &key)).await?)
+    }
+
+    /// The settings schema of an installed module, on or off, and its pages.
+    async fn installed_schema(&self, id: &str) -> Result<(Option<Arc<data::Schema>>, Vec<SettingsPage>), Problem> {
+        let asked = id.to_owned();
+        let row = self.0.db.read(move |c| rows(c, Some(&asked))).await.map_err(db)?.pop();
+        let row =
+            row.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no module {id}")))?;
+        let m = self.manifest(id, &row.version).map_err(db)?;
+        let s = schema(&self.0.root.join(id).join(&row.version), &m).map_err(db)?;
+        Ok((s.map(Arc::new), m.settings_pages))
+    }
+
+    /// A module's settings: `account`'s own, or the server's.
+    pub async fn sheet(&self, id: &str, account: Option<i64>) -> Result<Sheet, Problem> {
+        let (schema, mut pages) = self.installed_schema(id).await?;
+        let Some(s) = schema else {
+            let schema = json!({ "type": "object", "properties": {} });
+            return Ok(Sheet { schema, pages: Vec::new(), values: BTreeMap::new(), set: Vec::new() });
+        };
+        let (module, asked) = (id.to_owned(), Arc::clone(&s));
+        let (values, set) = self.0.db.read(move |c| data::half(c, &module, &asked, account)).await?;
+        let (server, person) = witty_schemas::split_settings(&s.0);
+        let schema = if account.is_some() { person } else { server };
+        // A setting that names no page is on the first.
+        let first = pages.first().map(|p| p.id.clone());
+        let on = |v: &Value| v["x-witty-page"].as_str().map(str::to_owned).or_else(|| first.clone());
+        let used: Vec<_> = schema["properties"].as_object().into_iter().flatten().filter_map(|(_, v)| on(v)).collect();
+        pages.retain(|p| used.contains(&p.id));
+        Ok(Sheet { schema, pages, values, set })
+    }
+
+    /// Changes a module's settings, `account`'s own or the server's: all of these, or none. `by` is who asked.
+    pub async fn change_sheet(
+        &self,
+        id: &str,
+        account: Option<i64>,
+        values: BTreeMap<String, Value>,
+        by: Actor,
+    ) -> Result<Sheet, Problem> {
+        let (schema, _) = self.installed_schema(id).await?;
+        match account {
+            Some(a) => self.0.set_person_settings(id, schema, a, values).await?,
+            None => self.0.set_settings(id, schema, values, Some(by)).await?,
+        }
+        self.sheet(id, account).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_plain_route_is_one() {
+        for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/"] {
+            target_fits(good).expect(good);
+        }
+        for bad in ["", "rooms", "//evil.example/x", "/a/../b", "/a b", "/a#b", "/a\\b", "/a?signed=x", "/a\n"] {
+            assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_socket_address_is_used_once() {
+        let used = Used::default();
+        assert!(used.first("a") && used.first("b"));
+        assert!(!used.first("a"));
+    }
+}

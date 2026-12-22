@@ -124,7 +124,7 @@ The same state is `features.json` in the [log download](LOGGING.md#downloading-l
 
 ## For developers
 
-The code is `internal/diagnose`, using the exported API of WittyDVD, WittyBluray and WittyDisc, and no changes to them. File systems and drives are in `internal/sysinfo`. The routes are `/api/diagnose/...` ([API](CLIENT-API.md)), and each check's log lines carry its ID as the session.
+The code is `internal/diagnose`, using the exported API of WittyDVD, WittyBluray and WittyDisc, and no changes to them. File systems and drives are in `crates/wms-diag`. The routes are `/api/diagnose/...` ([API](CLIENT-API.md)), and each check's log lines carry its ID as the session.
 
 The disc tools for engine work, `wittydvd` and `wittybluray`, are in those modules' repositories: [DVD](DVD.md#diagnosing-a-disc), [Blu-ray](BLURAY.md#diagnosing-a-disc).
 

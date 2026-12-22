@@ -3,7 +3,7 @@
 `nasplay.py` plays an item from a server running in a container the way a player does, at a
 playback rate, and records what a viewer would see: how long it took to start, every stall and
 how long it lasted, how long each segment took to arrive, and how far ahead of the player the
-server's conversion stayed (by looking in the stream's folder inside the container).
+server's conversion stayed (the server's own figure, `GET /api/v2/playbacks/{id}/work`).
 
 Two players:
 
@@ -27,13 +27,13 @@ python3 scripts/nasplay/nasplay.py play --title "Some Film" --rate 2 -v
 player asks as the web app does from a browser that can't play HEVC, so HEVC and 10-bit files are
 converted. Each run prints one JSON line: `result` (`end`, or why it stopped), `reached` and `of`,
 `stalls` and `stallSec`, `startup`, `waitMax` and `waitAvg` per segment, and `leadMin` and
-`leadAvg`, the server's lead in seconds of the film (negative: the player waited for it).
+`leadAvg`, the server's lead in seconds of the film.
 
 `--until <seconds>` stops after that much of the film (counted as the end); `--expect direct|remux|transcode`
 fails at once if the server decides otherwise, so a check means what it says; `--fail-on-stall` exits 1 on
 any stall after the start, or an end before the end, in direct play too.
 
-`scripts/test/nas-playback.sh <image>` is the CI check (the `docker` job in `build.yml`): one
+`scripts/test/nas-playback.sh <image>` is the check (no workflow runs it now: its job left with the Go server): one
 processor, 1 GB, a 90-second MPEG-2 clip, played at 2× by the web player and the 0.6.3 Android player, failing on any stall after
 the start or an end before the true end; then 40 s of a direct-play clip and of a remux at 1×, 1.5×, 2× and 3×,
 failing on any stall; then sound against picture at each speed (`web/scripts/test-avsync.mjs`).

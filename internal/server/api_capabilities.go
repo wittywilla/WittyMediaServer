@@ -66,23 +66,19 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 }
 
 // serverFeatures names the optional parts of a 0.9 server: those that come with a module, the
-// hardware or a switch, and that a profile's own switches can take out of its pages
-// (sdui_limits.go). Everything else every 0.9 server has, and apiRevision 20 says so: an app
+// hardware or a switch. Everything else every 0.9 server has, and apiRevision 20 says so: an app
 // tests a name here only to hide what may be missing. A new optional area adds its name here
 // along with its routes.
 var serverFeatures = []string{
-	// Discs, with WittyDVD and WittyBluray, and audio CDs.
-	"dvd", "dvd-menus", "bluray", "bluray-menus", "disc-ranking", "audio-cd",
 	// What comes from services on the internet, which an owner can leave unset or turn off:
-	// the radio directory, streaming listings, where else a title can be watched, lyrics.
-	"radio-directory", "streaming-listings", "where-to-watch-xref", "lyrics",
+	// streaming listings, where else a title can be watched, lyrics.
+	"streaming-listings", "where-to-watch-xref", "lyrics",
 	// Games, with WittyPlay and the modules beside it; hidden from a profile without games.
 	"game-metadata", "game-controller-profiles", "game-settings", "custom-game-cores", "standalone-emulators",
 	// Live TV, with a tuner or a playlist; hidden from a profile without it.
-	"live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings",
-	"tv-sets", "tv-guide-paging", "tv-catchup", "tv-channel-health", "tv-duplicates", "tv-dvr-rules-2", "tv-programme-info", "tv-recording-refs",
+	"live-tv", "recordings",
 	// Karaoke, canvases and intros, with their helpers.
-	"karaoke-stems", "karaoke-auto", "canvas-generate", "intro-detection",
+	"canvas-generate", "intro-detection",
 	// Switches the owner or a profile's limits turn off: peer to peer, remote control, watch parties.
 	"p2p", "p2p-join", "remote-protocol", "syncplay",
 }
@@ -151,7 +147,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 			"streamingModes":  []string{playback.StreamStandard, playback.StreamRobust},
 		},
 		"libraryTypes": []string{"movies", "discs", "shows", "anime", "videos", "music", "audiobooks", "podcasts", "books", "radio", "games", "photos"},
-		"itemKinds":    []string{"video", "dvd-iso", "dvd-folder", "bluray-iso", "bluray-folder", "cd-image", "audio", "book", "radio", "game", "photo"},
+		"itemKinds":    []string{"video", "audio", "book", "radio", "game", "photo"},
 	})
 }
 

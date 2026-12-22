@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-# A small signed catalogue for the module store's end-to-end test (web/scripts/test-module-store.mjs),
-# in three states, with a throwaway key. Two small web modules only, so it builds in a minute:
+# A small signed catalogue for an end-to-end test of the module store in a browser (GATE-004 in
+# docs/plans/GO-REMOVAL.md; the old web app's test is gone), in three states, with a throwaway key.
+# Two small web modules only, so it builds in a minute:
 #
 #   <out>/a  WittyStats at its version, and WittyVisualizer with that version withdrawn.
 #   <out>/b  the same, plus a newer WittyStats, for the update.
 #   <out>/c  b with a malformed entry, signed: the server refuses it, and the store must say so
-#            plainly while the rest keeps working. The test also serves a garbled file as a catalogue.
+#            plainly while the rest keeps working.
 #
 #   scripts/store-e2e/catalog.sh <out> <folder with the module repositories>
 #
@@ -33,9 +34,7 @@ rm -rf "$next/.git" "$next/node_modules" "$next/_wt" "$next/.claude"
 ver=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$next/module.json" | head -1)
 IFS=. read -r ma mi pa <<<"${ver%%-*}"
 nver="$ma.$mi.$((pa + 1))"
-# perl, not sed -i: GNU and BSD (macOS) sed disagree on -i, and only GNU has 0,/re/. -0 reads the
-# whole file, so without /g only the first match in each file changes.
-VER="$ver" NVER="$nver" perl -0pi -e 's/"version": *"\Q$ENV{VER}\E"/"version": "$ENV{NVER}"/' "$next/module.json" "$next/package.json"
+sed -i "0,/\"version\": *\"$ver\"/s//\"version\": \"$nver\"/" "$next/module.json" "$next/package.json"
 printf '## %s\n\n- Store test: a newer version, to update to.\n\n' "$nver" | cat - "$next/CHANGELOG.md" >"$next/CHANGELOG.new" && mv "$next/CHANGELOG.new" "$next/CHANGELOG.md"
 
 # State b starts as a copy of a, then lists the next version.

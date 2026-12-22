@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Installed modules: listing them, turning them on and off, installing a package, and a module's own routes.
+
+use axum::{
+    body::Body,
+    extract::{Path, Request},
+    http::{StatusCode, Uri},
+    response::{IntoResponse, Response},
+};
+use http_body_util::BodyExt;
+use std::io::Write;
+use tempfile::NamedTempFile;
+use witty_client_api::types::*;
+use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
+use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
+use wms_core::{Account, Feature, KindAges, Limits, Role, Viewer};
+use wms_modules as modules;
+
+use crate::{App, Caller};
+
+/// The largest package an administrator may upload.
+const MAX_PACKAGE: usize = 512 << 20;
+
+impl ModulesApi for App {
+    async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
+        let list = self.running_modules()?.list().await.map_err(trouble)?;
+        let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
+        Ok(ModuleList { modules: list.into_iter().map(module).collect(), unprotected }.into())
+    }
+
+    async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
+        self.views(&caller).await
+    }
+
+    async fn sign_view_address(
+        &self,
+        caller: Caller,
+        module_id: String,
+        view_name: String,
+        body: ViewSignRequest,
+    ) -> Outcome<SignedAddress> {
+        self.sign_view(&caller, &module_id, &view_name, body).await
+    }
+
+    async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
+        let viewer = caller.viewer()?;
+        let (keys, bytes) =
+            self.modules_for(viewer, &module_id)?.kept_keys(&module_id, viewer.account.id).await.map_err(said)?;
+        Ok(StorageKeys { keys, bytes }.into())
+    }
+
+    async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
+        let viewer = caller.viewer()?;
+        let json = self
+            .modules_for(viewer, &module_id)?
+            .kept_value(&module_id, viewer.account.id, &key)
+            .await
+            .map_err(said)?;
+        Ok(StorageValue { json }.into())
+    }
+
+    async fn put_module_storage(
+        &self,
+        caller: Caller,
+        module_id: String,
+        key: String,
+        body: StorageValue,
+    ) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?
+            .keep_value(&module_id, viewer.account.id, &key, &body.json)
+            .await
+            .map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?.drop_value(&module_id, viewer.account.id, &key).await.map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn get_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: GetModuleSettingsQuery,
+    ) -> Outcome<ModuleSettings> {
+        self.module_sheet(&caller, &module_id, query.scope).await
+    }
+
+    async fn save_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: SaveModuleSettingsQuery,
+        body: ModuleSettingsChange,
+    ) -> Outcome<ModuleSettings> {
+        self.change_module_sheet(&caller, &module_id, query.scope, body).await
+    }
+
+    async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
+        let by = super::store::actor(&caller)?;
+        let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
+        Ok(module(m).into())
+    }
+}
+
+impl App {
+    pub(crate) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+        self.modules.as_ref().ok_or_else(|| {
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
+        })
+    }
+
+    /// Who is calling a route that isn't in the contract, by the same rules as one that is.
+    async fn caller(&self, request: &http::request::Parts, auth: Auth) -> Result<Caller, Problem> {
+        // Built here, as the contract can't describe these routes.
+        static OPEN: Operation = Operation {
+            id: "moduleRoute",
+            method: "*",
+            path: "/modules/{moduleId}/{path}",
+            auth: Auth::Public,
+            planned: false,
+            max_body: None,
+        };
+        static ADMIN: Operation = Operation {
+            id: "installModule",
+            method: "POST",
+            path: "/modules/install",
+            auth: Auth::Admin,
+            planned: false,
+            max_body: Some(MAX_PACKAGE as u64),
+        };
+        let operation = if auth == Auth::Admin { &ADMIN } else { &OPEN };
+        wms_api::Host::authorize(self, operation, request).await
+    }
+
+    /// `POST /modules/install`: a package in the body, from an administrator. It's installed off.
+    pub(crate) async fn install_module(self, request: Request) -> Response {
+        let (parts, body) = request.into_parts();
+        let answer = async {
+            let by = super::store::actor(&self.caller(&parts, Auth::Admin).await?)?;
+            let modules = self.running_modules()?;
+            let file = receive(modules, body).await?;
+            let m = modules.install(file.path(), &by).await.map_err(trouble)?;
+            let json = serde_json::to_vec(&module(m)).map_err(|e| Problem::internal(&e))?;
+            Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
+        };
+        answer.await.into_response()
+    }
+
+    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not.
+    pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
+        if !viewer.limits.can(Feature::Games) && self.running_modules()?.scans(id, "games").await.map_err(trouble)? {
+            return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
+        }
+        Ok(())
+    }
+
+    /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in, or for whom the address
+    /// was signed; or a file of one of its views.
+    pub(crate) async fn module_route(self, Path((id, _)): Path<(String, String)>, request: Request) -> Response {
+        let answer = async {
+            // As it was written: a name in a route may hold what only its written form keeps apart.
+            let path = request.uri().path().strip_prefix("/modules/").and_then(|p| p.split_once('/'));
+            let path = path.map(|(_, rest)| rest.to_owned()).ok_or_else(Problem::not_found)?;
+            if let Some(ticket) = path.strip_prefix("views/~book/") {
+                return self.book_address(&id, ticket, request).await;
+            }
+            if let Some(rest) = path.strip_prefix("views/") {
+                return self.view_file(&id, rest, request).await;
+            }
+            let (parts, body) = request.into_parts();
+            // The signature is always last.
+            let signed = parts.uri.query().and_then(|q| match q.strip_prefix("signed=") {
+                Some(ticket) => Some((String::new(), ticket.to_owned())),
+                None => q.rsplit_once("&signed=").map(|(q, ticket)| (format!("?{q}"), ticket.to_owned())),
+            });
+            if let Some((query, ticket)) = signed {
+                return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
+            }
+            let caller = self.caller(&parts, Auth::Public).await?;
+            let person = caller.viewer.as_ref().map(acting);
+            let running = match &caller.viewer {
+                Some(v) => {
+                    self.may_use_module(v, &id).await?;
+                    self.modules_for(v, &id)?
+                }
+                None => self.running_modules()?,
+            };
+            let confirmed = self.confirmed_with(&caller, &id, &format!("/{path}"), &parts).await?;
+            let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+            let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
+            let mut request = Request::from_parts(parts, body);
+            *request.uri_mut() = uri;
+            let session = caller.viewer.as_ref().map(|v| v.session);
+            let came = modules::Came { session, away: Some(!caller.origin.home), confirmed };
+            let mut answer = running.request(&id, person, came, request).await.map_err(said)?;
+            only_data(answer.headers_mut());
+            Ok(answer)
+        };
+        answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+
+    /// Whether the person's password came with a request to a route that asks for it (`x-witty-confirm`), and is right.
+    /// A wrong one is refused here. The module never sees it: it hears only that it was right.
+    async fn confirmed_with(
+        &self,
+        caller: &Caller,
+        module: &str,
+        path: &str,
+        parts: &http::request::Parts,
+    ) -> Result<bool, Problem> {
+        let given = |name: &str| parts.headers.get(name);
+        let (Some(viewer), Some(password)) = (&caller.viewer, given(CONFIRM_PASSWORD)) else { return Ok(false) };
+        if !self.running_modules()?.asks_password(module, parts.method.as_str(), path) {
+            return Ok(false);
+        }
+        // Header values are bytes: one that isn't text is no password either.
+        let text = |v: &http::HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
+        let code = given(CONFIRM_CODE).map(text);
+        let checked = self.core.check_password(viewer, text(password), code, caller.origin.address);
+        checked.await.map_err(|e| match e {
+            wms_core::Error::WrongPassword => {
+                Problem::new(StatusCode::FORBIDDEN, "WM2011", "That password isn't right")
+                    .detail("give the password of the account that is signed in")
+            }
+            other => super::problem(other),
+        })?;
+        Ok(true)
+    }
+
+    /// Whether a request that no app session is asked of came from outside the home network.
+    pub(super) async fn came_from_away(&self, parts: &http::request::Parts) -> Result<bool, Problem> {
+        Ok(!self.caller(parts, Auth::Public).await?.origin.home)
+    }
+
+    /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
+    /// for. Anyone else, and nobody signed in, is told it isn't there.
+    pub(crate) async fn module_stream(
+        self,
+        Path((stream, file)): Path<(String, String)>,
+        request: Request,
+    ) -> Response {
+        let (parts, _) = request.into_parts();
+        let answer = async {
+            let caller = self.caller(&parts, Auth::Public).await?;
+            let v = caller.viewer.as_ref().ok_or_else(Problem::not_found)?;
+            let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+            let no_store = (http::header::CACHE_CONTROL, "no-store");
+            match self.running_modules()?.transcode_file(&stream, &file, who).await.map_err(said)? {
+                modules::Served::Playlist(p) => Ok::<Response, Problem>(
+                    ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
+                ),
+                modules::Served::Work(w) => Ok(([no_store], axum::Json(super::playback::encoder(w))).into_response()),
+                modules::Served::File(path) => {
+                    let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
+                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
+                }
+            }
+        };
+        answer.await.unwrap_or_else(IntoResponse::into_response)
+    }
+}
+
+/// Keeps what a module's route answers from being a page of this server's. The route shares the server's origin, so a page
+/// it answered would act as whoever opened it; in a sandbox it has no origin and runs nothing. A module's own pages are
+/// its views, which have an origin of their own. Pictures, media and JSON are not touched by this.
+pub(super) fn only_data(headers: &mut http::HeaderMap) {
+    let rules = http::HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox");
+    headers.insert(http::header::CONTENT_SECURITY_POLICY, rules);
+    headers.remove("clear-site-data");
+    headers.remove("service-worker-allowed");
+}
+
+/// Writes a package that is sent to the data folder: it can be too large to keep in memory.
+pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Result<NamedTempFile, Problem> {
+    let mut file = NamedTempFile::new_in(modules.incoming()).map_err(|e| Problem::internal(&e))?;
+    let mut size = 0;
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|e| {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The package didn't arrive whole").detail(e.to_string())
+        })?;
+        if let Some(bytes) = frame.data_ref() {
+            size += bytes.len();
+            if size > MAX_PACKAGE {
+                return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The package is too large"));
+            }
+            file.write_all(bytes).map_err(|e| Problem::internal(&e))?;
+        }
+    }
+    file.flush().map_err(|e| Problem::internal(&e))?;
+    Ok(file)
+}
+
+/// Whoever asks, as a module is told of them.
+pub(super) fn acting(v: &Viewer) -> modules::Person {
+    person(&v.account, &v.limits)
+}
+
+/// Who a module is told it acts for.
+pub fn person(account: &Account, limits: &Limits) -> modules::Person {
+    let limited = !account.role.is_adult();
+    let mut kinds_off = Vec::new();
+    if !limits.can(Feature::Games) {
+        kinds_off.push(modules::PersonKindsOff::Game);
+    }
+    modules::Person {
+        id: account.id.to_string(),
+        name: account.shown_name().to_owned(),
+        admin: account.role == Role::Admin,
+        profile: limited.then(|| account.role.word().to_owned()),
+        // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
+        // features aren't the module's to see.
+        limits: Vec::new(),
+        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
+        max_age: limits.ages.map(|a| i64::from(a.age)),
+        kinds_off,
+    }
+}
+
+pub(super) fn ask(a: modules::Ask) -> ModuleAsk {
+    ModuleAsk { means: modules::means(&a.capability), capability: a.capability, why: a.why, optional: a.optional }
+}
+
+pub(super) fn module(m: modules::Installed) -> Module {
+    use modules::State;
+    let state = m.state.as_ref().map(|(s, _)| match s {
+        State::Stopped => ModuleState::Stopped,
+        State::Starting => ModuleState::Starting,
+        State::Running => ModuleState::Running,
+        State::Waiting => ModuleState::Waiting,
+        State::Disabled => ModuleState::Disabled,
+    });
+    let why = m.state.map(|(_, why)| why).filter(|w| !w.is_empty());
+    Module {
+        id: m.id,
+        version: m.version,
+        name: m.name,
+        summary: m.summary,
+        enabled: m.enabled,
+        asks: m.asks.into_iter().map(ask).collect(),
+        grants: m.grants,
+        state,
+        why,
+    }
+}
+
+pub(crate) fn trouble(e: modules::Error) -> Problem {
+    // What happened, and what to do about it.
+    let told = e.told();
+    match e {
+        modules::Error::NotFound(_) => Problem::not_found(),
+        modules::Error::Invalid(words) => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be done").detail(words)
+        }
+        modules::Error::Package(words) => {
+            let problem = Problem::new(StatusCode::BAD_REQUEST, "package", "The package can't be installed");
+            problem.detail(told.unwrap_or(words))
+        }
+        modules::Error::Network(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(told.unwrap_or(words))
+        }
+        e @ modules::Error::Needs { .. } => {
+            Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
+        }
+        modules::Error::Needed(words) => {
+            Problem::new(StatusCode::CONFLICT, "needed", "It's still needed").detail(words)
+        }
+        modules::Error::Risky(warnings) => {
+            let words: Vec<_> = warnings.iter().map(|w| w.words.as_str()).collect();
+            let problem = Problem::new(StatusCode::CONFLICT, "risky", "There's something to accept first");
+            let problem = problem.detail(words.join(" "));
+            warnings.iter().fold(problem, |p, w| p.wrong(format!("/accept/{}", w.risk.word()), &w.words))
+        }
+        other => match told {
+            Some(words) => {
+                tracing::error!(error = %other, "a module's files can't be used");
+                Problem::new(StatusCode::INSUFFICIENT_STORAGE, "storage", "The server's disk is in the way")
+                    .detail(words)
+            }
+            None => Problem::internal(&other),
+        },
+    }
+}
+
+/// A module host's problem, as this server says one.
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
+    let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
+    let problem = Problem::new(status, &p.code, &p.title);
+    if p.detail.is_empty() { problem } else { problem.detail(p.detail) }
+}

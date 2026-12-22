@@ -1614,27 +1614,6 @@ func TestRealRefusedAndSkipped(t *testing.T) {
 			t.Fatalf("%+v", row)
 		}
 	})
-	t.Run("disc folders and images", func(t *testing.T) {
-		l := newLab(t)
-		ctx := context.Background()
-		iso := filepath.Join(l.root, "Disc.iso")
-		os.WriteFile(iso, make([]byte, 4096), 0o644)
-		for i, kind := range []string{"dvd-iso", "dvd-folder", "bluray-folder"} {
-			if _, err := l.db.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, added_at, updated_at) VALUES(?, ?, ?, ?, ?, 0, 0)`,
-				l.lib.ID, kind, filepath.Join(l.root, fmt.Sprintf("d%d", i)), "Disc", "Disc"); err != nil {
-				t.Fatal(err)
-			}
-		}
-		r := l.run(preset(t, PresetCompatible), OutputKeep)
-		if r.Summary.Refuse != 3 {
-			t.Fatalf("%+v", r.Summary)
-		}
-		for _, f := range l.files(r) {
-			if !strings.Contains(f.Reason, "Disc images and folders aren't converted") {
-				t.Fatalf("%+v", f)
-			}
-		}
-	})
 	t.Run("a link leading out of the library", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("needs a link")

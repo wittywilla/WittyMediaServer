@@ -7,13 +7,9 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 )
 
 // First run (docs/FIRST-TIME-SETUP.md, docs/SETUP-FLOW.md): six steps in a web browser. Until the last is
@@ -81,11 +77,11 @@ func setupAddress(r *http.Request) string {
 }
 
 // setupOpenPaths are the routes that answer while first run is going: the status and health
-// routes, the setup's own, the public look routes and the preview.
+// routes, and the setup's own.
 func setupOpenPath(p string) bool {
 	switch {
 	case p == "/api/status", p == "/api/health", p == "/api/setup", strings.HasPrefix(p, "/api/setup/"),
-		strings.HasPrefix(p, "/api/backup"), strings.HasPrefix(p, "/api/legal"), p == "/api/identity", p == "/api/capabilities", p == "/api/login", p == "/api/logout", p == "/api/sdui/preview", p == "/api/themes", strings.HasPrefix(p, "/api/themes/"), p == "/api/sdui/experiences":
+		strings.HasPrefix(p, "/api/backup"), strings.HasPrefix(p, "/api/legal"), p == "/api/identity", p == "/api/capabilities", p == "/api/login", p == "/api/logout":
 		return true
 	}
 	return false
@@ -182,7 +178,6 @@ func (s *Server) setupRoutes(m *http.ServeMux) {
 	m.HandleFunc("PUT /api/setup/state", s.handleSetupStatePut)
 	m.Handle("POST /api/setup/complete", s.requireAdmin(s.handleSetupComplete))
 	m.Handle("POST /api/setup/module-steps/skip", s.requireAdmin(s.handleModuleStepSkip))
-	m.HandleFunc("GET /api/sdui/preview", s.handleSDUIExperiencePreview)
 }
 
 // GET /api/setup/state (public): whether first run is over, its steps and where it is.
@@ -254,59 +249,3 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.setupState(r))
 	s.restartForTimeZone(ctx, adminName(r)) // a zone chosen during setup, held back until now
 }
-
-// GET /api/sdui/preview?experience=<id>[&theme=<id>][&platform=<p>][&formFactor=<f>][&viewport=WxH]:
-// a sample Home and menu in an experience and theme, made from generated demo data with no
-// library behind it, so the first-run chooser can draw every look with the client's own
-// renderer before anyone has signed in. Public, and rate limited.
-func (s *Server) handleSDUIExperiencePreview(w http.ResponseWriter, r *http.Request) {
-	if d := s.logins.begin("preview|"+addressKey(r), 240); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
-		writeErr(w, 429, "Too many previews. Try again in a moment.")
-		return
-	}
-	exp := sdui.ExperienceByID(sduiPick(r, "experience", "X-WMS-Experience"))
-	if exp == nil {
-		writeErr(w, 400, "experience: one of "+strings.Join(sdui.ExperienceIDs(), ", "))
-		return
-	}
-	ctx := &sdui.RenderContext{ProfileKind: "adult", Admin: false, UserName: "You", ServerName: s.ServerName(r.Context()), Features: serverFeatures,
-		Flags: map[string]bool{}, Vars: map[string]string{}, Params: map[string]string{}, Resolver: sdui.DemoResolver{}, BasePath: "/api/v1/sdui",
-		Source: "preview", Now: time.Now(), Experience: exp}
-	if err := s.sduiDevice(r, ctx); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	ff := ctx.Profile.FormFactor
-	themeID := strings.ToLower(strings.TrimSpace(sduiPick(r, "theme", "X-WMS-Theme")))
-	if themeID == "" || !s.themeKnown(themeID) {
-		themeID = exp.Theme
-		if !s.themeKnown(themeID) {
-			themeID = "default"
-		}
-	}
-	home, _ := sdui.StockPage("home")
-	doc, err := sdui.Render(home, ctx)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	libs := []sdui.NavLibrary{{ID: 1, Name: "Films", Kind: "movies", Count: 12}, {ID: 2, Name: "Shows", Kind: "shows", Count: 8}, {ID: 3, Name: "Music", Kind: "music", Count: 40}}
-	nav := sdui.RenderNavigation(sdui.StockNavigation(), func(id string) (sdui.Page, bool) { return sdui.StockPage(id) }, libs, ctx)
-	nav.Shell = sdui.ShellFor(exp.ID, ff)
-	shape, typ := s.Themes.Look(themeID)
-	finish, scene := s.Themes.LookOf(themeID)
-	pal := s.baseColors(themeID)
-	_, _, parts := s.brand(r.Context())
-	writeJSON(w, 200, map[string]any{
-		"experience": exp, "document": doc, "navigation": nav,
-		"theme": map[string]any{"id": themeID, "tokens": pal, "shape": shape, "type": typ, "finish": finish, "scene": scene,
-			"tv": themesTV(s, themeID, pal), "elevation": themesElevation(pal), "brand": map[string]any{"parts": parts, "token": "brandAccent", "color": pal["brandAccent"]}},
-	})
-}
-
-func themesTV(s *Server, id string, pal map[string]string) any {
-	return themes.TVFor(s.Themes.TVColorsOf(id), pal, pal)
-}
-
-func themesElevation(pal map[string]string) any { return themes.ElevationFor(pal) }

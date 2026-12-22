@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { announce } from '../a11y'
-import { nameWords, PRESETS, FIXED_SWATCHES, GRADIENT_SWATCHES, ACCENT, cssVarOf, fixed, gradient, isHex, markShown, nameLength, nameWarnings, partsFromCells, presetLabel, sameColor, spanCount, MAX_SPANS, type BrandColor, type Mark, type MarkKind } from '../brandStyle.ts'
+import { announce } from '../announce'
+import { markStyle, nameWords, PRESETS, FIXED_SWATCHES, GRADIENT_SWATCHES, ACCENT, cssVarOf, fixed, gradient, isHex, markShown, nameLength, nameWarnings, partsFromCells, presetLabel, sameColor, spanCount, MAX_SPANS, type BrandColor, type Mark, type MarkKind } from '../brandStyle.ts'
 import { DEFAULT_NAME } from '../brandName'
-import { Button, Input, Segmented } from '../ui'
+import { Button } from '../ui/Button'
+import { Input } from '../ui/Field'
+import { Segmented } from '../ui/Choice'
 import { t, tn, tx } from '../i18n'
 
 // brandStyle.ts can't import the translations (node tests load it), so its “Accent on “…”” label is translated here.
 const sayPreset = (label: string) => { const m = /^Accent on “(.*)”$/.exec(label); return m ? t('Accent on “{word}”', { word: m[1] }) : tx(label) }
-import { Brand, markStyle } from './common'
+import { BrandText } from './BrandText'
 import './nameEditor.css'
 
 // The server's name editor (docs/design-2 BrandEditor): the name, a colour for any letters or words (the theme's, a fixed one,
@@ -34,7 +36,8 @@ const wordsOf = (letters: string[]): number[][] => { const out: number[][] = [];
 const range = (a: number, b: number) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => Math.min(a, b) + i)
 const hexOf = (c: BrandColor | undefined) => (c?.kind === 'static' ? c.hex || '' : '')
 
-export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck }: { draft: BrandDraft; onChange: (d: BrandDraft) => void; logoUrl: string; onLogoError?: (msg: string) => void; onCheck?: (readable: boolean) => void }) {
+// canUpload: whether the server takes a logo of its own (the Rust server doesn't yet), and maxName its longest name.
+export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck, canUpload = true, maxName = 40 }: { draft: BrandDraft; onChange: (d: BrandDraft) => void; logoUrl: string; onLogoError?: (msg: string) => void; onCheck?: (readable: boolean) => void; canUpload?: boolean; maxName?: number }) {
   const shown = draft.name.trim() || DEFAULT_NAME
   const letters = useMemo(() => Array.from(shown), [shown])
   const cells = draft.cells.length === letters.length ? draft.cells : Array.from({ length: letters.length }, (_, i) => draft.cells[i] || PRESETS[0].cells(shown)[i])
@@ -96,7 +99,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck }: {
   const markText = markShown(shown, draft.mark)
   const mst = draft.mark.kind === 'image' ? undefined : markStyle(parts)
   const Badge = ({ big }: { big?: boolean }) => (
-    <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst}>
+    <span className={'ne-badge' + (big ? ' big' : '')} aria-hidden="true" style={mst as CSSProperties}>
       {draft.mark.kind === 'image' ? <img src={logoUrl || '/icon.svg'} alt="" onError={() => onLogoError?.(t('The logo could not be shown'))} /> : markText}
     </span>
   )
@@ -123,7 +126,7 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck }: {
     <div className="ne">
       <div className="ne-form">
         <label className="ne-lab" htmlFor="ne-name">{t('Name')}</label>
-        <Input id="ne-name" className="ne-name" value={draft.name} maxLength={40} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
+        <Input id="ne-name" className="ne-name" value={draft.name} maxLength={maxName} placeholder={DEFAULT_NAME} onChange={(e) => onChange(renameDraft(draft, e.target.value))} />
         <span className="ne-hint">{t('Leave empty to use “{name}”.', { name: DEFAULT_NAME })}</span>
 
         <div className="ne-lab" id="ne-letters">{t('Choose letters or words to colour')}</div>
@@ -196,23 +199,27 @@ export function NameEditor({ draft, onChange, logoUrl, onLogoError, onCheck }: {
         </div>
         <div className="ne-row wrap">
           {draft.mark.kind === 'text' && <Input className="ne-own" aria-label={t('Your own one or two characters')} maxLength={2} placeholder={t('1 to 2 characters')} value={draft.mark.text || ''} onChange={(e) => set({ mark: { kind: 'text', text: e.target.value } })} />}
-          <Button onClick={() => file.current?.click()}>{logoUrl || draft.logo instanceof File ? t('Replace the logo…') : t('Upload a logo…')}</Button>
-          {(logoUrl || draft.logo instanceof File) && draft.logo !== 'remove' && <Button variant="ghost" onClick={() => set({ logo: 'remove' })}>{t('Remove the logo')}</Button>}
-          <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} />
+          {canUpload && <>
+            <Button onClick={() => file.current?.click()}>{logoUrl || draft.logo instanceof File ? t('Replace the logo…') : t('Upload a logo…')}</Button>
+            {(logoUrl || draft.logo instanceof File) && draft.logo !== 'remove' && <Button variant="ghost" onClick={() => set({ logo: 'remove' })}>{t('Remove the logo')}</Button>}
+            <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} />
+          </>}
         </div>
-        <p className="ne-hint">{t('The mark is always centred in a square badge. Logo is the WittyMediaServer logo until you upload your own: a PNG or JPEG up to 2 MB, shown fitted inside the badge. It follows the name’s colours unless you choose fixed ones.')}</p>
+        <p className="ne-hint">{canUpload
+          ? t('The mark is always centred in a square badge. Logo is the WittyMediaServer logo until you upload your own: a PNG or JPEG up to 2 MB, shown fitted inside the badge. It follows the name’s colours unless you choose fixed ones.')
+          : t('The mark is always centred in a square badge. Logo is the WittyMediaServer logo. Letters follow the name’s colours unless you choose fixed ones.')}</p>
 
       </div>
 
       <div className="ne-preview" ref={frame} aria-label={t('Preview')} style={fitVars(parts)}>
         <div className="ne-lab">{t('Live preview, everywhere the name appears')}</div>
-        <Place label={t('Side menu')} cls="side"><Brand name={shown} parts={parts} /></Place>
-        <Place label={t('Top bar and TV bar')} cls="bar"><Brand name={shown} parts={parts} /><span className="ne-pill on">{t('Home')}</span><span className="ne-pill">{t('Libraries')}</span><span className="ne-pill">{t('Live TV')}</span></Place>
-        <Place label={t('Rail header, when open')} cls="rail"><Badge /><Brand name={shown} parts={parts} /></Place>
-        <Place label={t('Sign-in')} cls="sign"><div className="ne-sign"><Brand name={shown} parts={parts} /><span className="ne-btn">{t('Sign in')}</span></div></Place>
+        <Place label={t('Side menu')} cls="side"><BrandText name={shown} parts={parts} /></Place>
+        <Place label={t('Top bar and TV bar')} cls="bar"><BrandText name={shown} parts={parts} /><span className="ne-pill on">{t('Home')}</span><span className="ne-pill">{t('Libraries')}</span><span className="ne-pill">{t('Live TV')}</span></Place>
+        <Place label={t('Rail header, when open')} cls="rail"><Badge /><BrandText name={shown} parts={parts} /></Place>
+        <Place label={t('Sign-in')} cls="sign"><div className="ne-sign"><BrandText name={shown} parts={parts} /><span className="ne-btn">{t('Sign in')}</span></div></Place>
         <div className="ne-two">
-          <Place label={t('On a light look')} cls="light"><Brand name={shown} parts={parts} /></Place>
-          <Place label={t('On a black look')} cls="dark"><Brand name={shown} parts={parts} /></Place>
+          <Place label={t('On a light look')} cls="light"><BrandText name={shown} parts={parts} /></Place>
+          <Place label={t('On a black look')} cls="dark"><BrandText name={shown} parts={parts} /></Place>
         </div>
       </div>
     </div>

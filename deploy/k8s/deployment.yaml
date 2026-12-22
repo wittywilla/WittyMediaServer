@@ -31,7 +31,7 @@ spec:
           envFrom:
             - configMapRef: { name: wms-env }
           env:
-            - name: WMS_TRANSCODE_DIR
+            - name: WITTY_TRANSCODE_DIR
               value: /transcode
             - name: XDG_CACHE_HOME
               value: /config/cache/xdg
@@ -41,11 +41,11 @@ spec:
             - { name: tmp, mountPath: /tmp }
             - { name: media, mountPath: /media, readOnly: true }
           readinessProbe:
-            httpGet: { path: /api/health, port: http }
+            httpGet: { path: /api/v2/health, port: http }
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /api/health, port: http }
+            httpGet: { path: /api/v2/health, port: http }
             initialDelaySeconds: 20
             periodSeconds: 30
           resources:

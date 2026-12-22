@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: The server's settings.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Every setting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeSettings
+      tags: [settings]
+      summary: Change the settings that are given, all or none of them, and leave the others.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsChange' }
+      responses:
+        '200':
+          description: Every setting, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+  /settings/choices:
+    get:
+      operationId: getAppChoices
+      tags: [settings]
+      summary: What the owner chose for everyone that an app goes by, for anyone signed in.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The choices, as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppChoices' }
+        default: { $ref: '#/components/responses/Problem' }
+  /ratings:
+    get:
+      operationId: getRatings
+      tags: [settings]
+      summary: The age ratings the server knows, and the age each stands for, to explain an age limit with.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The rating systems, and the countries to choose from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RatingGuide' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    NoPosterChoice:
+      type: string
+      description: 'What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).'
+      enum: [frame, title, none]
+    Settings:
+      type: object
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, musicInfoOnline, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, activityViewers, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, findCredits, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
+      properties:
+        serverName: { type: string, description: The name everyone sees. }
+        nameColouring:
+          type: string
+          description: >-
+            The quick way to colour the name, used when nameSpans is empty. auto colours every second word in the
+            theme's accent. one is all one colour. pick: and ranges of characters, such as pick:5-10,16-22, colours
+            those.
+        nameSpans: { type: array, items: { $ref: '#/components/schemas/NameSpan' }, description: The name's colours part by part. Letters between them are the theme's text colour. }
+        nameMark: { $ref: '#/components/schemas/NameMark' }
+        adultsManageKids: { type: boolean, description: 'Whether adults without limits look after the kids'' accounts, or only administrators do.' }
+        signInScreen: { $ref: '#/components/schemas/SignInScreen' }
+        profilesAway: { type: boolean, description: 'Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.' }
+        pairingPin: { type: boolean, description: 'Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes.' }
+        parentsPinSet: { type: boolean, description: 'Whether there''s a parents'' PIN. The PIN itself is never shown.' }
+        ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.' }
+        saveMetadata: { type: boolean, description: 'Whether NFO files and pictures are written beside the media.' }
+        saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
+        lyricsOnline: { type: boolean, description: 'Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.' }
+        findCredits: { type: boolean, description: 'Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set.' }
+        noPoster: { $ref: '#/components/schemas/NoPosterChoice' }
+        offlineCacheGb: { type: integer, format: int32, minimum: 1, maximum: 100000, description: 'The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.' }
+        tmdbKeySet: { type: boolean, description: 'Whether there is a TMDB key. The key itself is never shown.' }
+        tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
+        tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
+        guideKeySet: { type: boolean, description: 'Whether there is a programme guide key. The key itself is never shown.' }
+        musicInfoOnline: { type: boolean, description: 'Whether what is known online about artists is looked up, which tells that service their names. Off unless turned on.' }
+        updateCheck: { type: boolean, description: 'Whether the server looks for new releases by itself, twice a day. Checking by hand always works.' }
+        hwEncoders: { type: string, description: 'Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.' }
+        remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
+        lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
+        uiLanguage: { type: string, description: 'The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device''s own.' }
+        ownerNotice: { type: string, description: 'What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.' }
+        ownerContact: { type: string, description: 'How to reach whoever runs this server. Empty for none.' }
+        values:
+          type: object
+          description: >-
+            The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a
+            count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are
+            set. The settings page lists the names: metadata services, languages, playback and converting, discs,
+            sharing, lyrics, karaoke, and how long activity is kept.
+        secretsSet:
+          type: array
+          items: { type: string }
+          description: 'The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown.'
+        timeZoneNow: { type: string, description: 'The time now in the zone the timeZone setting names, or in the computer''s own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London].' }
+        timeZoneComputer: { type: string, description: 'The name of the computer''s own time zone, such as Europe/London.' }
+        timeZoneRestart: { type: boolean, description: 'Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it.' }
+        playback: { $ref: '#/components/schemas/PlaybackSettings' }
+        pagePersonalisation: { type: boolean, description: 'Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone.' }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
+    AppChoices:
+      type: object
+      required: [insertFx, insertSound, maxSpeedPercent, shareLinks, uploads, uploadMaxMb, clientLogs]
+      properties:
+        insertFx: { type: boolean, description: 'A disc or an album is shown going in when it starts.' }
+        insertSound: { type: boolean, description: 'With its sound.' }
+        maxSpeedPercent: { type: integer, format: int32, description: 'The fastest anyone may play, in hundredths of the usual speed.' }
+        shareLinks: { type: boolean, description: 'Links that share with someone without an account can be made.' }
+        uploads: { type: boolean, description: 'Adults may send pictures and videos into photo and short libraries.' }
+        uploadMaxMb: { type: integer, format: int32, description: 'The largest file they may send, in megabytes.' }
+        clientLogs: { type: boolean, description: 'The server keeps the errors apps report, so an app needn''t send them when this is off.' }
+    RatingGuide:
+      type: object
+      required: [country, countries, systems]
+      properties:
+        country: { type: string, description: 'The server''s ratingCountry.' }
+        countries: { type: array, items: { $ref: '#/components/schemas/RatingCountry' }, description: 'What ratingCountry can be, by name.' }
+        systems: { type: array, items: { $ref: '#/components/schemas/RatingSystem' } }
+    RatingCountry:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string, description: 'In English. Apps can name the code in their own language.' }
+    RatingSystem:
+      type: object
+      required: [id, name, kinds, ratings]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        country: { type: string, description: 'Left out when more than one country uses it.' }
+        kinds: { type: array, items: { $ref: '#/components/schemas/RatedKind' } }
+        ratings: { type: array, items: { $ref: '#/components/schemas/RatingStep' }, description: 'The youngest first.' }
+    RatedKind:
+      type: string
+      enum: [film, tv, game, music, book]
+    RatingStep:
+      type: object
+      required: [label, age]
+      properties:
+        label: { type: string }
+        age: { type: integer, format: int32, description: 'The youngest age it''s meant for. An age limit lets it through at this age or above.' }
+    EpisodeLayout:
+      type: string
+      description: 'How a show''s episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile''s own view of the page comes first.'
+      enum: [cards, list]
+    SignInScreen:
+      type: string
+      description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
+      enum: [profiles, names]
+    RemoteStreaming:
+      type: string
+      description: 'How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.'
+      enum: [standard, robust]
+    SyncplayCreate:
+      type: string
+      description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
+      enum: [everyone, adults, admins]
+    ActivityViewers:
+      type: string
+      description: 'Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.'
+      enum: [admins, adults, everyone]
+    SettingsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        serverName: { type: string, minLength: 1, maxLength: 80, description: 'A new name needs its colours chosen again, in the same change, when they were picked by hand.' }
+        nameColouring: { type: string, maxLength: 200 }
+        nameSpans: { type: array, maxItems: 40, items: { $ref: '#/components/schemas/NameSpan' } }
+        nameMark: { $ref: '#/components/schemas/NameMark' }
+        adultsManageKids: { type: boolean }
+        signInScreen: { $ref: '#/components/schemas/SignInScreen' }
+        profilesAway: { type: boolean }
+        pairingPin: { type: boolean }
+        parentsPin: { type: string, format: password, maxLength: 12, description: 'Four to twelve digits. Empty takes it away.' }
+        ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'One of the countries the server knows the certificates of, such as US or GB.' }
+        saveMetadata: { type: boolean, description: 'Whether NFO files and pictures are written beside the media.' }
+        saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
+        lyricsOnline: { type: boolean, description: 'Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.' }
+        findCredits: { type: boolean, description: 'Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set.' }
+        noPoster: { $ref: '#/components/schemas/NoPosterChoice' }
+        offlineCacheGb: { type: integer, format: int32, minimum: 1, maximum: 100000, description: 'The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.' }
+        tmdbKey: { type: string, format: password, maxLength: 512, description: 'A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.' }
+        tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
+        tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }
+        guideKey: { type: string, format: password, maxLength: 512, description: 'A programme guide key. Empty takes it away.' }
+        musicInfoOnline: { type: boolean }
+        updateCheck: { type: boolean }
+        hwEncoders: { type: string, maxLength: 700, description: 'auto, empty, or up to 16 encoder names with commas between them.' }
+        remoteControl: { type: boolean }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
+        lanDiscovery: { type: boolean }
+        uiLanguage: { type: string, maxLength: 5, description: 'One of the languages the server speaks, or empty for each device''s own.' }
+        ownerNotice: { type: string, maxLength: 4000, description: 'Empty takes it away.' }
+        ownerContact: { type: string, maxLength: 300, description: 'Empty takes it away.' }
+        values:
+          type: object
+          description: >-
+            Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a
+            count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value
+            is checked first: one the server can't use, or a name it doesn't have, refuses the whole change.
+        playback: { $ref: '#/components/schemas/PlaybackSettingsChange' }
+        pagePersonalisation: { type: boolean }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
+    PlaybackSettings:
+      type: object
+      description: 'What the owner decided about playing. A change counts from the next playback.'
+      required: [directPlay, maxHeight, maxKbps, remoteMaxHeight, remoteMaxKbps, qualityMode, qualityProfile, preset, crf, videoMaxKbps, audioKbps, soundCodec, videoArgs, outputArgs, gpuPathsOff, lowPower, maxSpeedPercent, audioLanguage, subtitleLanguage]
+      properties:
+        directPlay: { type: boolean, description: 'Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.' }
+        maxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: 'The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.' }
+        maxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.' }
+        remoteMaxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: 'The most lines a viewer away from home is sent. 0 is no limit.' }
+        remoteMaxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.' }
+        qualityMode: { $ref: '#/components/schemas/QualityMode' }
+        qualityProfile: { $ref: '#/components/schemas/QualityProfile' }
+        preset: { $ref: '#/components/schemas/EncoderPreset' }
+        crf: { type: integer, format: int32, minimum: 1, maximum: 51, description: 'Constant quality for the advanced and expert modes. Lower is better and bigger.' }
+        videoMaxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.' }
+        audioKbps: { type: integer, format: int32, minimum: 0, maximum: 640, description: 'The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.' }
+        soundCodec: { $ref: '#/components/schemas/SoundCodec' }
+        videoArgs: { type: string, maxLength: 2000, description: 'FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server''s own. Only options that tune the encoder are allowed.' }
+        outputArgs: { type: string, maxLength: 2000, description: 'FFmpeg output options for the expert mode, by the same rules. They are added to the server''s own.' }
+        gpuPathsOff: { type: array, maxItems: 5, items: { type: string, maxLength: 40 }, description: 'Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.' }
+        lowPower: { type: boolean, description: 'For a weak computer: conversions take the least work and scans read one file at a time.' }
+        maxSpeedPercent: { type: integer, format: int32, minimum: 100, maximum: 1600, description: 'The fastest anyone may play, in hundredths of the usual speed: 400 is four times.' }
+        audioLanguage: { type: string, maxLength: 35, description: 'The language of the sound for whoever did not choose one, such as en. Empty is the file''s own choice.' }
+        subtitleLanguage: { type: string, maxLength: 35, description: 'The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.' }
+    PlaybackSettingsChange:
+      type: object
+      additionalProperties: false
+      description: 'The playback settings to change. The others stay.'
+      properties:
+        directPlay: { type: boolean, description: 'Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.' }
+        maxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: 'The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.' }
+        maxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.' }
+        remoteMaxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: 'The most lines a viewer away from home is sent. 0 is no limit.' }
+        remoteMaxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.' }
+        qualityMode: { $ref: '#/components/schemas/QualityMode' }
+        qualityProfile: { $ref: '#/components/schemas/QualityProfile' }
+        preset: { $ref: '#/components/schemas/EncoderPreset' }
+        crf: { type: integer, format: int32, minimum: 1, maximum: 51, description: 'Constant quality for the advanced and expert modes. Lower is better and bigger.' }
+        videoMaxKbps: { type: integer, format: int32, minimum: 0, maximum: 400000, description: 'The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.' }
+        audioKbps: { type: integer, format: int32, minimum: 0, maximum: 640, description: 'The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.' }
+        soundCodec: { $ref: '#/components/schemas/SoundCodec' }
+        videoArgs: { type: string, maxLength: 2000, description: 'FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server''s own. Only options that tune the encoder are allowed.' }
+        outputArgs: { type: string, maxLength: 2000, description: 'FFmpeg output options for the expert mode, by the same rules. They are added to the server''s own.' }
+        gpuPathsOff: { type: array, maxItems: 5, items: { type: string, maxLength: 40 }, description: 'Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.' }
+        lowPower: { type: boolean, description: 'For a weak computer: conversions take the least work and scans read one file at a time.' }
+        maxSpeedPercent: { type: integer, format: int32, minimum: 100, maximum: 1600, description: 'The fastest anyone may play, in hundredths of the usual speed: 400 is four times.' }
+        audioLanguage: { type: string, maxLength: 35, description: 'The language of the sound for whoever did not choose one, such as en. Empty is the file''s own choice.' }
+        subtitleLanguage: { type: string, maxLength: 35, description: 'The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.' }
+    QualityMode:
+      type: string
+      description: 'Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.'
+      enum: [easy, advanced, expert]
+    QualityProfile:
+      type: string
+      description: 'For the easy mode: speed is less work for the processor, quality a better picture.'
+      enum: [speed, balanced, quality]
+    EncoderPreset:
+      type: string
+      description: 'How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality.'
+      enum: [ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow]
+    SoundCodec:
+      type: string
+      description: 'What converted sound becomes on a device that plays both. mp3 is always stereo.'
+      enum: [aac, mp3]
+    NameColourKind:
+      type: string
+      description: >-
+        fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with
+        the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same.
+      enum: [fg, accent, token, static, gradient]
+    NameColour:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/NameColourKind' }
+        token: { type: string, minLength: 1, maxLength: 25, description: 'For token: its name, such as accentText or ok.' }
+        hex: { type: string, minLength: 7, maxLength: 7, description: 'For static: #rrggbb.' }
+        stops: { type: array, minItems: 2, maxItems: 4, items: { type: string, minLength: 7, maxLength: 7 }, description: 'For gradient: its colours, #rrggbb.' }
+        angle: { type: integer, format: int32, minimum: 0, maximum: 360, description: 'For gradient: its direction in degrees. 90 is left to right.' }
+    NameSpan:
+      type: object
+      additionalProperties: false
+      required: [from, to, color]
+      properties:
+        from: { type: integer, format: int32, minimum: 0, maximum: 79, description: The first character. }
+        to: { type: integer, format: int32, minimum: 1, maximum: 80, description: The character after the last. }
+        color: { $ref: '#/components/schemas/NameColour' }
+        bold: { type: boolean }
+    NameMarkKind:
+      type: string
+      description: 'What the badge beside the name holds: its first letter, the first letter of each word (up to three), one or two characters of your own, or the app''s picture.'
+      enum: [letter, initials, text, image]
+    NameMark:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/NameMarkKind' }
+        text: { type: string, maxLength: 8, description: 'For text: one or two characters.' }

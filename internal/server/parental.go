@@ -79,8 +79,6 @@ func classify(pattern string) routeClass {
 	stops := method == "DELETE" // leaving a stream is always allowed
 	var c routeClass
 	switch {
-	case under("/api/recordings", "/api/recording-rules"):
-		c.feature = library.FeatureRecordings
 	case under("/api/syncplay/rooms", "/api/syncplay/join") && !stops && !ends("/leave"):
 		// Watch parties. GET /api/syncplay itself stays open: it is how an app learns that
 		// they are off for this profile. Starting or joining one is starting to watch, so it
@@ -103,17 +101,16 @@ func classify(pattern string) routeClass {
 		c.feature = library.FeatureComments
 	case path == "/api/items/{id}/original":
 		c.feature = library.FeatureDownloads
-	case under("/api/hls", "/api/dvd"):
+	case under("/api/hls"):
 		if !stops {
 			c.time = timePlay
 		}
 	case path == "/api/items/{id}/progress" && method == "POST", path == "/api/items/{id}/playback", path == "/api/items/{id}/view":
 		c.time = timeTick
-	case method == "GET" && under("/api/items/{id}/stream", "/api/items/{id}/file", "/api/items/{id}/play", "/api/cd/{id}/audio",
-		"/api/radio/{id}/stream", "/api/radio/{id}/hls", "/api/tv/{key}/live", "/api/tv/{key}/tune", "/api/tv/{key}/catchup", "/api/tv/{key}/startover", "/api/tv/{key}/shift", "/api/media/{id}/canvas/file",
-		"/api/media/{id}/stems/{stem}", "/api/music/extras/{id}/file"):
+	case method == "GET" && under("/api/items/{id}/stream", "/api/items/{id}/file", "/api/items/{id}/play",
+		"/api/media/{id}/canvas/file"):
 		c.time = timePlay
-	case method == "POST" && under("/api/items/{id}/dvd", "/api/items/{id}/stream-token"):
+	case method == "POST" && under("/api/items/{id}/stream-token"):
 		c.time = timePlay
 	}
 	return c
@@ -141,7 +138,6 @@ type parentalState struct {
 	mu    sync.Mutex
 	rules map[string]resolvedRules // an account's collections and tags, looked up lately
 	seen  map[string]time.Time     // refusals written down lately, so one isn't written a hundred times
-	live  map[string]liveVerdict   // whether a profile may watch what is on a channel now (parental_live.go)
 }
 
 type resolvedRules struct {
@@ -210,7 +206,6 @@ func (s *Server) accessOf(ctx context.Context, u *auth.User) *library.Access {
 func (s *Server) forgetRules() {
 	s.parental.mu.Lock()
 	s.parental.rules = nil
-	s.parental.live = nil
 	s.parental.mu.Unlock()
 	// A watch party asked what each member may see when they sat down. A collection that
 	// limits go by has just changed, or someone's limits have, so it asks again.

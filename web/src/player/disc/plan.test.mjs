@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The player's decisions that need no screen.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, subWindow } from './plan.ts'
+
+test('keys: play, menu, scenes, tracks, media keys and back', () => {
+  for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
+  for (const k of ['m', 'ContextMenu']) assert.equal(commandFor(k), 'menu')
+  assert.equal(commandFor('t'), 'title')
+  assert.equal(commandFor('r'), 'remote')
+  assert.equal(commandFor('f'), 'fullscreen')
+  assert.equal(commandFor('a'), 'audio')
+  assert.equal(commandFor('s'), 'subtitle')
+  for (const k of ['n', 'PageDown', 'MediaTrackNext']) assert.equal(commandFor(k), 'next')
+  for (const k of ['p', 'PageUp', 'MediaTrackPrevious']) assert.equal(commandFor(k), 'prev')
+  assert.equal(commandFor('MediaStop'), 'stop')
+  assert.equal(commandFor('MediaRewind'), 'rew')
+  assert.equal(commandFor('MediaFastForward'), 'ff')
+  for (const k of ['Escape', 'GoBack', 'BrowserBack', 'Back', 'XF86Back']) assert.equal(commandFor(k), 'back')
+  assert.equal(commandFor('7'), 'digit7')
+  assert.equal(commandFor('q'), null)
+})
+
+test('a Blu-ray Java application gets the arrows, Enter, Menu, digits and F1 to F4 as colours', () => {
+  assert.equal(javaKeyFor('ArrowLeft'), 'left')
+  assert.equal(javaKeyFor('Enter'), 'enter')
+  assert.equal(javaKeyFor('m'), 'menu')
+  assert.equal(javaKeyFor('F1'), 'red')
+  assert.equal(javaKeyFor('F4'), 'blue')
+  assert.equal(javaKeyFor('3'), 'digit3')
+  assert.equal(javaKeyFor('x'), null)
+})
+
+test('next scene: the following one, and on to the disc from the last (or only) one', () => {
+  const ch = [0, 100, 200]
+  assert.deepEqual(stepChapter(ch, 50, 1), { do: 'seek', to: 100 })
+  assert.deepEqual(stepChapter(ch, 150, 1), { do: 'seek', to: 200 })
+  assert.deepEqual(stepChapter(ch, 250, 1), { do: 'ended' })
+  assert.deepEqual(stepChapter([0], 10, 1), { do: 'ended' })
+})
+
+test('previous scene: starts this one over after three seconds, else the one before; the first picture goes to the disc', () => {
+  const ch = [0, 100, 200]
+  assert.deepEqual(stepChapter(ch, 150, -1), { do: 'seek', to: 100 })
+  assert.deepEqual(stepChapter(ch, 101, -1), { do: 'seek', to: 0 })
+  assert.deepEqual(stepChapter([0], 2, -1), { do: 'key', key: 'prev' })
+  assert.deepEqual(stepChapter([0], 20, -1), { do: 'seek', to: 0 })
+  assert.equal(stepChapter([], 20, 1)?.do, 'ended')
+  assert.equal(stepChapter([], 20, -1), null)
+})
+
+test('a tap lands on the disc frame, or nowhere when outside the picture', () => {
+  const rect = { left: 100, top: 50, width: 960, height: 540 }
+  assert.deepEqual(framePoint(100 + 480, 50 + 270, { left: 0, top: 0 }, rect), { x: 960, y: 540 })
+  assert.deepEqual(framePoint(110 + 480, 60 + 270, { left: 10, top: 10 }, rect), { x: 960, y: 540 })
+  assert.equal(framePoint(50, 100, { left: 0, top: 0 }, rect), null)
+  assert.equal(framePoint(100 + 960, 100, { left: 0, top: 0 }, rect), null)
+  assert.equal(framePoint(5, 5, { left: 0, top: 0 }, { left: 0, top: 0, width: 0, height: 0 }), null)
+})
+
+test('the picture is as large as fits, in the disc\'s own shape', () => {
+  assert.deepEqual(pictureRect(1600, 900, '16:9', false), { left: 0, top: 0, width: 1600, height: 900 })
+  assert.deepEqual(pictureRect(1600, 900, '4:3', false), { left: 200, top: 0, width: 1200, height: 900 })
+  assert.deepEqual(pictureRect(1000, 1000, undefined, false), { left: 0, top: 219, width: 1000, height: 563 })
+  const fill = pictureRect(1600, 1000, '16:9', true)
+  assert.ok(fill.width >= 1600 && fill.height >= 1000)
+})
+
+test('buttons work from their start until their end, and a menu with neither always has them', () => {
+  assert.equal(buttonsOn({}, 0), true)
+  assert.equal(buttonsOn({ buttonsFromSec: 2 }, 1), false)
+  assert.equal(buttonsOn({ buttonsFromSec: 2 }, 2), true)
+  assert.equal(buttonsOn({ buttonsUntilSec: 5 }, 5), false)
+})
+
+test('moving along the disc\'s links', () => {
+  const b = (n, o) => ({ n, x1: 0, y1: 0, x2: 1, y2: 1, up: 0, down: 0, left: 0, right: 0, ...o })
+  const list = [b(1, { down: 2 }), b(2, { up: 1, down: 2 }), b(3)]
+  assert.equal(neighbour(list, list[0], 'down')?.n, 2)
+  assert.equal(neighbour(list, list[1], 'down'), null) // itself
+  assert.equal(neighbour(list, list[0], 'left'), null) // nowhere
+  assert.equal(neighbour(list, undefined, 'up'), null)
+})
+
+test('subtitle windows are two minutes, with the next fetched late in one', () => {
+  assert.deepEqual(subWindow(10), { w: 0, prefetch: false })
+  assert.deepEqual(subWindow(100), { w: 0, prefetch: true })
+  assert.deepEqual(subWindow(125), { w: 1, prefetch: false })
+})
+
+test('Play movie plays the main title, which may be playlist 0', () => {
+  assert.equal(filmTitle(0), 0)
+  assert.equal(filmTitle(7), 7)
+  assert.equal(filmTitle(undefined), 1)
+  assert.equal(filmTitle(-1), 1)
+})

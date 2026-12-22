@@ -113,26 +113,12 @@ type playbackIntro struct {
 	EndSec   float64 `json:"endSec"`
 }
 
-// playbackDisc tells a client how to start a disc.
-type playbackDisc struct {
-	Type         string `json:"type"` // dvd | bluray
-	StartMode    string `json:"startMode"`
-	InsertEffect bool   `json:"insertEffect"`
-	InsertSound  bool   `json:"insertSound"`
-	HasMenus     bool   `json:"hasMenus"`
-	MainTitle    int    `json:"mainTitle"`
-	Scrambled    bool   `json:"scrambled"`
-	OpenURL      string `json:"openUrl"`
-	ResumeTitle  int    `json:"resumeTitle,omitempty"`
-}
-
 type playbackResponse struct {
 	ItemID int64 `json:"itemId"`
-	// Decision: direct | remux | transcode | disc | audio-direct | audio-transcode | radio | cd.
+	// Decision: direct | remux | transcode | audio-direct | audio-transcode.
 	Decision string   `json:"decision"`
 	Reasons  []string `json:"reasons"`
-	// Protocol: file (a plain file with byte ranges) | hls | adts | disc-session |
-	// stream (an endless audio stream, for radio).
+	// Protocol: file (a plain file with byte ranges) | hls | adts.
 	Protocol string `json:"protocol"`
 	URL      string `json:"url,omitempty"`
 	// StreamToken is already in URL and in the track addresses; add it as
@@ -144,7 +130,7 @@ type playbackResponse struct {
 	DurationSec float64 `json:"durationSec"`
 	Container   string  `json:"container,omitempty"`
 	// Seek: native (seek in the player, anywhere) | restart (the stream is a
-	// growing remux: past what has been made, ask again with startSec) | none (live radio).
+	// growing remux: past what has been made, ask again with startSec).
 	Seek string `json:"seek"`
 	// StartAtSec: seek the player here before it starts. TimeOffsetSec: add
 	// this to the player's clock to get the position in the film.
@@ -169,17 +155,9 @@ type playbackResponse struct {
 	Segments []mediaextras.Segment `json:"segments,omitempty"`
 	// Info: what the video's .wittyinfo adds beyond the times (content filters, where to
 	// start), and whether one is in use.
-	Info *playbackInfo `json:"info,omitempty"`
-	// Stems: a song's separated parts for karaoke, ready to play (stream token included).
-	Stems  []stemView    `json:"stems,omitempty"`
-	NextID *int64        `json:"nextId,omitempty"`
-	Disc   *playbackDisc `json:"disc,omitempty"`
-	// NowPlayingURL: radio only. What the station says it is playing right now.
-	NowPlayingURL string `json:"nowPlayingUrl,omitempty"`
-	// CDURL: for a CD (decision cd), its tracks and layout: GET it for the map of
-	// the stream in URL.
-	CDURL       string `json:"cdUrl,omitempty"`
-	ProgressURL string `json:"progressUrl"`
+	Stems       []stemView `json:"stems,omitempty"`
+	NextID      *int64     `json:"nextId,omitempty"`
+	ProgressURL string     `json:"progressUrl"`
 	// Chapters are named points in a video, from the file.
 	Chapters []chapter `json:"chapters,omitempty"`
 	// Explain says in words how it plays and why, for the player's information.
@@ -417,14 +395,8 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 		out.ResumeSec = it.Progress.ResumeSec
 	}
 	switch {
-	case isDiscKind(it):
-		s.playbackDisc(r, it, &out)
 	case it.Kind == "audio":
 		s.playbackAudio(r, it, p, b, &out)
-	case it.Kind == "radio":
-		s.playbackRadio(r, it, &out)
-	case it.Kind == library.CDKind:
-		s.playbackCD(it, p, &out)
 	case it.Kind == "video":
 		if err := s.playbackVideo(r, it, p, b, &out); err != nil {
 			code := 500
@@ -444,39 +416,6 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// playbackCD answers with the whole disc as one stream: the format the player
-// names that needs least from it, FLAC, then plain samples, then AAC.
-func (s *Server) playbackCD(it *library.Item, p playback.Profile, out *playbackResponse) {
-	format, seek := "aac", "restart"
-	switch {
-	case slices.Contains(p.AudioCodecs, "flac"):
-		format = "flac"
-	case slices.Contains(p.AudioCodecs, "pcm_s16le"):
-		format, seek = "wav", "native"
-	}
-	out.Decision, out.Protocol, out.Seek = "cd", "file", seek
-	out.CDURL = withStream(fmt.Sprintf("/api/cd/%d", it.ID), out.StreamToken)
-	out.URL = withStream(fmt.Sprintf("/api/cd/%d/audio?format=%s", it.ID, format), out.StreamToken)
-}
-
-func (s *Server) playbackDisc(r *http.Request, it *library.Item, out *playbackResponse) {
-	s.fillDiscStart(r.Context(), it)
-	d := &playbackDisc{Type: "dvd", StartMode: it.StartMode, InsertEffect: it.InsertEffect != nil && *it.InsertEffect,
-		InsertSound: s.DB.GetSetting(r.Context(), "insertSound", "1") == "1", OpenURL: fmt.Sprintf("/api/items/%d/dvd", it.ID)}
-	if isBluray(it) {
-		d.Type = "bluray"
-	}
-	if it.Disc != nil {
-		d.HasMenus, d.MainTitle, d.Scrambled = it.Disc.HasMenus, it.Disc.MainTitle, it.Disc.Scrambled
-	}
-	if it.Progress != nil && it.Progress.DiscTitle != nil {
-		d.ResumeTitle = *it.Progress.DiscTitle
-	}
-	out.Decision, out.Protocol, out.Disc = "disc", "disc-session", d
-	// The disc's own session starts when the client opens it (handleDVDOpen).
-	s.Log.InfoContext(r.Context(), "playback decided", "cat", "playback", "item", it.ID, "title", it.Title, "mode", out.Decision, "format", d.Type)
-}
-
 func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Profile, b playbackRequest, out *playbackResponse) {
 	out.Protocol = "file"
 	out.Decision = "audio-direct"
@@ -494,13 +433,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 	// container is judged by the codec alone, as apps that open anything do.
 	direct := library.PlaysDirect(it) && slices.Contains(p.AudioCodecs, it.VideoCodec)
 	switch {
-	case it.VideoCodec == "midi":
-		// Made once on the server, and then a plain FLAC file: seeking just works.
-		out.Decision = "audio-transcode"
-		out.Reasons = append(out.Reasons, playback.ReasonAudioCodec)
-		if b.StartSec != nil {
-			out.StartAtSec = *b.StartSec
-		}
 	case !direct || b.ForceTranscode:
 		u += "?transcode=1"
 		out.Decision, out.Protocol, out.Seek = "audio-transcode", "adts", "restart"
@@ -515,9 +447,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 		}
 	}
 	out.URL = withStream(u, out.StreamToken)
-	if stems := s.stemsOf(r.Context(), it); len(stems) > 0 {
-		out.Stems = stemViews(it, stems, out.StreamToken)
-	}
 	ex := playback.ExplainAudio(out.Decision == "audio-direct", container, it.VideoCodec)
 	out.Explain = &ex
 	s.Log.InfoContext(r.Context(), "playback started", "cat", "playback", "item", it.ID, "title", it.Title, "profile", p.ID, "mode", out.Decision, "codec", it.VideoCodec)

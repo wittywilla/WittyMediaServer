@@ -304,12 +304,11 @@ A break every so many minutes splits the programme into stretches, with the bump
 
 ## Coming up next
 
-**Coming up next** in a channel's editor, under its bumpers, tells viewers what is on next, in three ways:
+**Coming up next** in a channel's editor, under its bumpers, tells viewers what is on next, in two ways:
 
 | Part | What it does |
 |---|---|
 | **"Up next" banner** | A strip along the bottom of the picture with the next programme's logo (else its poster, else its title), when it starts and the channel's logo. It shows **near the end** of a programme (as its end credits start where they are known, else 30 seconds before the programme's own end), **halfway through**, **both**, or **never**, for 5 to 30 seconds. It is drawn by the player over the picture, never into it, only over the programme itself (not a break inside it), and centred so that a channel logo in a bottom corner stays clear. A programme too short for it has none |
-| **Squeeze the end credits into a box** | While a programme's end credits roll, where they are known, the picture shrinks into a framed box at the top right and the rest of the screen says what's on next: the channel, the next programme's logo or title, its episode and start time, and its poster. The picture grows back just before the credits end. The player does it, so nothing is cut from the programme, and the sound carries on. On to start with |
 | **What's next screen** | A screen of 5 to 30 seconds after the commercials, right before the next programme: its backdrop, logo or title, poster and start time, and along the bottom the programme after it and the channel. Not in a marathon block, or on a cloned station |
 
 The What's next screen is part of the schedule, like a bumper, rather than something a player adds. So it shows on every app the same way, start over can skip it like any break, and the timetable holds: with **Cut commercials short to keep to the timetable** it counts as mandatory and commercials give way to it; without, it takes the end of the gap up to the next start time when there's room for it, and on a channel that plays back to back it plays straight after the commercials. The server draws the screen as a picture from the library's artwork when it plays, so it always names what really comes next. Its words are in English for now.
@@ -423,11 +422,7 @@ Everyone on a channel shares one stream, so a mixed channel can't show a Kids pr
 
 ## Logos and title art
 
-A channel's picture is, in order: your own upload (**Upload your own logo**), the logo chosen in the editor, or the logo of the one network or studio it plays. Those two come from the logo service, an optional download you agree to under **Settings → Metadata agents**: see [Where details come from](METADATA.md). With none of those, a library channel wears a logo WittyTV draws for it.
-
-**Drawn logos.** WittyTV draws a logo for each library channel that has none, matched to what it plays: a genre, a decade, a network, a studio, a collection, a show marathon, films, Saturday mornings, discs and scenes, a library or a followed station, 40 kinds in all. Each is an emblem (a frame with a picture for its kind inside: a ghost or a bat for horror, a ringed planet for science fiction, the decade's own figures for an era) and, unless you turn it off, the channel's name in WittyTV's own lettering. They're one colour on a transparent background, white on dark screens and dark on light ones, like the logos the logo service gives. A channel keeps its design through restarts and a change of name, and channels next to each other always get different frames, pictures and lettering. Every kind has over a thousand designs: see [the contact sheet](images/wittytv-made-logos.svg). All of them are drawn by code from plain shapes; none copies a real network's mark. Turn the name off under **Settings → Library channels & WittyTV → Options → Channel name on drawn logos**. With **Channel name under the logo** on, drawn logos are the emblem alone, with the name under them like every other logo, so it isn't shown twice. A logo you upload or choose always comes first, and **No logo** in the editor means none at all.
-
-No logo files come with the server.
+A channel's picture is, in order: your own upload (**Upload your own logo**), the logo chosen in the editor, or the logo of the one network or studio it plays. Those two come from the logo service, an optional download you agree to under **Settings → Metadata agents**: see [Where details come from](METADATA.md). With no logo, a channel shows its name as a clean text mark. No logos come with the server.
 
 **Tuner and playlist channels** wear, in order: what you chose for that channel, the logo its channel list names, or a match on its name. A match takes off what isn't part of the name, such as `HD`, `(US)` or `UK |`, and only a name that's exactly right takes a logo by itself. A name that could only ever match the wrong thing, such as a number or a word like `Movies`, isn't looked up, and the first 500 different names of a channel list are looked up by themselves, one a second, so a list of thousands stays gentle on everyone. All of this waits for the same one agreement, and nothing is looked up before it.
 
@@ -476,7 +471,7 @@ On a new server with WittyTuner, first-time setup has a **Live TV** step that op
 
 The page labels each one **Tested**, **Tried on stand-ins**, **Not yet tried** or **Not built yet**. **Windows digital tuner (BDA)** is listed but not built: use a capture card through DirectShow, or an external backend.
 
-The custom command runs a program on the server, so a web session alone can't set one up. It stays off until the server is started with `WMS_TUNER_COMMANDS=1`.
+The custom command runs a program on the server, so a web session alone can't set one up. The server has no switch for it yet, so it stays off.
 
 On FreeBSD and macOS, WittyTuner's helper program runs without a sandbox.
 

@@ -1,0 +1,4 @@
+web/node_modules/
+disc-maker/target/
+disc-maker/Cargo.lock
+__pycache__/

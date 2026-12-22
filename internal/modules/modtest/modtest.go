@@ -13,10 +13,6 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
-	"github.com/wittywilla/wittymediaserver/internal/cd"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
-	"github.com/wittywilla/wittymediaserver/internal/modules/bdremote"
-	"github.com/wittywilla/wittymediaserver/internal/modules/dvdremote"
 	"github.com/wittywilla/wittymodule/service"
 	"log/slog"
 	"os"
@@ -38,7 +34,7 @@ const EnvCatalog = "WMS_TEST_CATALOG"
 // ServerVersion is the server the modules are told they run on: this one, as
 // cmd/wittymediaserver says (a test there keeps the two the same). An older version here
 // has every module that needs this server refuse to be added, failing each test that uses it.
-const ServerVersion = "0.9.5-alpha"
+const ServerVersion = "0.9.4-alpha"
 
 var (
 	mu      sync.Mutex
@@ -69,10 +65,6 @@ func start(catalog string) (*modules.Manager, error) {
 	manager = modules.New(modules.Config{Dir: dir, Server: ServerVersion, Starter: abs, Keys: []ed25519.PublicKey{ed25519.PublicKey(key)},
 		Log: slog.New(slog.DiscardHandler), WriteFolders: func(string) []string { return []string{os.TempDir()} }})
 	manager.UseServices()
-	cd.Open = modules.CDs{M: manager}.Open
-	dvdsession.SetEngine(dvdremote.Opener{M: manager, Log: slog.New(slog.DiscardHandler)}.Open)
-	dvdsession.SetAnalyzer(dvdremote.Opener{M: manager, Log: slog.New(slog.DiscardHandler)}.Analyze)
-	bdremote.Use(manager)
 	if Wire != nil {
 		Wire(manager)
 	}

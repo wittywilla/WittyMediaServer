@@ -447,13 +447,13 @@ if should_run "$SERVER"; then
   say "$SERVER"
   prepare "$SERVER"
   pin "$SERVER"
-  mkdir -p "$dir/web/dist" && touch "$dir/web/dist/.gitkeep"
+  mkdir -p "$dir/web/dist-app" && touch "$dir/web/dist-app/.gitkeep"
   found=$(cd "$dir" && for goos in linux windows darwin freebsd; do GOOS=$goos go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... 2>/dev/null; done | sort -u | grep "^github.com/$OWNER/" | grep -vE '/(wittymodule|wittydisc|wittymediaserver)$' || true)
   [ -z "$found" ] || die "the server builds with a module, not only WittyModule and core libraries: $found"
   note "built from nothing but WittyModule and core libraries"
   if [ $skip_tests = 0 ]; then
     log=$work/$SERVER.log
-    # The server embeds the built web app, so that comes first.
+    # The server embeds the built web app, so that comes first (its build makes the frame first: web/scripts/frame-wasm.mjs).
     (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) >"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the web app didn't build: $log"; }
     note "the web app builds"
     (cd "$dir" && go build ./... && go vet ./...) >>"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the server didn't build: $log"; }
@@ -465,7 +465,7 @@ if should_run "$SERVER"; then
     fi
   fi
   v=""
-  [ $server_tag = 1 ] && v=$(sed -n 's/^var version = "\(.*\)"/\1/p' "$dir/cmd/wittymediaserver/main.go" | tr -d '\r')
+  [ $server_tag = 1 ] && v=$(sed -n 's/^version = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -n 1 | tr -d '\r')
   if [ -n "$v" ]; then
     # The changelog's entries wait one to a file until they're folded into the version's section,
     # which the release's notes are made from (docs/PUBLISHING.md).

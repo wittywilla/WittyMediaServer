@@ -28,7 +28,7 @@ func (p Product) Name() string {
 }
 
 // Concept is one of the family's designs. OrbitW is the one in use; the others are kept,
-// complete, so the owner can switch with one flag (genicon -concept, or WITTY_BRAND_CONCEPT for
+// complete, so the owner can switch with one flag (witty-icons --concept, or WITTY_BRAND_CONCEPT for
 // scripts/sync-brand.sh).
 type Concept string
 

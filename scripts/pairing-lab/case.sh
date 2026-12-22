@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-# One pairing-lab case: a real server, a real WittyRelay and the phone's connector library, in the
+# One pairing-lab case: a real server, a real WittyRelay and the apps' connection program, in the
 # networks net.sh makes, paired once, by a link (what the QR code holds) or by a code, on the first
 # try. Every step on both sides goes to <out>/<case>/steps.jsonl with its time.
 #
@@ -13,9 +13,9 @@
 #            settled  the server has been up a while (its relay place is held) when the invite is made
 #            restart  the server restarts between the invite (or the code shown) and the claim
 #   only     on|off   "Only paired devices" (devicesOnly)
-#   phone    fresh | upgrade | previous   (labphone/main.go says what each carries)
-#   way      link | code
-# The build folder holds bin/wittymediaserver, bin/wittyrelay and bin/labphone. Exit 0: paired.
+#   phone    fresh | upgrade | previous   (phone.py says what each carries)
+#   way      link | code | paste | retry | newcode | three   (lab.sh says what each is)
+# The build folder holds bin/wittymediaserver, bin/wittymediaserver-connect, bin/wittyrelay and bin/public-relay. Exit 0: paired.
 set -uo pipefail
 BUILD=$(cd "${1:?build folder}" && pwd)
 OUTROOT=${2:?results folder}
@@ -91,7 +91,7 @@ PUBLIC_RELAY=
 if [ "$PL_RELAY_KIND" = public ]; then
   # An ordinary public relay: the server finds it as it would one on the public network (here named in
   # Settings, Remote Access as a relay to use, since this network has no address book to find it in).
-  asuser pl-relay "$BUILD/bin/labphone" -public-relay "/ip4/$PL_RELAY4/udp/4001/quic-v1,/ip4/$PL_RELAY4/tcp/4001" >"$OUT/relay.log" 2>&1 &
+  asuser pl-relay "$BUILD/bin/public-relay" "/ip4/$PL_RELAY4/udp/4001/quic-v1" "/ip4/$PL_RELAY4/tcp/4001" >"$OUT/relay.log" 2>&1 &
   for _ in $(seq 1 75); do grep -q 'relay address' "$OUT/relay.log" 2>/dev/null && break; sleep 0.2; done
   PUBLIC_RELAY=$(grep -m1 -o '/ip4/[^ ]*/udp/4001/quic-v1/p2p/12D3KooW[1-9A-HJ-NP-Za-km-z]*' "$OUT/relay.log")
   [ -n "$PUBLIC_RELAY" ] || die "the public relay didn't start: $(tail -3 "$OUT/relay.log")"
@@ -114,12 +114,12 @@ start_server() {
   local tag=$1 http=$2 ff
   mkdir -p "$OUT/data-$tag"; chown "$RUNAS" "$OUT" "$OUT/data-$tag"
   ff=$(command -v ffmpeg || true)
-  ip netns exec pl-srv sudo -u "$RUNAS" env HOME="$UH" WMS_NO_BROWSER=1 ${PL_IN_DOCKER:+WMS_DOCKER=1} ${ff:+WMS_FFMPEG=$ff} GOLOG_LOG_LEVEL="${GOLOG_LOG_LEVEL:-error,p2p-holepunch=debug,autorelay=debug}" \
-    sh -c 'echo $$ >"$0"; exec "$@"' "$OUT/server-$tag.pid" "$BUILD/bin/wittymediaserver" serve -data "$OUT/data-$tag" \
-    -listen "0.0.0.0:$http" -open-browser=false </dev/null >>"$OUT/server-$tag.log" 2>&1 &
+  ip netns exec pl-srv sudo -u "$RUNAS" env HOME="$UH" ${ff:+WITTY_FFMPEG=$ff} \
+    sh -c 'echo $$ >"$0"; exec "$@"' "$OUT/server-$tag.pid" "$BUILD/bin/wittymediaserver" serve --data "$OUT/data-$tag" \
+    --listen "0.0.0.0:$http" --open-browser=false --log "${PL_SERVER_LOG:-info}" </dev/null >>"$OUT/server-$tag.log" 2>&1 &
   local i
   for i in $(seq 1 120); do
-    ip netns exec pl-srv curl -fsS -m 2 "http://127.0.0.1:$http/api/health" >/dev/null 2>&1 && return 0
+    ip netns exec pl-srv curl -fsS -m 2 "http://127.0.0.1:$http/api/v2/health" >/dev/null 2>&1 && return 0
     sleep 0.5
   done
   return 1
@@ -132,48 +132,40 @@ stop_server() { # by its own PID, never by name
   kill -9 "$p" 2>/dev/null
   rm -f "$f"
 }
-# api <tag> <method> <path> [json]
+# api <tag> <method> <path> [json]: a request to /api/v2<path>
 api() {
   local port=$PL_HTTP tokvar=TOK_$1 where=pl-srv base
   [ "$1" = b ] && port=$PL_HTTP_B
   base=http://127.0.0.1:$port
   # A server in a container is used the way its owner uses it: from a computer at home, at the host's
-  # published address (what Connect a device takes the home network's address from).
+  # published address.
   if [ "$1" = a ] && [ -n "${PL_HOME_URL:-}" ]; then where=pl-rs; base=$PL_HOME_URL; fi
   ip netns exec "$where" curl -sS -m 60 -X "$2" -H "Authorization: Bearer ${!tokvar:-}" -H 'Content-Type: application/json' \
-    ${4:+--data "$4"} "$base$3"
+    ${4:+--data "$4"} "$base/api/v2$3"
 }
 PW=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')x9
 # setup_server <tag> <p2p port>: an administrator, then peer to peer on as the owner would set it.
 setup_server() {
-  local tag=$1 p2p=$2 code tok only=true dht=false relays='[]' relayon=true
+  local tag=$1 p2p=$2 code tok only=true dht=false relays='[]' static='[]'
   for _ in $(seq 1 60); do [ -s "$OUT/data-$tag/setup-code.txt" ] && break; sleep 0.5; done
   code=$(tr -d '\r\n ' <"$OUT/data-$tag/setup-code.txt" 2>/dev/null)
-  tok=$(api "$tag" POST /api/setup "{\"name\":\"owner\",\"password\":\"$PW\",\"setupCode\":\"$code\",\"acknowledgedLegal\":true}" | jget "d['token']")
+  tok=$(api "$tag" POST /setup/account "{\"name\":\"owner\",\"password\":\"$PW\",\"device\":\"Pairing lab\",\"setupCode\":\"$code\"}" | jget "d['token']")
   [ -n "$tok" ] || return 1
   printf -v "TOK_$tag" '%s' "$tok"
-  api "$tag" POST /api/setup/complete '{}' >/dev/null
+  api "$tag" POST /setup/finish >/dev/null # until then no device is let in
   [ "$ONLY" = off ] && only=false
   [ "$WAY" = code ] && dht=true
   [ -n "$RELAY" ] && relays="[{\"addr\":\"$RELAY\",\"key\":\"$KEY\"}]"
-  local static='[]'
-  if [ -n "$PUBLIC_RELAY" ]; then
-    # Nothing here has the public address book, which is what introduces a server to the public network's
-    # nodes. Naming the public relay as an own relay too stands in for it (as scripts/smoke/remote.sh does):
-    # the server dials it, its registration fails, and from then on that node tells the server it can't be
-    # reached (AutoNAT) and the server holds a place on it like on any public node.
-    static="[\"$PUBLIC_RELAY\"]"
-    relays="[{\"addr\":\"$PUBLIC_RELAY\",\"key\":\"stand-in-for-the-address-book\"}]"
-  fi
-  local body="{\"accept\":true,\"enabled\":true,\"port\":$p2p,\"devicesOnly\":$only,\"layers\":{\"dht\":$dht,\"relay\":$relayon,\"holePunch\":true,\"portMap\":false,\"ipv6\":true},\"ownRelays\":$relays,\"staticRelays\":$static}"
-  api "$tag" PUT /api/p2p/settings "$body" >"$OUT/p2p-settings-$tag.json"
+  [ -n "$PUBLIC_RELAY" ] && static="[\"$PUBLIC_RELAY\"]"
+  local body="{\"accept\":true,\"enabled\":true,\"port\":$p2p,\"devicesOnly\":$only,\"layers\":{\"dht\":$dht,\"relay\":true,\"holePunch\":true,\"portMap\":false,\"ipv6\":true},\"ownRelays\":$relays,\"staticRelays\":$static}"
+  api "$tag" PUT /p2p/settings "$body" >"$OUT/p2p-settings-$tag.json"
   python3 -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and 'settings' in d else 1)" "$OUT/p2p-settings-$tag.json"
 }
 # wait_p2p <tag> <relayed:yes|no> <seconds>: until peer to peer answers (and, for yes, a place on the relay).
 wait_p2p() {
   local i
   for i in $(seq 1 $(($3 * 2))); do
-    api "$1" GET /api/p2p >"$OUT/p2p-$1.json" 2>/dev/null
+    api "$1" GET /p2p >"$OUT/p2p-$1.json" 2>/dev/null
     if grep -q '"serverId"' "$OUT/p2p-$1.json"; then
       [ "$2" = no ] && return 0
       grep -q 'p2p-circuit' "$OUT/p2p-$1.json" && return 0
@@ -182,39 +174,33 @@ wait_p2p() {
   done
   return 1
 }
-# make_invite <tag> [plain]: prints the link the QR code holds (plain: the link to paste instead). As the owner does it: Settings, Remote Access, Connect a
-# device (POST /api/connect/offer: a code and a link together), the QR code's link; the plain invite (POST
-# /api/p2p/invite) on a server without Connect a device.
+# make_invite <tag>: prints the link the QR code holds, made as the owner does it: Settings, Remote Access, Invite a
+# device.
 make_invite() {
-  api "$1" POST /api/connect/offer "{\"password\":\"$PW\"}" >"$OUT/invite-$1.json"
-  local l
-  if [ "${2:-qr}" = plain ]; then l=$(jget "d.get('link') or ''" <"$OUT/invite-$1.json")
-  else l=$(jget "d.get('qrLink') or d.get('link') or ''" <"$OUT/invite-$1.json"); fi
-  if [ -z "$l" ]; then
-    api "$1" POST /api/p2p/invite "{\"name\":\"Lab phone\",\"password\":\"$PW\"}" >"$OUT/invite-$1.json"
-    l=$(jget "d.get('link') or ''" <"$OUT/invite-$1.json")
-  fi
-  echo "$l"
+  api "$1" POST /p2p/invite "{\"password\":\"$PW\"}" >"$OUT/invite-$1.json"
+  jget "d.get('link') or ''" <"$OUT/invite-$1.json"
 }
-redact_link() { sed 's/s=[^&"]*/s=…/' <<<"$1"; }
 
-# The server's side, every second while the case runs: what /api/p2p and the device list say, when it changes.
+# The server's side, every second while the case runs: what /api/v2/p2p and the device list say, when it changes.
 poll_server() {
   local last="" now
   while sleep 1; do
-    now=$( { api a GET /api/p2p; echo; api a GET '/api/p2p/devices?all=1'; } 2>/dev/null | python3 -c '
+    now=$( { api a GET /p2p; echo; api a GET /p2p/status; echo; api a GET '/p2p/devices?all=true'; } 2>/dev/null | python3 -c '
 import json, sys
 parts = [l for l in sys.stdin.read().splitlines() if l.strip()]
 out = {}
 try:
     p = json.loads(parts[0]); a = p.get("addrs") or []
     out["addrs"] = len(a); out["relayed"] = any("p2p-circuit" in x for x in a)
-    for k in ("enabled", "devicesOnly", "reachability", "relays", "connections", "peers"):
-        if k in p: out[k] = p[k]
+    for k in ("enabled", "devicesOnly"): out[k] = p.get(k)
 except Exception as e: out["p2p"] = "unreadable"
 try:
-    d = json.loads(parts[1]); d = d if isinstance(d, list) else d.get("devices", [])
-    out["devices"] = [{"name": x.get("name"), "how": x.get("how"), "lastSeen": x.get("lastSeen"), "lastPath": x.get("lastPath")} for x in d]
+    n = json.loads(parts[1]).get("node") or {}
+    out.update({k: n.get(k) for k in ("reachability", "relays", "connected")})
+except Exception: out["node"] = "unreadable"
+try:
+    d = json.loads(parts[2])["devices"]
+    out["devices"] = [{k: x.get(k) for k in ("name", "how", "lastPath", "connected", "pending", "why")} for x in d]
 except Exception: out["devices"] = "unreadable"
 print(json.dumps(out, sort_keys=True))' 2>/dev/null)
     [ -n "$now" ] && [ "$now" != "$last" ] && { sstep server-state true "$now"; last=$now; }
@@ -223,7 +209,7 @@ print(json.dumps(out, sort_keys=True))' 2>/dev/null)
 
 # ---------------------------------------------------------------- the phone's state before pairing
 PHONE=$OUT/phone; mkdir -p "$PHONE"; chown "$RUNAS" "$PHONE"
-phone() { asuser pl-cli env GOLOG_LOG_LEVEL="${PL_PHONE_GOLOG:-error}" "$BUILD/bin/labphone" -t0 "$T0" -order "${PL_ORDER:-0.6.3}" -keep "${PL_KEEP:-app}" -steps "$STEPS" -statedir "$PHONE" "$@"; }
+phone() { asuser pl-cli python3 "$HERE/phone.py" --connect "$BUILD/bin/wittymediaserver-connect" --t0 "$T0" --steps "$STEPS" --statedir "$PHONE" "$@"; }
 
 # PL_PHONE=emulator: the real app instead (PL_APK, and PL_OLD_APK for an upgrade), on an emulator started
 # inside the phone's namespace (AVD PL_AVD, console port PL_EMU_PORT), so its traffic crosses the phone's router.
@@ -265,10 +251,9 @@ if [ "$CSTATE" = previous ]; then
   start_server b "$PL_HTTP_B" || die "server B didn't start"
   setup_server b "$PL_P2P_B" || die "server B: settings refused: $(cat "$OUT/p2p-settings-b.json")"
   wait_p2p b "$([ -n "$RELAY$PUBLIC_RELAY" ] && echo yes || echo no)" 90 || die "server B: no peer to peer"
-  LB=$(make_invite b plain); [ -n "$LB" ] || die "server B: no invite"
+  LB=$(make_invite b); [ -n "$LB" ] || die "server B: no invite"
   T_PREP=$(date +%s%3N)
-  # The order that gets through a relay: this is only the setting-up, not what is tested.
-  if asuser pl-cli "$BUILD/bin/labphone" -order enrol-first -mode link -link "$LB" -state fresh -statedir "$PHONE" -steps "$OUT/prep-steps.jsonl" -name "Lab phone" \
+  if phone --link "$LB" --steps "$OUT/prep-steps.jsonl" \
     >"$OUT/prep-phone.log" 2>&1; then
     SIDE=prep sstep prep-paired-with-other true "{\"ms\":$(($(date +%s%3N) - T_PREP))}"
   else
@@ -300,7 +285,7 @@ if [ -n "$EMU" ]; then
     for _ in $(seq 1 300); do [ -f "$OUT/at-home.done" ] || ! kill -0 "$EMUPID" 2>/dev/null && break; sleep 1; done
     [ -f "$OUT/at-home.done" ] || { wait "$EMUPID"; die "the older app couldn't sign in at home: $(tail -3 "$OUT/phone.log")"; }
     nsx pl-cli ip link del eth1
-    SIDE=prep sstep unplugged-from-home true "$(api a GET '/api/p2p/devices?all=1' | head -c 600 | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
+    SIDE=prep sstep unplugged-from-home true "$(api a GET '/p2p/devices?all=true' | head -c 600 | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
     touch "$OUT/away.done"
   fi
 fi
@@ -316,18 +301,17 @@ else
   [ -z "$RELAY$PUBLIC_RELAY" ] && sleep 5
 fi
 SID=$(jget "d['serverId']" <"$OUT/p2p-a.json")
-# What Connect a device says about connections from away (and, in a container, which port to publish).
-sstep connect-status true "$(api a GET /api/connect | python3 -c 'import json,sys
-try: d = json.load(sys.stdin)
+# What the server says about connections from away.
+sstep connect-status true "$(api a GET /p2p/status | python3 -c 'import json,sys
+try: d = json.load(sys.stdin).get("verdict") or {}
 except Exception: d = {}
-print(json.dumps({k: d.get(k) for k in ("away", "words", "hint", "detail") if d.get(k)}))' 2>/dev/null || echo null)"
+print(json.dumps({k: d.get(k) for k in ("state", "title", "detail", "todo") if d.get(k)}))' 2>/dev/null || echo null)"
 POLLER_START
 
 if [ "$CSTATE" = upgrade ] && [ -z "$EMU" ]; then
   # An older app's leftovers: its key, the local port it used, and addresses this server had
   # before it restarted on other ports.
-  # The key is made the way the older app made it (the same library call).
-  K=$(asuser pl-cli "$BUILD/bin/labphone" -newkey 2>/dev/null)
+  K=$("$BUILD/bin/wittymediaserver-connect" keygen | jget "d['key']")
   [ -n "$K" ] || die "no key for the upgrade leftovers"
   python3 - "$PHONE/phone.json" "$SID" "$PL_SRV_IP" "$K" <<'EOF'
 import json, sys
@@ -345,8 +329,8 @@ restart_server() {
   sstep server-stopped true null
   start_server a "$PL_HTTP" || die "the server didn't start again"
   # Signed in before the restart: the same sign-in, if it survived; else signing in again.
-  if ! api a GET /api/p2p | grep -q serverId; then
-    TOK_a=$(api a POST /api/login "{\"name\":\"owner\",\"password\":\"$PW\"}" | jget "d['token']")
+  if ! api a GET /p2p | grep -q serverId; then
+    TOK_a=$(api a POST /sessions "{\"name\":\"owner\",\"password\":\"$PW\",\"device\":\"Pairing lab\"}" | jget "d['token']")
   fi
   wait_p2p a no 60
   sstep server-restarted true "{\"ms\":$(($(date +%s%3N) - t)),\"pid\":$(cat "$OUT/server-a.pid")}"
@@ -357,30 +341,28 @@ link_step() { # link_step <step> <link>: what a link offers the phone
   sstep "$1" true "$(python3 -c '
 import json, sys, urllib.parse as u
 l = sys.argv[1]; q = u.parse_qs(u.urlparse(l).query); a = q.get("a", [])
-print(json.dumps({"addrs": a, "relayed": any("p2p-circuit" in x for x in a), "home": q.get("h", [""])[0], "bytes": len(l), "link": l.split("?")[0]}))' "$2")"
+print(json.dumps({"addrs": a, "relayed": any("p2p-circuit" in x for x in a), "bytes": len(l), "link": l.split("?")[0]}))' "$2")"
 }
 case "$WAY" in
-  # link: Connect a device's QR code, scanned. paste: its link, pasted. retry: the QR code, and if that fails,
-  # a new one scanned within 30 s. newcode: a QR code shown, then Connect a device opened again (a new code),
-  # and the first QR code scanned.
+  # link: the invite's QR code, scanned. paste: the same link, pasted. retry: the QR code, and if that fails, a new one
+  # scanned within 30 s. newcode: a QR code shown, then another made, and the first one scanned.
   link | paste | retry | newcode | three) LINKWAY=yes ;;
   *) LINKWAY= ;;
 esac
 if [ -n "$LINKWAY" ]; then
-  kind=${PL_LINK:-qr}; [ "$WAY" = paste ] && kind=plain
-  LINK=$(make_invite a "$kind")
+  LINK=$(make_invite a)
   [ -n "$LINK" ] || die "no invite: $(cat "$OUT/invite-a.json")"
   link_step invite-made "$LINK"
   if [ "$WAY" = three ]; then
-    # Three invites within 30 s (a person pressing Connect a device again and again), the last one scanned.
-    for _ in 1 2; do sleep 3; LINK=$(make_invite a "$kind"); done
+    # Three invites within 30 s (a person pressing Invite a device again and again), the last one scanned.
+    for _ in 1 2; do sleep 3; LINK=$(make_invite a); done
     link_step third-invite-made "$LINK"
   fi
   if [ "$WAY" = newcode ]; then
     cp "$OUT/invite-a.json" "$OUT/invite-a-first.json"
     sleep 2
-    make_invite a "$kind" >/dev/null
-    sstep new-code-made "$(grep -q '"code"' "$OUT/invite-a.json" && echo true || echo false)" "$(jstr "$(head -c 200 "$OUT/invite-a.json" | sed 's/s=[^&"]*/s=…/g')")"
+    make_invite a >/dev/null
+    sstep new-code-made "$(grep -q '"link"' "$OUT/invite-a.json" && echo true || echo false)" "$(jstr "$(head -c 200 "$OUT/invite-a.json" | sed 's/s=[^&"]*/s=…/g')")"
   fi
   [ "$SSTATE" = restart ] && restart_server
   if [ -n "$EMU" ]; then
@@ -388,14 +370,14 @@ if [ -n "$LINKWAY" ]; then
     wait "$EMUPID" || RC=1
   else
     retry=()
-    [ "$WAY" = retry ] && retry=(-retry "$PHONE/retry-link.txt")
-    phone -mode link -link "$LINK" -state "$CSTATE" "${retry[@]}" >"$OUT/phone.log" 2>&1 &
+    [ "$WAY" = retry ] && retry=(--retry "$PHONE/retry-link.txt")
+    phone --link "$LINK" --state "$CSTATE" "${retry[@]}" >"$OUT/phone.log" 2>&1 &
     PPID_=$!
     if [ "$WAY" = retry ]; then
       # The second QR code, made when the phone asks for it.
       while kill -0 "$PPID_" 2>/dev/null; do
         if [ -f "$PHONE/retry-link.txt.ask" ]; then
-          L2=$(make_invite a "$kind"); link_step retry-invite-made "$L2"
+          L2=$(make_invite a); link_step retry-invite-made "$L2"
           echo "$L2" >"$PHONE/retry-link.txt.tmp"; chown "$RUNAS" "$PHONE/retry-link.txt.tmp"; mv "$PHONE/retry-link.txt.tmp" "$PHONE/retry-link.txt"
           break
         fi
@@ -404,29 +386,28 @@ if [ -n "$LINKWAY" ]; then
     fi
     wait "$PPID_" || RC=1
   fi
-elif [ -n "${PL_PHONE_HOME:-}" ] && [ -z "$EMU" ] && [ "${PL_ORDER:-0.6.3}" != 0.6.2 ]; then
-  # At home, from 0.6.3 on: the code Connect a device shows, typed into the phone (Enter a code), and
-  # answered through the web port.
-  make_invite a >/dev/null
+elif [ -n "${PL_PHONE_HOME:-}" ] && [ -z "$EMU" ]; then
+  # At home: a code made on the server, typed into the phone, and answered through the web port.
+  api a POST /pairings/invites '{}' >"$OUT/invite-a.json"
   CODE=$(jget "d.get('code') or ''" <"$OUT/invite-a.json")
-  [ -n "$CODE" ] || die "Connect a device gave no code: $(head -c 300 "$OUT/invite-a.json")"
+  [ -n "$CODE" ] || die "the server gave no code: $(head -c 300 "$OUT/invite-a.json")"
   sstep code-shown true null
   [ "$SSTATE" = restart ] && restart_server
-  phone -mode webcode -home "$PL_PHONE_HOME" -code "$CODE" -state "$CSTATE" >"$OUT/phone.log" 2>&1 || RC=1
+  phone --mode webcode --home "$PL_PHONE_HOME" --code "$CODE" --state "$CSTATE" >"$OUT/phone.log" 2>&1 || RC=1
 else
   # Away: the phone shows a code (Join your server from away) and the owner types it into the server.
   CODEF=$OUT/phone/code.txt
   if [ -n "$EMU" ]; then
     PPID_=$EMUPID
   else
-    phone -mode code -state "$CSTATE" -codefile "$CODEF" >"$OUT/phone.log" 2>&1 &
+    phone --mode code --state "$CSTATE" --codefile "$CODEF" >"$OUT/phone.log" 2>&1 &
     PPID_=$!
   fi
   for _ in $(seq 1 240); do [ -s "$CODEF" ] && break; sleep 0.5; done
   [ -s "$CODEF" ] || die "the phone showed no code"
   [ "$SSTATE" = restart ] && restart_server
-  ans=$(api a POST /api/p2p/join "{\"code\":\"$(cat "$CODEF")\",\"password\":\"$PW\"}")
-  sstep code-typed "$(grep -q '"error"' <<<"$ans" && echo false || echo true)" "$(jstr "$(head -c 300 <<<"$ans")")"
+  ans=$(api a POST /p2p/join "{\"code\":\"$(cat "$CODEF")\",\"password\":\"$PW\"}")
+  sstep code-typed "$(grep -q '"expiresInSec"' <<<"$ans" && echo true || echo false)" "$(jstr "$(head -c 300 <<<"$ans")")"
   wait "$PPID_" || RC=1
 fi
 sleep 2 # one more look at the server's side

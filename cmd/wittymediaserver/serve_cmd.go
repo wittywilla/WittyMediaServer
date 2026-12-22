@@ -25,33 +25,25 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/backup"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
-	"github.com/wittywilla/wittymediaserver/internal/cd"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/datahome"
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/desktop"
 	"github.com/wittywilla/wittymediaserver/internal/discovery"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/instance"
 	"github.com/wittywilla/wittymediaserver/internal/layout"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/internal/modules/bdremote"
-	"github.com/wittywilla/wittymediaserver/internal/modules/dvdremote"
 	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
 	"github.com/wittywilla/wittymediaserver/internal/pace"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
 	"github.com/wittywilla/wittymediaserver/internal/reset"
 	"github.com/wittywilla/wittymediaserver/internal/server"
 	"github.com/wittywilla/wittymediaserver/internal/sysinfo"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	builtinthemes "github.com/wittywilla/wittymediaserver/themes"
 	"github.com/wittywilla/wittymediaserver/web"
 )
 
@@ -289,19 +281,6 @@ func cmdServe(args []string) int {
 		log.Info("this is a small machine, so the server holds itself back", "cat", "server", "class", t.Class.String(), "cores", t.Cores, "memoryMB", t.MemoryMB,
 			"goMemoryLimitMB", t.MemoryLimit>>20, "gcPercent", t.GCPercent, "probesAtOnce", pace.Slots(pace.Probes), "thumbnailsAtOnce", pace.Slots(pace.Thumbs))
 	}
-	dvdMgr := dvdsession.NewManager(hlsMgr, tools, cfg.CacheDir, "/api", log)
-	bdMgr := bdsession.NewManager(hlsMgr, tools, cfg.CacheDir, "/api", log)
-	bdMgr.BDJ = func() (bool, string) {
-		return database.GetSetting(context.Background(), "bdjEnabled", "0") == "1", cfg.JavaPath
-	}
-	if old := database.GetSetting(context.Background(), "javaPath", ""); old != "" && cfg.JavaPath == "" {
-		log.Warn("The Java location saved in Settings is no longer used: a web account can't choose what the server runs. If Java isn't found by itself, name it in the config file (javaPath) or with WMS_JAVA.", "cat", "discs")
-	}
-
-	themeMgr := &themes.Manager{Dir: filepath.Join(cfg.DataDir, "themes"), Log: log.With("cat", "sdui")}
-	if err := themeMgr.Install(builtinthemes.Builtin); err != nil {
-		log.Warn("themes", "err", err)
-	}
 
 	// Updates: remove what the last update set aside, and get ready to
 	// install the next one. Nothing in the data folders is ever replaced.
@@ -326,19 +305,12 @@ func cmdServe(args []string) int {
 	// Modules: which version of each to use. Nothing here goes online; only Run does,
 	// and only while the settings allow it.
 	modules.ProtectServer()
-	// The server isn't made yet; a helper started before it is gets no settings.
+	// The server isn't made yet.
 	var settingsFrom atomic.Pointer[server.Server]
 	modMgr := modules.New(modules.Config{
-		UIChecks: server.UIChecks(),
-		// What a module of API 6 may add to this server (module_routes.go).
+		// What a module of API 5 may add to this server (module_routes.go).
 		IntegrationCheck: server.IntegrationCheck,
-		SettingsEnv: func(id string) []string {
-			if s := settingsFrom.Load(); s != nil {
-				return s.ModuleSettingsEnv(id)
-			}
-			return nil
-		},
-		Dir: filepath.Join(cfg.DataDir, "modules"), Server: version, Builtins: modules.ServerManifests(), Known: true, CatalogURL: update.ModuleCatalog(), Starter: layout.Current().Modules(),
+		Dir:              filepath.Join(cfg.DataDir, "modules"), Server: version, Builtins: modules.ServerManifests(), Known: true, CatalogURL: update.ModuleCatalog(), Starter: layout.Current().Modules(),
 		Transport: logging.Calls(library.SafeClient.Transport, "modules", "modules"), Log: log, Launcher: modulesLauncher(), LogEnv: logs.ModuleEnv,
 		CheckEnabled: func() bool {
 			ctx := context.Background()
@@ -364,13 +336,7 @@ func cmdServe(args []string) int {
 	defer modMgr.Close()
 	modStores := modules.NewStores(modules.StoresConfig{Manager: modMgr, Dir: filepath.Join(cfg.DataDir, "modules"), Transport: logging.Calls(library.SafeClient.Transport, "modules", "module store"), Log: log, CheckEnabled: modMgr.CheckEnabled})
 	library.SetPhotoEngine(photoengine.PhotoEngine{M: modMgr})
-	livetv.SetDirectory(livetv.RemoteDirectory{R: modules.Tuners{M: modMgr}, CheckInput: modules.CheckInput})
-	cd.Open = modules.CDs{M: modMgr}.Open
-	library.EngineThere = modMgr.Installed
 	modMgr.UseServices()
-	dvdsession.SetEngine(dvdremote.Opener{M: modMgr, Log: log}.Open)
-	dvdsession.SetAnalyzer(dvdremote.Opener{M: modMgr, Log: log}.Analyze)
-	bdremote.Use(modMgr)
 
 	webFS := web.Dist()
 	if cfg.Dev {
@@ -378,15 +344,15 @@ func cmdServe(args []string) int {
 	}
 	srv := &server.Server{
 		Cfg: cfg, DB: database, Log: log, Tools: tools, Store: store, Scanner: scanner,
-		Auth: &auth.Service{DB: database}, HLS: hlsMgr, DVD: dvdMgr, BD: bdMgr, Themes: themeMgr, Web: webFS, Version: version, Logs: logs,
+		Auth: &auth.Service{DB: database}, HLS: hlsMgr, Web: webFS, Version: version, Logs: logs,
 		Update: updater, Modules: modMgr, ModuleStores: modStores, Crashes: guard, Restart: updater.Restart,
 		Instance: lock.ID(),
 	}
 	settingsFrom.Store(srv)
-	// Where modules of API 6 ask this server for what only it has (internal/server/host_api.go):
+	// Where modules of API 5 ask this server for what only it has (internal/server/host_api.go):
 	// before anything can start a module's service, so every one is told where it is.
 	if err := srv.StartHostAPI(); err != nil {
-		log.Warn("the host API for modules could not start: modules of API 6 can't reach this server", "cat", "modules", "err", err)
+		log.Warn("the host API for modules could not start: modules of API 5 can't reach this server", "cat", "modules", "err", err)
 	}
 	if restoreDone != nil {
 		if restoreDone.OK {
@@ -452,25 +418,6 @@ func cmdServe(args []string) int {
 			log.Info("open the setup page in your browser", "url", listenURL(cfg.Listen))
 		}
 	}
-
-	// Check podcast feeds for new episodes.
-	logging.Loop("podcast refresh", func() {
-		time.Sleep(time.Minute)
-		for {
-			scanner.RefreshPodcasts(pace.Background(context.Background()))
-			time.Sleep(2 * time.Hour)
-		}
-	}, "cat", "library")
-
-	// Radio: details from the directory, and station checks if turned on. Each step
-	// has its own limits, and does nothing for a server with no stations.
-	go func() {
-		time.Sleep(10 * time.Minute)
-		for {
-			scanner.RefreshRadio(pace.Background(context.Background()))
-			time.Sleep(6 * time.Hour)
-		}
-	}()
 
 	// Rescan libraries periodically.
 	logging.Loop("periodic library scan", func() {
@@ -581,9 +528,6 @@ func cmdServe(args []string) int {
 		scanner.Stopping()     // a scan cut short now carries on at the next start
 		hlsMgr.StopAllLive()
 		hlsMgr.StopAll()
-		if srv.TV != nil {
-			srv.TV.Close()
-		}
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.StopRemote(sctx)
@@ -678,15 +622,13 @@ func parseLevelName(v string) (slog.Level, bool) {
 	return lv, true
 }
 
-// scanFor scans the libraries that have been waiting for a module: discs and games stay listed
+// scanFor scans the libraries that have been waiting for a module: games stay listed
 // without theirs, with nothing known about what's in them.
 func scanFor(ctx context.Context, store *library.Store, scanner *library.Scanner, id string, log *slog.Logger) {
 	var kinds map[string]bool
 	switch id {
 	case "wittyplay":
 		kinds = map[string]bool{"games": true}
-	case "wittydvd", "wittybluray", "wittycd":
-		kinds = map[string]bool{"discs": true, "movies": true, "shows": true}
 	default:
 		return
 	}

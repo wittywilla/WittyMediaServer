@@ -1,0 +1,67 @@
+[package]
+name = "wms-server"
+description = "WittyMediaServer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wms-media.workspace = true
+axum.workspace = true
+clap.workspace = true
+jiff.workspace = true
+rpassword.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+wms-backup.workspace = true
+wms-config.workspace = true
+wms-core.workspace = true
+wms-library.workspace = true
+wms-pictures.workspace = true
+wms-scan.workspace = true
+wms-lyrics.workspace = true
+wms-modules.workspace = true
+wms-notify.workspace = true
+wms-share.workspace = true
+wms-play.workspace = true
+wms-db.workspace = true
+wms-p2p.workspace = true
+wms-diag.workspace = true
+wms-http.workspace = true
+wms-instance.workspace = true
+wms-karaoke.workspace = true
+wms-log.workspace = true
+wms-remote.workspace = true
+wittymediaserver-tray.workspace = true
+wms-together.workspace = true
+wms-update.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mimalloc.workspace = true
+
+[target."cfg(windows)".dependencies]
+windows-service = "0.8.1"
+
+[[bin]]
+name = "wittymediaserver"
+path = "src/main.rs"
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true
+witty.workspace = true
+witty-api.workspace = true
+witty-engine.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

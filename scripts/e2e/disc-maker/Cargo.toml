@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Writes the synthetic discs (no picture or sound in them) for the end-to-end disc scenarios: a DVD's VIDEO_TS folder
+# from WittyDVD's own test kit (e2e-disc-maker), and a Blu-ray's BDMV folder from WittyBluray's synth builders
+# (e2e-bluray-maker), each at the commit scripts/e2e/modules.json pins for that module (build-modules.py --bump keeps
+# them together). Its own workspace: not part of the server's.
+[package]
+name = "e2e-disc-maker"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+witty-dvd = { git = "https://github.com/wittywilla/WittyDVD", rev = "ba641604537a7abcd8826a3c3d233c84fab05ce7", features = ["testkit"] }
+witty-bluray = { git = "https://github.com/wittywilla/WittyBluray", rev = "f9515b15b8d91480e9c30556b8342a7167ed8758", features = ["synth"] }
+
+[workspace]

@@ -73,7 +73,7 @@ wittymediaserver doctor --fix   # fixes what it can
 |---|---|
 | **A title is named strangely** | Rename the file to `Title (Year).ext`, or press **Edit** on its page |
 | **A title has the wrong details** | Press **Edit** on its page and use **Search and match**, or go through **Fix matches** on the library's page. See [Metadata](METADATA.md) |
-| **Lots of titles have wrong details, or an NFO is broken** | **Settings → Repair → Metadata files** lets you fix them in a text editor, with what would change shown first, and problems named by file and line. With the server stopped, `wittymediaserver metadata check` does the same. See [The metadata folder](METADATA-FOLDER.md) |
+| **Lots of titles have wrong details, or an NFO is broken** | **Settings → Repair → Metadata files** lets you fix them in a text editor, with what would change shown first, and problems named by file and line. See [The metadata folder](METADATA-FOLDER.md) |
 | **Posters are missing** | Add a free TMDB key, or a custom agent, under **Settings → Metadata agents**, then press **Refresh** on the title |
 
 ## Playing video
@@ -82,9 +82,9 @@ Start with [If it won't play](PLAYING.md#if-it-wont-play) for anything to do wit
 
 | What you're seeing | What to do |
 |---|---|
-| **"ffmpeg not found"** | Keep the program's `bin` folder as it was installed, install FFmpeg on your `PATH`, or set `WMS_FFMPEG`. **Settings → About** shows which one is in use |
+| **"ffmpeg not found"** | Keep the program's `bin` folder as it was installed, install FFmpeg on your `PATH`, or set [`WITTY_FFMPEG`](CONFIG.md#what-you-can-set). **Settings → About** shows which one is in use |
 | **Video stalls, or has no sound, in one browser** | Some Linux builds of Chromium can't play AAC. Set **Settings → Live transcoding → Sound format while converting** to MP3 |
-| **"this server is busy with other streams"** | As many videos are converting as `maxTranscodes` allows, all with someone watching. Raise it in the [config file](CONFIG.md) if the machine can take it |
+| **"this server is busy with other streams"** | As many videos are converting as the server allows, all with someone watching. Wait for one to finish. The `max-transcodes` setting [isn't used yet](CONFIG.md#what-you-can-set) |
 | **Video stalls, or a folder or drive misbehaves** | **Settings → WittyDiagnoser → Storage** checks free space, permissions, read speed and known trouble. See [WittyDiagnoser](DIAGNOSER.md) |
 
 ## Discs
@@ -118,13 +118,13 @@ Start with [If it won't play](PLAYING.md#if-it-wont-play) for anything to do wit
 
 | What you're seeing | What to do |
 |---|---|
-| **The server won't start** | Run `wittymediaserver doctor` on that computer. It works when nothing else does, and says why: a damaged database, a mistake in `wms.json`, FFmpeg missing, the port taken. `wittymediaserver doctor --fix` repairs what can be repaired |
+| **The server won't start** | Run `wittymediaserver doctor` on that computer. It works when nothing else does, and says why: a damaged database, a mistake in `config.toml`, FFmpeg missing, the port taken. `wittymediaserver doctor --fix` repairs what can be repaired |
 | **"WittyMediaServer is already running"** | It is: a second start of the same data folder doesn't start a second server on it. **Open WittyMediaServer** opens the one that's running. **Start another server…** starts a separate one, with a data folder and port of its own (its own libraries, accounts and settings), never the same folder: two servers on one database would damage it |
 | **`wittymediaserver` says it's already running and exits with code 3** | A start without a desktop (a service, Docker, a terminal, a script) prints where the running server is and exits with code 3, instead of asking. The service files don't restart on that code. If it says the server is starting or not answering, wait a moment and try again; if it never answers, end it (Task Manager, `kill`) and start again. A server that crashed or was ended leaves nothing behind that blocks the next start |
-| **The server says port 9797 is in use** | It names what has it: another WittyMediaServer with a data folder of its own (the installed service, or a second server), or another program. Stop that, or give the server another port in **Settings → Network**, or with `port` in [settings.ini](CONFIG.md#the-port) beside the program. The message suggests a free one |
-| **Nothing opens after changing the port** | Open the new address, `http://<this computer>:<new port>`: bookmarks still have the old one. Still nothing? A firewall of your own, other than Windows' rule from the installer, needs the new port. To go back, set `port = 9797` in [settings.ini](CONFIG.md#the-port) and restart the server. `wittymediaserver config port` says which file it reads |
-| **Settings → Network says the port is set somewhere else** | `-listen`, `WMS_LISTEN` or `listen` in `wms.json` win over Settings, and the page says which and where. Remove it to choose the port in Settings. In Docker, change the published port in `docker-compose.yml` instead |
-| **A line of settings.ini was skipped** | The page and the log name the file and line. A port is a number from 1 to 65535, written `port = 8096`. Everything else on that line after `#` is a note |
+| **The server says it can't answer on port 9797** | Something else is using it: another WittyMediaServer with a data folder of its own (the installed service, or a second server), or another program. Stop that, or give the server another port in **Settings → Network**, with `wittymediaserver config port <port>`, or with `listen` in [config.toml](CONFIG.md#the-port) |
+| **Nothing opens after changing the port** | Open the new address, `http://<this computer>:<new port>`: bookmarks still have the old one. Still nothing? A firewall of your own, other than Windows' rule from the installer, needs the new port. To go back, run `wittymediaserver config port 9797` and restart the server. `wittymediaserver config path` says which file it reads |
+| **Settings → Network says the port is set somewhere else** | `--listen` or `WITTY_LISTEN` wins over Settings. Remove it to choose the port in Settings. In Docker, change the published port in `docker-compose.yml` instead |
+| **"The config file … has a mistake"** | The message names the file and what's wrong. A name the server doesn't know stops it too. Every name is in [Config file](CONFIG.md#what-you-can-set) |
 | **An app can't find the server after the port changed** | Apps that find it on the home network catch up by themselves. One set up by typing an address needs the new port: `192.168.1.20:8096` |
 | **Windows blocks the installer or the program** | Alpha builds aren't code-signed yet. If SmartScreen says "Windows protected your PC", choose *More info*, then *Run anyway*. If Smart App Control blocks it, see [Smart App Control on Windows](#smart-app-control-on-windows) |
 
@@ -149,14 +149,14 @@ To see whether a file is signed: right-click it in File Explorer, choose **Prope
 |---|---|
 | **A copy of everything before something risky** | **Settings → Backup** makes one ZIP of your data and metadata, and first-time setup can bring it back. On the command line, use `wittymediaserver backup create` and `wittymediaserver backup restore`. See [Backup and restore](BACKUP.md) |
 | **To start again from a new install** | **Settings → Reset** puts the server back as it was first installed, with warnings first, and asks for your password. It keeps a copy you can bring back, unless you choose to delete everything. Your media files are never touched |
-| **To reset when you're locked out, or the server won't start** | Run `wittymediaserver reset` on the server, then start it. `wittymediaserver reset -list` and `-restore <copy>` work with the copies, and `-cancel` takes back a reset that's waiting |
+| **To reset when you're locked out, or the server won't start** | Run `wittymediaserver reset` on the server, then start it. `wittymediaserver reset --list` and `--restore <copy>` work with the copies, and `--cancel` takes back a reset that's waiting |
 
 ## Other questions
 
 | Question | Answer |
 |---|---|
-| **Where is my data?** | **Settings → About** shows the data folder, and so does `wittymediaserver config path`. `wms.db` there is the database, `cache/images` the artwork, and `transcode` is temporary. See [Config file](CONFIG.md#folders-the-server-uses) |
-| **Can I use an LGPL-only FFmpeg?** | Yes, nothing requires GPL parts. Set `WMS_FFMPEG` to an LGPL build with `libopenh264` or a hardware encoder |
+| **Where is my data?** | **Settings → About** shows the data folder, and so does `wittymediaserver config path`. `server.db` there is the database, `cache/images` the artwork, and `transcode` is temporary. See [Config file](CONFIG.md#folders-the-server-uses) |
+| **Can I use an LGPL-only FFmpeg?** | Yes, nothing requires GPL parts. Set `WITTY_FFMPEG` to an LGPL build with `libopenh264` or a hardware encoder |
 
 ## Getting help
 

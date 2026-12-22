@@ -17,12 +17,12 @@ on:
         default: "1800"
         required: true
   pull_request:
+    branches: [nightly, alpha]
     paths:
-      - "internal/hls/**"
-      - "internal/playback/**"
-      - "internal/pace/**"
-      - "web/src/player/**"
-      - "web/src/pages/tv/**"
+      - "crates/wms-play/**"
+      - "crates/wms-media/**"
+      - "crates/wms-http/src/api/playback.rs"
+      - "web/src/app/player/**"
       - "web/scripts/avmeter.mjs"
       - "web/scripts/test-avsync.mjs"
       - "scripts/nasplay/**"
@@ -50,6 +50,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - uses: ./.github/actions/frame-wasm
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build the image (amd64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -88,10 +89,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: ./.github/actions/rust-setup
         with:
-          go-version: "1.27.x"
-          check-latest: true
+          name: nas-rig
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -102,11 +102,13 @@ jobs:
       - name: FFmpeg
         timeout-minutes: 8
         run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - uses: ./.github/actions/frame-wasm
       - name: Build the server
         run: |
-          (cd web && npm ci --no-audit --no-fund && npm run build)
+          (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app)
           mkdir -p "$RUNNER_TEMP/lw-build/bin"
-          go build -o "$RUNNER_TEMP/lw-build/bin/wittymediaserver" ./cmd/wittymediaserver
+          cargo build --release --locked -p wms-server
+          cp target/release/wittymediaserver "$RUNNER_TEMP/lw-build/bin/wittymediaserver"
       - name: A live channel on 2 CPUs and 2 GB behind a 5 Mbit/s upload
         env:
           SMOKE_OUT: ${{ runner.temp }}/lw-out

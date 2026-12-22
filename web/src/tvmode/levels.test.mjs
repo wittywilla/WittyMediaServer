@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { pageAddress, pathMatches, screenFor, strictest, tvClientOf } from './levels.ts'
 import { messagesIn } from '../i18n/extract.ts'
 
-const table = JSON.parse(readFileSync(new URL('../../../pkg/sdui/data/tvlevels.json', import.meta.url), 'utf8'))
+const table = JSON.parse(readFileSync(new URL('./tvlevels.json', import.meta.url), 'utf8'))
 const level = (p) => screenFor(table, p)?.level || 'full'
 
 test('addresses match as the server matches them', () => {

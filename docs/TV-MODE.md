@@ -46,7 +46,7 @@ so, instead of jumping into its first page.
 
 ## Where the levels are declared
 
-One table, `pkg/sdui/data/tvlevels.json`, is the list. The server sends it in the SDUI catalogue
+One table, `web/src/tvmode/tvlevels.json`, is the list. The server sends it in the SDUI catalogue
 (`GET /sdui/catalog`, `tvLevels`), and the web app builds it in, so the web app and every client make the same
 choices.
 
@@ -90,7 +90,7 @@ Every new screen or editor decides its TV level when it is made:
 1. Can it be used with a remote or a controller alone: a few choices, switches, steppers, a list to pick from? Then
    it is `full` and needs nothing.
 2. Does it need typing, a file or folder, a drag handle, a colour picker, or many fields? Add it to
-   `pkg/sdui/data/tvlevels.json` as `desktopOnly` (or `view` when seeing the values on a television helps), with a
+   `web/src/tvmode/tvlevels.json` as `desktopOnly` (or `view` when seeing the values on a television helps), with a
    `summary` if a line or two of what is set now would help, and implement that summary in
    `internal/server/api_tv_levels.go`.
 3. A button that opens an editor stays on a television and opens `OnAComputerDialog` instead (Customise this page,

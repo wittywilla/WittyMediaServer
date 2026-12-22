@@ -1,0 +1,32 @@
+[package]
+name = "wms-live"
+description = "Live streams made here: a channel's playout, a tuner's or a network's stream as rolling HLS, and recordings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+futures-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "io-util", "fs", "process"] }
+tracing.workspace = true
+url.workspace = true
+wms-hlsgate.workspace = true
+wms-media.workspace = true
+wms-mpegts.workspace = true
+wms-play.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+wms-guard.workspace = true

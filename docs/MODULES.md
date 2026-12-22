@@ -11,7 +11,7 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Writing a helper](#writing-a-helper)
 - [The helper protocol](#the-helper-protocol)
 - [A module's SDUI](SDUI-MODULES.md)
-- [A module that owns its whole feature](MODULES-API6.md)
+- [A module that owns its whole feature](MODULES-API5.md)
 - [Writing a service](#writing-a-service)
 - [Writing a web part](#writing-a-web-part)
 - [What a module may ask for](#what-a-module-may-ask-for)
@@ -31,7 +31,7 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Overrides, custom modules and installing from a file](#overrides-custom-modules-and-installing-from-a-file)
 - [How the apps use modules](#how-the-apps-use-modules)
 
-**A server takes module API 6 only**, made for its own series of servers ([MODULES-API6.md](MODULES-API6.md) has what such a module carries). It refuses a version built for any other API, and says why. A module made for an older server isn't loaded: it's turned off, with nothing it saved lost, and says it needs an update. `minServer` can't name anything older than 0.9.0-alpha, and a range is read as written.
+**A server takes module API 7 only**, made for its own series of servers ([MODULES-API5.md](MODULES-API5.md) has what such a module carries; the file keeps its old name). It refuses a version built for any other API, and says why. A module made for an older server isn't loaded: it's turned off, with nothing it saved lost, and says it needs an update. `minServer` can't name anything older than 0.9.5-alpha, and a range is read as written.
 
 **Two numbers that aren't the same.** The *module API* (`api` in a manifest, 6 today, `wittymodule.API`) is the contract between a server and its modules. The *client API revision* (`apiRevision`, in [Client API](CLIENT-API.md)) is the one apps use, and has nothing to do with this.
 
@@ -85,13 +85,13 @@ Every module has a `module.json`, shipped in its releases and covered by their s
 {
   "id": "wittyphotos",
   "name": "WittyPhotos",
-  "version": "0.6.0",
+  "version": "0.3.0",
   "repo": "wittywilla/WittyPhotos",
   "license": "AGPL-3.0-or-later",
   "delivery": "helper",
   "entry": "wittyphotos-module",
   "api": 6,
-  "minServer": "0.9.0-alpha",
+  "minServer": "0.9.5-alpha",
   "maxServer": "0.9.x",
   "status": "stable",
   "group": "photos",
@@ -126,9 +126,9 @@ Every module has a `module.json`, shipped in its releases and covered by their s
 | `pages` | Pages it adds to the app: see [Pages](#pages) |
 | `status`, `statusNote` | How finished this version is: `stable`, `beta`, `experimental` or `incomplete`. Every version says one. `statusNote` is one line on what isn't done or may break, and `experimental` and `incomplete` need it |
 
-**The module API.** A server takes API 6 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 6: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API6.md](MODULES-API6.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 5 or older isn't taken.
+**The module API.** A server takes API 7 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 7: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API5.md](MODULES-API5.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 6 or older isn't taken.
 
-`wittymodule check` (WittyModule 0.6.0) refuses a manifest with an API other than 6, a `minServer` below `0.9.0-alpha` (`wittymodule.FirstServer`), a `maxServer` that stops before it or covers a whole `0.x`, or no `status`. A server refuses such a release with a message that says so.
+`wittymodule check` (WittyModule 0.6.1-alpha) refuses a manifest with an API other than 7, a `minServer` below `0.9.5-alpha` (`wittymodule.FirstServer`), a `maxServer` that stops before it or covers a whole `0.x`, or no `status`. A server refuses such a release with a message that says so.
 
 **Kinds of library.** Only the kinds the signed catalogue lists for a module count, so a release or a fork can't claim a kind it didn't come with. A kind is available if any one module providing it is there. A person can give a shared kind a name of this server's own, which changes nothing else.
 
@@ -148,12 +148,12 @@ Ordering is semantic versioning, so a pre-release comes before its release.
 
 `maxServer` is required, and `x` alone isn't allowed: every module states a real maximum. It is one series such as `0.9.x`, never a whole `0.x`.
 
-**A version made for an older server doesn't run, and isn't offered.** The table is how a range is read, by `wittymodule` and by the server alike: nothing widens it. From 0.9.0-alpha a server takes module API 6 only, made for its own series (`minServer` 0.9.0-alpha or later, `maxServer: 0.9.x`). A version made for an older server, by its module API or by a range that stops below this server (`internal/modules/supports.go`, `madeForOlder`):
+**A version made for an older server doesn't run, and isn't offered.** The table is how a range is read, by `wittymodule` and by the server alike: nothing widens it. From 0.9.5-alpha a server takes module API 7 only, made for its own series (`minServer` 0.9.5-alpha or later, `maxServer: 0.9.x`). A version made for an older server, by its module API or by a range that stops below this server (`internal/modules/supports.go`, `madeForOlder`):
 
 - **is never offered.** The store lists it as "Not available yet" ("There's no version of WittyPlay for this server yet"), version lists refuse it, and no request or override installs it. The release's signed manifest is checked again after download, whatever a catalogue listed.
 - **is turned off when it's what is installed, and never deleted.** Its data folder and its rows stay, so the update picks them up. The module's status carries `needsUpdate` with the words to show (`kind` `needs-update` when a version made for this server is known, `not-ready` when there isn't one yet; `version`, `update`, `title`, `message`, `action` `update` or `check`, `button`, and `askAdmin` for someone who doesn't run the server), and its store item has the same `fit` (`kind`, `why`, `action`). Its own pages show the same card, with Update for an admin.
 
-A version made for a newer server (`minServer` above this one) is refused with "needs a newer server". An exact maximum (`0.9.3`) is kept as written. Our own modules declare the series they were made for: `minServer: 0.9.0-alpha`, `maxServer: 0.9.x` for 0.9.
+A version made for a newer server (`minServer` above this one) is refused with "needs a newer server". An exact maximum (`0.9.3`) is kept as written. Our own modules declare the series they were made for: `minServer: 0.9.5-alpha`, `maxServer: 0.9.x` for 0.9.
 
 **Before a server update,** an administrator is shown which modules the newer server would turn off. `GET /api/update` (and its check and apply) carries `beforeYouUpdate` when there are any (`internal/modules/beforeupdate.go`): each module in use that was made for this server, the version made for the newer one when one is known (`to`, `ready`), and the words to show. The title is "Before you update", and the button is "Update everything" when every module has a version ready, or "Update anyway" when some don't. **Settings → About** lists them, and the update banner counts them.
 
@@ -194,7 +194,7 @@ The server starts a helper on first use and stops it after a minute idle, with o
 A helper is started with `--wms-helper` and talks over stdin and stdout: one line of JSON per message, each at most 1 MiB, optionally followed by a binary blob of the size it announced (at most 128 MiB). Sizes are checked before memory is set aside.
 
 ```
-helper → {"module":"wittyphotos","version":"0.6.0","api":6}
+helper → {"module":"wittyphotos","version":"0.3.0","api":6}
 server → {"id":1,"method":"read","params":{"path":"..."}}
 helper → {"id":1,"result":{...},"blob":0}
 server → {"id":2,"method":"read","params":{"path":"..."}}
@@ -236,7 +236,7 @@ WittyPlay's standalone emulators are reached this way, under `/api/modules/witty
 
 See [SECURITY-ROUTES.md](SECURITY-ROUTES.md) for the full list.
 
-The server holds no stubs of a module's code: WittyPlay, WittyCouch and WittyRigs reach it through their routes, their scan hooks and the host API ([MODULES-API6.md](MODULES-API6.md)).
+The server holds no stubs of a module's code: WittyPlay, WittyCouch and WittyRigs reach it through their routes, their scan hooks and the host API ([MODULES-API5.md](MODULES-API5.md)).
 
 ## Writing a web part
 
@@ -371,7 +371,7 @@ A section written before this, with no headings, is read the same way as well as
 go run github.com/wittywilla/wittymodule/cmd/wittymodule check .
 go run github.com/wittywilla/wittymodule/cmd/wittymodule pack -out release .            # programs
 go run github.com/wittywilla/wittymodule/cmd/wittymodule pack -out release -web dist . # a bundle
-go run github.com/wittywilla/wittymodule/cmd/wittymodule sign release/wittyphotos-0.6.0-SHA256SUMS.txt
+go run github.com/wittywilla/wittymodule/cmd/wittymodule sign release/wittyphotos-0.3.0-SHA256SUMS.txt
 ```
 
 | Command | What it does |
@@ -470,10 +470,10 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
       "stays": "The photo pages in the app.",
       "versions": [
         {
-          "version": "0.6.0",
+          "version": "0.3.0",
           "delivery": "helper",
           "api": 6,
-          "minServer": "0.9.0-alpha",
+          "minServer": "0.9.5-alpha",
           "maxServer": "0.9.x",
           "status": "stable",
           "license": "AGPL-3.0-or-later",
@@ -481,11 +481,11 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
           "released": "2026-11-01",
           "prerelease": false,
           "changelog": "Plain text: this version's section of the module's changelog.",
-          "sums": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-SHA256SUMS.txt",
-          "sig": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-SHA256SUMS.txt.sig",
-          "manifest": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-module.json",
+          "sums": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-SHA256SUMS.txt",
+          "sig": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-SHA256SUMS.txt.sig",
+          "manifest": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-module.json",
           "platforms": {
-            "linux-amd64": { "url": "https://github.com/…/wittyphotos-0.6.0-linux-amd64.tar.gz", "size": 1446318, "sha256": "…" }
+            "linux-amd64": { "url": "https://github.com/…/wittyphotos-0.3.0-linux-amd64.tar.gz", "size": 1446318, "sha256": "…" }
           },
           "withdrawn": { "severity": "security", "reason": "Only there when a version has been taken back." }
         }
@@ -528,7 +528,7 @@ Limits: 8 MiB for the file, read with that limit in force; 1000 modules; 100 ver
 
 ```bash
 wittymodule pack -out release/wittyphotos .
-wittymodule sign -key test.key release/wittyphotos/wittyphotos-0.6.0-SHA256SUMS.txt
+wittymodule sign -key test.key release/wittyphotos/wittyphotos-0.3.0-SHA256SUMS.txt
 wittymodule catalog-add -catalog catalog.json -base wittyphotos -pub <test public key> release/wittyphotos
 wittymodule catalog-sign -key test.key catalog.json
 ```
@@ -561,7 +561,7 @@ Someone can publish their own version of a stock module, and an admin can point 
 
 - No permissions at all: `mayHave` is only for stock modules.
 - The strict sandbox. On Linux it has no sockets and can't change what's in files, and if the system can't apply that (Landlock ABI 3, which is kernel 6.2, and a 64-bit system) it doesn't run. On Windows it keeps its network.
-- No forks where there's nothing to box them in: `ForkRefusal` in `internal/modules/source.go` refuses a fork on FreeBSD, on a Mac whose sandbox-exec won't take the profile, and whenever `WMS_NO_MODULE_FORKS=1` is set, whether it comes from the form or a store. On a Mac where it works, a fork also needs the `weak-sandbox` [override](#overrides-custom-modules-and-installing-from-a-file).
+- No forks where there's nothing to box them in: `ForkRefusal` in `internal/modules/source.go` refuses a fork on FreeBSD, on a Mac whose sandbox-exec won't take the profile, and whenever `WITTY_NO_MODULE_FORKS=1` is set, whether it comes from the form or a store. On a Mac where it works, a fork also needs the `weak-sandbox` [override](#overrides-custom-modules-and-installing-from-a-file).
 - Its key is good for that one module, and it never updates by itself.
 
 A forked game runner goes through the same limits, and may also write to its own save folder and open devices such as a graphics card.
@@ -634,11 +634,11 @@ A server refuses some versions on a judgement rather than an impossibility, and 
 | `weak-sandbox` | A module from another publisher on macOS, where the only sandbox is sandbox-exec | 3 |
 | `unsigned` | No signature at all | 4 |
 
-**Never overridden.** A module API other than the one the server speaks (6), a version made for an older server, a delivery or protocol other than the one expected, a data format that would lose data, a version withdrawn for security, no build for this system, a replacement for WittyTuner, `WMS_NO_MODULE_FORKS=1`, a system with no sandbox for other publishers' code (FreeBSD and others), and a Mac whose sandbox-exec won't take the profile.
+**Never overridden.** A module API other than the one the server speaks (6), a version made for an older server, a delivery or protocol other than the one expected, a data format that would lose data, a version withdrawn for security, no build for this system, a replacement for WittyTuner, `WITTY_NO_MODULE_FORKS=1`, a system with no sandbox for other publishers' code (FreeBSD and others), and a Mac whose sandbox-exec won't take the profile.
 
 **The go-ahead** (`OverrideAccept`) names exactly the kinds needed, no more and no fewer; from severity 3 it has the module's ID typed; the route asks for the administrator's password, and code with two-factor sign-in, again. Anything else is refused: 409 `needs-override` without one, 400 `bad-override` with one that doesn't fit, each with `needsOverride` saying what would.
 
-**What an override changes, and what it doesn't.** It is kept in the module's state (`override`: the kinds, who, when, the version, the key's fingerprint, the permissions given and where it came from) and written to the audit log. The module is pinned and `noAuto` is set, so nothing updates it by itself; installing a version that needs no override clears it, and one that needs another asks again. `unsigned`, `untrusted-key`, `custom` and `weak-sandbox` make it someone else's code: no `mayHave` permissions, only those the administrator ticked (each one the manifest asks for, never under `WMS_NO_MODULE_FORKS=1`), and the strict sandbox with no fallback. `incomplete`, `out-of-range` and `local-file` on a trusted official module keep the official rules. **Remove override** goes back to the previous version when that needed none, or takes the module off; a custom module goes altogether.
+**What an override changes, and what it doesn't.** It is kept in the module's state (`override`: the kinds, who, when, the version, the key's fingerprint, the permissions given and where it came from) and written to the audit log. The module is pinned and `noAuto` is set, so nothing updates it by itself; installing a version that needs no override clears it, and one that needs another asks again. `unsigned`, `untrusted-key`, `custom` and `weak-sandbox` make it someone else's code: no `mayHave` permissions, only those the administrator ticked (each one the manifest asks for, never under `WITTY_NO_MODULE_FORKS=1`), and the strict sandbox with no fallback. `incomplete`, `out-of-range` and `local-file` on a trusted official module keep the official rules. **Remove override** goes back to the previous version when that needed none, or takes the module off; a custom module goes altogether.
 
 **Known only after download.** A version's own `status` and its `sdui.json` are read from the release itself, never from what a catalogue says. A version whose need shows only then is downloaded, verified and held (at most 8, for 30 minutes), with phase `needs-override` and the module's `pending`; installing that version again with a go-ahead uses the held copy.
 
@@ -653,6 +653,27 @@ The same modules run inside apps built for one job. Each app has its own reposit
 - **WittyReader** is a web app at heart: the reader modules with a host that opens files from the disk and keeps notes on the device. No server needed.
 - **WittyMediaPlayer** is a Qt 6 window that decodes with FFmpeg's libraries, and runs the WittyDVD and WittyBluray engines in a small helper program beside it, reached over a pipe with the same helper protocol. WittyVisualizer's effect files run there too.
 - **WittyMediaClient** is the apps that connect to a server. It uses the server's [Client API](CLIENT-API.md).
+
+## Host media: live streams as an extension point
+
+A module that makes live television or radio asks the host for a stream (`App::start_live`) and the host converts it, cuts
+it in pieces and serves the playlist. The host holds no policy of its own for this: everything that decides how a stream is
+made or kept is in `LiveOptions` (`crates/wms-http/src/live.rs`), and a module changes any of it by giving its own options.
+The defaults are those of the Go server.
+
+| Option | Default | What it decides |
+|---|---|---|
+| `segment_sec`, `window_sec`, `start_over` | 4 s, 24 s, off | The length of a piece, how far back a player can go, or keeping the whole programme |
+| `max_height` | none | The tallest picture; `App::change_live` changes it on a running stream |
+| `slate` | none | A picture shown while the source is away |
+| `start_burst_sec`, `copy_burst_sec`, `head_start_sec` | 12, 24, 12 | How far ahead of real time files are read at first |
+| `hold_back_pieces` | 3 | How many pieces from the end a player is told to start |
+| `idle_stop` | 45 s | The stream ends when nothing has asked for it for this long |
+| `retry`, `max_retries`, `retry_step`, `ran_well` | 2 s..30 s, 5, 1 s, 2 s | Opening a cut stream again, and when the session ends |
+| `small_machine` | none | A `SmallMachine { segment_sec: 2, preset: "ultrafast", max_height: 720 }` for a server with little processing power |
+| `preset` | veryfast | The encoder's preset on a machine that is not small |
+| `audio` | AAC 160k stereo 48 kHz | The sound, the same throughout |
+| `tone_map` | `Auto` | `Auto` maps HDR on a machine that is not small and leaves it on a small one; `Map` and `Leave` decide for it |
 
 ---
 

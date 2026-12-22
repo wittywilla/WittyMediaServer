@@ -4,11 +4,22 @@ See what's still to do on the project, and what has been tried in the real world
 
 Names follow [Modules](MODULES.md).
 
-## Now: 0.9.0-alpha
+## Now: 0.9.5-alpha, then 0.10.x
 
-0.9.0-alpha is the next release. It is about steadiness: many fixes to playback, to connecting your devices and to the web app's pages. It brings setup after an update (an administrator updates or removes the modules made for an older server before anyone else comes in), one name for using your server away from home, a WittyRelay of your own that is as dependable as the rest and stays optional and free, and WittyMediaClient 0.7.0, the oldest app it works with. The [CHANGELOG](../CHANGELOG.md) lists it all, and the [next-major plan](plans/releases/0.8.0-alpha-next-major.md) what's still to come. Features wait as ideas in [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
+0.9.5-alpha is the last 0.9.x release: the WittyTV fixes still in progress, and nothing new beyond them.
 
-The plans and designs for what comes after, each with what's done, in progress or planned, are in [Plans](plans/README.md).
+**0.10.x is about modules that are truly independent.** Every module's code moves out of the server into its own
+repository. The module system is rebuilt (module API 7) to be safe for anyone's modules, with an SDK for making them:
+a `witty` command-line tool and a simple app, Studio, plus an SDK for server-driven pages. Any module can then be
+packaged as an app of its own. 0.10.x is alpha, so it makes no promise to keep older modules working: everything
+moves to the new way together. All of that is **one release, 0.10.0-alpha**: a huge shift that ships at once. It's
+also when everything moves to Rust: the server, every module, both SDKs and WittyMediaClient, which becomes its own
+app on every platform with no Electron. The 0.10.x releases after it bring other features. The plan is in the [roadmap for 0.10.x](plans/ROADMAP.md). The
+[CHANGELOG](../CHANGELOG.md) lists what has landed. Features wait as ideas in
+[Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
+
+Features that belong to a module (discs, tuners, games and the rest) are planned in that module's own repository
+from 0.10.x on. The tables below list them here until each has moved.
 
 ## Still to build
 
@@ -27,8 +38,7 @@ The plans and designs for what comes after, each with what's done, in progress o
 
 | What | State |
 |---|---|
-| **Blu-ray:** mixing in secondary audio and picture-in-picture | Not built |
-| **3D Blu-rays in real 3D:** the disc's MVC stereo played straight from the disc, with no conversion to over-under or side-by-side files. True stereo on headsets (planned Apple Vision Pro and Meta Quest apps); on other apps and browsers, whatever fits the screen: a 3D TV's own format, red and cyan, or 2D. This adds to today's over-under and side-by-side support, which stays. [Plan](plans/design/3d-bluray-vr.md) | Planned. FFmpeg has no MVC decoder, so 3D discs play their 2D view, and there's no headset app |
+| **Blu-ray:** mixing in secondary audio and picture-in-picture, and MVC 3D decoding | Not built. FFmpeg has no MVC decoder, so it plays the 2D view |
 | **CDs:** CD+G from a raw `.sub` file, and double-byte CD-TEXT | Not built. The second is reported, and names come from elsewhere |
 | **Tuners:** Windows BDA tuning, DiSEqC, and a viewer and a recording sharing one tuner | Not built |
 | **Game PCs:** a fallback for networks that block UDP, HEVC and AV1, and adapting the bitrate | Not built. See [Game PCs](GAME-RIGS.md) |
@@ -41,7 +51,6 @@ The plans and designs for what comes after, each with what's done, in progress o
 | **WittyMediaClient, native apps:** anything an app says it can't play yet | The pages come from the server, so most arrive with it. The desktop app has everything through the web app |
 | **WittyMediaClient, iPhone and iPad on real devices** | Run in Apple's simulator only |
 | **WittyMediaClient, other TVs:** webOS, Tizen, Roku | Not started |
-| **WittyMediaClient for headsets:** Apple Vision Pro and Meta Quest apps, with stereo video for 3D Blu-rays and 3D files | Not started. [Plan](plans/design/3d-bluray-vr.md) |
 | **WittyMediaClient, Windows 7** | Not started, and needs the owner's decision |
 | **A server build for Android TV,** for boxes such as a Shield | Not started |
 | **WittyMediaPlayer:** macOS and Linux, Java menus, built-in surround sound | Not started. It runs on Windows |

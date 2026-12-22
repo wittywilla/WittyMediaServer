@@ -64,6 +64,8 @@ about 40 server files depend on them. Disc, DVD, Blu-ray, CD, ebook and other mo
   data). Follow it, and update it when the work changes the plan.
 - First list what our built-in modules need from the server. Then turn that into general extension points and
   shared features, so they're there before anything moves.
+- The next module version is planned in `docs/plans/INDEPENDENT-MODULES.md`: every module wholly in its own
+  repository, talking to a host only through the published contract, and able to run as its own app.
 - Move one module at a time, starting with WittyTV, then the others.
 - A move starts after 0.9.5-alpha, on the `alpha` branch, under the release channels plan (`RELEASE-CHANNELS.md`).
 - The WittyMediaClient apps must keep working throughout: whatever a client calls keeps answering, now served

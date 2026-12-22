@@ -20,15 +20,15 @@ import { padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
-import { nav as designNav } from '../../themes/tokens.json'
+import { nav as designNav } from './tokens.json'
 import { isBackKey, nearest, ranked, setWeights, type Dir } from './ui/spatial'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 // Inside the player only these areas take part in spatial navigation.
-const PLAYER_CONTROLS = '.bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite'
+const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite'
 // The player that fills the screen. A player inside a page (.inline) is just a
 // part of that page.
-const FULL_PLAYER = '.player:not(.mini):not(.inline)'
+const FULL_PLAYER = '.player:not(.mini):not(.inline), .ap-full'
 // What has its own idea of Back, so that Back closes it rather than leaving the page. Apps that
 // show this page read it from <html data-own-back>, rather than each keeping a copy.
 export const OWN_BACK = `[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .view-settings, .audio-bar.full, .reader, ${FULL_PLAYER}`
@@ -112,7 +112,7 @@ const GROUPS = '[data-nav-group], [data-nav-row], .row, .topnav, .sidebar, .set-
 const lastIn = new WeakMap<Element, HTMLElement>()
 const groupOf = (el: Element | null) => el?.closest(GROUPS) || null
 // Music's library panel (pages/music/MusicShell.tsx) is one too.
-const COLUMNS = '.sidebar, .set-nav, .mus-side'
+const COLUMNS = '.sidebar, .set-nav, .mus-side, [data-nav-column]'
 
 // Where the focus last was. A button can take itself away when pressed (a row that's removed,
 // a list that closes), and a remote has no other way back to where that was.

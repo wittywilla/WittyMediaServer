@@ -45,7 +45,7 @@ func TestRemovingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 	m.Close()
 
 	// The server is updated to 0.9: the module is turned off, waiting for a choice.
-	cfg.Server = "0.9.0-alpha"
+	cfg.Server = MinModuleServer
 	m = New(cfg)
 	defer m.Close()
 	st := reportOf(m, "wittyink")
@@ -121,7 +121,7 @@ func TestUpdatingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 
 	// The server is updated to 0.9, and the catalogue now has a version made for it.
 	catalogue(old, webReleaseFor(t, starter, key, "wittyink", "WittyInk", "wittywilla/WittyInk", "0.3.0", MinModuleServer, "0.9.x"))
-	cfg.Server = "0.9.0-alpha"
+	cfg.Server = MinModuleServer
 	m = New(cfg)
 	defer m.Close()
 	st := reportOf(m, "wittyink")

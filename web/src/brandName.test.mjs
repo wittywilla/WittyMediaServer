@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { accentMask, brandParts, pickFromMask, validColouring } from './brandName.ts'
 
 // The server's own table of cases, so the two agree on every name.
-const table = JSON.parse(readFileSync(new URL('../../internal/brandname/testdata/cases.json', import.meta.url), 'utf8'))
+const table = JSON.parse(readFileSync(new URL('../../crates/wms-core/testdata/name-colouring.json', import.meta.url), 'utf8'))
 
 const marked = (parts) => parts.map((p) => (p.accent ? `[${p.text}]` : p.text)).join('')
 

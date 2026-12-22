@@ -28,7 +28,8 @@ export async function copyText(text: string): Promise<boolean> {
   return ok
 }
 
-function CodeBlock({ v }: { v: string }) {
+/** Text to copy, such as a command. */
+export function CodeBlock({ v }: { v: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!await copyText(v)) return
@@ -47,7 +48,7 @@ function CodeBlock({ v }: { v: string }) {
 
 // idPrefix and shift: for Markdown shown inside another page (the update card), whose own headings
 // and addresses come first.
-type Ctx = { signedIn: boolean; from: string; idPrefix?: string; shift?: number }
+type Ctx = { signedIn: boolean; pages: Record<string, string>; from: string; idPrefix?: string; shift?: number }
 
 function Inlines({ c, ctx }: { c: Inline[]; ctx: Ctx }): ReactNode {
   return c.map((n, i) => {
@@ -58,7 +59,7 @@ function Inlines({ c, ctx }: { c: Inline[]; ctx: Ctx }): ReactNode {
       case 'strong': {
         // "Settings → Repair" leads to that page, for someone who can go there.
         const m = ctx.signedIn ? /^Settings → ([^→]+?)(?: →.*)?$/.exec(plain(n.c)) : null
-        const page = m ? settingsPages[m[1].trim()] : undefined
+        const page = m ? ctx.pages[m[1].trim()] : undefined
         if (page) return <strong key={i}><Link to={`/settings/${page}`}><Inlines c={n.c} ctx={ctx} /></Link></strong>
         return <strong key={i}><Inlines c={n.c} ctx={ctx} /></strong>
       }
@@ -112,7 +113,7 @@ function Blocks({ blocks, ctx }: { blocks: Block[]; ctx: Ctx }): ReactNode {
   })
 }
 
-export function GuideBody({ blocks, signedIn, idPrefix, shift }: { blocks: Block[]; signedIn: boolean; idPrefix?: string; shift?: number }) {
+export function GuideBody({ blocks, signedIn, pages = settingsPages, idPrefix, shift }: { blocks: Block[]; signedIn: boolean; pages?: Record<string, string>; idPrefix?: string; shift?: number }) {
   const { pathname } = useLocation()
-  return <><Blocks blocks={blocks} ctx={{ signedIn, from: pathname, idPrefix, shift }} /></>
+  return <><Blocks blocks={blocks} ctx={{ signedIn, pages, from: pathname, idPrefix, shift }} /></>
 }

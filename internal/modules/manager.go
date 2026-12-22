@@ -30,7 +30,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -171,14 +170,13 @@ type Status struct {
 	Pending       *PendingInfo  `json:"pending,omitempty"`
 	ReleaseStatus string        `json:"releaseStatus,omitempty"`
 	StatusNote    string        `json:"statusNote,omitempty"`
-	UIAdds        *UIAdds       `json:"uiAdds,omitempty"`
 	Core          bool          `json:"core,omitempty"`        // other modules are built on it, so it stays
 	ComesInside   bool          `json:"comesInside,omitempty"` // a library: it reaches this server inside what's built on it
 	Libraries     []string      `json:"libraries,omitempty"`   // the kinds of library it makes possible
 	Requires      []string      `json:"requires,omitempty"`
 	RequiredBy    []string      `json:"requiredBy,omitempty"`
 
-	// What the version in use adds to this server, from its integration.json (module API 6).
+	// What the version in use adds to this server, from its integration.json (module API 5).
 	IntegrationAdds *StoreIntegration `json:"integrationAdds,omitempty"`
 
 	// A fork in place of the module's own repository.
@@ -239,7 +237,7 @@ type moduleState struct {
 	DataHigh       int                      `json:"dataHigh,omitempty"`  // the newest data format used so far
 	Withdrawn      *wittymodule.Withdrawals `json:"withdrawn,omitempty"` // the newest signed list seen
 	Events         []Event                  `json:"events,omitempty"`
-	// Integrated is the last version whose lifecycle call (install or upgrade, module API 6)
+	// Integrated is the last version whose lifecycle call (install or upgrade, module API 5)
 	// went through, so each version is set up once.
 	Integrated string `json:"integrated,omitempty"`
 }
@@ -258,8 +256,7 @@ type entry struct {
 	dir     string                   // its folder; "" with no version in use
 	proc    *proc                    // for a helper; nil otherwise
 	web     *webFiles                // for a bundle; nil otherwise
-	ui      *sdui.ModuleUI           // its SDUI (sdui.json), checked; nil when it has none
-	integ   *wittymodule.Integration // its integration.json (module API 6), checked; nil when it has none
+	integ   *wittymodule.Integration // its integration.json (module API 5), checked; nil when it has none
 	pending string                   // a held download waiting for a go-ahead (override.go)
 	// relStatus and relNote are what the version in use says of itself: stable, beta,
 	// experimental or incomplete.
@@ -316,14 +313,9 @@ type Config struct {
 	Launcher string
 	// LogEnv is how the owner wants a module logged, as environment for its helper.
 	LogEnv func(id string) []string
-	// UIChecks are the theme engine's checks a module's sdui.json is held to.
-	UIChecks sdui.ModuleChecks
 	// IntegrationCheck holds a module's integration.json to what this server can do (the
 	// features it knows, the paths it keeps for itself); nil checks only the file itself.
 	IntegrationCheck func(id string, in *wittymodule.Integration) error
-	// SettingsEnv gives a module's settings (docs/SDUI-MODULES.md), as environment for its
-	// helper.
-	SettingsEnv func(id string) []string
 	// WriteFolders are folders of the server's that a module allowed to write may write to,
 	// beside its own: a game's saves stay where a server keeps them.
 	WriteFolders func(id string) []string
@@ -343,7 +335,9 @@ type Manager struct {
 
 	mu        sync.Mutex
 	mods      map[string]*entry
-	uiGen     uint64           // changes whenever the versions in use, and so their SDUI, may have
+	useGen    uint64           // changes whenever the versions in use may have
+	feat      featureState     // the shared-feature registry for useGen (features.go)
+	featGen   uint64           // useGen+1 when feat is worked out
 	held      map[string]*held // versions waiting for a go-ahead, by token (override.go)
 	order     []string
 	checked   time.Time
@@ -364,7 +358,7 @@ type Manager struct {
 	svcMu       sync.Mutex
 	services    map[string]*runningService
 	svcWatching bool
-	// The host API (module API 6): where it listens, and the secret each service was given
+	// The host API (module API 5): where it listens, and the secret each service was given
 	// at its start, by secret.
 	hostURL    string
 	hostMu     sync.Mutex // hostTokens' own: a host API call comes in while a service is starting (under svcMu)
@@ -574,13 +568,6 @@ func (m *Manager) usable(id string, e *entry, ver string) (*wittymodule.Manifest
 		m.logOnce(slog.LevelWarn, "a module's integration was refused", "module", id, "version", ver, "err", err)
 		return nil, "", err
 	}
-	if _, err := readUI(dir, man, m.cfg.UIChecks); err != nil {
-		if !ov.has(OverrideIncomplete) {
-			m.logOnce(slog.LevelWarn, "a module's pages were refused", "module", id, "version", ver, "err", err)
-			return nil, "", err
-		}
-		m.logOnce(slog.LevelWarn, "a module's pages were refused, and used anyway: a manual override", "cat", "modules-store", "module", id, "version", ver, "err", err)
-	}
 	if ov.forkLike() {
 		if r := overrideRefusal(); r != "" {
 			return nil, "", errors.New(r)
@@ -650,9 +637,9 @@ func (m *Manager) resolve(id string, e *entry) {
 		logging.Go("module close", func() { defer m.retiring.Done(); p.Close() }, "cat", "modules")
 		e.proc = nil
 	}
-	e.fails, e.web, e.dir, e.ui, e.integ = 0, nil, "", nil, nil
+	e.fails, e.web, e.dir, e.integ = 0, nil, "", nil
 	e.relStatus, e.relNote = "", ""
-	m.uiGen++
+	m.useGen++
 	if pick != nil {
 		e.man, e.dir = pick, pickDir
 		if raw, err := os.ReadFile(filepath.Join(pickDir, wittymodule.ManifestFile)); err == nil {
@@ -661,11 +648,6 @@ func (m *Manager) resolve(id string, e *entry) {
 		// usable has just checked these.
 		if in, err := m.readIntegration(pickDir, pick); err == nil {
 			e.integ = in
-		}
-		if ui, err := readUI(pickDir, pick, m.cfg.UIChecks); err == nil {
-			e.ui = ui
-		} else {
-			m.logOnce(slog.LevelWarn, "a module's pages could not be read: it has none", "module", id, "version", pick.Version, "err", err)
 		}
 		if pick.Delivery == wittymodule.DeliveryHelper {
 			e.proc = m.newProcFor(id, e, pick, pickDir)
@@ -736,16 +718,6 @@ func (m *Manager) newProcFor(id string, e *entry, man *wittymodule.Manifest, dir
 		p.launch = helperLauncher(goos(), id, p.launch)
 	}
 	p.logEnv = m.cfg.LogEnv
-	if se := m.cfg.SettingsEnv; se != nil {
-		le := p.logEnv
-		p.logEnv = func(id string) []string {
-			var env []string
-			if le != nil {
-				env = le(id)
-			}
-			return append(env, se(id)...)
-		}
-	}
 	return p
 }
 

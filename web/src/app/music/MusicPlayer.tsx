@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The player for sound: songs, albums, playlists and spoken episodes. The host draws it as the Now playing page on its
+// own route and as a bar along the bottom everywhere else, as the same element, so the sound never breaks.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { t } from '../../i18n'
+import { IconClose, IconDevices, IconDown, IconExpand, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
+import { Button, IconButton } from '../../ui/Button'
+import { isBackKey } from '../../ui/spatial'
+import { getLyrics, getPicturePath } from '../api/client.generated'
+import { BASE, type Http } from '../api/http'
+import { clock } from '../player/media'
+import type { PlayerView } from '../player/PlayerHost'
+import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { stateOf, steer } from '../remote/steer'
+import { LoadFailed, Spinner } from '../ui/parts'
+import { why } from '../words'
+import { Karaoke, useKaraoke } from './Karaoke'
+import { isSong, nextRepeat } from './model'
+import { QueuePanel } from './QueuePanel'
+import { useEngine, type Engine } from './useEngine'
+import '../player/player.css'
+import './music.css'
+
+const LyricsPanel = lazy(() => import('../player/LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+const SKIP_S = 15
+type Panel = 'none' | 'queue' | 'lyrics' | 'karaoke'
+
+const typing = (el: Element | null) => !!el?.closest('input:not([type=range]), textarea, select, [contenteditable=""], [contenteditable="true"]')
+const pressable = (el: Element | null) => !!el?.closest('button, a, input, summary, [role="button"], [role="menuitem"], [role="slider"], [role="tab"], [role="checkbox"], [role="switch"]')
+
+export default function MusicPlayer({ http, view }: { http: Http; view: PlayerView }) {
+  const [singingParts, setSingingParts] = useState(false)
+  const engine = useEngine(http, singingParts)
+  const { entry, time, store } = engine
+  const q = store.queue
+  const itemId = entry?.itemId ?? null
+  const song = isSong(entry ?? undefined)
+  const [panel, setPanel] = useState<Panel>('none')
+  const [singing, setSinging] = useState('')
+  const karaoke = useKaraoke(http, song ? itemId : null)
+  const inKaraoke = !!itemId && singing === itemId
+  const sounding = useCallback((on: boolean) => setSingingParts(on), [])
+
+  // Whether this title can have words: the server says, and looks nothing up online for that.
+  const [words, setWords] = useState('')
+  useEffect(() => {
+    if (!itemId || !song) return
+    let on = true
+    getLyrics(http, itemId).then(() => { if (on) setWords(itemId) }, () => {})
+    return () => { on = false }
+  }, [http, itemId, song])
+  const hasWords = !!itemId && words === itemId
+
+  const show = (p: Panel) => { setPanel((was) => (was === p && !view.docked ? 'none' : p)); if (view.docked) view.expand() }
+  const startKaraoke = () => {
+    if (inKaraoke && panel === 'karaoke') { setSinging(''); setPanel('none'); return }
+    setSinging(itemId ?? '')
+    setPanel('karaoke')
+    if (karaoke.state && karaoke.state.state === 'unavailable') void karaoke.prepare()
+    engine.play()
+  }
+  // The next song in karaoke stays in karaoke where it has it.
+  useEffect(() => { if (singing && itemId && singing !== itemId) { if (panel === 'karaoke' && karaoke.state) setSinging(itemId) } }, [itemId, karaoke.state, singing, panel])
+
+  const remote = useRemote()
+  const tell = () => stateOf(engine.media.current, engine.media.current?.readyState ? time.duration : 0, time.waiting)
+  useSteered(itemId ? {
+    kind: 'audio', item: itemId,
+    state: tell,
+    command: (c) => {
+      const m = engine.media.current
+      if (c.type === 'stop') view.close()
+      else if (c.type === 'next') engine.next()
+      else if (c.type === 'previous') engine.previous()
+      else if (c.type === 'volume') engine.setVolume(c.level ?? engine.volume)
+      else if (c.type === 'mute') { if (c.muted === undefined || c.muted !== engine.muted) engine.toggleMute() }
+      else if (m && steer(m, c, time.duration) && c.type === 'rate') engine.setSpeed(m.playbackRate)
+    },
+  } : null, () => engine.media.current, [time.paused, engine.volume, engine.muted])
+
+  // The lock screen and the media keys.
+  const actions = useRef(engine)
+  actions.current = engine
+  useEffect(() => {
+    const session = navigator.mediaSession
+    if (!session) return
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => actions.current.play()], ['pause', () => actions.current.pause()], ['stop', () => actions.current.pause()],
+      ['nexttrack', () => actions.current.next()], ['previoustrack', () => actions.current.previous()],
+      ['seekto', (d) => { if (d.seekTime !== undefined) actions.current.seek(d.seekTime) }],
+      ['seekbackward', (d) => actions.current.seekBy(-(d.seekOffset ?? SKIP_S))], ['seekforward', (d) => actions.current.seekBy(d.seekOffset ?? SKIP_S)],
+    ]
+    const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => { try { session.setActionHandler(a, h) } catch { /* not one this browser has */ } }
+    handlers.forEach(([a, h]) => set(a, h))
+    return () => { handlers.forEach(([a]) => set(a, null)); session.metadata = null; session.playbackState = 'none' }
+  }, [])
+  useEffect(() => {
+    if (!navigator.mediaSession || typeof MediaMetadata === 'undefined' || !entry) return
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: entry.title, artist: entry.subtitle ?? '',
+      artwork: entry.picture ? [256, 512].map((w) => ({ src: BASE + getPicturePath(entry.picture!, { w }), sizes: w + 'x' + w })) : [],
+    })
+  }, [entry])
+  useEffect(() => { if (navigator.mediaSession) navigator.mediaSession.playbackState = time.paused ? 'paused' : 'playing' }, [time.paused])
+  const second = Math.floor(time.now)
+  useEffect(() => {
+    if (!navigator.mediaSession?.setPositionState || !(time.duration > 0)) return
+    try { navigator.mediaSession.setPositionState({ duration: time.duration, position: Math.min(time.now, time.duration), playbackRate: engine.media.current?.playbackRate || 1 }) } catch { /* a length still changing */ }
+  }, [second, time.duration, time.paused])
+
+  // Keys, anywhere in the app while this plays, and never while someone types.
+  const keys = useRef<(e: globalThis.KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+    const el = e.target instanceof Element ? e.target : null
+    const done = () => e.preventDefault()
+    if (e.key === 'MediaPlayPause') { done(); engine.toggle(); return }
+    if (e.key === 'MediaPlay') { done(); engine.play(); return }
+    if (e.key === 'MediaPause') { done(); engine.pause(); return }
+    if (e.key === 'MediaTrackNext') { done(); engine.next(); return }
+    if (e.key === 'MediaTrackPrevious') { done(); engine.previous(); return }
+    // A dialog over the page has the keys to itself; the full view is this player's own.
+    if (typing(el) || el?.closest('[aria-modal="true"]:not(.mu-full)')) return
+    const key = e.key.toLowerCase()
+    if (e.key === ' ') { if (!pressable(el)) { done(); engine.toggle() } }
+    else if (key === 'm') { done(); engine.toggleMute() }
+    else if (key === 'l' && (hasWords || panel === 'lyrics')) { done(); show('lyrics') }
+    else if (key === 'q') { done(); show('queue') }
+    else if (!view.docked && !pressable(el) && e.key.startsWith('Arrow') && (el === root.current || el === document.body)) {
+      done()
+      const forward = document.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+      if (e.key === 'ArrowUp') engine.setVolume(engine.volume + 0.05)
+      else if (e.key === 'ArrowDown') engine.setVolume(engine.volume - 0.05)
+      else engine.seekBy(e.key === forward ? 10 : -10)
+    }
+  }
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
+  const root = useRef<HTMLDivElement | null>(null)
+  useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
+  const back = (e: KeyboardEvent) => {
+    if (view.docked || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
+    e.preventDefault()
+    if (panel !== 'none') { setPanel('none'); root.current?.focus({ preventScroll: true }) } else view.dock()
+  }
+
+  const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
+  const art = (w: number) => entry?.picture
+    ? <img className="mu-art" src={BASE + getPicturePath(entry.picture, { w })} alt="" />
+    : <span className="mu-art mu-noart" aria-hidden="true">♪</span>
+  const listening = (el: 'first' | 'second') => {
+    const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)
+    return (
+      <audio ref={engine[el]} preload="auto" crossOrigin="use-credentials"
+        onTimeUpdate={on('timeupdate')} onPlay={on('play')} onPause={on('pause')} onPlaying={on('playing')} onWaiting={on('waiting')}
+        onDurationChange={on('durationchange')} onSeeked={on('seeked')} onEnded={on('ended')} onError={on('error')} />
+    )
+  }
+  const seekBar = (
+    <div className="mu-seek">
+      <span className="mu-num">{clock(time.now)}</span>
+      <input type="range" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(time.now)} disabled={!entry}
+        aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(time.now), total: clock(time.duration) })}
+        style={{ '--done': (time.duration > 0 ? (time.now / time.duration) * 100 : 0) + '%' } as CSSProperties}
+        onChange={(e) => engine.seek(Number(e.target.value))} />
+      <span className="mu-num">{clock(time.duration)}</span>
+    </div>
+  )
+  const transport = (
+    <div className="mu-transport">
+      <IconButton label={t('Previous')} hideTip disabled={!entry} onClick={engine.previous}><IconPrev /></IconButton>
+      <IconButton label={time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round className="mu-play" disabled={!q?.items.length} onClick={engine.toggle}>
+        {time.paused ? <IconPlay /> : <IconPause />}
+      </IconButton>
+      <IconButton label={t('Next')} hideTip disabled={!entry} onClick={engine.next}><IconNext /></IconButton>
+    </div>
+  )
+  const sound = <Volume engine={engine} />
+
+  return (
+    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full'} tabIndex={view.docked ? undefined : -1}
+      role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
+      {listening('first')}
+      {listening('second')}
+      {view.docked ? (
+        <div className="mu-bar-in">
+          <button type="button" className="mu-bar-what" onClick={view.expand} aria-label={t('Open Now playing: {title}', { title })}>
+            {art(96)}
+            <span className="mu-words"><bdi className="mu-title">{title}</bdi>{entry?.subtitle && <bdi className="mu-sub">{entry.subtitle}</bdi>}</span>
+          </button>
+          <div className="mu-bar-mid">{transport}{seekBar}</div>
+          <div className="mu-bar-end">
+            {!!engine.failed && <span className="error" role="alert">{why(engine.failed)}</span>}
+            {sound}
+            {hasWords && <Button size="sm" variant="ghost" onClick={() => show('lyrics')}>{t('Lyrics')}</Button>}
+            <Button size="sm" variant="ghost" onClick={() => show('queue')}>{t('Queue')}</Button>
+            <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
+            <IconButton label={t('Stop and close the player')} hideTip onClick={view.close}><IconClose /></IconButton>
+          </div>
+        </div>
+      ) : (
+        <>
+          <header className="mu-top">
+            <IconButton label={t('Back')} hideTip onClick={view.dock}><IconDown /></IconButton>
+            <p>{t('Now playing')}</p>
+            {entry && remote.allowed && <IconButton label={t('Play on another device')} hideTip
+              onClick={() => remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) })}><IconDevices /></IconButton>}
+          </header>
+          <div className="mu-main">
+            {art(720)}
+            <h1><bdi>{title}</bdi></h1>
+            {entry?.subtitle && <p className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
+            {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
+            {seekBar}
+            {transport}
+            <div className="mu-row">
+              {q && <Button size="sm" variant={q.shuffle ? 'primary' : 'ghost'} aria-pressed={q.shuffle} onClick={() => void engine.changeSettings({ shuffle: !q.shuffle })}>{t('Shuffle')}</Button>}
+              {q && <Button size="sm" variant={q.repeat === 'off' ? 'ghost' : 'primary'} onClick={() => void engine.changeSettings({ repeat: nextRepeat(q.repeat) })}>
+                {q.repeat === 'one' ? t('Repeat: one') : q.repeat === 'all' ? t('Repeat: all') : t('Repeat: off')}</Button>}
+              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(-SKIP_S)}>{t('Back {n} seconds', { n: SKIP_S })}</Button>}
+              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(SKIP_S)}>{t('Forward {n} seconds', { n: SKIP_S })}</Button>}
+            </div>
+            <div className="mu-row">
+              {sound}
+              {entry && !song && <label className="mu-pick"><span>{t('Speed')}</span>
+                <select className="input" value={engine.speed} onChange={(e) => engine.setSpeed(Number(e.target.value))}>
+                  {SPEEDS.map((x) => <option key={x} value={x}>{x === 1 ? t('Normal') : x + '×'}</option>)}
+                </select></label>}
+              <label className="mu-pick"><span>{t('Sleep timer')}</span>
+                <select className="input" value={engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind} onChange={(e) => engine.setSleep(e.target.value)}>
+                  <option value="off">{t('Off')}</option>
+                  {[15, 30, 45, 60].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
+                  <option value="track">{song ? t('End of this song') : t('End of this episode')}</option>
+                </select></label>
+            </div>
+            <div className="mu-row">
+              <Button aria-expanded={panel === 'queue'} onClick={() => show('queue')}>{t('Queue')}</Button>
+              {hasWords && <Button aria-expanded={panel === 'lyrics'} onClick={() => show('lyrics')}>{t('Lyrics')}</Button>}
+              {song && karaoke.state && <Button aria-pressed={inKaraoke} onClick={startKaraoke}>{t('Karaoke')}</Button>}
+            </div>
+          </div>
+          {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
+          {panel === 'lyrics' && itemId && <div className="mu-panel mu-lyrics">
+            <Suspense fallback={<Spinner />}><LyricsPanel key={itemId} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
+          </div>}
+        </>
+      )}
+      {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} media={engine.media} volume={engine.volume} muted={engine.muted}
+        hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
+    </div>
+  )
+}
+
+function Volume({ engine }: { engine: Engine }) {
+  const percent = Math.round((engine.muted ? 0 : engine.volume) * 100)
+  return (
+    <div className="mu-volume">
+      <IconButton label={engine.muted ? t('Unmute') : t('Mute')} hideTip aria-pressed={engine.muted} onClick={engine.toggleMute}>{engine.muted ? <IconMute /> : <IconVolume />}</IconButton>
+      <input type="range" min={0} max={100} step={5} value={percent} aria-label={t('Volume')} aria-valuetext={t('{n}%', { n: percent })}
+        style={{ '--done': percent + '%' } as CSSProperties} onChange={(e) => engine.setVolume(Number(e.target.value) / 100)} />
+    </div>
+  )
+}

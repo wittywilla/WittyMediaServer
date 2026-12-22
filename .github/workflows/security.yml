@@ -5,11 +5,10 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   pull_request:
+    branches: [nightly, alpha]
     paths:
-      - go.mod
-      - go.sum
-      - "**/go.mod"
       - web/package-lock.json
+      - Cargo.lock
   workflow_dispatch:
 
 permissions:
@@ -29,25 +28,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - name: web placeholder (the server embeds web/dist)
-        run: mkdir -p web/dist && touch web/dist/.gitkeep
-      # As in ci.yml: scripts/vulncheck says what it accepts, and why.
-      - name: govulncheck
-        run: |
-          set -o pipefail
-          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -format json ./internal/... ./cmd/... | go run ./scripts/vulncheck
+      - name: cargo deny, advisories
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories
       - name: npm audit
         run: node scripts/npm-audit-gate.mjs
-      - name: Downloaded modules are what go.sum says
-        run: go mod verify
       # Not a failure: a nudge. Dependabot proposes these too.
       - name: What has a newer version
-        run: |
-          go list -m -u -f '{{if and .Update (not .Indirect)}}{{.Path}} {{.Version}} -> {{.Update.Version}}{{end}}' all | sed '/^$/d' || true
-          (cd web && npm outdated) || true
+        run: cd web && npm outdated || true

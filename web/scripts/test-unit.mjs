@@ -14,10 +14,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
-const NOT_YET = {
-  'web/src/player/quality.test.mjs': 'quality.ts imports ../i18n as a folder, which Node cannot load (#940)',
-  'web/src/moduleHost.test.mjs': 'an assertion no longer matches the host the module kit is given (#940)',
-}
+const NOT_YET = {}
 
 const found = []
 const walk = (dir) => {

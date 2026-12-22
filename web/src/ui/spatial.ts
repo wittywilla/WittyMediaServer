@@ -11,7 +11,7 @@ export type Box = { left: number; top: number; right: number; bottom: number }
 // Moving along a line (left, right) staying on that line matters most: a card two
 // along on this row beats a nearer one on the next row. Moving up or down the eye
 // is happy to shift sideways, but still prefers what is straight ahead.
-// The numbers are design tokens (`nav.weights` in themes/tokens.json) so the Swift and Kotlin ports
+// The numbers are design tokens (`nav.weights` in web/src/tokens.json) so the Swift and Kotlin ports
 // score the same way; these are the defaults, and setWeights() takes the server's.
 export type Weights = { offLine: Record<Dir, number>; offCentre: Record<Dir, number>; leavesLine: Record<Dir, number> }
 // Kept as these three constants: scripts/design-tokens.py --check compares them with `nav.weights` in the tokens.

@@ -15,7 +15,7 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 - [ ] Windows archives <!-- assets: -windows-amd64.zip -windows-arm64.zip -->
 - [ ] macOS archives, signed <!-- assets: -darwin-arm64.tar.gz -darwin-amd64.tar.gz -->
 - [ ] Linux archives <!-- assets: -linux-amd64.tar.gz -linux-arm64.tar.gz -linux-armv7.tar.gz -linux-386.tar.gz -->
-- [ ] FreeBSD archives <!-- assets: -freebsd-amd64.tar.gz -freebsd-arm64.tar.gz -->
+- [ ] FreeBSD archives <!-- assets: -freebsd-amd64.tar.gz -->
 - [ ] Docker image `ghcr.io/wittywilla/wittymediaserver:{{VERSION}}` pushed for amd64, arm64 and armv7
 
 ### Installers
@@ -25,7 +25,7 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 - [ ] macOS `.pkg` <!-- assets: -macos-arm64.pkg -macos-amd64.pkg -->
 - [ ] Linux `.deb` <!-- assets: -linux-amd64.deb -linux-arm64.deb -linux-armv7.deb -linux-386.deb -->
 - [ ] Linux `.rpm` <!-- assets: -linux-amd64.rpm -linux-arm64.rpm -linux-armv7.rpm -linux-386.rpm -->
-- [ ] FreeBSD `.pkg` <!-- assets: -freebsd-amd64.pkg -freebsd-arm64.pkg -->
+- [ ] FreeBSD `.pkg` <!-- assets: -freebsd-amd64.pkg -->
 - [ ] AppImage <!-- assets: -linux-amd64.AppImage -linux-arm64.AppImage -->
 - [ ] Flatpak <!-- assets: -linux-amd64.flatpak -linux-arm64.flatpak -->
 - [ ] Snap <!-- assets: -linux-amd64.snap -linux-arm64.snap -->

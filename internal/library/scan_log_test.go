@@ -60,16 +60,16 @@ func TestScanLeavesARecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	root := filepath.Join(t.TempDir(), "books")
+	root := filepath.Join(t.TempDir(), "music")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "Private Title.pdf"), []byte("%PDF-"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "Private Title.mp3"), []byte("\xFF\xD8\xFF"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	away := filepath.Join(t.TempDir(), "away")
 	st := &Store{DB: d}
-	lib, err := st.CreateLibrary(context.Background(), "Books", "books", []string{root, away})
+	lib, err := st.CreateLibrary(context.Background(), "Music", "music", []string{root, away})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@
 // Witty, Media in the theme colour, then Server.
 //
 // The same rule is in web/src/brandName.ts, and both are tested against
-// testdata/cases.json, so every device draws a name the same way. Apps get the
+// crates/wms-core/testdata/name-colouring.json, so every device draws a name the same way. Apps get the
 // parts ready-made as brandParts in GET /api/status.
 package brandname
 

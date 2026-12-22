@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { t } from '../../../i18n'
+import type { SectionSpec } from '../form'
+import { KeyTest } from './KeyTest'
+
+export const metadataSections: SectionSpec[] = [
+  {
+    id: 'metadata-sources',
+    title: () => t('Built-in sources'),
+    desc: () => t('Where titles, posters, plots and ratings come from. What is inside your files and NFO files comes first, then your own agents, in order, then these.'),
+    fields: [
+      { id: 'metadata-tvmaze', name: 'tvmaze', in: 'metadata', kind: 'switch', title: () => 'TVmaze', desc: () => t('TV shows: episode titles, plots and pictures. No key needed. Used until there is a TheTVDB key.') },
+      { id: 'metadata-wikidata', name: 'wikidata', in: 'metadata', kind: 'switch', title: () => t('Wikidata and Wikipedia'), desc: () => t('Films: facts, ratings and plot summaries, without posters. No key needed. Used until there is a TMDB key.') },
+      { id: 'metadata-musicbrainz', name: 'musicbrainz', in: 'values', kind: 'switch', title: () => t('MusicBrainz and the Cover Art Archive'), desc: () => t('Audio CD images: album and track names and covers. A disc is looked up by its track lengths and nothing else. No key needed.') },
+      { id: 'metadata-radio-directory', name: 'radioDirectory', in: 'values', kind: 'switch', title: () => t('Radio station directory'), desc: () => t('A free directory of internet radio stations to search. It is told what you search for, never what anyone listens to.') },
+      { id: 'metadata-radio-checks', name: 'radioChecks', in: 'values', kind: 'switch', title: () => t('Check radio stations in the background'), desc: () => t('Tries each station about once a week, which contacts stations while nobody is listening.') },
+    ],
+  },
+  {
+    id: 'metadata-keys',
+    title: () => t('Keys'),
+    desc: () => t('Some sources need a free key from their website. A saved key is never shown again.'),
+    fields: [
+      { id: 'metadata-tmdb-key', name: 'tmdbKey', kind: 'secret', title: () => t('TMDB key'), desc: () => t('Posters, plots and ratings for films and TV. This product uses the TMDB API but is not endorsed or certified by TMDB.'), extra: (get) => <KeyTest provider="tmdb" apiKey={get('metadata-tmdb-key')} /> },
+      { id: 'metadata-tvdb-key', name: 'tvdbKey', kind: 'secret', title: () => t('TheTVDB key'), desc: () => t('Detailed TV episode information. Metadata provided by TheTVDB.'), extra: (get) => <KeyTest provider="tvdb" apiKey={get('metadata-tvdb-key')} pin={get('metadata-tvdb-pin')} /> },
+      { id: 'metadata-tvdb-pin', name: 'tvdbPin', kind: 'secret', maxLength: 128, title: () => t('TheTVDB PIN'), desc: () => t('Only if your key came with one.') },
+      { id: 'metadata-guide-key', name: 'guideKey', kind: 'secret', title: () => t('Programme guide key'), desc: () => t('For TV listings from a guide service that needs one.') },
+    ],
+  },
+  {
+    id: 'metadata-anime',
+    title: () => t('Anime'),
+    fields: [
+      {
+        id: 'metadata-anime-in', name: 'animeIn', in: 'values', kind: 'choice', title: () => t('Where anime from TV libraries appears'), desc: () => t('Shows with the genre “Anime”. Needs an Anime library.'),
+        options: () => [{ value: 'both', label: t('Anime and TV libraries') }, { value: 'anime', label: t('Only the Anime library') }],
+      },
+      {
+        id: 'metadata-anime-titles', name: 'animeTitles', in: 'metadata', kind: 'choice', title: () => t('Title language'), desc: () => t('How anime titles are written.'),
+        options: () => [{ value: 'english', label: t('English') }, { value: 'romaji', label: t('Rōmaji') }, { value: 'native', label: t('Japanese') }],
+      },
+    ],
+  },
+  {
+    id: 'metadata-artwork',
+    title: () => t('Artwork'),
+    fields: [
+      {
+        id: 'metadata-no-poster', name: 'noPoster', kind: 'choice', title: () => t('When a film or video has no poster'), desc: () => t('Titles already in your libraries keep what they have until they are scanned again or you choose another.'),
+        options: () => [{ value: 'frame', label: t('A frame from the video') }, { value: 'title', label: t('A poster made from its title') }, { value: 'none', label: t('Nothing: a plain card') }],
+      },
+    ],
+  },
+  {
+    id: 'metadata-saving',
+    title: () => t('Saving information'),
+    fields: [
+      { id: 'metadata-save', name: 'saveMetadata', kind: 'switch', title: () => t('Save information and artwork next to your media'), desc: () => t('Writes standard NFO files and poster and background pictures that other media servers can read too.') },
+      { id: 'metadata-save-witty', name: 'saveWittyinfo', kind: 'switch', title: () => t('Write .wittyinfo and .wittyaudio files next to your media'), desc: () => t('Keeps edits to scenes, skips, songs and albums in a file beside each one, so they go wherever it goes. Needs the setting above.'), disabledIf: (get) => get('metadata-save') !== true },
+    ],
+  },
+]

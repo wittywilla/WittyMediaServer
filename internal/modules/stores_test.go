@@ -143,7 +143,7 @@ func newStoresWorld(t *testing.T, mods ...wittymodule.CatalogModule) *storesWorl
 	}
 	write(wittymodule.CatalogName, raw)
 	write(wittymodule.CatalogName+".sig", signed(key, raw))
-	w.m = New(Config{Dir: w.dir, Server: "0.9.0-alpha", Starter: w.starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	w.m = New(Config{Dir: w.dir, Server: MinModuleServer, Starter: w.starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(w.m.Close)
 	w.s = NewStores(StoresConfig{Manager: w.m, Dir: w.dir, Transport: w.net, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	return w
@@ -522,7 +522,7 @@ func TestFitSaysWhy(t *testing.T) {
 		t.Helper()
 		v := base
 		change(&v)
-		f := fitOf("Thing", &v, "0.9.0-alpha")
+		f := fitOf("Thing", &v, MinModuleServer)
 		if f.Kind != want {
 			t.Errorf("%s: %+v, want %s", name, f, want)
 		}
@@ -601,7 +601,7 @@ func TestInstallAndUpdateAll(t *testing.T) {
 	}
 	ink1, comics1, ebook1 := rel("wittyink", "WittyInk", "0.2.0"), rel("wittycomics", "WittyComics", "0.2.0", "wittyink"), rel("wittyebook", "WittyEbook", "0.2.0", "wittyink")
 	publish(1, mod("wittyink", "WittyInk", []wittymodule.CatalogVersion{ink1}), mod("wittycomics", "WittyComics", []wittymodule.CatalogVersion{comics1}, "wittyink"), mod("wittyebook", "WittyEbook", []wittymodule.CatalogVersion{ebook1}, "wittyink"))
-	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: MinModuleServer, Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 
@@ -703,7 +703,7 @@ func TestRestartOffersNothingNewForWhatsInstalled(t *testing.T) {
 	raw := testStoreCatalog(1, m1)
 	_ = os.WriteFile(filepath.Join(starter, wittymodule.CatalogName), raw, 0o644)
 	_ = os.WriteFile(filepath.Join(starter, wittymodule.CatalogName+".sig"), signed(key, raw), 0o644)
-	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: MinModuleServer, Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 	if _, err := s.InstallWithNeeds("wittyink", "admin"); err != nil {
@@ -747,7 +747,7 @@ func TestAutomaticUpdates(t *testing.T) {
 	a1 := webRelease(t, starter, key, "wittyink", "WittyInk", "wittywilla/WittyInk", "0.2.0")
 	b1 := webRelease(t, starter, key, "wittypdf", "WittyPDF", "wittywilla/WittyPDF", "0.2.0")
 	publish(1, mod("wittyink", "WittyInk", a1), mod("wittypdf", "WittyPDF", b1))
-	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: MinModuleServer, Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 	for _, id := range []string{"wittyink", "wittypdf"} {

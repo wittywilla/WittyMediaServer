@@ -4,8 +4,9 @@ name: build
 # tag. Nothing is signed or published: the artifacts are kept a week for looking at.
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
   pull_request:
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 # Every job asks for only what it needs.
@@ -18,9 +19,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
-env:
-  GO_LDFLAGS_BASE: -s -w
-
 jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips every build; ci.yml's
   # docs and summary jobs check it. Anything else, and every push, runs everything.
@@ -32,6 +30,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       full: ${{ steps.changes.outputs.full }}
+      go: ${{ steps.changes.outputs.go }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,10 +42,10 @@ jobs:
           FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
-  # The web client, built once and handed to every server build: the server embeds web/dist.
+  # The web client, built once and handed to every server build: the server embeds web/dist-app.
   web:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,67 +56,62 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
+      - uses: ./.github/actions/frame-wasm
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: web-dist
-          path: web/dist
+          path: web/dist-app
           if-no-files-found: error
           retention-days: 7
 
-  # Pure Go, cross-compiled: the server, the tray app (no CGO off macOS), the uninstaller and
-  # the wms forwarder, as scripts/build-release.sh builds them.
+  # The programs, built as release.yml builds them: each system's on that system (scripts/build-release.sh), static
+  # musl on Linux, the other processors with zig.
   linux:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, goarch: amd64, goarm: "" }
-          - { arch: arm64, goarch: arm64, goarm: "" }
-          - { arch: armv7, goarch: arm, goarm: "7" }
-          - { arch: "386", goarch: "386", goarm: "" }
+          - { arch: amd64, goarch: amd64 }
+          - { arch: arm64, goarch: arm64 }
+          - { arch: armv7, goarch: arm }
+          - { arch: "386", goarch: "386" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
-          path: web/dist
-      - name: go vet
-        if: matrix.arch == 'amd64'
-        run: go vet ./...
+          path: web/dist-app
+      - name: The C compiler for musl, and zig for the other processors
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.15.2 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - name: Build linux/${{ matrix.arch }}
         env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          GOARM: ${{ matrix.goarm }}
-          ARCH: ${{ matrix.arch }}
+          TARGET: linux/${{ matrix.goarch }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          out="dist/linux-$ARCH"; mkdir -p "$out"
-          go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver" ./cmd/wittymediaserver
-          go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray
-          go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver-uninstall" ./cmd/wittymediaserver-uninstall
-          ls -la "$out"
+          BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" "$TARGET"
+          ls -la dist/bin/*
       # The build machine is amd64, so only that one can be run here.
       - name: It runs
         if: matrix.arch == 'amd64'
-        run: dist/linux-amd64/wittymediaserver version
+        run: dist/bin/linux-amd64/wittymediaserver version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-linux-${{ matrix.arch }}
-          path: dist/linux-${{ matrix.arch }}
+          path: dist/bin/linux-${{ matrix.goarch }}
           if-no-files-found: error
           retention-days: 7
 
@@ -125,10 +119,10 @@ jobs:
   # scripts/build-release.sh builds, with FFmpeg in them. The amd64 ones are then run.
   linux-packages:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     # 24.04 by name: the snap is built on the machine itself, which has to be its base, core24.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
@@ -142,7 +136,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
-          path: web/dist
+          path: web/dist-app
+      - name: The C compiler for musl, and zig for the other processors
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install ziglang==0.15.2 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       # The arm64 Flatpak's build commands run in the arm64 SDK.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         with:
@@ -195,8 +196,27 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
           sudo snap install --dangerous "packages/wittymediaserver-$VERSION-linux-amd64.snap"
           snap run wittymediaserver version | grep wittymediaserver
-          curl -sf --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:9797/api/health | grep -q '"ok":true' \
+          curl -sf --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:9797/api/v2/health | grep -q '"ok":true' \
             || { sudo snap logs -n 50 wittymediaserver; exit 1; }
+      # Installed, used, upgraded and removed with systemd running, with nothing left behind.
+      - name: The .deb and the .rpm install, upgrade and remove cleanly
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+          export NFPM="$RUNNER_TEMP/bin/nfpm"
+          from="dist/wittymediaserver-$VERSION-linux-amd64"; to="$RUNNER_TEMP/installers"
+          mkdir -p "$to/archive"
+          # The same programs as an older and a newer version: a package's version has to start with a number.
+          packaging/linux/build-packages.sh 0.0.1 "$from" amd64 "$to"
+          packaging/linux/build-packages.sh 9.9.9 "$from" amd64 "$to/upgrade"
+          tar -czf "$to/archive/wittymediaserver-$VERSION-linux-amd64.tar.gz" -C dist "wittymediaserver-$VERSION-linux-amd64"
+          scripts/test/installers-linux.sh "$to" debian:trixie-slim fedora:43
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: installers-linux-logs
+          path: ${{ runner.temp }}/installers/results
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-linux-packages
@@ -207,15 +227,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Built on Windows itself. The tray (fyne.io/systray) is pure Go on Windows, as
-  # scripts/build-release.sh builds it with CGO_ENABLED=0, so arm64 cross-compiles from the
-  # amd64 runner; the amd64 server is run to see that it starts. The server goes in bin\, as
-  # in a release: Windows ignores case in file names, so in one folder the app's
-  # WittyMediaServer.exe replaced the server's wittymediaserver.exe, and "It runs" started the
-  # app, which shows nothing, never ends and was left running under the upload.
+  # Built on Windows itself; arm64 is cross-compiled from the amd64 runner, and the amd64 server is run to see
+  # that it starts.
   windows:
     needs: [changes, web]
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
+    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -227,37 +245,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # Only to draw the icons (scripts/genicon).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.27.x"
-          check-latest: true
+          go-version-file: go.mod
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
-          path: web/dist
+          path: web/dist-app
       - name: Build windows/${{ matrix.arch }}
-        shell: pwsh
+        shell: bash
         env:
-          CGO_ENABLED: "0"
-          GOOS: windows
-          GOARCH: ${{ matrix.arch }}
           ARCH: ${{ matrix.arch }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          if ($env:GITHUB_REF_TYPE -ne 'tag') { $version = "dev-$($env:GITHUB_SHA.Substring(0,8))" }
-          $out = "dist\windows-$env:ARCH"
-          New-Item -ItemType Directory -Force "$out\bin" | Out-Null
-          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$out\bin\wittymediaserver.exe" ./cmd/wittymediaserver
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$version" -o "$out\WittyMediaServer.exe" ./cmd/wittymediaserver-tray
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$version" -o "$out\Uninstall WittyMediaServer.exe" ./cmd/wittymediaserver-uninstall
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem -Recurse $out
-          foreach ($f in "bin\wittymediaserver.exe", "WittyMediaServer.exe", "Uninstall WittyMediaServer.exe") {
-            if (-not (Test-Path -LiteralPath "$out\$f" -PathType Leaf)) { Write-Host "::error::$f wasn't built"; exit 1 }
-          }
+          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
+          BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" "windows/$ARCH"
+          ls -la "dist/bin/windows-$ARCH"
       # The server's own words are checked, so a program that starts and says nothing (the app
       # has no console) can't pass for it. A minute at most, and it is stopped by its own
       # process, never by name, if it is still there.
@@ -267,7 +271,7 @@ jobs:
         timeout-minutes: 5
         run: |
           $ErrorActionPreference = 'Stop'
-          $p = Start-Process -FilePath "dist\windows-amd64\bin\wittymediaserver.exe" -ArgumentList version -NoNewWindow -PassThru -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
+          $p = Start-Process -FilePath "dist\bin\windows-amd64\wittymediaserver.exe" -ArgumentList version -NoNewWindow -PassThru -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
           if (-not $p.WaitForExit(60000)) {
             Stop-Process -Id $p.Id -Force
             $p.WaitForExit()
@@ -284,159 +288,129 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-windows-${{ matrix.arch }}
-          path: dist/windows-${{ matrix.arch }}
+          path: dist/bin/windows-${{ matrix.arch }}
           if-no-files-found: error
           retention-days: 7
 
-  # The Mac app needs CGO (Cocoa), so both architectures are built on a Mac, as release.yml's
-  # tray-macos does, and the server is also joined into one universal binary.
+  # Both Mac processors, built on a Mac, and the server and the app also joined into universal programs.
   macos:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
-          path: web/dist
+          path: web/dist-app
       - name: Build darwin/arm64 and darwin/amd64
-        env:
-          CGO_ENABLED: "1"
-          GOOS: darwin
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          for arch in arm64 amd64; do
-            out="dist/darwin-$arch"; mkdir -p "$out"
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver" ./cmd/wittymediaserver
-            # A Mac's disk ignores case: the tray's WittyMediaServer would replace the
-            # server's wittymediaserver, so it has a folder of its own, as in release.yml.
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/tray/WittyMediaServer" ./cmd/wittymediaserver-tray
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/Uninstall WittyMediaServer" ./cmd/wittymediaserver-uninstall
-            file "$out"/* "$out"/tray/*
-          done
-      - name: Universal server binary
+          BUILD_ONLY=1 SKIP_WEB=1 scripts/build-release.sh "$VERSION" darwin/arm64 darwin/amd64
+          file dist/bin/darwin-*/*
+      - name: Universal binaries
         run: |
-          mkdir -p dist/darwin-universal
-          lipo -create -output dist/darwin-universal/wittymediaserver dist/darwin-arm64/wittymediaserver dist/darwin-amd64/wittymediaserver
-          mkdir -p dist/darwin-universal/tray
-          lipo -create -output dist/darwin-universal/tray/WittyMediaServer dist/darwin-arm64/tray/WittyMediaServer dist/darwin-amd64/tray/WittyMediaServer
-          lipo -info dist/darwin-universal/wittymediaserver dist/darwin-universal/tray/WittyMediaServer
+          mkdir -p dist/bin/darwin-universal
+          for p in wittymediaserver wittymediaserver-tray; do
+            lipo -create -output "dist/bin/darwin-universal/$p" "dist/bin/darwin-arm64/$p" "dist/bin/darwin-amd64/$p"
+            lipo -info "dist/bin/darwin-universal/$p"
+          done
       # Apple silicon runs both slices: the native one, and the Intel one through Rosetta.
-      # Each run gets a minute. One that hangs prints its goroutines and fails the step,
+      # Each run gets a minute. One that hangs fails the step,
       # instead of holding a runner for hours. An Intel binary is only run when Rosetta
       # is installed: without it, macOS can wait to offer the install.
       - name: They run
         timeout-minutes: 10
         run: |
           try() {
-            GOTRACEBACK=all "$@" & p=$!
+            "$@" & p=$!
             for _ in $(seq 60); do
               if ! kill -0 "$p" 2>/dev/null; then wait "$p"; return; fi
               sleep 1
             done
-            echo "::error::$* was still running after a minute; its goroutines follow"
-            kill -QUIT "$p"; sleep 3; kill -9 "$p" 2>/dev/null; return 1
+            echo "::error::$* was still running after a minute"
+            kill "$p"; sleep 3; kill -9 "$p" 2>/dev/null; return 1
           }
-          try dist/darwin-arm64/wittymediaserver version
-          try dist/darwin-universal/wittymediaserver version
+          try dist/bin/darwin-arm64/wittymediaserver version
+          try dist/bin/darwin-universal/wittymediaserver version
           if [ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ]; then
-            try arch -x86_64 dist/darwin-amd64/wittymediaserver version
+            try arch -x86_64 dist/bin/darwin-amd64/wittymediaserver version
           else
             echo "::notice::Rosetta isn't on this runner; the amd64 binary wasn't run"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-darwin-arm64
-          path: dist/darwin-arm64
+          path: dist/bin/darwin-arm64
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-darwin-amd64
-          path: dist/darwin-amd64
+          path: dist/bin/darwin-amd64
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-darwin-universal
-          path: dist/darwin-universal
+          path: dist/bin/darwin-universal
           if-no-files-found: error
           retention-days: 7
 
-  # Cross-compiled on Linux, then the amd64 server is started in a FreeBSD VM: the only way
-  # to see that it runs on FreeBSD at all.
+  # Built and started in a FreeBSD VM. amd64 only: Rust has no standard library for FreeBSD on arm64.
   freebsd:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
-          path: web/dist
-      - name: Build freebsd/amd64 and freebsd/arm64
-        env:
-          CGO_ENABLED: "0"
-          GOOS: freebsd
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          for arch in amd64 arm64; do
-            out="dist/freebsd-$arch"; mkdir -p "$out"
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver" ./cmd/wittymediaserver
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver-uninstall" ./cmd/wittymediaserver-uninstall
-            ls -la "$out"
-          done
-      - name: It runs on FreeBSD
+          path: web/dist-app
+      - name: Build it, and run it on FreeBSD
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          SHA: ${{ github.sha }}
         with:
           release: "14.4"
           usesh: true
+          mem: 12288
+          envs: REF_NAME REF_TYPE SHA
+          prepare: pkg install -y bash rustup-init
           run: |
             set -e
-            uname -a
-            chmod +x dist/freebsd-amd64/wittymediaserver
-            dist/freebsd-amd64/wittymediaserver version
-            dist/freebsd-amd64/wittymediaserver version | grep -q wittymediaserver
+            rustup-init -y --profile minimal --default-toolchain none
+            . "$HOME/.cargo/env"
+            VERSION="${REF_NAME#v}"; [ "$REF_TYPE" = tag ] || VERSION="dev-$(printf %.8s "$SHA")"
+            BUILD_ONLY=1 SKIP_WEB=1 bash scripts/build-release.sh "$VERSION" freebsd/amd64
+            dist/bin/freebsd-amd64/wittymediaserver version
+            dist/bin/freebsd-amd64/wittymediaserver version | grep -q wittymediaserver
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-freebsd-amd64
-          path: dist/freebsd-amd64
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: wittymediaserver-freebsd-arm64
-          path: dist/freebsd-arm64
+          path: dist/bin/freebsd-amd64
           if-no-files-found: error
           retention-days: 7
 
-  # The container image for the three architectures the release publishes, never pushed. The
-  # Dockerfile builds the web client itself (web/dist is in .dockerignore), so this job doesn't
-  # need the web job's files; it waits for it so a broken web build fails once, not twice.
+  # The container image for the three architectures the release publishes, never pushed. The Dockerfile builds the
+  # frame and the web app itself, so this job doesn't need the web job's files; it waits for it so a broken web
+  # build fails once, not twice.
   docker:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -485,7 +459,7 @@ jobs:
   # cores each have to send pictures over the server's port. On amd64 and on an arm64 machine.
   docker-games:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -508,15 +482,16 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          # As in ci.yml's with-modules: a PR's base, or this release line by name.
-          BASE: ${{ github.base_ref || 'v0.9.0-alpha' }}
+          # A pull request's base, or alpha.
+          BASE: ${{ github.base_ref || 'alpha' }}
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
+      - uses: ./.github/actions/frame-wasm
       - name: The image, as a test build
         run: |
-          version="$(sed -n 's/^var version = "\(.*\)"/\1/p' cmd/wittymediaserver/main.go)"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           docker build -t wittymediaserver:games --build-arg GOTAGS=updatetest --build-arg VERSION="$version" .
       - name: Play two games in it
         run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"

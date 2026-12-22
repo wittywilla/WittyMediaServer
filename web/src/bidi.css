@@ -18,7 +18,7 @@
  */
 :where(
   /* cards, rows and lists */
-  .card .title, .card .sub, .sdui-person-text b, .sdui-person-text > span, .mus-quick-tile b, .list-item .title, .list-item .sub, .list-item b, .sdui-synopsis, .sdui-next,
+  .card .title, .card .sub, .sdui-chip .sdui-clamp, .sdui-tile-txt b, .sdui-person-text b, .sdui-person-text > span, .mus-quick-tile b, .list-item .title, .list-item .sub, .list-item b, .sdui-synopsis, .sdui-next,
   .game-title-sub, .sdui-detail-title, .sdui-detail-line, .ep-title, .episode .title, .episode .sub,
   /* a title's page */
   .detail h1, .detail .tagline, .meta > *, .info > h1, .sdui-detail h1, .hero h1,
@@ -41,11 +41,12 @@
   .fm-row-text b, .fm-row-text .muted, .fm-file, .wi-file, .wi-row-name, .wi-pin b, .port-file, .ltc-file-name, .ltc-path,
   .lg-file-text, .lg-long-name, .set-lib-title b, .set-lib-paths li span, .set-paths li span, .lk-name, .rc-name, .mod-name,
   .hw-name, .dgn-entry-name, .ed-marker-name, .ed-attached-name, .lib-tile-txt b, .lib-summary-list b, .who-name,
-  .you-server-name, .avatar-name, .sw-name, .who-user, .theme-name, .pe-tree-name, .ap-meta span
+  .app-facts dd, .you-server-name, .avatar-name, .sw-name, .who-user, .theme-name, .pe-tree-name, .ap-meta span
 ) {
   unicode-bidi: plaintext;
+  text-align: -webkit-match-parent; /* all that Chrome and Edge know */
   text-align: match-parent;
 }
 
 /* <bdi> and dir="auto" where a component marks its text itself: lined up as the page is. */
-:where(bdi, [dir="auto"]) { text-align: match-parent; }
+:where(bdi, [dir="auto"]) { text-align: -webkit-match-parent; text-align: match-parent; }

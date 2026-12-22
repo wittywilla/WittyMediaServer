@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// What the renderer needs from the app around it, and nothing else: who is signed in, the libraries, where pictures
+// and files are, what audio is playing. Each app hands its own in (SduiHostProvider and setAddresses): the old shell
+// from its state and /api/v1 (shell/sduiHost.tsx), the app from its session and /api/v2 (app/screens). So nothing
+// under sdui/ reaches either app's API.
+
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import type { Document, NodeOf } from './screens'
+
+export type HostUser = { id: string; name: string; admin: boolean }
+export type HostLibrary = { id: string; name: string; type: string; console?: string }
+
+export interface SduiHost {
+  user: HostUser | null
+  libraries: HostLibrary[]
+  /** Changes with the server and with who is signed in to it. */
+  who: string
+  audio: { current: { id: string | number } | null; playing: boolean }
+}
+
+// Addresses don't change while a page is drawn, so they are plain functions the app sets once (setAddresses), for the
+// many places that draw a picture outside a component's hooks.
+export type Addresses = {
+  /** An address on the server for a picture or a file, with what the page needs to open it. */
+  media: (path: string) => string
+  /** A cover for an item, when the card sent none fit for a case. */
+  poster: (itemId: string, width: number) => string
+  /** The server's own address, for addresses to share. */
+  origin: () => string
+}
+let addresses: Addresses = { media: (p) => p, poster: () => '', origin: () => window.location.origin }
+export function setAddresses(a: Addresses) { addresses = a }
+export const media = (path: string) => addresses.media(path)
+export const poster = (itemId: string, width: number) => addresses.poster(itemId, width)
+export const origin = () => addresses.origin()
+
+// What an app may draw in places of a page that the renderer leaves to it (setSlots). An app without one draws nothing
+// there; a native view without one draws what the server sent inside it. Each is loaded only when a page needs it.
+export type Slots = {
+  /** Beside and below a detail page's header: the old shell's tools and extra rows. */
+  detailExtras?: ComponentType<{ place: 'tools' | 'below'; header: NodeOf<'DetailHeader'>; doc: Document }>
+  /** A view the app draws itself (NativeView's `view`), around what the server sent for it. */
+  nativeView?: ComponentType<{ view: string; library: string; inert: boolean; children: ReactNode }>
+  /** A short looping video behind a title's or an album's header. */
+  titleCanvas?: ComponentType<{ itemId: number | undefined }>
+  albumCanvas?: ComponentType<{ trackIds: number[] }>
+  /** A live stream of this server's in a guide's preview box (TimeGrid); without it, or where it can't play, the picture stays. */
+  livePreview?: ComponentType<{ url: string; muted: boolean; title: string }>
+  /** A page's title where it is shown among the app's settings. */
+  pageHead?: ComponentType<{ title: string }>
+}
+let slots: Slots = {}
+export function setSlots(s: Slots) { slots = s }
+export const slot = <K extends keyof Slots>(k: K): Slots[K] => slots[k]
+
+// Without an app around it (a test drawing one part), the renderer draws for nobody signed in, with no libraries.
+const NOBODY: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
+const Host = createContext<SduiHost>(NOBODY)
+export const SduiHostProvider = Host.Provider
+
+export const useHost = (): SduiHost => useContext(Host)

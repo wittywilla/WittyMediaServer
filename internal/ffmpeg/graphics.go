@@ -14,13 +14,12 @@ import (
 
 // Graphics is what this server can do with its graphics chip, at a glance: the devices it sees
 // and whether it may open them, and for each use of a chip whether it's ready, with the reason
-// when it isn't. Transcoding uses any hardware encoder that works (VA-API, Quick Sync, NVENC, AMF
-// or VideoToolbox); games draw with OpenGL through EGL, or with Vulkan. A NAS owner whose chip
-// isn't used sees here which part is missing.
+// when it isn't. Transcoding uses VA-API (and Quick Sync on Intel); games draw with OpenGL
+// through EGL, or with Vulkan. A NAS owner whose chip isn't used sees here which part is missing.
 type Graphics struct {
 	Devices   []GPUDevice   `json:"devices"`
 	Container bool          `json:"container"`
-	VAAPI     GraphicsCheck `json:"vaapi"`  // video encoding on the chip, by any hardware encoder
+	VAAPI     GraphicsCheck `json:"vaapi"`  // video encoding on the chip (VA-API or Quick Sync)
 	EGL       GraphicsCheck `json:"egl"`    // OpenGL for games, through EGL
 	Vulkan    GraphicsCheck `json:"vulkan"` // Vulkan for games
 }
@@ -53,11 +52,13 @@ func (t *Tools) GraphicsStatus() Graphics {
 		noDevice = i18n.T("No graphics device was found.")
 	}
 
-	// Video encoding: what the encoder tests said, for every make. A Mac has no device to list,
-	// so VideoToolbox's own test is the only sign of its chip.
+	// Video encoding: what the encoder tests said.
 	list, done := t.HardwareStatus()
 	var why []string
 	for _, h := range list {
+		if h.Vendor != "vaapi" && h.Vendor != "intel" && h.Vendor != "amd" && h.Vendor != "nvidia" {
+			continue
+		}
 		if h.Working {
 			g.VAAPI = GraphicsCheck{OK: true, Detail: h.Label}
 			break

@@ -28,7 +28,7 @@ Only administrators can add, update or remove modules. Everything is in **Settin
 
 If a part of the store can't be shown (a store's list this server can't read, say), that part says so in plain words with **Try again**. Your modules, Settings and every other page keep working.
 
-**Modules for 0.9 use Module API 6.** That's the only kind this server runs, and only modules made for 0.9. A module made for 0.8 or older can't run here, and isn't offered.
+**Modules for 0.9.5 and newer use Module API 7.** That's the only kind this server runs, and only modules made for 0.9.5-alpha or newer. A module made for an older server can't run here, and isn't offered.
 
 **A module made for an older server is turned off until it's updated.** Each module says which servers it was made for. One made for an older WittyMediaServer doesn't run here and isn't offered. If it's already installed, it's turned off and nothing it saved is lost: **Settings → Module store** says **Needs an update**, with **Update**, or **Not ready yet** when there's no version for this server yet, and its own pages say the same.
 
@@ -374,7 +374,7 @@ What the server holds a fork to:
 
 ### Keeping forks off a server
 
-If you run the machine and someone else administers the server, start the server with `WMS_NO_MODULE_FORKS=1`. **Advanced** then refuses forks, whatever an administrator asks, and at each start the server forgets any fork already chosen, including one from a store. See [Configuration](CONFIG.md).
+If you run the machine and someone else administers the server, start the server with `WITTY_NO_MODULE_FORKS=1`. **Advanced** then refuses forks, whatever an administrator asks, and at each start the server forgets any fork already chosen, including one from a store. See [Configuration](CONFIG.md).
 
 ### Custom modules
 
@@ -395,7 +395,7 @@ The dialog names each rule being bypassed, with the server's reason, and you tic
 
 A module that's unsigned, signed by an untrusted key, new to this server or less boxed in gets **no permissions** and the strictest sandbox, except the permissions you tick in the dialog. None are ticked to start with: give only what you're sure it needs.
 
-Some things can never be overridden, such as a module API this server doesn't speak, a module made for an older server, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WMS_NO_MODULE_FORKS=1`. Those are refused with the reason.
+Some things can never be overridden, such as a module API this server doesn't speak, a module made for an older server, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WITTY_NO_MODULE_FORKS=1`. Those are refused with the reason.
 
 After an override, the module is labelled **Overridden**. Its page, and its row in **Settings → Module store**, list each rule, who accepted it and when, the version, the key's fingerprint and the permissions given. It stays on that version: **Update this module by itself** is off and can't be turned on until the override goes. Choosing a version that needs no override clears it; one that needs an override asks again.
 

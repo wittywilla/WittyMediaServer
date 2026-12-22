@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -1168,6 +1169,236 @@ test('a song’s words are beside it as it plays: a line goes to its place, and 
     await a.go('/')
     ok((await call(`/libraries/${library.id}`, 'DELETE')).ok, 'the library wasn’t removed again')
   } finally { rmSync(songs, { recursive: true, force: true }) }
+// What an app tells the server went wrong, which the server writes in its log.
+const report = (event) => a.page.eval(`fetch('/api/v2/logs/client', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ app: 'test', events: [event] }))} }).then((r) => r.status)`)
+
+// What the server says of its log, changed on its way by `edit`, a function's text: for what can't be made to happen here.
+async function pretend(edit) {
+  const { identifier } = await a.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const real = window.fetch
+    window.fetch = async (at, how, ...rest) => {
+      const path = new URL(at.url || at, location.href).pathname
+      if (path === '/api/v2/logs/open') { window.opened = how.method; return new Response(null, { status: 204 }) }
+      const answer = await real(at, how, ...rest)
+      if (path !== '/api/v2/logs' || !answer.ok) return answer
+      return new Response(JSON.stringify((${edit})(await answer.json())), { headers: { 'Content-Type': 'application/json' } })
+    }
+  }` })
+  return () => a.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+}
+
+test('the logs page says when it can’t be read, and when the log itself has a problem', async () => {
+  await a.go('/settings/about')
+  await a.page.send('Network.enable')
+  await a.page.send('Network.setBlockedURLs', { urls: ['*/api/v2/logs'] })
+  await a.go('/settings/logs')
+  await a.see('Logs couldn’t be loaded')
+  await a.page.send('Network.setBlockedURLs', { urls: [] })
+  await a.press('Try again')
+  await a.see('Newest first. Open a line for its details.')
+  ok(!await a.has('The log has a problem'), 'a problem is said that isn’t there')
+  const stop = await pretend(`(x) => ({ ...x, files: [], canOpen: true, health: { ...x.health, problem: 'the shelf fell down', dropped: 3, waiting: 2 } })`)
+  await a.go('/settings/logs?tab=files')
+  await a.see('the shelf fell down')
+  await a.see('2 lines are waiting to be written.')
+  await a.see('3 lines were left out')
+  await a.see('No log files yet')
+  // Never on this computer's screen: only that it is asked for.
+  await a.press('Open folder')
+  await a.page.until(`window.opened === 'POST'`, 40000, 'the folder to be asked for')
+  await stop()
+})
+
+test('an administrator opens Logs and chooses what is written, and it is kept', async () => {
+  await a.go('/settings/general')
+  await a.press('Logs')
+  await a.see('Newest first. Open a line for its details.')
+  await a.press('What to log')
+  await a.page.until(`location.search === '?tab=levels'`)
+  await a.choose('Library scans', 'debug')
+  await a.told('Library scans: Everything')
+  await a.press('Keep a trace of what the program was doing')
+  await a.told('Saved')
+  await a.press('Keep the last minutes in full detail')
+  await a.page.until(`window.see.button('Keep the last minutes in full detail').getAttribute('aria-checked') === 'false'`, 40000, 'the last minutes to be off')
+  await a.press('Keep the last minutes in full detail')
+  await a.page.until(`window.see.button('Keep the last minutes in full detail').getAttribute('aria-checked') === 'true'`, 40000, 'the last minutes to be on')
+  const trace = `window.see.button('Keep a trace of what the program was doing').getAttribute('aria-checked')`
+  const chosen = await a.page.eval(trace)
+  await a.go('/settings/logs?tab=levels')
+  await a.see('Catch a problem')
+  same([await a.field('Library scans', 'value'), await a.page.eval(trace)], ['debug', chosen], 'what was chosen')
+  await a.choose('Library scans', 'info')
+  await a.told('Library scans: Normal')
+})
+
+test('everything is recorded for a while, with the end shown on every tab, and stopped', async () => {
+  await a.choose('How long to record', '10')
+  await a.press('Record everything')
+  await a.see('Recording everything until')
+  await a.press('Files')
+  await a.see('Recording everything until')
+  await a.press('Stop')
+  await a.gone('Recording everything until')
+})
+
+test('the log is searched for a line the server wrote, and a line is opened', async () => {
+  same(await report({ message: 'the kettle would not boil', session: 'tea-41', request: 'req-77', stack: 'at kettle\nat kitchen', kind: 'js' }), 204, 'the report')
+  await a.go('/settings/logs')
+  await a.type('Search', 'the server is up')
+  await a.page.until(`document.querySelectorAll('.lg-row').length === 1 && window.see.has('the server is up')`, 40000, 'the one line')
+  await a.page.eval(`document.querySelector('.lg-head').focus()`)
+  await a.enter()
+  await a.page.until(`document.querySelector('.lg-head').getAttribute('aria-expanded') === 'true' && document.querySelector('.lg-attrs').innerText.includes('address')`, 40000, 'the line’s details')
+  await a.type('Search', 'zzqqxx')
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.page.until(`document.querySelectorAll('.lg-row').length > 3`, 40000, 'all lines')
+  await a.choose('Show', 'error')
+  await a.page.until(`!document.querySelector('.lg-row.lv-info, .lg-row.lv-warn')`, 40000, 'only errors')
+  await a.see('the kettle would not boil')
+  await a.page.eval(`document.querySelector('.lg-cats summary').click()`)
+  await a.press('Discs')
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.page.eval(`(() => { const f = window.see.field('Before'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, '2001-01-01T00:00'); f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.gone('No lines match')
+})
+
+test('one session is followed from start to end, and the arrows go line by line', async () => {
+  await a.go('/settings/logs?session=tea-41')
+  await a.see('Everything from session')
+  await a.page.until(`document.querySelectorAll('.lg-row').length === 1`, 40000, 'the session’s one line')
+  await a.page.eval(`document.querySelector('.lg-head').click()`)
+  await a.see('at kitchen')
+  await a.page.eval(`document.querySelector('.lg-head').focus()`)
+  await a.page.key('ArrowDown')
+  same(await a.page.eval(`document.activeElement.className`), 'lg-pre', 'the arrow goes into the open line')
+  await a.press('Show the request that failed')
+  await a.page.until(`!location.search.includes('session') && window.see.field('Search').value === 'req-77' && document.querySelectorAll('.lg-row').length === 1`, 40000, 'the request')
+  await a.press('Clear filters')
+  await a.press('Follow new lines')
+  await a.see('Live')
+  same(await report({ message: 'the kettle whistles', session: 'tea-42' }), 204, 'the second report')
+  await a.see('the kettle whistles', 8000)
+  await a.press('Follow new lines')
+  await a.gone('Live')
+  await a.press('Load older')
+  await a.see('That’s everything the log files hold.')
+})
+
+test('lines are picked by module and by kind of work, and a module’s level is its own', async () => {
+  same(await report({ message: 'the lid is stuck', module: 'blue-box', session: 'game-9' }), 204, 'the report')
+  await a.go('/settings/logs?tab=modules')
+  await a.see('No longer installed')
+  await a.choose('How much blue-box logs', 'error')
+  await a.told('blue-box: Errors only')
+  await a.go('/settings/logs?tab=modules')
+  await a.see('Recently:')
+  same(await a.field('How much blue-box logs', 'value'), 'error', 'the module’s level')
+  await a.choose('How much blue-box logs', '')
+  await a.told('blue-box: Same as its area')
+  await a.press('Show what blue-box logged')
+  await a.page.until(`location.search === '?module=blue-box' && document.querySelectorAll('.lg-row').length === 1`, 40000, 'the module’s line')
+  await a.press('Clear filters')
+  await a.choose('Kind of work', 'game')
+  await a.see('Choose one to see it from start to end:')
+  await a.press('game-9')
+  await a.see('Everything from session')
+  await a.press('Back to all lines')
+  await a.choose('Kind of work', 'audit')
+  await a.see('Changes that are always recorded')
+  await a.press('Clear filters')
+  await a.gone('Changes that are always recorded')
+})
+
+test('the log files are listed and downloaded, and their folder is changed', async () => {
+  const saved = join(data, 'saved')
+  mkdirSync(saved)
+  await a.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: saved })
+  const arrives = async (what, fits) => { for (let i = 0; i < 100; i++) { if (readdirSync(saved).some(fits)) return; await new Promise((d) => setTimeout(d, 100)) } throw new Error(`${what} never arrived: ${readdirSync(saved)}`) }
+  await a.go('/settings/logs?tab=files')
+  await a.page.until(`!!document.querySelector('.lg-files b')`, 40000, 'a log file')
+  const file = await a.page.eval(`document.querySelector('.lg-files b').textContent`)
+  ok(/^server-.*\.log$/.test(file), `the file is ${file}`)
+  await a.press('Download ' + file)
+  await arrives('the log file', (n) => n === file)
+  await a.type('Log folder', 'not/a/full/path')
+  await a.press('Use this folder')
+  await a.see('The log folder must be a full path.')
+  await a.type('Log folder', join(data, 'other-logs'))
+  await a.press('Use this folder')
+  await a.told('Log folder saved')
+  await a.page.until(`document.querySelector('.lg-dir code').textContent.endsWith('other-logs')`, 40000, 'the new folder')
+  await a.press('Use the usual folder')
+  await a.page.until(`!document.querySelector('.lg-dir code').textContent.endsWith('other-logs')`, 40000, 'the usual folder')
+})
+
+test('the logs to send are previewed, with what is taken out, and downloaded', async () => {
+  await a.go('/settings/logs?tab=bundle')
+  await a.see('summary.json')
+  await a.page.until(`document.querySelectorAll('.lg-count-list li').length > 0`, 40000, 'what is replaced')
+  await a.press('1 day')
+  await a.see('before compression')
+  await a.press('Download logs as ZIP')
+  const saved = join(data, 'saved')
+  const zip = async (fits) => { for (let i = 0; i < 100; i++) { const n = readdirSync(saved).find(fits); if (n) return readFileSync(join(saved, n)).subarray(0, 2).toString(); await new Promise((d) => setTimeout(d, 100)) } throw new Error(`no ZIP: ${readdirSync(saved)}`) }
+  same(await zip((n) => /^wittymediaserver-logs-sanitized-.*\.zip$/.test(n)), 'PK', 'the ZIP')
+  await a.press('Sanitize for sharing')
+  await a.see('This copy isn’t sanitized')
+  await a.gone('What’s replaced')
+  await a.see('Running for')
+  await a.see('Data folder')
+})
+
+test('crash reports: none, then one on the banner, read, saved and deleted', async () => {
+  await a.go('/settings/logs?tab=crashes')
+  await a.see('No crashes')
+  await a.press('Save what just happened')
+  await a.type('What went wrong', 'the lights flickered')
+  await a.press('Save')
+  await a.told('Saved. It’s under Crash reports.')
+  await a.page.until(`document.querySelector('.lg-pre.tall')?.textContent.includes('the lights flickered')`, 40000, 'the report’s text')
+  ok(!await a.has('Mark as seen'), 'what someone saved is on the banner')
+  await a.page.eval(`document.querySelector('[aria-label="Download: The last minutes"]').click()`)
+  const saved = join(data, 'saved')
+  for (let i = 0; !readdirSync(saved).some((n) => n.endsWith('.flight')); i++) { ok(i < 100, 'the last minutes never arrived'); await new Promise((d) => setTimeout(d, 100)) }
+  // As the server writes one when a part of it crashes.
+  writeFileSync(join(data, 'crash', 'crash-20260102-030405-abc123.txt'), 'WittyMediaServer 0.0.1 crash report: panic\n\nMessage: a teacup fell\n')
+  await a.go('/settings/logs?tab=files')
+  await a.see('Part of the server crashed on')
+  await a.see('a teacup fell')
+  await a.press('View')
+  await a.page.until(`document.querySelector('.lg-pre.tall')?.textContent.includes('a teacup fell')`, 40000, 'the crash’s text')
+  // Read is seen: the banner goes.
+  await a.gone('Part of the server crashed on')
+  writeFileSync(join(data, 'crash', 'crash-20260103-030405-abc124.txt'), 'WittyMediaServer 0.0.1 crash report: unclean stop\n\nMessage: the lights went out\n')
+  await a.go('/settings/logs?tab=crashes')
+  await a.see('The server stopped unexpectedly on')
+  await a.press('Mark as seen')
+  await a.gone('The server stopped unexpectedly on')
+  const left = () => a.page.eval(`document.querySelectorAll('.lg-crashes > li').length`)
+  for (let n = await left(); n > 0; n--) {
+    await a.press(await a.page.eval(`document.querySelector('.lg-crashes [aria-label^="Delete the report"]').getAttribute('aria-label')`))
+    await a.see('will be gone for good')
+    await a.press('Delete')
+    await a.page.until(`document.querySelectorAll('.lg-crashes > li').length === ${n - 1}`, 40000, 'the report to go')
+  }
+  await a.see('No crashes')
+})
+
+test('only administrators have Logs', async () => {
+  const c = await person()
+  await c.go('/')
+  await c.press('sam')
+  await c.type('Password', adultWord)
+  await c.tryAt('Sign in')
+  await c.is('sam')
+  await c.go('/settings/logs')
+  await c.page.until(`location.pathname !== '/settings/logs'`, 40000, 'the page to give way')
+  ok(!await c.offers('Logs'), 'an adult is offered the logs')
 })
 
 test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
@@ -1185,6 +1416,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
       for (const path of paths) {
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/logs', '/settings/logs?tab=levels', '/settings/logs?tab=modules', '/settings/logs?tab=files', '/settings/logs?tab=crashes', '/settings/logs?tab=bundle', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
         // The menu around the page comes a moment after it.
@@ -1196,6 +1428,10 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
         if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[^a-z0-9]+/gi, '-')}.png`), await a.page.shot()) }
         pages++
+        // The menu around the page comes a moment after it.
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[/?=]/g, '-')}.png`), await a.page.shot()) }
+        texts++
       }
     }
   }
@@ -1429,6 +1665,7 @@ test('in Arabic and Hebrew, scanned titles keep their order and show their start
   await lookedAt(['/', '/libraries', ...made])
   same(texts, shots ? 84 : 56, 'the pages looked at')
   await lookedAt(['/', '/libraries', '/settings/matches?tab=all', ...made])
+  same(texts, shots ? 114 : 76, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

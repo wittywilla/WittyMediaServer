@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconAudio, IconCheck, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
+import { IconActivity, IconAudio, IconCheck, IconFile, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
-import { NotFound } from '../ui/parts'
+import { NotFound, Spinner } from '../ui/parts'
 import { About, General } from './General'
 import { LegalSettings } from '../Legal'
 import { Formats } from './Formats'
@@ -28,6 +28,10 @@ import { Tasks } from './Tasks'
 import { YourAccount } from './YourAccount'
 
 type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType; /** Has addresses below its own, which it answers itself. */ below?: true }
+// Only an administrator opens it, and seldom: it comes when it's asked for.
+const Logs = lazy(() => import('./logs/Logs'))
+
+type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType }
 
 const admin = (me: Account) => me.role === 'admin'
 // Adults look after kids' accounts, so they have a page of people too; kids and guests are looked after.
@@ -42,6 +46,7 @@ const PAGES: Page[] = [
   { slug: 'tasks', group: 'server', title: () => t('Tasks'), icon: <IconActivity />, shown: admin, page: Tasks },
   { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
+  { slug: 'logs', group: 'server', title: () => t('Logs'), icon: <IconFile />, shown: admin, page: Logs },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'sharing', group: 'people', title: () => t('Share links'), icon: <IconLink />, shown: looksAfter, page: Sharing },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
@@ -121,7 +126,7 @@ export default function Settings() {
       )}
       <div className="set-main">
         {narrow && <Link to="/settings" className="back-link"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
-        <Page />
+        <Suspense fallback={<Spinner />}><Page /></Suspense>
       </div>
     </div>
   )

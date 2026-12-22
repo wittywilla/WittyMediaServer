@@ -50,31 +50,26 @@ This page is the index. The rows are on one page per area, listed under "The are
 
 ## The areas
 
-<!-- parity-counts -->
-| Area | Rows | done | partial | todo | dropped | Beyond Go |
-|---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 105 | 3 | 78 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 153 | 11 | 20 | 0 | 0 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 | 108 | 6 | 90 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 146 | 30 | 101 | 1 | 0 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 207 | 23 | 43 | 7 | 0 |
-| [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
-| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
-| [Web app pages](parity/web.md) | 668 | 12 | 31 | 625 | 0 | 0 |
-| [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 | 14 | 37 | 178 | 0 | 0 |
-| [System](parity/system.md) | 306 | 285 | 9 | 12 | 0 | 1 (1 done) |
-| [Module features built into the server](parity/built-in-modules.md) | 385 | 51 | 1 | 332 | 1 | 0 |
-| [WittyPlay](parity/wittyplay.md) | 677 | 523 | 149 | 5 | 0 | 0 |
-| [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
-| [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
-| [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| [client-pages](parity/client-pages.md) | 92 | 73 | 0 | 19 | 0 | 0 |
-| **All** | **5,284** | **2,823** | **462** | **1,989** | **10** | **3 (2 done)** |
-<!-- /parity-counts -->
+- [HTTP routes, part 1](parity/routes-1.md)
+- [HTTP routes, part 2](parity/routes-2.md)
+- [HTTP routes, part 3](parity/routes-3.md)
+- [HTTP routes, part 4](parity/routes-4.md)
+- [Settings, preferences, flags and environment](parity/settings.md)
+- [Library, background jobs and playing](parity/library.md)
+- [Playing, transcoding, notifications and storage](parity/playing.md)
+- [Web app pages](parity/web.md)
+- [TV mode, remote, audio and canvas](parity/tv-mode.md)
+- [Layouts, views and appearance](parity/layouts.md)
+- [System](parity/system.md)
+- [Module features built into the server](parity/built-in-modules.md)
+- [WittyPlay](parity/wittyplay.md)
+- [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md)
+- [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md)
+- [TypeScript modules and the module SDK](parity/modules-sdk.md)
 
-The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request
-(`.github/workflows/parity-counts.yml`), so they are never written by hand.
+`python3 scripts/rust/parity-counts.py` prints how many rows of each area are done, and every pull request that changes
+a row shows the same table in its `parity-counts` run. The numbers aren't kept on this page: two branches that each
+change a row would then always conflict here.
 
 ## Who takes which rows
 

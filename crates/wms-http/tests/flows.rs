@@ -232,7 +232,24 @@ async fn libraries() {
     assert_eq!((feeds.folders, feeds.titles), (None, 0));
     owner.delete_library(&feeds.id).await.unwrap();
     // Every kind 0.9 had, modules' included, can be made and reads back the same.
-    for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
+    for kind in [
+        LibraryKind::Movies,
+        LibraryKind::Discs,
+        LibraryKind::Shows,
+        LibraryKind::Anime,
+        LibraryKind::Videos,
+        LibraryKind::Commercials,
+        LibraryKind::Music,
+        LibraryKind::Audiobooks,
+        LibraryKind::Podcasts,
+        LibraryKind::Books,
+        LibraryKind::Photos,
+        LibraryKind::Shorts,
+        LibraryKind::Channels,
+        LibraryKind::Musicvideos,
+        LibraryKind::Radio,
+        LibraryKind::Games,
+    ] {
         let made =
             owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();
         assert_eq!(made.kind, kind);

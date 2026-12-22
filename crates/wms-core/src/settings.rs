@@ -10,6 +10,7 @@ use crate::{
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
+    prefs::{self, AwayLimits},
 };
 
 const SERVER_NAME: &str = "server-name";
@@ -353,7 +354,15 @@ impl Settings {
             ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
             owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
             owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
-            playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+            playback: {
+                let away = prefs::away_limits(c)?;
+                let kept = get(c, PLAYBACK)?.and_then(|v| serde_json::from_str::<PlaybackSettings>(&v).ok());
+                PlaybackSettings {
+                    remote_max_height: away.max_height,
+                    remote_max_kbps: away.max_kbps,
+                    ..kept.unwrap_or_default()
+                }
+            },
         })
     }
 
@@ -627,6 +636,10 @@ impl Core {
             let named = PlaybackSettingsChange::named(&change.stored);
             if change.playback.is_some() || !named.words().is_empty() {
                 let mut now = was.playback;
+                let away_changes = change
+                    .playback
+                    .as_ref()
+                    .is_some_and(|p| p.remote_max_height.is_some() || p.remote_max_kbps.is_some());
                 if let Some(typed) = change.playback {
                     for (key, text) in typed.words() {
                         set(tx, key, &text)?;
@@ -634,7 +647,11 @@ impl Core {
                     now = now.changed(typed)?;
                 }
                 now = now.changed(named)?;
-                set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
+                let away = AwayLimits { max_height: now.remote_max_height, max_kbps: now.remote_max_kbps };
+                if away_changes {
+                    prefs::set_away_limits(tx, away)?;
+                }
+                set(tx, PLAYBACK, &now.to_keep()?)?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

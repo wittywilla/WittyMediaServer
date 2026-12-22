@@ -6,7 +6,7 @@
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, header};
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::ServerApi};
+use wms_api::{Outcome, rt::Upload, server::ServerApi};
 
 use super::{name::*, *};
 use crate::{App, Caller, events};
@@ -27,12 +27,17 @@ impl ServerApi for App {
                 let state = remote.state();
                 state.on && state.cfg.allow_plain_away
             });
+        let picture = match settings.name_mark.kind {
+            wms_core::MarkKind::Image => self.brand_address().await?,
+            _ => None,
+        };
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
             name_parts: settings.name_parts().into_iter().map(name_part).collect(),
             mark: NameBadge {
                 kind: mark_kind(settings.name_mark.kind),
                 shown: settings.name_mark.shown(&settings.server_name),
+                picture,
             },
             name: settings.server_name,
             id: self.core.server_id().into(),
@@ -47,6 +52,20 @@ impl ServerApi for App {
             after_update: self.held_up().await.then_some(true),
         };
         Ok(info.into())
+    }
+
+    async fn get_server_logo(&self, _: Caller, _: GetServerLogoQuery) -> Outcome<Response> {
+        Ok(self.brand_picture().await?.into())
+    }
+
+    async fn upload_server_logo(&self, _: Caller, body: Upload) -> Outcome<()> {
+        self.set_brand_picture(body.all().await?.to_vec()).await?;
+        Ok(().into())
+    }
+
+    async fn remove_server_logo(&self, _: Caller) -> Outcome<()> {
+        self.remove_brand_picture().await?;
+        Ok(().into())
     }
 
     async fn get_about(&self, _: Caller) -> Outcome<About> {

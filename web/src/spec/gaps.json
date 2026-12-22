@@ -5425,14 +5425,14 @@
   "foot": ""
  },
  {
-  "key": "tdarr",
+  "key": "manager",
   "eyebrow": "Settings · Transcoding",
-  "title": "Tdarr",
+  "title": "the transcode manager",
   "lead": "Connection and nodes.",
   "sections": [
    {
     "kind": "rows",
-    "h": "Tdarr",
+    "h": "the transcode manager",
     "items": [
      {
       "title": "Connection",

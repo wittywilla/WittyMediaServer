@@ -216,6 +216,15 @@ impl std::fmt::Debug for Screens {
     }
 }
 
+/// Draws with this arrangement. Answers whether the person only sees it: a guest gets what the owner arranged for
+/// everyone, and can't change it, while the renderer uses an arrangement only for someone who can.
+fn arranged_for(ctx: &mut ws::RenderContext<'_>, personal: Option<ws::Personal>) -> bool {
+    let only_shown = personal.is_some() && !ctx.can_personalise;
+    ctx.can_personalise |= only_shown;
+    ctx.personal = personal;
+    only_shown
+}
+
 impl Screens {
     /// Starts putting them together.
     pub fn builder(core: Core) -> Builder {
@@ -256,13 +265,18 @@ impl Screens {
                 *name = isolate(name);
             }
             ctx.vars = vars;
-            ctx.personal = personal;
+            let only_shown = arranged_for(&mut ctx, personal);
             ctx.resolver = Some(&bridge);
             ctx.ui = Some(&inner.declared);
             let mut doc = ws::render(&page, &ctx).map_err(|e| match e {
                 ws::RenderError::NotFound => Error::NotFound,
                 ws::RenderError::Source(m) => Error::Failed(m),
             })?;
+            if only_shown && let Some(p) = doc.personal.as_mut() {
+                p.editable = false;
+                p.allow.clear();
+                p.sections.retain(|s| !s.hidden);
+            }
             // Arrangements go through the API's own route.
             if let Some(p) = doc.personal.as_mut() {
                 p.url = format!("/api/v2/screens/{screen_for_url}/personal");
@@ -291,7 +305,7 @@ impl Screens {
             let mut ctx = ask::context(&ask, &settings, &libraries);
             let look = ask::look();
             ctx.experience = look;
-            ctx.personal = personal;
+            let only_shown = arranged_for(&mut ctx, personal);
             let menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
                 .map(|l| ws::MenuLibrary {
@@ -305,6 +319,9 @@ impl Screens {
                 ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &menu_libraries, &ctx);
             if let Some(look) = look {
                 menu.shell = Some(ws::shell_for(look, &ask.form_factor));
+            }
+            if only_shown {
+                menu.personal = None;
             }
             // Personal changes to the menu go through the API's own route.
             if let Some(p) = menu.personal.as_mut() {

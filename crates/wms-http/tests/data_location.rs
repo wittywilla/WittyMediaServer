@@ -188,3 +188,54 @@ async fn the_desktops_folder_window_opens_only_for_someone_at_the_server() {
     let bare = Server::start().await;
     assert_eq!(code(bare.owner().await.pick_folder().await), "no_desktop");
 }
+
+/// The owner's own picture beside the server's name: anyone sees it, only an administrator changes it, and it is
+/// cleaned of everything but the picture.
+#[tokio::test]
+async fn the_servers_own_picture_is_shown_changed_and_taken_away() {
+    let png = |side: u32| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        let picture = image::RgbaImage::from_pixel(side, side, image::Rgba([200, 30, 30, 90]));
+        picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    let root = tempfile::tempdir().unwrap();
+    let at = place(root.path(), DataFrom::Default);
+    let server = Server::start_built(|app| app.data_place(at)).await;
+    let owner = server.owner().await;
+    let anyone = server.client();
+    assert_eq!(anyone.get_server().await.unwrap().mark.picture, None);
+    assert_eq!(server.raw("GET", "/api/v2/server/logo", None, None).await.0, 404);
+
+    let mut sent = png(64);
+    sent.extend_from_slice(b"where it was made");
+    assert!(anyone.upload_server_logo("image/png", sent.clone().into()).await.is_err());
+    owner.upload_server_logo("image/png", sent.into()).await.unwrap();
+    let first = anyone.get_server().await.unwrap().mark.picture.unwrap();
+    let (status, headers, bytes) = server.bytes("GET", &first, None, &[], Vec::new().into()).await;
+    assert_eq!(status, 200);
+    assert_eq!(headers["content-type"], "image/png");
+    assert!(!String::from_utf8_lossy(&bytes).contains("where it was made"));
+
+    // A second one takes its place, under an address of its own.
+    owner.upload_server_logo("image/png", png(32).into()).await.unwrap();
+    let second = anyone.get_server().await.unwrap().mark.picture.unwrap();
+    assert_ne!(first, second);
+    assert_eq!(std::fs::read_dir(root.path().join("data/branding")).unwrap().count(), 1);
+
+    // What can't be used changes nothing.
+    assert_eq!(code(owner.upload_server_logo("image/png", png(8).into()).await), "invalid");
+    assert_eq!(code(owner.upload_server_logo("image/png", b"<svg/>".to_vec().into()).await), "invalid");
+    assert_eq!(anyone.get_server().await.unwrap().mark.picture.as_ref(), Some(&second));
+
+    // Another badge hides it, and it is still there on coming back.
+    let badge = |kind| SettingsChange { name_mark: Some(NameMark { kind, text: None }), ..Default::default() };
+    owner.change_settings(&badge(NameMarkKind::Letter)).await.unwrap();
+    assert_eq!(anyone.get_server().await.unwrap().mark.picture, None);
+    owner.change_settings(&badge(NameMarkKind::Image)).await.unwrap();
+    assert_eq!(anyone.get_server().await.unwrap().mark.picture, Some(second));
+
+    owner.remove_server_logo().await.unwrap();
+    assert_eq!(anyone.get_server().await.unwrap().mark.picture, None);
+    assert_eq!(std::fs::read_dir(root.path().join("data/branding")).unwrap().count(), 0);
+}

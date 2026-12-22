@@ -14,8 +14,8 @@ use http::StatusCode;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-use support::{PASSWORD, Server};
-use witty_client_api::types::{NewAccount, Role};
+use support::{IntoSecret, PASSWORD, Server};
+use witty_client_api::types::{Credentials, NewAccount, Role};
 use witty_screens::{Issue, ModuleSet, Page, has_errors, validate_module, validate_page};
 use wms_admin_screens::Admin;
 use wms_http::App;
@@ -189,6 +189,28 @@ async fn a_server_without_an_area_says_so() {
         let page = authored(&server, &app, &token, id).await.unwrap();
         assert!(!has_errors(&checked(&page)), "{id}");
     }
+}
+
+#[tokio::test]
+async fn remote_access_says_how_safe_signing_in_is() {
+    let (server, app) = Server::start_admin(false, true).await;
+    let token = owner_token(&server).await;
+    let guess = Credentials {
+        name: "owner".into(),
+        password: Some("not the password".into_secret()),
+        code: None,
+        device: "test".into(),
+    };
+    for _ in 0..5 {
+        assert!(server.home().create_session(&guess).await.is_err());
+    }
+    let (status, body) = page(&server, &token, "admin/connect").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for words in ["Locked out until", "5 wrong tries", "Sign-ins refused in the last day", "with a password only"] {
+        assert!(body.contains(words), "{words}: {body}");
+    }
+    let authored = authored(&server, &app, &token, "admin/connect").await.unwrap();
+    assert!(!has_errors(&checked(&authored)));
 }
 
 #[tokio::test]

@@ -471,10 +471,24 @@ export interface WeakAccount {
   unknown: boolean
 }
 
+/** Someone who has to wait before signing in again: an address, or a name from every address. */
+export interface Lockout {
+  /** An IPv6 one stands for the whole home it is in. */
+  address?: string
+  name?: string
+  /** How many wrong tries. */
+  tries: number
+  until: string
+}
+
 export interface SecurityReport {
   weakAccounts: WeakAccount[]
   adminsWithoutTwoFactor: number
   plainSessions: number
+  /** The longest wait first, up to 100. */
+  lockouts: Lockout[]
+  /** How many sign-ins were refused in the last day, since the server started, up to 500. */
+  refusedLately: number
 }
 
 export interface NewPairing {
@@ -2296,6 +2310,19 @@ export interface ReportLogHour {
   errors: number
 }
 
+/** A finished scan of a library. */
+export interface ReportScan {
+  /** The library's name. */
+  library: string
+  /** How it ended: done, failed, cancelled or interrupted. */
+  state: string
+  /** How many files it looked at. */
+  files: number
+  /** How long it took. */
+  seconds: number
+  endedAt: number
+}
+
 /** What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own. */
 export interface MetricsReport {
   generatedAt: number
@@ -2314,6 +2341,8 @@ export interface MetricsReport {
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]
+  /** The latest scans, the newest first. */
+  scans?: ReportScan[]
 }
 
 export interface PickedFolder {
@@ -6009,6 +6038,8 @@ export interface NameBadge {
   kind: NameMarkKind
   /** What the badge shows, unless it's the picture. */
   shown: string
+  /** For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own. */
+  picture?: string
 }
 
 /** default: nothing sets it, so it's 9797. file: config.toml. command: a flag or a variable, which the settings can't change. */
@@ -7030,11 +7061,19 @@ export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
 
 export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
 
+export interface UpdateChange {
+  version: string
+  /** What is new in it, in Markdown. */
+  notes: string
+}
+
 export interface UpdateRelease {
   version: string
   title: string
   /** The release notes, in Markdown. */
   notes: string
+  /** What changed in each version after the running one, newest first. Empty when no release says. */
+  changes: UpdateChange[]
   /** The release's page. */
   url: string
   publishedAt?: string
@@ -7166,6 +7205,7 @@ export const LIMITS = {
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
+    refusedLately: { minimum: 0 },
   },
   NewPairing: {
     device: { minLength: 1, maxLength: 100 },
@@ -8668,6 +8708,12 @@ export interface GetPictureQuery {
 /** What `uploadForCommand` can be asked. */
 export interface UploadForCommandQuery {
   action: string
+}
+
+/** What `getServerLogo` can be asked. */
+export interface GetServerLogoQuery {
+  /** Which picture. ServerInfo's mark carries it. */
+  v?: string
 }
 
 /** What `listShares` can be asked. */
@@ -10222,6 +10268,22 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
+
+/**
+ * The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getServerLogoPath = (query?: GetServerLogoQuery): string => `/server/logo${search(query)}`
+
+/** The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it. */
+export const getServerLogo = (http: Http, query?: GetServerLogoQuery, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(query), undefined, options)
+
+/** Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB. */
+export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
+
+/** Take the owner's own picture away. The app's own is shown again. */
+export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
 
 /** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
 export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)

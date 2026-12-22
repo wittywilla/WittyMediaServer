@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""The Go-removal ledger: 0.10.0 leaves no Go in the server. Writes the generated part of docs/plans/GO-REMOVAL.md:
+"""The Go-removal ledger: 0.10.0 leaves no Go in the server (docs/plans/GO-REMOVAL.md). Prints:
 
 - every Go folder left, with its file count and the session that deletes it (scripts/rust/go-removal.json);
 - the parity rows whose Go source is in that folder, by status: the folder goes when none is todo or partial;
@@ -9,8 +9,7 @@
   against the Rust server (rust-inventory.py): every route, setting, table, column, flag, environment variable,
   host API call, job and event either has its Rust replacement, a parity row marked dropped, or is unmatched.
 
-    python3 scripts/rust/go-removal.py           rewrites the generated part of GO-REMOVAL.md
-    python3 scripts/rust/go-removal.py --check   fails if it is out of date
+    python3 scripts/rust/go-removal.py           prints the tables (never kept in git, where every branch would conflict)
     python3 scripts/rust/go-removal.py --planned OWNER    abilities being built (planned in Rust's contract or in the map)
     python3 scripts/rust/go-removal.py --rows OWNER       the parity rows todo or partial in that owner's folders
     python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change removes Go that gave an
@@ -32,11 +31,9 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-DOC = ROOT / "docs/plans/GO-REMOVAL.md"
 INVENTORY = ROOT / "docs/plans/GO-INVENTORY.json"
 MAP = ROOT / "docs/plans/go-inventory-map.json"
 PARITY = ROOT / "docs/plans/parity"
-BEGIN, END = "<!-- go-removal -->", "<!-- /go-removal -->"
 ROW = re.compile(r"^\|\s*([A-Z][A-Z0-9]{1,5}-\d{3,4})\s*\|")
 GO_PATH = re.compile(r"\b((?:internal|pkg|cmd|web|themes|scripts)/[\w./-]+?\.go)\b")
 OUTCOMES = ["covered", "same", "planned", "dropped", "unmatched"]
@@ -319,8 +316,6 @@ def ci(base, new, rows, manual, rs, route_rules, job_rules, bridges):
     caps_now = {m["key"] for m in match(after, rust, rows, manual, rs, route_rules, job_rules, bridges) if m["kind"] == "capability"}
     lost += [m for m in match(before, rust, rows, manual, rs, route_rules, job_rules, bridges)
              if m["kind"] == "capability" and m["key"] not in caps_now and m["outcome"] == "unmatched"]
-    text = DOC.read_text(encoding="utf-8")
-    stale = text.split(BEGIN, 1)[1].split(END, 1)[0] != new
     report = ["## Go removal", "", new.split("### Folders")[0].strip(), ""]
     if removed:
         report.append(f"This change removes {len(removed)} Go inventory entries: "
@@ -331,8 +326,6 @@ def ci(base, new, rows, manual, rs, route_rules, job_rules, bridges):
         report.append("\n**These abilities would be lost:** give each a covered-by line (Rust feature + test) or a "
                       "dropped row in docs/plans/go-inventory-map.json, or keep its Go until Rust has it.\n")
         report += [f"- {m['owner']}: {m['kind']} `{m['key']}` ({m['where']})" for m in lost[:200]]
-    if stale:
-        report.append("\n_docs/plans/GO-REMOVAL.md is behind: run `python3 scripts/rust/go-removal.py` when convenient._")
     print("\n".join(report))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as f:
@@ -370,19 +363,7 @@ def main():
     if "--ci" in sys.argv:
         return ci(sys.argv[sys.argv.index("--ci") + 1], new, rows, manual, rs["rules"], rs.get("routeRules", []),
                   rs.get("jobRules", {}), rs.get("bridges", {}))
-    text = DOC.read_text(encoding="utf-8")
-    head, rest = text.split(BEGIN, 1)
-    old, tail = rest.split(END, 1)
-    if "--check" in sys.argv:
-        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-            with open(summary, "a", encoding="utf-8") as f:
-                f.write("## Go removal\n" + new.split("### Folders")[0] + "\n")
-        if new != old:
-            print("docs/plans/GO-REMOVAL.md is out of date: run python3 scripts/rust/go-removal.py", file=sys.stderr)
-            return 1
-        print("GO-REMOVAL.md is up to date")
-        return 0
-    DOC.write_text(head + BEGIN + new + END + tail, encoding="utf-8")
+    print(new)
     return 0
 
 

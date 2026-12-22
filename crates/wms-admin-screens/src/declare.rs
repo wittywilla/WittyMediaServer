@@ -38,6 +38,8 @@ pub const COMMANDS: &[Command] = &[
     ),
     cmd("admin.settings.clearPin", "Take the parents' PIN away", "Removes the parents' PIN."),
     cmd("admin.settings.clearSecret", "Take a key away", "Removes a saved key or PIN (params.key)."),
+    cmd("admin.logo.set", "Choose a picture", "Shows the picture just sent (params.upload) beside the server's name."),
+    cmd("admin.logo.remove", "Remove the picture", "Takes the server's own picture away."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
     cmd("admin.backup.cancel", "Stop", "Stops the backup, check or restore that is running."),
     cmd("admin.backup.delete", "Delete a backup", "Deletes a backup file (params.name)."),
@@ -219,6 +221,9 @@ pub const COMMANDS: &[Command] = &[
     cmd("profiles.clearPin", "Remove the parents' PIN", "Removes the parents' PIN."),
 ];
 
+/// The name of the upload action that sends the picture beside the server's name, on `admin/settings/general`.
+pub const LOGO_UPLOAD: &str = "server-picture";
+
 /// The page the backup upload is on.
 pub const BACKUP_SCREEN: &str = "admin/backup";
 
@@ -264,6 +269,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.updateStatus", "Where updates stand", &[]),
     ("server.updateSettings", "How updates are looked for", &[]),
     ("server.remoteStatus", "How remote access stands", &[]),
+    ("server.remoteSignIns", "How safe signing in is", &[]),
     ("server.remoteSettings", "The settings of remote access", &[]),
     ("server.remoteTest", "Testing from outside", &[]),
     ("server.p2pStatus", "How private connections stand", &[]),

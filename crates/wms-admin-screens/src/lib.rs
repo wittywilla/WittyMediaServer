@@ -43,7 +43,7 @@ use witty_screens::{Item, Page, SourceError, SourceRequest, SourceResult};
 use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 
 pub use backend::{Backend, Fault, Read};
-pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
+pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, LOGO_UPLOAD, declaration, is_command};
 pub use logs::{module_level, module_topic};
 pub use looking_after::found_at;
 pub use people::People;

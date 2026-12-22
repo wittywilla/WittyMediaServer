@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Counts the parity rows in docs/plans/parity/*.md and writes the totals into docs/plans/PARITY.md.
+"""Counts the parity rows in docs/plans/parity/*.md by status and prints the totals.
 
-The totals sit between the markers `<!-- parity-counts -->` and `<!-- /parity-counts -->`, so they are
-never written by hand and can't go stale: `--check` fails when the page doesn't match the rows, and runs
-on every pull request.
+The totals are not kept in git: every branch that changed a row would conflict with every other.
 
-    python3 scripts/rust/parity-counts.py           # rewrites the totals
-    python3 scripts/rust/parity-counts.py --check   # fails if they are out of date
+    python3 scripts/rust/parity-counts.py           # prints the totals
+    python3 scripts/rust/parity-counts.py --check   # also fails when docs/plans/PARITY.md doesn't link every area's
+                                                    # page once, or a row's status isn't one of the known ones
+
+In CI the totals also go to the run's summary.
 """
 
+import os
 import re
 import sys
 from collections import Counter
@@ -19,7 +21,6 @@ ROOT = Path(__file__).resolve().parents[2]
 INDEX = ROOT / "docs/plans/PARITY.md"
 AREAS = ROOT / "docs/plans/parity"
 STATUSES = ["done", "partial", "todo", "dropped"]
-BEGIN, END = "<!-- parity-counts -->", "<!-- /parity-counts -->"
 ROW = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-\d{3,4}\s*\|")
 # A page's "Beyond Go" rows: what the Rust server offers that 0.9 never did (LIB-B001). Counted apart from parity.
 BEYOND = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-B\d{3}\s*\|")
@@ -80,20 +81,18 @@ def beyond_word(c):
 
 
 def main():
-    text = INDEX.read_text(encoding="utf-8")
-    if BEGIN not in text or END not in text:
-        sys.exit(f"{INDEX.name} has no {BEGIN} … {END} block")
-    head, rest = text.split(BEGIN, 1)
-    old, tail = rest.split(END, 1)
-    # The areas' titles are kept from the page's own links.
-    title_of = {m.group(2): m.group(1) for m in re.finditer(r"\[([^\]]+)\]\(parity/([^)]+\.md)\)", old)}
-    new = "\n" + table(title_of) + "\n"
+    # The areas' titles and their order are the page's own links.
+    links = re.findall(r"^- \[([^\]]+)\]\(parity/([^)]+\.md)\)$", INDEX.read_text(encoding="utf-8"), re.M)
+    counts = table({name: title for title, name in links})
+    print(counts)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## Parity rows\n\n" + re.sub(r"\]\(parity/[^)]+\)", "]", counts).replace("[", "").replace("]", "")
+                    + "\n")
     if "--check" in sys.argv:
-        if new != old:
-            sys.exit("docs/plans/PARITY.md's counts are out of date: run python3 scripts/rust/parity-counts.py")
-        print("parity counts are up to date")
-        return
-    INDEX.write_text(head + BEGIN + new + END + tail, encoding="utf-8")
+        linked, pages = sorted(name for _, name in links), sorted(p.name for p in AREAS.glob("*.md"))
+        if linked != pages:
+            sys.exit(f"docs/plans/PARITY.md must link every area's page once: {sorted(set(linked) ^ set(pages)) or linked}")
 
 
 if __name__ == "__main__":

@@ -335,6 +335,9 @@ async fn a_port_is_checked_without_saving_it() {
     // One browsers refuse, which is also a low one.
     let refused = check(25).await;
     assert!(!refused.problems.is_empty() && refused.warnings.iter().any(|w| w.contains("below 1024")));
+    // Remote access's own port is worth knowing about while it isn't open.
+    let theirs = check(9443).await;
+    assert!(theirs.warnings.iter().any(|w| w.contains("Remote access")), "{theirs:?}");
     let after = owner.get_network().await.unwrap();
     assert_eq!(after.next_port, before.next_port);
     assert!(!server.data.join("config.toml").exists());

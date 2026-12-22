@@ -59,6 +59,8 @@ pub enum Read {
     ModuleJobs,
     /// Remote access.
     Remote,
+    /// How safe signing in is: weak passwords, who is locked out and the like.
+    Security,
     /// Private connections: the settings.
     P2pSettings,
     /// Private connections: the devices.

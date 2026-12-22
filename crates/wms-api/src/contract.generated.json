@@ -15709,6 +15709,81 @@
         }
       }
     },
+    "/server/logo": {
+      "get": {
+        "operationId": "getServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Which picture. ServerInfo's mark carries it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "uploadServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.",
+        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2097152,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {}
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "It is shown now."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "Take the owner's own picture away. The app's own is shown again.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "It is gone."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/identity": {
       "post": {
         "operationId": "proveIdentity",
@@ -20063,12 +20138,40 @@
           }
         }
       },
+      "Lockout": {
+        "type": "object",
+        "description": "Someone who has to wait before signing in again: an address, or a name from every address.",
+        "required": [
+          "tries",
+          "until"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "An IPv6 one stands for the whole home it is in."
+          },
+          "name": {
+            "type": "string"
+          },
+          "tries": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many wrong tries."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SecurityReport": {
         "type": "object",
         "required": [
           "weakAccounts",
           "adminsWithoutTwoFactor",
-          "plainSessions"
+          "plainSessions",
+          "lockouts",
+          "refusedLately"
         ],
         "properties": {
           "weakAccounts": {
@@ -20086,6 +20189,19 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "lockouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lockout"
+            },
+            "description": "The longest wait first, up to 100."
+          },
+          "refusedLately": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How many sign-ins were refused in the last day, since the server started, up to 500."
           }
         }
       },
@@ -25921,6 +26037,41 @@
           }
         }
       },
+      "ReportScan": {
+        "type": "object",
+        "description": "A finished scan of a library.",
+        "required": [
+          "library",
+          "state",
+          "files",
+          "seconds",
+          "endedAt"
+        ],
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "The library's name."
+          },
+          "state": {
+            "type": "string",
+            "description": "How it ended: done, failed, cancelled or interrupted."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many files it looked at."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took."
+          },
+          "endedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MetricsReport": {
         "type": "object",
         "description": "What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.",
@@ -25999,6 +26150,13 @@
             "items": {
               "$ref": "#/components/schemas/ReportLogHour"
             }
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportScan"
+            },
+            "description": "The latest scans, the newest first."
           }
         }
       },
@@ -37730,6 +37888,10 @@
           "shown": {
             "type": "string",
             "description": "What the badge shows, unless it's the picture."
+          },
+          "picture": {
+            "type": "string",
+            "description": "For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own."
           }
         }
       },
@@ -40858,12 +41020,29 @@
           "failed"
         ]
       },
+      "UpdateChange": {
+        "type": "object",
+        "required": [
+          "version",
+          "notes"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "What is new in it, in Markdown."
+          }
+        }
+      },
       "UpdateRelease": {
         "type": "object",
         "required": [
           "version",
           "title",
           "notes",
+          "changes",
           "url",
           "prerelease",
           "signed",
@@ -40879,6 +41058,13 @@
           "notes": {
             "type": "string",
             "description": "The release notes, in Markdown."
+          },
+          "changes": {
+            "type": "array",
+            "description": "What changed in each version after the running one, newest first. Empty when no release says.",
+            "items": {
+              "$ref": "#/components/schemas/UpdateChange"
+            }
           },
           "url": {
             "type": "string",

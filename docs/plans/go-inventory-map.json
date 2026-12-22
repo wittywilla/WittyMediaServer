@@ -1491,17 +1491,17 @@
     "by": "SET-081"
   },
   "setting tvmaze": {
-    "covered-by": "GET and PATCH /api/v2/settings metadata.tvmaze + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
+    "covered-by": "SET-125 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
   },
   "setting wikidata": {
-    "covered-by": "GET and PATCH /api/v2/settings metadata.wikidata + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
+    "covered-by": "SET-126 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
   },
   "setting musicbrainz": {
     "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
     "by": "SET-127"
   },
   "setting animeTitles": {
-    "covered-by": "GET and PATCH /api/v2/settings metadata.animeTitles + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
+    "covered-by": "SET-129 + crates/wms-http/src/scan.rs: the_free_services_and_the_anime_titles_are_as_the_settings_say"
   },
   "setting saveMetadata": {
     "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
@@ -2405,18 +2405,18 @@
     "differs": "a backup is shown on the Backup page, not among the background tasks"
   },
   "route GET /api/agents": {
-    "covered-by": "GET /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
-    "differs": "part of the settings; an agent's header shows its name only"
+    "covered-by": "listMetadataAgents GET /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "an agent's header shows its name only"
   },
   "route POST /api/agents/test": {
-    "covered-by": "tryMetadataAgent POST /api/v2/settings/metadata/agents/try + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried"
+    "covered-by": "testMetadataAgent POST /api/v2/agents/test + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen"
   },
   "route PUT /api/agents": {
-    "covered-by": "PATCH /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
-    "differs": "part of the settings; a kept header never follows an agent to another server"
+    "covered-by": "setMetadataAgents PUT /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "a kept header never follows an agent to another server"
   },
   "setting libraryGrouping": {
-    "covered-by": "GET and PATCH /api/v2/settings libraryGrouping, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "covered-by": "libraryGrouping in the settings' values, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
     "differs": "the server puts the folders where they belong; in Go the web page did"
   }
 }

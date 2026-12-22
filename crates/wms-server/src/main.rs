@@ -363,6 +363,9 @@ async fn start(
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
     let titles = library.clone();
+    // One place says where FFmpeg is, for what it plays and for converting.
+    let mut find = ffmpeg(config.ffmpeg.as_deref());
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
@@ -372,7 +375,7 @@ async fn start(
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)
-        .ffmpeg(ffmpeg(config.ffmpeg.as_deref()))
+        .ffmpeg(find.clone())
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
         .allow_network_paths(config.allow_network_paths)
@@ -404,9 +407,6 @@ async fn start(
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
-    let mut find = wms_media::Locate::from_env();
-    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
-    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let converting = tokio::spawn({
         let app = app.clone();
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);

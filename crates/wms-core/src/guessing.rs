@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     net::IpAddr,
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
@@ -17,7 +17,28 @@ use crate::Error;
 #[derive(Debug, Default)]
 pub(crate) struct Guessing {
     tries: Mutex<HashMap<Who, Tries>>,
+    /// When the last sign-ins were refused, the oldest first.
+    refused: Mutex<VecDeque<Instant>>,
 }
+
+/// Someone who has to wait before signing in again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lockout {
+    /// The address that waits. An IPv6 one stands for the whole home it's in.
+    pub address: Option<IpAddr>,
+    /// The name that waits, from every address.
+    pub name: Option<String>,
+    /// How many wrong tries it has made.
+    pub tries: u32,
+    /// How much longer it waits.
+    pub wait: Duration,
+}
+
+/// How far back refused sign-ins are counted.
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The most refused sign-ins remembered.
+const REFUSED: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Who {
@@ -83,6 +104,35 @@ impl Guessing {
         Ok(())
     }
 
+    /// Remembers that a sign-in was refused, for an administrator to see.
+    pub(crate) fn refused(&self) {
+        let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        if refused.len() >= REFUSED {
+            refused.pop_front();
+        }
+        refused.push_back(Instant::now());
+    }
+
+    /// Who has to wait now, the longest first, and how many sign-ins were refused in the last day.
+    pub(crate) fn standing(&self) -> (Vec<Lockout>, u32) {
+        let mut waiting: Vec<Lockout> = {
+            let tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
+            let left = |who: &Who, t: &Tries| who.wait(t.count).saturating_sub(t.last.elapsed());
+            let waiting =
+                tries.iter().map(|(who, t)| (who, t.count, left(who, t))).filter(|(.., wait)| !wait.is_zero());
+            let lockout = |(who, tries, wait): (&Who, u32, Duration)| match who {
+                Who::Address(a) => Lockout { address: Some(*a), name: None, tries, wait },
+                Who::Name(n) => Lockout { address: None, name: Some(n.clone()), tries, wait },
+            };
+            waiting.map(lockout).collect()
+        };
+        waiting.sort_by(|a, b| b.wait.cmp(&a.wait));
+        waiting.truncate(100);
+        let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        let lately = refused.iter().filter(|at| at.elapsed() < DAY).count();
+        (waiting, u32::try_from(lately).unwrap_or(u32::MAX))
+    }
+
     /// Forgets every try, so that everyone may try again at once.
     pub(crate) fn clear(&self) {
         self.tries.lock().unwrap_or_else(PoisonError::into_inner).clear();
@@ -139,6 +189,26 @@ mod tests {
         assert!(matches!(guessing.begin(home, Some("ada")), Err(Error::TooManyTries { .. })));
         // Another address may still try the same name.
         guessing.begin("192.0.2.2".parse().expect("address"), Some("ada")).expect("someone else");
+    }
+
+    #[test]
+    fn who_waits_can_be_seen_and_let_go() {
+        let guessing = Guessing::default();
+        assert_eq!(guessing.standing(), (vec![], 0));
+        let home: IpAddr = "192.0.2.1".parse().expect("address");
+        for _ in 0..7 {
+            let _ = guessing.begin(home, Some("ada"));
+            guessing.refused();
+        }
+        let (waiting, refused) = guessing.standing();
+        assert_eq!((waiting.len(), refused), (1, 7), "{waiting:?}");
+        assert_eq!((waiting[0].address, &waiting[0].name, waiting[0].tries), (Some(home), &None, 5));
+        guessing.clear();
+        assert_eq!(guessing.standing(), (vec![], 7), "what happened stays known");
+        for _ in 0..REFUSED {
+            guessing.refused();
+        }
+        assert_eq!(guessing.standing().1, 500);
     }
 
     #[test]

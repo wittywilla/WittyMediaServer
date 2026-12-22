@@ -55,7 +55,7 @@ pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
-pub use prefs::{Acknowledged, AwayLimits, STREAMING, WHATS_NEW_HIDDEN};
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
@@ -69,6 +69,7 @@ pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_b
 pub use wms_db::Db;
 
 use guessing::Guessing;
+pub use guessing::Lockout;
 use password::Passwords;
 
 /// Why something can't be done. Each has words fit to show.

@@ -16,6 +16,13 @@ fn again<T: serde::de::DeserializeOwned>(asked: &str) -> Result<T, Problem> {
     serde_json::from_str(asked).map_err(|e| Problem::internal(&e))
 }
 
+/// What a scan was asked for.
+#[derive(serde::Deserialize)]
+struct ScanAgain {
+    library: i64,
+    mode: String,
+}
+
 impl TasksApi for App {
     async fn list_tasks(&self, caller: Caller) -> Outcome<TaskList> {
         let tasks = self.core.tasks(caller.viewer()?).await.map_err(problem)?;
@@ -137,6 +144,19 @@ impl TasksApi for App {
                 let (show, body): (String, IntroRequest) = again(&asked)?;
                 self.listen_to_show(caller.viewer()?, &show, body).await?;
                 "intros"
+            }
+            "scan" => {
+                let asked: ScanAgain = again(&asked)?;
+                let mode = wms_library::ScanMode::from_word(&asked.mode).unwrap_or(wms_library::ScanMode::Changes);
+                self.scan()?.scanner.start(asked.library, mode).await.map_err(super::library_problem)?;
+                // The scan shows itself among the tasks a moment after it began.
+                for _ in 0..100 {
+                    if self.core.latest_task("scan").await.is_ok_and(|latest| latest.id > id) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+                "scan"
             }
             other => return Err(Problem::internal(&format!("nothing does a {other} task again"))),
         };

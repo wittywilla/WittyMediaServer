@@ -271,6 +271,7 @@ impl Scanner {
                 progress: None,
                 problems: vec![],
                 result: None,
+                files: 0,
             }),
         });
         {
@@ -295,6 +296,7 @@ impl Scanner {
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
         runner.module = module;
+        (inner.cfg.began)(self, library, mode, runner.scope.is_some());
         tokio::spawn(runner.go());
         Ok(Started::Started)
     }
@@ -320,6 +322,11 @@ impl Scanner {
         true
     }
 
+    /// Whether a scan is to be paused: it is at its next file or folder.
+    pub fn paused(&self, library: i64) -> bool {
+        self.handle(library).is_some_and(|h| h.ctl.paused.load(Ordering::SeqCst))
+    }
+
     /// Ends a scan. What it did stays.
     pub fn cancel(&self, library: i64) -> bool {
         let Some(h) = self.handle(library) else { return false };
@@ -343,6 +350,7 @@ impl Scanner {
             progress: None,
             problems: vec![],
             result: None,
+            files: 0,
         })
     }
 
@@ -751,7 +759,6 @@ impl Runner {
             Err(Fail::Error(_)) if stopping => Ending::Stopped,
             Err(Fail::Error(e)) => Ending::Failed(e.to_string()),
         };
-        let _ = files;
         // What a restart cut short carries on at the next start; anything else is over.
         if ending != Ending::Stopped {
             let _ = inner.library.db.write(move |tx| store::end_run(tx, library)).await;
@@ -759,6 +766,7 @@ impl Runner {
         let mut status = lock(&handle.status).clone();
         status.state = State::Idle;
         status.progress = None;
+        status.files = files;
         match &ending {
             Ending::Done => {}
             Ending::Cancelled => status.result = Some("The scan was cancelled. What it had done is kept.".into()),

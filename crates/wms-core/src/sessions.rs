@@ -210,6 +210,10 @@ pub struct Security {
     pub admins_without_two_factor: u32,
     /// How many sign-ins have crossed the internet without encryption and haven't ended.
     pub plain_sessions: u32,
+    /// Who has to wait before signing in again, after wrong passwords or codes.
+    pub lockouts: Vec<crate::Lockout>,
+    /// How many sign-ins were refused in the last day, up to 500.
+    pub refused: u32,
 }
 
 /// What is known of one sign-in's use, held in memory.
@@ -300,6 +304,7 @@ impl Core {
             }
         };
         let (Some(account), Some(stored), true) = (account, stored, right) else {
+            self.inner.guessing.refused();
             tracing::warn!(%address, "a sign-in was refused");
             return Err(Error::WrongPassword);
         };
@@ -317,7 +322,11 @@ impl Core {
             }
             issue(tx, account, &device, Some(&origin))
         });
-        let signed_in = write.await?;
+        let signed_in = write.await.inspect_err(|e| {
+            if matches!(e, Error::WrongPassword | Error::CodeWrong) {
+                self.inner.guessing.refused();
+            }
+        })?;
         // Counted as right only once the code is too, so codes can't be guessed faster than passwords.
         self.inner.guessing.right(address, Some(&key));
         tracing::info!(account = signed_in.account.id, %address, "signed in");
@@ -576,6 +585,7 @@ impl Core {
             return Err(Error::NotAllowed("Only an administrator can see this."));
         }
         let now = now();
+        let (lockouts, refused) = self.inner.guessing.standing();
         let read = self.inner.db.read(move |c| {
             let mut query = c.prepare(
                 "SELECT id, name, role, password_weak FROM accounts
@@ -594,7 +604,7 @@ impl Core {
             let admins_without_two_factor = c.query_row(sql, [], |r| r.get::<_, u32>(0))?;
             let sql = "SELECT count(*) FROM sessions WHERE plain_away = 1 AND expires_at > ?1";
             let plain_sessions = c.query_row(sql, [now], |r| r.get::<_, u32>(0))?;
-            Ok::<_, Error>(Security { weak, admins_without_two_factor, plain_sessions })
+            Ok::<_, Error>(Security { weak, admins_without_two_factor, plain_sessions, lockouts, refused })
         });
         read.await
     }

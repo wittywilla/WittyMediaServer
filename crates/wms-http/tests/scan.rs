@@ -73,6 +73,27 @@ async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
 }
 
 #[tokio::test]
+async fn a_scan_is_one_of_the_servers_tasks_and_stays_in_the_history() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let scans = ListTaskHistoryQuery { kind: Some("scan".into()), ..Default::default() };
+    let mut found = Vec::new();
+    for _ in 0..100 {
+        found = owner.list_task_history(&scans).await.unwrap().tasks;
+        if !found.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let [scan] = &found[..] else { panic!("{found:?}") };
+    assert_eq!((scan.title.as_str(), scan.state), ("Scanning Films", TaskState::Done));
+    assert_eq!((scan.done, scan.unit.as_deref()), (Some(2), Some("files")));
+    assert_eq!(scan.detail, owner.get_scan(&library).await.unwrap().result, "in the scan's own words");
+}
+
+#[tokio::test]
 async fn a_scan_finds_the_files_and_anyone_may_ask_how_it_went() {
     let server = Server::start_scanning().await;
     let owner = server.sign_in("owner").await;
@@ -1058,6 +1079,21 @@ async fn an_administrator_pauses_resumes_and_cancels_a_scan() {
     drop(held);
     assert_eq!(titles(&owner, &library).await, 3);
     assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
+
+    // Taking the library off the server ends its scan, paused or not.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    owner.delete_library(&library).await.unwrap();
+    let id = library.parse().unwrap();
+    for _ in 0..200 {
+        if !server.app.scanner().running(id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!server.app.scanner().running(id));
+    drop(held);
+    assert!(films_folder.join("Glass Orchard (2018).mkv").is_file(), "the files stay");
 }
 
 /// Waits until the search for suggested matches has ended.

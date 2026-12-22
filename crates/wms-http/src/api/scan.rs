@@ -271,9 +271,10 @@ impl App {
         self.watch_of(library).await
     }
 
-    /// Sets the watches up again once a library is gone.
-    pub(super) fn library_gone(&self) {
+    /// Ends the scan of a library that is gone, and sets the watches up again.
+    pub(super) fn library_gone(&self, library: i64) {
         if let Ok(scan) = self.scan() {
+            scan.scanner.cancel(library);
             scan.rewatch();
         }
     }

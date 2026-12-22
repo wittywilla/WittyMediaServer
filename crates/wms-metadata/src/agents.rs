@@ -26,10 +26,6 @@ use crate::merge::TitleState;
 use crate::model::Source;
 use crate::text::{clean_list, clip};
 
-/// What agents answered a moment ago, by agent and id, so that choosing an answer doesn't ask again.
-pub type AgentAnswers =
-    std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (AgentResult, std::time::Instant)>>>;
-
 /// The library types custom agents can serve.
 pub const AGENT_KINDS: &[&str] = &["movies", "discs", "videos", "books"];
 

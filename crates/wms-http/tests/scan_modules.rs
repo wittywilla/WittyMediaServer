@@ -17,7 +17,7 @@ use axum::http::HeaderMap;
 use serde_json::json;
 use support::{Server, Wire};
 use witty::{Cx, Module, Problem, host::ReadScanFileParams};
-use witty_client_api::{Client, types::*};
+use witty_client_api::{Client, Error, types::*};
 use wms_modules::{Identified, Identify};
 
 /// Not a test: the module. Without the variable it does nothing.
@@ -97,6 +97,14 @@ async fn scan(owner: &Client<Wire>, library: &str) -> ScanStatus {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the scan did not end");
+}
+
+/// Why a request was refused.
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
 }
 
 /// The items that are there, each its title, the module's word for it and its files' names in order.
@@ -185,6 +193,13 @@ async fn a_scan_whose_module_is_off_says_which_one_and_keeps_the_items() {
     server.modules.remove("play", false, &wms_modules::Actor::default()).await.unwrap();
     let none = owner.start_scan(&id, &ask).await.unwrap();
     assert_eq!((none.outcome, none.module.is_none()), (ScanOutcome::NothingToScan, true));
+    // Nor is another such library made, by itself or by its folders. Kinds the server knows need no module.
+    let folders = vec![folder.path().to_string_lossy().into_owned()];
+    let games = LibraryInput { name: "More".into(), kind: LibraryKind::Games, folders: folders.clone() };
+    assert_eq!(code(owner.create_library(&games).await), "no_module");
+    let adding = LibraryFoldersInput { kind: LibraryKind::Games, folders, name: None, grouping: None };
+    assert_eq!(code(owner.add_library_folders(&adding).await), "no_module");
+    owner.create_library(&LibraryInput { kind: LibraryKind::Books, ..games }).await.unwrap();
     server.modules.stop().await;
 }
 

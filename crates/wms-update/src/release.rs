@@ -99,6 +99,8 @@ pub struct Release {
     pub sums: Asset,
     /// The checksum list's signature.
     pub sig: Asset,
+    /// What changed in each version after the running one up to this, newest first.
+    pub changes: Vec<crate::notes::Change>,
     /// Every file, by name (the installers among them).
     pub assets: HashMap<String, Asset>,
 }
@@ -285,6 +287,9 @@ pub fn latest(
             r.page = RELEASES_PAGE.to_owned();
         }
         best = Some(r);
+    }
+    if let Some(r) = &mut best {
+        r.changes = crate::notes::changes(releases, current, &r.version);
     }
     best
 }

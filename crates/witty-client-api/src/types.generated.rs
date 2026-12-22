@@ -1633,6 +1633,27 @@ impl Validate for WeakAccount {
     }
 }
 
+/// Someone who has to wait before signing in again: an address, or a name from every address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lockout {
+    /// An IPv6 one stands for the whole home it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// How many wrong tries.
+    pub tries: i32,
+    /// `until`
+    pub until: String,
+}
+
+impl Validate for Lockout {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `SecurityReport`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecurityReport {
@@ -1645,6 +1666,11 @@ pub struct SecurityReport {
     /// `plainSessions`
     #[serde(rename = "plainSessions")]
     pub plain_sessions: i32,
+    /// The longest wait first, up to 100.
+    pub lockouts: Vec<Lockout>,
+    /// How many sign-ins were refused in the last day, since the server started, up to 500.
+    #[serde(rename = "refusedLately")]
+    pub refused_lately: i32,
 }
 
 impl Validate for SecurityReport {
@@ -1662,6 +1688,17 @@ impl Validate for SecurityReport {
 
         let v = &self.plain_sessions;
         check::range(i64::from(*v), Some(0), None, &format!("{at}/plainSessions"))?;
+
+        let v = &self.lockouts;
+        {
+            let at = &format!("{at}/lockouts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.refused_lately;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/refusedLately"))?;
 
         Ok(())
     }
@@ -8013,6 +8050,28 @@ impl Validate for ReportLogHour {
     }
 }
 
+/// A finished scan of a library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportScan {
+    /// The library's name.
+    pub library: String,
+    /// How it ended: done, failed, cancelled or interrupted.
+    pub state: String,
+    /// How many files it looked at.
+    pub files: i64,
+    /// How long it took.
+    pub seconds: i64,
+    /// `endedAt`
+    #[serde(rename = "endedAt")]
+    pub ended_at: i64,
+}
+
+impl Validate for ReportScan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetricsReport {
@@ -8051,6 +8110,9 @@ pub struct MetricsReport {
     /// `logs`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logs: Option<Vec<ReportLogHour>>,
+    /// The latest scans, the newest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scans: Option<Vec<ReportScan>>,
 }
 
 impl Validate for MetricsReport {
@@ -8126,6 +8188,14 @@ impl Validate for MetricsReport {
         if let Some(v) = &self.logs {
             {
                 let at = &format!("{at}/logs");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.scans {
+            {
+                let at = &format!("{at}/scans");
                 for (i, v) in v.iter().enumerate() {
                     v.validate(&format!("{at}/{i}"))?;
                 }
@@ -22884,6 +22954,9 @@ pub struct NameBadge {
     pub kind: NameMarkKind,
     /// What the badge shows, unless it's the picture.
     pub shown: String,
+    /// For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 impl Validate for NameBadge {
@@ -26900,6 +26973,21 @@ impl Validate for InstallerPhase {
     }
 }
 
+/// `UpdateChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateChange {
+    /// `version`
+    pub version: String,
+    /// What is new in it, in Markdown.
+    pub notes: String,
+}
+
+impl Validate for UpdateChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `UpdateRelease`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateRelease {
@@ -26909,6 +26997,8 @@ pub struct UpdateRelease {
     pub title: String,
     /// The release notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, newest first. Empty when no release says.
+    pub changes: Vec<UpdateChange>,
     /// The release's page.
     pub url: String,
     /// `publishedAt`
@@ -26924,7 +27014,15 @@ pub struct UpdateRelease {
 }
 
 impl Validate for UpdateRelease {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.changes;
+        {
+            let at = &format!("{at}/changes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -29183,6 +29281,24 @@ impl Validate for UploadForCommandQuery {
         let v = &self.action;
         check::length(v, Some(3), Some(300), &format!("{at}/action"))?;
 
+        Ok(())
+    }
+}
+
+/// What `getServerLogo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetServerLogoQuery {
+    /// Which picture. ServerInfo's mark carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<String>,
+}
+
+impl Validate for GetServerLogoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.v {
+            check::length(v, None, Some(40), &format!("{at}/v"))?;
+        }
         Ok(())
     }
 }

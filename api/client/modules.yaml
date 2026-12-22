@@ -67,6 +67,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ViewList' }
         default: { $ref: '#/components/responses/Problem' }
+  /module-routes:
+    get:
+      operationId: listModuleRoutes
+      tags: [modules]
+      summary: The places in the app that modules add, and the page each opens, for this person.
+      description: >-
+        The routes from the screens files of every module that is on, so an app needs no table of its own. A route is
+        given only when this person may open its page, by the rule that guards opening it; a module with none isn't
+        listed. platform and formFactor are the device's, for a page that is only for some (web when left out). Ask
+        again when the modules change (the module.changed event); an unchanged answer is 304 with If-None-Match.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: platform, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 40 } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+      responses:
+        '200':
+          description: The routes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleRouteList' }
+        default: { $ref: '#/components/responses/Problem' }
   /modules/{moduleId}/views/{viewName}/sign:
     post:
       operationId: signViewAddress
@@ -312,6 +334,28 @@ components:
       required: [modules]
       properties:
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleViews' } }
+    ModuleRoute:
+      type: object
+      required: [pattern, page, params]
+      properties:
+        pattern: { type: string, description: 'The path, with {name} for a part that varies, such as /tv/watch/{key}.' }
+        page: { type: string, description: 'The id of the page it opens.' }
+        params:
+          type: object
+          description: >-
+            Texts. What the page is given, by name: {name} takes that part of the path, ?name that part of the query (left out
+            when the query has none), anything else is given as it is.
+    ModuleRoutes:
+      type: object
+      required: [id, routes]
+      properties:
+        id: { type: string, description: 'The module''s id.' }
+        routes: { type: array, items: { $ref: '#/components/schemas/ModuleRoute' } }
+    ModuleRouteList:
+      type: object
+      required: [modules]
+      properties:
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleRoutes' } }
     ViewSignKind:
       type: string
       description: 'files: the view''s own files, for the frame''s src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item''s picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book''s file, which answers Range.'

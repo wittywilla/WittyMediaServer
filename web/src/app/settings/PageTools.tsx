@@ -20,7 +20,7 @@ import { useSession } from '../session'
 import { Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import {
-  addable, catalogueOf, editable, entriesOf, entryName, newId, presetsFor, setValue, sourcesFor,
+  addable, catalogueOf, editable, entriesOf, entryName, filled, newId, presetsFor, setValue, sourcesFor,
   type Catalogue, type Doc, type Entry, type Preset, type PropSpec,
 } from './pageDoc'
 
@@ -192,7 +192,7 @@ export function Preview({ page, close }: { page: string; close: () => void }) {
 }
 
 type Patch = { op: string; path: string; node?: { id?: string; type?: string; props?: Values } }
-const named = (p: Patch) => String(p.node?.props?.title || p.node?.type || p.path.replace(/^#/, '').split('/')[0])
+const named = (p: Patch) => filled(String(p.node?.props?.title ?? '')) || String(p.node?.type || p.path.replace(/^#/, '').split('/')[0])
 const change = (p: Patch) => {
   if (p.path.startsWith('/') && p.path !== '/root') return t('The page’s own settings change')
   const name = named(p)

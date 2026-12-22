@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Sharing a title (WEB-650): a link inside this server for people with a profile, and, for a picture or video, a link
 // for someone with no account, with an end date. Its secret is shown once. The links already made for this title are
-// listed here once the server can tell them apart (titleShares.ts); all of them are under Settings, Share links.
+// listed here (one's own; an administrator sees everyone's); all of them are under Settings, Share links.
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -11,14 +11,13 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { createShare, endShare, getAppChoices, getItem, getMyLimits, type ShareMade } from '../api/client.generated'
+import { createShare, endShare, getAppChoices, getItem, getMyLimits, listTitleShares, type ShareMade } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
 import { Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { mayShare, prefixedShow } from './rules.ts'
 import { Note } from './Note'
-import { titleShares, type TitleShares } from './titleShares'
 
 export function ShareDialog({ itemId, close }: { itemId: string; close: () => void }) {
   const { http } = useSession()
@@ -86,7 +85,7 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
             </>}
           </section>
         )}
-        {may && titleShares && <Made list={titleShares} itemId={item.id} title={item.title} newest={made?.share.id} />}
+        {<Made itemId={item.id} title={item.title} newest={made?.share.id} />}
         {err && <p className="error" role="alert">{err}</p>}
         {may && <p><Link to="/settings/sharing" onClick={close}>{t('See and end your links')}</Link></p>}
       </div>
@@ -95,9 +94,10 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
 }
 
 // The links this account already made for the title. Their secrets can't be shown again; each can be ended.
-function Made({ list, itemId, title, newest }: { list: TitleShares; itemId: string; title: string; newest?: string }) {
+function Made({ itemId, title, newest }: { itemId: string; title: string; newest?: string }) {
   const { http } = useSession()
-  const { value, failed, reload } = useReload(() => list(http, itemId))
+  const me = useMe()
+  const { value, failed, reload } = useReload(() => listTitleShares(http, itemId))
   // A link just made or ended is read again.
   useEffect(() => { reload() }, [newest])
   const end = async (id: string) => {
@@ -113,7 +113,7 @@ function Made({ list, itemId, title, newest }: { list: TitleShares; itemId: stri
         const when = date(Date.parse(s.createdAt), { dateStyle: 'medium' })
         return (
           <li key={s.id} className="te-row">
-            <span>{when}{s.expiresAt && <> · {t('Ends {date}', { date: date(Date.parse(s.expiresAt), { dateStyle: 'medium' }) })}</>}</span>
+            <span>{when}{s.by.id !== me.id && <> · {t('Made by {name}', { name: s.by.name })}</>}{s.expiresAt && <> · {t('Ends {date}', { date: date(Date.parse(s.expiresAt), { dateStyle: 'medium' }) })}</>}</span>
             <Button size="sm" variant="ghost" aria-label={t('End the link made {date}', { date: when })} onClick={() => void end(s.id)}>{t('End link')}</Button>
           </li>
         )

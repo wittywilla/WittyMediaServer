@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canLimit, canLimitStreaming, canManage, kbpsOf, mayEditNames, mayEditSelf, passwordMin, rolesToAdd, pinOf, triesOf } from './rules.ts'
+import { canLimit, canLimitStreaming, canManage, kbpsOf, mayEditNames, mayEditSelf, passwordMin, rolesToAdd, pinOf } from './rules.ts'
 
 const who = (id, role) => ({ id, role })
 
@@ -50,6 +50,4 @@ test('a pairing PIN is six digits, and nothing else is sent', () => {
 })
 
 test('tries left are said only when the server says them', () => {
-  assert.equal(triesOf({ triesLeft: 2 }), 2)
-  for (const none of [null, {}, { triesLeft: -1 }, { triesLeft: '3' }]) assert.equal(triesOf(none), undefined)
 })

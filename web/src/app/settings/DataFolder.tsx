@@ -22,6 +22,22 @@ import { why } from '../words'
 // Where the server keeps what is its own, and moving it. A move happens while the server starts again: it copies, checks
 // the copy, and only then uses it. The old folder stays until someone deletes it here.
 
+// What decided where the data is.
+function chosenWords(by: DataLocation['chosenBy']): string {
+  switch (by) {
+    case 'default': return t('This system’s usual place.')
+    case 'file': return t('Set in the settings file.')
+    case 'environment': return t('Set by an environment variable.')
+    case 'command': return t('Set on the command line.')
+    case 'moved': return t('Chosen during setup or here in Settings.')
+    case 'portable': return t('A portable server keeps it in its own folder.')
+    case 'install': return t('Data was found in the folder the program is installed in.')
+    case 'container': return t('The container’s own volume.')
+    case 'service': return t('The folder of the installed service.')
+    default: return ''
+  }
+}
+
 const placeName = (choice: DataPlaceChoice): string =>
   choice === 'documents' ? t('The Documents folder') : choice === 'install' ? t('The folder the program is installed in') : t('A folder of your own')
 
@@ -73,7 +89,7 @@ export function DataFolder() {
       {moving?.phase === 'done' && <Notice tone="ok" title={t('Your data is in its new folder')}>{t('The old copy stays until you delete it here.')}</Notice>}
       {moving?.phase === 'failed' && <div className="error" role="alert">{t('The move didn’t happen, and your data stayed where it was.')} {moving.error && tx(moving.error)}</div>}
       <Section title={t('Where it is now')}>
-        <Row label={t('Folder')} desc={<span className="app-paths"><bdi>{view.path}</bdi></span>} />
+        <Row label={t('Folder')} desc={<><span className="app-paths"><bdi>{view.path}</bdi></span>{chosenWords(view.chosenBy)}</>} />
         <Row label={t('Size')} desc={tn('{size} in {n} file', '{size} in {n} files', view.files, { size: fileSizeText(view.bytes), n: num(view.files) })} />
         {here?.freeBytes !== undefined && <Row label={t('Room left there')} desc={fileSizeText(here.freeBytes)} />}
         {view.apart.length > 0 && <Row label={t('Kept apart')} desc={<>{t('Set outside the data folder, so a move leaves them where they are.')}{view.apart.map((d) => <span key={d} className="app-paths"><bdi>{d}</bdi></span>)}</>} />}

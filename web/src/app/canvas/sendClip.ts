@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // cutCanvasFromUpload with how much has gone, which fetch can't say and a clip of half a gigabyte needs.
-import { BASE, Failed } from '../api/http'
+import { BASE, Failed, noteRefusal } from '../api/http'
 import type { Task } from '../api/client.generated'
 
 export function sendClip(itemId: string, file: Blob, cut: { startMs: number; durationMs: number; crossfade: boolean }, progress: (percent: number) => void): Promise<Task> {
@@ -18,7 +18,7 @@ export function sendClip(itemId: string, file: Blob, cut: { startMs: number; dur
       let said: { code?: string; title?: string; detail?: string } & Partial<Task> = {}
       try { said = JSON.parse(x.responseText) } catch { /* said nothing */ }
       if (x.status >= 200 && x.status < 300) done(said as Task)
-      else failed(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? ''))
+      else noteRefusal(x.status, said.code), failed(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? ''))
     }
     x.send(file)
   })

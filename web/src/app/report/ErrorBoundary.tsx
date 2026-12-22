@@ -4,6 +4,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { StandaloneCard } from '../ui/parts'
+import { Failed } from '../api/http'
 import { report } from './start'
 
 /** A page that fails to draw says so, notes it for the server's log, and offers a fresh start. */
@@ -12,7 +13,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
-    report({ kind: 'render', message: error.message, stack: `${error.stack ?? ''}\n${info.componentStack ?? ''}` })
+    report({ kind: 'render', request: error instanceof Failed ? error.request : undefined, message: error.message, stack: `${error.stack ?? ''}\n${info.componentStack ?? ''}` })
   }
   render() {
     if (!this.state.failed) return this.props.children

@@ -176,7 +176,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     if (!titleId) return
     let on = true
     getItem(http, titleId).then((i) => {
-      const kind = videoKind(allLibraries?.find((l) => l.id === i.libraryId)?.kind)
+      const kind = videoKind(i.libraryKind ?? allLibraries?.find((l) => l.id === i.libraryId)?.kind)
       if (!on || !kind || i.kind === 'show') return
       void navigate(kind === 'shorts' ? `/library/${encodeURIComponent(i.libraryId)}?v=${encodeURIComponent(i.id)}` : videoPath(i.id), { replace: true })
     }, () => {})
@@ -309,11 +309,12 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       return
     }
     const step = plan(a)
-    // Add to queue on an album's own header: the whole album, where the button names only its first song.
-    const album = a?.op === 'queue.add' && from?.type === 'DetailHeader' && from.node.props?.kind === 'album'
-    if (album && docRef.current) {
-      const songs = songsOf(docRef.current.root)
-      if (songs.length) { void addToQueue(http, { items: songs, at: 'end' }).then(() => toast(t('Added to the queue'), { tone: 'ok' }), (e) => toast(why(e), { tone: 'danger' })); return }
+    // Queued from an album's, artist's or show's own header: all of it, where the button names only one title of it.
+    const header = from?.type === 'DetailHeader' ? from.node.props as { itemId?: string; kind?: string } | undefined : undefined
+    if ((a?.op === 'queue.add' || a?.op === 'queue.next') && header?.itemId && WHOLE.includes(header.kind ?? '')) {
+      const at = a.op === 'queue.next' ? 'next' : 'end'
+      void addToQueue(http, { items: [header.itemId], at }).then(() => toast(at === 'next' ? t('Plays next') : t('Added to the queue'), { tone: 'ok' }), (e) => toast(why(e), { tone: 'danger' }))
+      return
     }
     // Remote control of another device is a page here, not the administrators' switches for it.
     if (a?.type === 'native' && a.to === 'remote') { nav('/remote'); return }
@@ -342,7 +343,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
       if (step.shuffle) {
         // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
-        const whole = about?.itemId && ['album', 'artist', 'playlist', 'show', 'season'].includes(about.kind ?? '') ? about.itemId : step.item
+        const whole = about?.itemId && WHOLE.includes(about.kind ?? '') ? about.itemId : step.item
         void startQueue(http, { items: [whole], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
@@ -448,6 +449,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   )
 }
 
-const songsOf = (node: Document['root']): string[] => [...(node.type === 'Track' && node.props?.itemId ? [node.props.itemId] : []), ...(node.children ?? []).flatMap(songsOf)]
+/** Kinds that hold titles: the server queues or shuffles all of one from its id. */
+const WHOLE = ['album', 'artist', 'show', 'season']
 
 const TONE = { info: 'neutral', success: 'ok', warning: 'warn', error: 'danger' } as const

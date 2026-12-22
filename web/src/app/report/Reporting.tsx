@@ -6,8 +6,9 @@ import { startReporting } from './start'
 
 /** Mounted once inside the session: reports errors while someone is signed in. */
 export function Reporting() {
-  const { http, me, server } = useSession()
-  const signedIn = !!me
+  const { http, me, server, held } = useSession()
+  // Held back for two-step sign-in, nothing may be sent.
+  const signedIn = !!me && !held
   useEffect(() => (signedIn ? startReporting(http, server.version) : undefined), [http, signedIn, server.version])
   return null
 }

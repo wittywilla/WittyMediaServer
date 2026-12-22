@@ -126,7 +126,7 @@ impl Guessing {
             };
             waiting.map(lockout).collect()
         };
-        waiting.sort_by(|a, b| b.wait.cmp(&a.wait));
+        waiting.sort_by_key(|lockout| std::cmp::Reverse(lockout.wait));
         waiting.truncate(100);
         let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
         let lately = refused.iter().filter(|at| at.elapsed() < DAY).count();

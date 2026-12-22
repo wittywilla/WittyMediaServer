@@ -8,7 +8,6 @@ paths:
       summary: A page built for this person and this device, as an SDUI document. The first page is called home.
       description: The document's schema belongs to WittyScreens. Read it with the witty-screens crate.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
@@ -31,7 +30,6 @@ paths:
       summary: The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
       description: Asked with the same request as a page, so it fits the same device. Read it with the witty-screens crate.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       requestBody:
         required: true
@@ -50,13 +48,16 @@ paths:
       operationId: getPagePersonal
       tags: [screens]
       summary: How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
-      description: For me is this person's own; for everyone is what every profile starts from.
+      description: >-
+        For me is this person's own; for everyone is what every profile starts from. With formFactor it's the
+        arrangement for that kind of device alone; without, the one for any. A page is drawn with the person's own for
+        the device, else their own for any, else everyone's for the device, else everyone's for any.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       responses:
         '200':
           description: The arrangement. An empty object when nothing is changed.
@@ -70,10 +71,10 @@ paths:
       summary: Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
       description: For everyone takes an administrator. Sends the event me, or server for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       requestBody:
         required: true
         content:
@@ -87,10 +88,10 @@ paths:
       tags: [screens]
       summary: Put a page back as it was, for me or (an administrator) for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       responses:
         '204': { description: Put back. }
         default: { $ref: '#/components/responses/Problem' }
@@ -100,10 +101,10 @@ paths:
       tags: [screens]
       summary: How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       responses:
         '200':
           description: The arrangement. An empty object when nothing is changed.
@@ -117,9 +118,9 @@ paths:
       summary: Arrange the main menu. Only what the menu allows is kept.
       description: For everyone takes an administrator. Sends the event me, or server for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       requestBody:
         required: true
         content:
@@ -133,27 +134,86 @@ paths:
       tags: [screens]
       summary: Put the main menu back as it was, for me or (an administrator) for everyone.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
       responses:
         '204': { description: Put back. }
         default: { $ref: '#/components/responses/Problem' }
-  /looks/current:
-    put:
-      operationId: chooseLook
+  /screens/{screenId}/sections/{sectionId}/items:
+    get:
+      operationId: getSectionItems
       tags: [screens]
-      summary: Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
-      description: Sends the event me, or server for everyone.
+      summary: The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+      description: >-
+        The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device
+        may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.
       x-witty-auth: user
-      x-witty-status: planned
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LookChoice' }
+      x-witty-raw: true
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+        - { name: sectionId, in: path, required: true, schema: { type: string } }
+        - { name: cursor, in: query, required: false, schema: { type: integer, format: int32, minimum: 0, maximum: 100000 } }
+        - { name: season, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: item, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: show, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: library, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: collection, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: person, in: query, required: false, schema: { type: string, maxLength: 40 } }
+        - { name: album, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: artist, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: name, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: platform, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 40 } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+        - { name: width, in: query, required: false, schema: { type: integer, format: int32, minimum: 1, maximum: 20000 } }
+        - { name: height, in: query, required: false, schema: { type: integer, format: int32, minimum: 1, maximum: 20000 } }
+        - { name: scalePercent, in: query, required: false, schema: { type: integer, format: int32, minimum: 50, maximum: 800 } }
+        - { name: locale, in: query, required: false, schema: { type: string, minLength: 2, maxLength: 35 } }
       responses:
-        '204': { description: Chosen. }
+        '200':
+          description: The items.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /topshelf:
+    get:
+      operationId: getTopShelf
+      tags: [screens]
+      summary: What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.
+      description: >-
+        What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at
+        the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: deviceClass, in: query, required: false, description: 'hd or 4k.', schema: { type: string, maxLength: 10 } }
+      responses:
+        '200':
+          description: The rows.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /tv-summaries/{summaryId}:
+    get:
+      operationId: getTvSummary
+      tags: [screens]
+      summary: A few lines about what is set now, which a television shows in place of an editor it doesn't offer.
+      description: >-
+        summaryId is a screen's summary in the catalogue's tvLevels. Each line is only what the person may see:
+        an administrator's screens say nothing to anyone else. addresses are the server's on the home network, for a
+        QR code, and only asked from there.
+      x-witty-auth: user
+      parameters:
+        - { name: summaryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TvSummary' }
         default: { $ref: '#/components/responses/Problem' }
   /pictures/{pictureId}:
     get:
@@ -190,10 +250,9 @@ paths:
         A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this
         same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say);
         read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one
-        this person may not run (or a page that doesn't offer it), 422 params that aren't right (field errors in the
-        Problem), and 413 an upload over the action's size.
+        this person may not run (or a page that doesn't offer it), 413 an upload over the action's size, and 501 a
+        command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: op, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
@@ -243,13 +302,14 @@ components:
     PersonalFor:
       type: string
       enum: [me, everyone]
-    LookChoice:
+    TvSummary:
       type: object
       additionalProperties: false
-      required: [look, for]
+      required: [id, lines, addresses]
       properties:
-        look: { type: string, minLength: 1, maxLength: 60, description: 'A look''s id from the menu''s experiences. An empty look isn''t allowed; reset the menu instead.' }
-        for: { $ref: '#/components/schemas/PersonalFor' }
+        id: { type: string }
+        lines: { type: array, items: { type: string } }
+        addresses: { type: array, items: { type: string }, description: 'The server''s addresses on the home network, empty away from home.' }
     FormFactor:
       type: string
       enum: [tv, phone, tablet, desktop, web, headset]

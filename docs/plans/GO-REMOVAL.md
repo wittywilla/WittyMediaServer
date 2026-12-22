@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 56 | 0 | 44 | 278 |
-| library | 291 | 3 | 6 | 4 | 0 | 278 |
+| core | 395 | 17 | 56 | 0 | 45 | 277 |
+| library | 291 | 3 | 6 | 5 | 1 | 276 |
 | system | 530 | 10 | 155 | 1 | 0 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
-| sdui | 84 | 28 | 0 | 0 | 0 | 56 |
+| sdui | 84 | 28 | 4 | 0 | 0 | 52 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **221** | **217** | **5** | **79** | **977** |
+| **All** | **1499** | **221** | **221** | **6** | **81** | **970** |
 
-By kind: route 547 unmatched of 749, setting 190 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 540 unmatched of 749, setting 190 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 161 | core | 610 | 49 | 63 | 0 | 194 |  |
-| `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
+| `internal/server` | 161 | core | 529 | 47 | 144 | 2 | 193 |  |
+| `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 13 |  |
 | `internal/modules` | 83 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
-| `internal/server` | 54 | library | 231 | 3 | 4 | 0 | 242 |  |
+| `internal/server` | 54 | library | 225 | 3 | 9 | 1 | 240 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
@@ -141,7 +141,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
-| `internal/server` | 17 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
+| `internal/server` | 17 | wittytv | 104 | 0 | 2 | 0 | 0 |  |
 | `internal/backup` | 16 | system | 0 | 1 | 19 | 0 | 0 |  |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
@@ -156,7 +156,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
-| `internal/server` | 8 | sdui | 28 | 1 | 0 | 0 | 56 |  |
+| `internal/server` | 8 | sdui | 16 | 2 | 11 | 0 | 52 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/metafolder` | 7 | library | 8 | 0 | 0 | 0 | 0 |  |
@@ -178,7 +178,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/notify` | 4 | system | 0 | 3 | 9 | 0 | 0 |  |
 | `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
-| `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
+| `internal/brandname` | 3 | sdui | 0 | 0 | 6 | 0 | 0 | **yes** |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/introdetect` | 3 | library | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
@@ -193,7 +193,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/docscheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/i18n` | 2 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/identity` | 2 | core | 0 | 0 | 2 | 0 | 1 |  |
-| `internal/layout` | 2 | sdui | 2 | 0 | 0 | 0 | 0 |  |
+| `internal/layout` | 2 | sdui | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/legal` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/midi` | 2 | library | 3 | 0 | 0 | 0 | 0 |  |
 | `internal/pace` | 2 | core | 2 | 1 | 5 | 0 | 2 |  |

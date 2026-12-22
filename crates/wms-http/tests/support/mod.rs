@@ -120,6 +120,19 @@ impl Server {
         Server::start_app(setup_from_home, None, false).await
     }
 
+    /// With these data sources answering pages.
+    pub async fn start_with_sources(sources: Vec<std::sync::Arc<dyn wms_screens::Source>>) -> Server {
+        Server::start_app_with(false, None, false, sources, None).await
+    }
+
+    /// With these pages' titles and data sources.
+    pub async fn start_with_titles(
+        titles: std::sync::Arc<dyn wms_screens::Titles>,
+        sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
+    ) -> Server {
+        Server::start_app_with(false, None, false, sources, Some(titles)).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_app(false, Some(updater), false).await
@@ -132,6 +145,16 @@ impl Server {
     }
 
     async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new(), None).await
+    }
+
+    async fn start_app_with(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
+        titles: Option<std::sync::Arc<dyn wms_screens::Titles>>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -152,6 +175,13 @@ impl Server {
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if !sources.is_empty() {
+            let mut screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            if let Some(titles) = titles {
+                screens = screens.titles(titles);
+            }
+            app = app.screens(screens.build());
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
@@ -223,6 +253,21 @@ impl Server {
         let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 

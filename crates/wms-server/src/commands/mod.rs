@@ -328,6 +328,7 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
     let options = wms_instance::start::Options {
         data_dir: config.data_dir.clone(),
         listen: config.listen,
+        open_port: &wms_http::open_port,
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,

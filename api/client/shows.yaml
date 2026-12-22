@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /shows/{showId}/episode-layout:
+    get:
+      operationId: getShowEpisodeLayout
+      tags: [shows]
+      summary: How one show's episodes are listed, and the server's usual way.
+      x-witty-auth: admin
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The choice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShowEpisodeLayout' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setShowEpisodeLayout
+      tags: [shows]
+      summary: Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.
+      x-witty-auth: admin
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EpisodeLayoutChoice' }
+      responses:
+        '204': { description: Chosen. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetShowEpisodeLayout
+      tags: [shows]
+      summary: Leave one show's layout to the server's setting again. Sends the event server.
+      x-witty-auth: admin
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    EpisodeLayoutChoice:
+      type: object
+      additionalProperties: false
+      required: [layout]
+      properties:
+        layout: { $ref: '#/components/schemas/EpisodeLayout' }
+    ShowEpisodeLayout:
+      type: object
+      required: [serverDefault]
+      properties:
+        own: { $ref: '#/components/schemas/EpisodeLayout' }
+        serverDefault: { $ref: '#/components/schemas/EpisodeLayout' }

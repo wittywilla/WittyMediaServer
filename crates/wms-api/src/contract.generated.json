@@ -2268,6 +2268,620 @@
         }
       }
     },
+    "/admin/screens": {
+      "get": {
+        "operationId": "listStoredScreens",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use.",
+        "description": "The menu is the screen called menu.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The stored pages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredScreenList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}": {
+      "get": {
+        "operationId": "getStoredScreen",
+        "tags": [
+          "editor"
+        ],
+        "summary": "A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredScreen"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveStoredScreen",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Save a whole page (WittyScreens' Page) or, as menu, the main menu (its Navigation), as the draft or for everyone.",
+        "description": "It is checked with the witty-screens crate first (422 lists what's wrong); a page with a built-in page's ID replaces it and must be of its kind. revision is the one the page was opened at: 409 when it changed since. Published, it is what every app is sent in place of the built-in page, with each person's arrangement over it, and the draft is dropped; a draft is seen only in a preview. Every save is a new version in the history. Sends the event server when published.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 524288,
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The version saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetStoredScreen",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Show everyone the built-in page (or menu) again. Its history and draft stay.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/publish": {
+      "post": {
+        "operationId": "publishScreenDraft",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Show everyone the draft. 404 when there is none.",
+        "description": "409 when the page was published again since the draft was begun, unless overwrite is true. Compare the two with diff first, or drop the draft to keep what's published.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "overwrite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/draft": {
+      "delete": {
+        "operationId": "dropScreenDraft",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Throw the draft away. It stays in the history.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thrown away."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/preview": {
+      "post": {
+        "operationId": "previewScreenDraft",
+        "tags": [
+          "editor"
+        ],
+        "summary": "The draft (else the version in use) rendered for this administrator on this device, as a page or the menu would be.",
+        "description": "Its buttons can't be pressed; the commands of a preview are never offered.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/diff": {
+      "post": {
+        "operationId": "diffScreen",
+        "tags": [
+          "editor"
+        ],
+        "summary": "What changes between two versions of a page, as each renders for this administrator on this device.",
+        "description": "The answer is {from, to, patches}: the two renders' ETags and WittyScreens' patches from one to the other. from left out is the version in use, to left out the draft; version 0 is the built-in page. The menu is compared by previewing it (422).",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenDiff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The patches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/versions": {
+      "get": {
+        "operationId": "listScreenVersions",
+        "tags": [
+          "editor"
+        ],
+        "summary": "The history of a page, newest first. The newest 50 are kept, and always the ones in use.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenVersionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/versions/{version}": {
+      "get": {
+        "operationId": "getScreenVersion",
+        "tags": [
+          "editor"
+        ],
+        "summary": "One version of a page, as it was saved.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page or menu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screens/{pageId}/versions/{version}/rollback": {
+      "post": {
+        "operationId": "rollBackScreen",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Show everyone an earlier version again, saved as a new version that copies it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-bundle": {
+      "get": {
+        "operationId": "exportScreens",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The export.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "importScreens",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published.",
+        "description": "With replace, they take the place of everything stored: revision (the list's) is then needed, 409 when anything changed since, and a page that isn't in the export goes back to the built-in one (published) or loses its draft.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4194304,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenBundle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many were kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedScreens"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-check": {
+      "post": {
+        "operationId": "checkScreens",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Check pages and a menu without keeping anything. The menu may name the pages sent with it.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4194304,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the checker says. Errors stop a save; warnings don't.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenFindings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-catalogue": {
+      "get": {
+        "operationId": "getScreenCatalogue",
+        "tags": [
+          "editor"
+        ],
+        "summary": "WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The catalogue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-presets": {
+      "get": {
+        "operationId": "listScreenPresets",
+        "tags": [
+          "editor"
+        ],
+        "summary": "The ready-made pages and sections the editor offers, as the catalogue's presets.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The presets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/screen-presets/{presetId}/apply": {
+      "post": {
+        "operationId": "applyScreenPreset",
+        "tags": [
+          "editor"
+        ],
+        "summary": "Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetApply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The version saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/fs": {
       "get": {
         "operationId": "listFolder",
@@ -2664,6 +3278,884 @@
         }
       }
     },
+    "/looks": {
+      "get": {
+        "operationId": "listLooks",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The looks there are, and which this person and the server chose for each kind of device.",
+        "description": "A page is drawn in the person's own look for the device, else their own for any, else the server's for the device, else the server's for any, else the catalogue's default.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The looks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/looks/current": {
+      "put": {
+        "operationId": "chooseLook",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Choose a look (one of the menu's experiences) and its theme, for me or (an administrator) for everyone.",
+        "description": "Without formFactor, for any kind of device. Sends the event me, or server for everyone.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetLook",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Put the look back, for me or (an administrator) for everyone, on one kind of device or (without formFactor) any.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/look-policy": {
+      "get": {
+        "operationId": "getLookPolicy",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "WittyScreens' ExperiencePolicy, without placements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLookPolicy",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Replace the look policy.",
+        "description": "The default is the server's look for each form factor and must be among the allowed looks (empty: every look). required holds {everyone, kids, profiles: {<account id>: ...}}, each {experience, theme}; the most specific wins, part by part, and the server fills in who required it and when. Sends the event server.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/looks/{lookId}": {
+      "get": {
+        "operationId": "getLook",
+        "tags": [
+          "looks"
+        ],
+        "summary": "One look as WittyScreens' Experience.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "lookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The look.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes": {
+      "get": {
+        "operationId": "listThemes",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The themes this person can choose - built in, for everyone, and their own.",
+        "description": "The theme auto isn't listed - it is the house theme's dark and light, picked by the device's own setting.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The themes, the house theme first, then the other built-in ones, then the rest by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addTheme",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID.",
+        "description": "The body is the ZIP as it is, at most 25 MiB - theme.json, and the typefaces and pictures it names. It is checked, and refused with everything that's wrong (422); a built-in theme's ID is taken. A profile's own gets an ID of its own and only that profile sees it; at most five, and only where the administrator lets profiles bring themes (403 otherwise). Sends the event me, or server for everyone.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 26214400,
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "The file's name, used as the ID when theme.json has none.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes/made": {
+      "post": {
+        "operationId": "makeTheme",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Keep a theme made in the theme maker, for me or (an administrator) for everyone.",
+        "description": "From a name, dark or light, a few colours and how round its corners are, everything else is worked out. The same rules as addTheme.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeMade"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes/{themeId}": {
+      "get": {
+        "operationId": "getThemeTokens",
+        "tags": [
+          "looks"
+        ],
+        "summary": "One theme's colours, shape and type, for an app that isn't a browser.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The theme, as WittyScreens' ThemeTokens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTheme",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes/{themeId}/package": {
+      "get": {
+        "operationId": "downloadTheme",
+        "tags": [
+          "looks"
+        ],
+        "summary": "One theme's package, as addTheme takes it. A built-in one is a starting point for another.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/themes/{themeId}/file": {
+      "get": {
+        "operationId": "getThemeFile",
+        "tags": [
+          "looks"
+        ],
+        "summary": "One file of a theme's package, such as a typeface or its background picture.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "Its name in the package, such as fonts/body.woff2.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file. It can run nothing and reach nothing.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/theme": {
+      "get": {
+        "operationId": "getTheme",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The theme this person's pages are drawn in, every colour worked out. ETag and 304.",
+        "description": "The theme of the look in force, or the one chosen with it, with the server's colours over it and then the person's. WittyScreens' Resolved theme - tokens, shape, type, tv, elevation, density, finish and scene; modules has the whole palette of each module whose pages have colours of their own, variants each look of the automatic theme, warnings the text the colours make hard to read. nameWarnings has the parts of the server's name that are hard to read in it.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The theme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/theme/colours": {
+      "get": {
+        "operationId": "getColours",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The colours set over the theme, for me or (an administrator) for everyone, for the whole theme or a module's pages.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": false,
+            "description": "A module's ID; left out, the whole theme.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The colours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Colours"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setColours",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Set colours over the theme, in place of those set. For everyone takes an administrator.",
+        "description": "Each is a theme token and a colour (#rrggbb,",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Colours"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set, with what they make hard to read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColoursSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetColours",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Take the colours set over the theme away.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken away."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/placements": {
+      "get": {
+        "operationId": "getPlacements",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Where the frame's regions are on a kind of device, the person's own, and whether they may change them.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The look, its regions, the placements in force and the person's own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "savePlacements",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Place the frame's regions, in place of what was kept.",
+        "description": "For me, on one kind of device (formFactor) or any. For everyone (an administrator), in one look (look). Sends the event me, or server for everyone.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          },
+          {
+            "name": "look",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlacementsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetPlacements",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Put the frame's regions back where the look (and the administrator) have them.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "for",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          },
+          {
+            "name": "look",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/server/logo": {
+      "get": {
+        "operationId": "getServerLogo",
+        "tags": [
+          "looks"
+        ],
+        "summary": "The server's own logo, for the sign-in page and the menu. 404 when it has none.",
+        "description": "Open to anyone, since the sign-in page shows it. ETag and 304.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The logo.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {},
+              "image/svg+xml": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setServerLogo",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Set the server's logo, sent as it is. PNG, JPEG, WebP or SVG, at most 2 MiB.",
+        "description": "An SVG is cleaned of anything active (scripts, links, outside references) first. Sends the event server.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2097152,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/webp": {},
+            "image/svg+xml": {}
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeServerLogo",
+        "tags": [
+          "looks"
+        ],
+        "summary": "Take the server's logo away.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Taken away."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/setup/look-preview": {
+      "get": {
+        "operationId": "previewLook",
+        "tags": [
+          "looks"
+        ],
+        "summary": "A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser.",
+        "description": "Open to anyone, since it is shown before the first account; nothing of the server's is in it but its name. The answer is {look, theme, document, menu}: theme's tokens are its colours. At most 60 a minute (429).",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "look",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 200,
+              "maximum": 8000
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 200,
+              "maximum": 8000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/modules": {
       "get": {
         "operationId": "listModules",
@@ -2726,6 +4218,372 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Module"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/views": {
+      "get": {
+        "operationId": "listViews",
+        "tags": [
+          "modules"
+        ],
+        "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
+        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "responses": {
+          "200": {
+            "description": "The views.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/views/{viewName}/sign": {
+      "post": {
+        "operationId": "signViewAddress",
+        "tags": [
+          "modules"
+        ],
+        "summary": "A short-lived signed address a view's frame can use without a session: its socket, media and image.",
+        "description": "The address is bound to this account, this module and view, and what it was made for, and works without a session or cookie until expiresAt: a socket address for 60 seconds and one connection, a media or image address for at most an hour. socket and media are one of the module's GET routes, given as path; this account must be allowed to call it (x-witty-auth user or ticket), and socket only for a route that says x-witty-socket, media only for one that doesn't. The address is the module's route under /modules/{moduleId}, signed; a media address passes Range on. image is an item's picture, or its motion clip, for an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the module is off, 404 for a view it doesn't have.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "viewName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewSignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedAddress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/storage": {
+      "get": {
+        "operationId": "listModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageKeys"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/storage/{key}": {
+      "get": {
+        "operationId": "getModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "One value this person keeps for a module. 404 when there is none.",
+        "description": "Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Keep a value for a module, in place of what was there.",
+        "description": "At most 64 KiB a value, and 1 MiB for each module and account, counting every key and value. One that would go over is 409 WM4021 and changes nothing. Removed with the account, and with the module when it is removed.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-max-body": 70000,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageValue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Remove a value. Removing one that isn't there is fine.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/settings": {
+      "get": {
+        "operationId": "getModuleSettings",
+        "tags": [
+          "modules"
+        ],
+        "summary": "A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.",
+        "description": "server takes an administrator. Values that aren't set are the defaults; set says which are. A secret's value is never sent, only whether it is set. A view's witty.settings.get is scope person.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModuleSettingsScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveModuleSettings",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Change the settings given, all or none of them. null puts a default back.",
+        "description": "server takes an administrator. A key that isn't in this scope or isn't in the module's settings.json, or a value that doesn't fit it, is 400 WM3002 and nothing is kept. The module hears settings.changed. A view's witty.settings.save is scope person.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-max-body": 131072,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModuleSettingsScope"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettings"
                 }
               }
             }
@@ -2813,6 +4671,204 @@
         }
       }
     },
+    "/me/player-settings": {
+      "get": {
+        "operationId": "getPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.",
+        "description": "What is left out is the default. Sends the event me.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "Put this account's player and music settings back to the defaults. Sends the event me.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/saved-views": {
+      "get": {
+        "operationId": "listSavedViews",
+        "tags": [
+          "savedViews"
+        ],
+        "summary": "This account's saved views, in its order. Only views of libraries it may open.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The views.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveView",
+        "tags": [
+          "savedViews"
+        ],
+        "summary": "Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/saved-views/{viewId}": {
+      "patch": {
+        "operationId": "changeSavedView",
+        "tags": [
+          "savedViews"
+        ],
+        "summary": "Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "viewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The view, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSavedView",
+        "tags": [
+          "savedViews"
+        ],
+        "summary": "Delete one of this account's views. Sends the event me.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "viewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/screens/{screenId}": {
       "post": {
         "operationId": "renderScreen",
@@ -2822,7 +4878,6 @@
         "summary": "A page built for this person and this device, as an SDUI document. The first page is called home.",
         "description": "The document's schema belongs to WittyScreens. Read it with the witty-screens crate.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "parameters": [
           {
@@ -2870,7 +4925,6 @@
         "summary": "The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).",
         "description": "Asked with the same request as a page, so it fits the same device. Read it with the witty-screens crate.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "requestBody": {
           "required": true,
@@ -2906,9 +4960,8 @@
           "screens"
         ],
         "summary": "How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).",
-        "description": "For me is this person's own; for everyone is what every profile starts from.",
+        "description": "For me is this person's own; for everyone is what every profile starts from. With formFactor it's the arrangement for that kind of device alone; without, the one for any. A page is drawn with the person's own for the device, else their own for any, else everyone's for the device, else everyone's for any.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "parameters": [
           {
@@ -2925,6 +4978,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -2952,7 +5013,6 @@
         "summary": "Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.",
         "description": "For everyone takes an administrator. Sends the event me, or server for everyone.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "screenId",
@@ -2968,6 +5028,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -2997,7 +5065,6 @@
         ],
         "summary": "Put a page back as it was, for me or (an administrator) for everyone.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "screenId",
@@ -3013,6 +5080,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -3034,7 +5109,6 @@
         ],
         "summary": "How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "parameters": [
           {
@@ -3043,6 +5117,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -3070,7 +5152,6 @@
         "summary": "Arrange the main menu. Only what the menu allows is kept.",
         "description": "For everyone takes an administrator. Sends the event me, or server for everyone.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "for",
@@ -3078,6 +5159,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -3107,7 +5196,6 @@
         ],
         "summary": "Put the main menu back as it was, for me or (an administrator) for everyone.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "for",
@@ -3115,6 +5203,14 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PersonalFor"
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
             }
           }
         ],
@@ -3128,29 +5224,281 @@
         }
       }
     },
-    "/looks/current": {
-      "put": {
-        "operationId": "chooseLook",
+    "/screens/{screenId}/sections/{sectionId}/items": {
+      "get": {
+        "operationId": "getSectionItems",
         "tags": [
           "screens"
         ],
-        "summary": "Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.",
-        "description": "Sends the event me, or server for everyone.",
+        "summary": "The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.",
+        "description": "The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LookChoice"
-              }
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "screenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 20000
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 20000
+            }
+          },
+          {
+            "name": "scalePercent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 50,
+              "maximum": 800
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
             }
           }
-        },
+        ],
         "responses": {
-          "204": {
-            "description": "Chosen."
+          "200": {
+            "description": "The items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/topshelf": {
+      "get": {
+        "operationId": "getTopShelf",
+        "tags": [
+          "screens"
+        ],
+        "summary": "What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.",
+        "description": "What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "deviceClass",
+            "in": "query",
+            "required": false,
+            "description": "hd or 4k.",
+            "schema": {
+              "type": "string",
+              "maxLength": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tv-summaries/{summaryId}": {
+      "get": {
+        "operationId": "getTvSummary",
+        "tags": [
+          "screens"
+        ],
+        "summary": "A few lines about what is set now, which a television shows in place of an editor it doesn't offer.",
+        "description": "summaryId is a screen's summary in the catalogue's tvLevels. Each line is only what the person may see: an administrator's screens say nothing to anyone else. addresses are the server's on the home network, for a QR code, and only asked from there.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "summaryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TvSummary"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -3222,9 +5570,8 @@
           "screens"
         ],
         "summary": "Run a button's command from a page, and answer with what the app should do next.",
-        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 422 params that aren't right (field errors in the Problem), and 413 an upload over the action's size.",
+        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 413 an upload over the action's size, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "parameters": [
           {
@@ -3496,6 +5843,103 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shows/{showId}/episode-layout": {
+      "get": {
+        "operationId": "getShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "How one show's episodes are listed, and the server's usual way.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The choice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowEpisodeLayout"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpisodeLayoutChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "Leave one show's layout to the server's setting again. Sends the event server.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Put back."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -7158,6 +9602,363 @@
           }
         }
       },
+      "StoredScreenList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "screens",
+          "revision"
+        ],
+        "properties": {
+          "screens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredScreenHead"
+            }
+          },
+          "revision": {
+            "type": "string",
+            "description": "Changes when any page does; a whole replacement names it."
+          }
+        }
+      },
+      "StoredScreenHead": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "title",
+          "kind",
+          "source"
+        ],
+        "properties": {
+          "page": {
+            "type": "string",
+            "description": "The page's ID, or menu."
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The page's kind; empty for the menu."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScreenSource"
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version in use; left out, the built-in one."
+          },
+          "draft": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "savedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the newest version was saved, in Unix seconds."
+          }
+        }
+      },
+      "ScreenSource": {
+        "type": "string",
+        "description": "Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own.",
+        "enum": [
+          "builtin",
+          "replaced",
+          "custom"
+        ]
+      },
+      "StoredScreen": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "revision",
+          "issues",
+          "draftIssues"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "description": "What a save of it names as made from."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            },
+            "description": "What the checker says of inUse."
+          },
+          "draftIssues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            }
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "draft": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inUse": {
+            "type": "object",
+            "description": "What everyone is shown: the version in use, else the built-in one."
+          },
+          "draftDocument": {
+            "type": "object"
+          },
+          "builtIn": {
+            "type": "object",
+            "description": "The built-in page or menu, when there is one."
+          }
+        }
+      },
+      "ScreenSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "publish"
+        ],
+        "properties": {
+          "document": {
+            "type": "object",
+            "description": "WittyScreens' Page (its id the page's), or for menu its Navigation."
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Show it to everyone now; false keeps it as the draft."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A word about what changed, for the history."
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The revision the page was opened at. Left out only for a page never saved."
+          }
+        }
+      },
+      "SavedVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ScreenDiff": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "device": {
+            "$ref": "#/components/schemas/ScreenRequest"
+          }
+        }
+      },
+      "ScreenVersionList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenVersion"
+            }
+          }
+        }
+      },
+      "ScreenVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "savedAt",
+          "savedBy",
+          "note",
+          "published",
+          "draft"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "savedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "savedBy": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ScreenBundle": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pages",
+          "publish"
+        ],
+        "properties": {
+          "sdui": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The SDUI version it was exported from; another is refused."
+          },
+          "pages": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object"
+            }
+          },
+          "menu": {
+            "type": "object"
+          },
+          "publish": {
+            "type": "boolean"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Take the place of everything stored."
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The list's revision; needed with replace."
+          }
+        }
+      },
+      "ScreenCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object"
+            }
+          },
+          "menu": {
+            "type": "object"
+          }
+        }
+      },
+      "ScreenIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A JSON Pointer to what's wrong."
+          },
+          "severity": {
+            "type": "string",
+            "description": "error or warning."
+          },
+          "message": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      },
+      "ScreenFindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenIssue"
+            }
+          }
+        }
+      },
+      "ImportedScreens": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kept"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PresetApply": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "publish"
+        ],
+        "properties": {
+          "page": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The page it goes on (or makes)."
+          },
+          "publish": {
+            "type": "boolean"
+          }
+        }
+      },
       "FolderListing": {
         "type": "object",
         "required": [
@@ -7490,6 +10291,297 @@
           }
         }
       },
+      "LookChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "look",
+          "for"
+        ],
+        "properties": {
+          "look": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "A look's id from listLooks. An empty look isn't allowed; use resetLook instead."
+          },
+          "theme": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "A theme from listThemes; left out, the look's own."
+          },
+          "for": {
+            "$ref": "#/components/schemas/PersonalFor"
+          },
+          "formFactor": {
+            "$ref": "#/components/schemas/FormFactor"
+          }
+        }
+      },
+      "LookList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "looks",
+          "chosen"
+        ],
+        "properties": {
+          "requiredLook": {
+            "$ref": "#/components/schemas/RequiredChoice"
+          },
+          "requiredTheme": {
+            "$ref": "#/components/schemas/RequiredChoice"
+          },
+          "looks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookInfo"
+            }
+          },
+          "chosen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookChosen"
+            },
+            "description": "The choices kept, the person's and the server's."
+          }
+        }
+      },
+      "LookInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "tagline",
+          "icon",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "Whether this person may choose it: allowed here, and the required one when one is."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string",
+            "description": "Its own theme."
+          }
+        }
+      },
+      "RequiredChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "scope"
+        ],
+        "description": "What an administrator requires of this person.",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Of whom: profile, kids or everyone."
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "LookPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "type": "object",
+            "description": "The look each form factor starts with."
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          },
+          "required": {
+            "type": "object",
+            "description": "everyone, kids and profiles, each {experience, theme}."
+          },
+          "profileThemes": {
+            "type": "boolean",
+            "description": "Profiles may bring themes of their own."
+          }
+        }
+      },
+      "LookChosen": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "for",
+          "look"
+        ],
+        "properties": {
+          "for": {
+            "$ref": "#/components/schemas/PersonalFor"
+          },
+          "formFactor": {
+            "$ref": "#/components/schemas/FormFactor"
+          },
+          "look": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          }
+        }
+      },
+      "ThemeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "themes"
+        ],
+        "properties": {
+          "themes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemeSummary"
+            }
+          }
+        }
+      },
+      "ThemeSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "scheme",
+          "builtin",
+          "own",
+          "size",
+          "design"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string",
+            "description": "dark or light."
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Every server has it; the others can be deleted."
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The person's own; nobody else has it."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its package's size in bytes; 0 for a built-in one."
+          },
+          "changedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was added, in seconds since 1970; left out for a built-in one."
+          },
+          "design": {
+            "type": "object",
+            "description": "What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens' ThemeMeta."
+          }
+        }
+      },
+      "ThemeMade": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "for",
+          "theme"
+        ],
+        "properties": {
+          "for": {
+            "$ref": "#/components/schemas/PersonalFor"
+          },
+          "theme": {
+            "type": "object",
+            "description": "WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24)."
+          }
+        }
+      },
+      "ColoursSet": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "warnings"
+        ],
+        "properties": {
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "WittyScreens' ThemeWarning: which text on which surface, its contrast and what it needs."
+          }
+        }
+      },
+      "Colours": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "colours"
+        ],
+        "properties": {
+          "colours": {
+            "type": "object",
+            "description": "Colours by theme token, such as {\"accent\": \"#e8a33a\"}."
+          }
+        }
+      },
+      "PlacementsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "placements"
+        ],
+        "properties": {
+          "placements": {
+            "type": "object",
+            "description": "WittyScreens' RegionPlacements: by region, its position, style and whether it shows."
+          }
+        }
+      },
       "ModuleAsk": {
         "type": "object",
         "required": [
@@ -7604,6 +10696,360 @@
               "type": "string",
               "maxLength": 64
             }
+          }
+        }
+      },
+      "ViewDisplay": {
+        "type": "string",
+        "description": "page takes the screen; dialog opens over what the person was doing, and gives its result when it closes.",
+        "enum": [
+          "page",
+          "dialog"
+        ]
+      },
+      "ViewGives": {
+        "type": "string",
+        "description": "What a dialog gives when it closes. folders is {\"folders\": [whole paths on the server]}: the library form's Browse folders opens it.",
+        "enum": [
+          "folders"
+        ]
+      },
+      "ViewFeature": {
+        "type": "string",
+        "description": "A frame feature the view asks for, for the frame's allow attribute.",
+        "enum": [
+          "fullscreen",
+          "pointer-lock",
+          "gamepad",
+          "autoplay",
+          "clipboard-write"
+        ]
+      },
+      "View": {
+        "type": "object",
+        "required": [
+          "name",
+          "display",
+          "features"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name in the manifest. The frame's src is /modules/{module}/views/{name}/."
+          },
+          "title": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/ViewDisplay"
+          },
+          "gives": {
+            "$ref": "#/components/schemas/ViewGives"
+          },
+          "fallback": {
+            "type": "string",
+            "description": "The SDUI page to show where the app can't run web views. Left out means the view is missing there."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewFeature"
+            }
+          }
+        }
+      },
+      "ViewPlayer": {
+        "type": "object",
+        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}.",
+        "required": [
+          "view",
+          "mediaKinds"
+        ],
+        "properties": {
+          "view": {
+            "type": "string"
+          },
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stream": {
+            "type": "string",
+            "description": "The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view."
+          }
+        }
+      },
+      "ViewReader": {
+        "type": "object",
+        "description": "From extends.readers: opening a book of one of these formats opens the view.",
+        "required": [
+          "view",
+          "formats"
+        ],
+        "properties": {
+          "view": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "In lower case, such as epub, pdf or cbz."
+          }
+        }
+      },
+      "ViewOperation": {
+        "type": "object",
+        "description": "One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in.",
+        "required": [
+          "id",
+          "method",
+          "path",
+          "bytesBody",
+          "socket"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The operationId a view names."
+          },
+          "method": {
+            "type": "string",
+            "description": "GET, POST, PUT, PATCH or DELETE."
+          },
+          "path": {
+            "type": "string",
+            "description": "The route, with its parameters in braces, such as /rooms/{id}."
+          },
+          "bytesBody": {
+            "type": "boolean",
+            "description": "Whether the body is bytes (application/octet-stream) rather than JSON."
+          },
+          "socket": {
+            "type": "boolean",
+            "description": "Whether it is a socket route (x-witty-socket)."
+          }
+        }
+      },
+      "ModuleViews": {
+        "type": "object",
+        "required": [
+          "module",
+          "name",
+          "api",
+          "views",
+          "players",
+          "readers",
+          "operations"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "The module's id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "api": {
+            "type": "string",
+            "description": "The bridge version its views speak, for hello."
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/View"
+            }
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewPlayer"
+            }
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewReader"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewOperation"
+            },
+            "description": "The routes this account may call. Administrators' routes are left out for anyone else."
+          }
+        }
+      },
+      "ViewList": {
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleViews"
+            }
+          }
+        }
+      },
+      "ViewSignKind": {
+        "type": "string",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
+        "enum": [
+          "files",
+          "socket",
+          "media",
+          "image"
+        ]
+      },
+      "ViewPicture": {
+        "type": "string",
+        "description": "The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video.",
+        "enum": [
+          "poster",
+          "backdrop",
+          "logo",
+          "thumbnail",
+          "motion"
+        ]
+      },
+      "ViewSignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ViewSignKind"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "image: the item."
+          },
+          "picture": {
+            "$ref": "#/components/schemas/ViewPicture"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion."
+          }
+        }
+      },
+      "SignedAddress": {
+        "type": "object",
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "password",
+            "description": "Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away."
+          }
+        }
+      },
+      "StorageKeys": {
+        "type": "object",
+        "required": [
+          "keys",
+          "bytes"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they take, every key and value counted, of the 1 MiB allowed."
+          }
+        }
+      },
+      "StorageValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "json"
+        ],
+        "properties": {
+          "json": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "The value written out as JSON, any JSON at all. At most 64 KiB."
+          }
+        }
+      },
+      "ModuleSettingsScope": {
+        "type": "string",
+        "description": "person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's.",
+        "enum": [
+          "person",
+          "server"
+        ]
+      },
+      "ModuleSettings": {
+        "type": "object",
+        "required": [
+          "page",
+          "values",
+          "set"
+        ],
+        "properties": {
+          "page": {
+            "type": "object",
+            "description": "The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw."
+          },
+          "values": {
+            "type": "object",
+            "description": "Every setting of this scope by key, defaults included. Secrets are left out."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that are set, rather than their defaults (secrets included)."
+          }
+        }
+      },
+      "ModuleSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "The settings to change, by key, at most 64 KiB written out. null puts the default back."
           }
         }
       },
@@ -8065,6 +11511,200 @@
           }
         }
       },
+      "PlayerSettingsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "type": "object",
+            "description": "WittyScreens' PlayerLook. Its schema belongs to WittyScreens."
+          },
+          "music": {
+            "type": "object",
+            "description": "WittyScreens' MusicLook. Its schema belongs to WittyScreens."
+          }
+        }
+      },
+      "ViewFilter": {
+        "type": "object",
+        "description": "What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any.",
+        "additionalProperties": false,
+        "properties": {
+          "genre": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "decade": {
+            "type": "string",
+            "maxLength": 4,
+            "description": "Such as 1980."
+          },
+          "year": {
+            "type": "string",
+            "maxLength": 4
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "An age certificate."
+          },
+          "resolution": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "watched": {
+            "type": "string",
+            "maxLength": 3,
+            "description": "yes or no."
+          },
+          "studio": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "network": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "tag": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "service": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "reading": {
+            "type": "string",
+            "maxLength": 8,
+            "description": "reading, finished or unread."
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 4,
+            "description": "epub, pdf or cbz."
+          },
+          "minRating": {
+            "type": "string",
+            "maxLength": 2,
+            "description": "The lowest score, 1 to 10."
+          },
+          "sort": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "One of the orders WittyScreens' FilterBar offers, such as title or added."
+          },
+          "desc": {
+            "type": "string",
+            "maxLength": 1,
+            "description": "1 for descending, 0 for ascending."
+          }
+        }
+      },
+      "SavedView": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "filter",
+          "pinned",
+          "position",
+          "link"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Whether it is a row on Home."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the views, from 0."
+          },
+          "link": {
+            "type": "string",
+            "description": "The library page it opens, with the filter as parameters."
+          }
+        }
+      },
+      "SavedViewList": {
+        "type": "object",
+        "required": [
+          "views"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            }
+          }
+        }
+      },
+      "SavedViewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "libraryId",
+          "filter"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SavedViewChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Its new place, from 0. Past the end is the end."
+          }
+        }
+      },
       "CommandRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -8170,22 +11810,30 @@
           "everyone"
         ]
       },
-      "LookChoice": {
+      "TvSummary": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "look",
-          "for"
+          "id",
+          "lines",
+          "addresses"
         ],
         "properties": {
-          "look": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "description": "A look's id from the menu's experiences. An empty look isn't allowed; reset the menu instead."
+          "id": {
+            "type": "string"
           },
-          "for": {
-            "$ref": "#/components/schemas/PersonalFor"
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The server's addresses on the home network, empty away from home."
           }
         }
       },
@@ -8337,7 +11985,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).",
         "enum": [
           "resync",
           "me",
@@ -8346,7 +11994,9 @@
           "libraries",
           "tasks",
           "items",
-          "progress"
+          "progress",
+          "module",
+          "moduleSettings"
         ]
       },
       "ServerEvent": {
@@ -8363,6 +12013,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/Task"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModuleSettingsScope"
           }
         }
       },
@@ -8463,7 +12116,9 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "pagePersonalisation",
+          "episodeLayout"
         ],
         "properties": {
           "serverName": {
@@ -8522,8 +12177,23 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "pagePersonalisation": {
+            "type": "boolean",
+            "description": "Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone."
+          },
+          "episodeLayout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
+      },
+      "EpisodeLayout": {
+        "type": "string",
+        "description": "How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first.",
+        "enum": [
+          "cards",
+          "list"
+        ]
       },
       "SignInScreen": {
         "type": "string",
@@ -8611,6 +12281,12 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "pagePersonalisation": {
+            "type": "boolean"
+          },
+          "episodeLayout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
       },
@@ -8722,6 +12398,32 @@
             "type": "string",
             "maxLength": 8,
             "description": "For text: one or two characters."
+          }
+        }
+      },
+      "EpisodeLayoutChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "layout"
+        ],
+        "properties": {
+          "layout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
+          }
+        }
+      },
+      "ShowEpisodeLayout": {
+        "type": "object",
+        "required": [
+          "serverDefault"
+        ],
+        "properties": {
+          "own": {
+            "$ref": "#/components/schemas/EpisodeLayout"
+          },
+          "serverDefault": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
       },

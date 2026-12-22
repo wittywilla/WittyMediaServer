@@ -1,0 +1,497 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /looks:
+    get:
+      operationId: listLooks
+      tags: [looks]
+      summary: The looks there are, and which this person and the server chose for each kind of device.
+      description: >-
+        A page is drawn in the person's own look for the device, else their own for any, else the server's for the
+        device, else the server's for any, else the catalogue's default.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The looks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LookList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /looks/current:
+    put:
+      operationId: chooseLook
+      tags: [looks]
+      summary: Choose a look (one of the menu's experiences) and its theme, for me or (an administrator) for everyone.
+      description: Without formFactor, for any kind of device. Sends the event me, or server for everyone.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LookChoice' }
+      responses:
+        '204': { description: Chosen. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetLook
+      tags: [looks]
+      summary: Put the look back, for me or (an administrator) for everyone, on one kind of device or (without formFactor) any.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/look-policy:
+    get:
+      operationId: getLookPolicy
+      tags: [looks]
+      summary: The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
+      x-witty-auth: admin
+      x-witty-raw: true
+      responses:
+        '200':
+          description: WittyScreens' ExperiencePolicy, without placements.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setLookPolicy
+      tags: [looks]
+      summary: Replace the look policy.
+      description: >-
+        The default is the server's look for each form factor and must be among the allowed looks (empty: every look).
+        required holds {everyone, kids, profiles: {<account id>: ...}}, each {experience, theme}; the most specific wins,
+        part by part, and the server fills in who required it and when. Sends the event server.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LookPolicy' }
+      responses:
+        '204': { description: Kept. }
+        default: { $ref: '#/components/responses/Problem' }
+  /looks/{lookId}:
+    get:
+      operationId: getLook
+      tags: [looks]
+      summary: One look as WittyScreens' Experience.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: lookId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The look.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes:
+    get:
+      operationId: listThemes
+      tags: [looks]
+      summary: The themes this person can choose - built in, for everyone, and their own.
+      description: The theme auto isn't listed - it is the house theme's dark and light, picked by the device's own setting.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The themes, the house theme first, then the other built-in ones, then the rest by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: addTheme
+      tags: [looks]
+      summary: Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID.
+      description: >-
+        The body is the ZIP as it is, at most 25 MiB - theme.json, and the typefaces and pictures it names. It is
+        checked, and refused with everything that's wrong (422); a built-in theme's ID is taken. A profile's own gets
+        an ID of its own and only that profile sees it; at most five, and only where the administrator lets profiles
+        bring themes (403 otherwise). Sends the event me, or server for everyone.
+      x-witty-auth: user
+      x-witty-max-body: 26214400
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: name, in: query, required: false, description: 'The file''s name, used as the ID when theme.json has none.', schema: { type: string, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/zip: {}
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/made:
+    post:
+      operationId: makeTheme
+      tags: [looks]
+      summary: Keep a theme made in the theme maker, for me or (an administrator) for everyone.
+      description: >-
+        From a name, dark or light, a few colours and how round its corners are, everything else is worked out. The
+        same rules as addTheme.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThemeMade' }
+      responses:
+        '201':
+          description: Kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}:
+    get:
+      operationId: getThemeTokens
+      tags: [looks]
+      summary: One theme's colours, shape and type, for an app that isn't a browser.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The theme, as WittyScreens' ThemeTokens.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTheme
+      tags: [looks]
+      summary: Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409).
+      x-witty-auth: user
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}/package:
+    get:
+      operationId: downloadTheme
+      tags: [looks]
+      summary: One theme's package, as addTheme takes it. A built-in one is a starting point for another.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The ZIP.
+          content:
+            application/zip: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}/file:
+    get:
+      operationId: getThemeFile
+      tags: [looks]
+      summary: One file of a theme's package, such as a typeface or its background picture.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, description: 'Its name in the package, such as fonts/body.woff2.', schema: { type: string, minLength: 1, maxLength: 255 } }
+      responses:
+        '200':
+          description: The file. It can run nothing and reach nothing.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /theme:
+    get:
+      operationId: getTheme
+      tags: [looks]
+      summary: The theme this person's pages are drawn in, every colour worked out. ETag and 304.
+      description: >-
+        The theme of the look in force, or the one chosen with it, with the server's colours over it and then the
+        person's. WittyScreens' Resolved theme - tokens, shape, type, tv, elevation, density, finish and scene; modules
+        has the whole palette of each module whose pages have colours of their own, variants each look of the automatic
+        theme, warnings the text the colours make hard to read. nameWarnings has the parts of the server's name that
+        are hard to read in it.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+      responses:
+        '200':
+          description: The theme.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /theme/colours:
+    get:
+      operationId: getColours
+      tags: [looks]
+      summary: The colours set over the theme, for me or (an administrator) for everyone, for the whole theme or a module's pages.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: module, in: query, required: false, description: 'A module''s ID; left out, the whole theme.', schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: The colours.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Colours' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setColours
+      tags: [looks]
+      summary: Set colours over the theme, in place of those set. For everyone takes an administrator.
+      description: Each is a theme token and a colour (#rrggbb, #rrggbbaa or rgb()). Sends the event me, or server for everyone.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: module, in: query, required: false, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Colours' }
+      responses:
+        '200':
+          description: Set, with what they make hard to read.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ColoursSet' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetColours
+      tags: [looks]
+      summary: Take the colours set over the theme away.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: module, in: query, required: false, schema: { type: string, maxLength: 64 } }
+      responses:
+        '204': { description: Taken away. }
+        default: { $ref: '#/components/responses/Problem' }
+  /placements:
+    get:
+      operationId: getPlacements
+      tags: [looks]
+      summary: Where the frame's regions are on a kind of device, the person's own, and whether they may change them.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: formFactor, in: query, required: true, schema: { $ref: '#/components/schemas/FormFactor' } }
+      responses:
+        '200':
+          description: The look, its regions, the placements in force and the person's own.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: savePlacements
+      tags: [looks]
+      summary: Place the frame's regions, in place of what was kept.
+      description: >-
+        For me, on one kind of device (formFactor) or any. For everyone (an administrator), in one look (look). Sends the
+        event me, or server for everyone.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+        - { name: look, in: query, required: false, schema: { type: string, maxLength: 60 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlacementsChange' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetPlacements
+      tags: [looks]
+      summary: Put the frame's regions back where the look (and the administrator) have them.
+      x-witty-auth: user
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+        - { name: look, in: query, required: false, schema: { type: string, maxLength: 60 } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /server/logo:
+    get:
+      operationId: getServerLogo
+      tags: [looks]
+      summary: The server's own logo, for the sign-in page and the menu. 404 when it has none.
+      description: Open to anyone, since the sign-in page shows it. ETag and 304.
+      x-witty-auth: public
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The logo.
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+            image/svg+xml: {}
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setServerLogo
+      tags: [looks]
+      summary: Set the server's logo, sent as it is. PNG, JPEG, WebP or SVG, at most 2 MiB.
+      description: An SVG is cleaned of anything active (scripts, links, outside references) first. Sends the event server.
+      x-witty-auth: admin
+      x-witty-max-body: 2097152
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+          image/webp: {}
+          image/svg+xml: {}
+      responses:
+        '204': { description: Set. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeServerLogo
+      tags: [looks]
+      summary: Take the server's logo away.
+      x-witty-auth: admin
+      responses:
+        '204': { description: Taken away. }
+        default: { $ref: '#/components/responses/Problem' }
+  /setup/look-preview:
+    get:
+      operationId: previewLook
+      tags: [looks]
+      summary: A look drawn on a sample Home and menu with made-up titles, for the setup screen's chooser.
+      description: >-
+        Open to anyone, since it is shown before the first account; nothing of the server's is in it but its name. The
+        answer is {look, theme, document, menu}: theme's tokens are its colours. At most 60 a minute (429).
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: look, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 60 } }
+        - { name: theme, in: query, required: false, schema: { type: string, maxLength: 60 } }
+        - { name: formFactor, in: query, required: false, schema: { $ref: '#/components/schemas/FormFactor' } }
+        - { name: width, in: query, required: false, schema: { type: integer, format: int32, minimum: 200, maximum: 8000 } }
+        - { name: height, in: query, required: false, schema: { type: integer, format: int32, minimum: 200, maximum: 8000 } }
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    LookChoice:
+      type: object
+      additionalProperties: false
+      required: [look, for]
+      properties:
+        look: { type: string, minLength: 1, maxLength: 60, description: 'A look''s id from listLooks. An empty look isn''t allowed; use resetLook instead.' }
+        theme: { type: string, minLength: 1, maxLength: 60, description: 'A theme from listThemes; left out, the look''s own.' }
+        for: { $ref: '#/components/schemas/PersonalFor' }
+        formFactor: { $ref: '#/components/schemas/FormFactor' }
+    LookList:
+      type: object
+      additionalProperties: false
+      required: [looks, chosen]
+      properties:
+        requiredLook: { $ref: '#/components/schemas/RequiredChoice' }
+        requiredTheme: { $ref: '#/components/schemas/RequiredChoice' }
+        looks: { type: array, items: { $ref: '#/components/schemas/LookInfo' } }
+        chosen: { type: array, items: { $ref: '#/components/schemas/LookChosen' }, description: 'The choices kept, the person''s and the server''s.' }
+    LookInfo:
+      type: object
+      additionalProperties: false
+      required: [id, name, tagline, icon, allowed]
+      properties:
+        allowed: { type: boolean, description: 'Whether this person may choose it: allowed here, and the required one when one is.' }
+        id: { type: string }
+        name: { type: string }
+        tagline: { type: string }
+        icon: { type: string }
+        theme: { type: string, description: 'Its own theme.' }
+    RequiredChoice:
+      type: object
+      additionalProperties: false
+      required: [value, scope]
+      description: What an administrator requires of this person.
+      properties:
+        value: { type: string }
+        scope: { type: string, description: 'Of whom: profile, kids or everyone.' }
+        by: { type: string }
+        at: { type: string }
+    LookPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        default: { type: object, description: 'The look each form factor starts with.' }
+        allowed: { type: array, items: { type: string }, maxItems: 64 }
+        required: { type: object, description: 'everyone, kids and profiles, each {experience, theme}.' }
+        profileThemes: { type: boolean, description: 'Profiles may bring themes of their own.' }
+    LookChosen:
+      type: object
+      additionalProperties: false
+      required: [for, look]
+      properties:
+        for: { $ref: '#/components/schemas/PersonalFor' }
+        formFactor: { $ref: '#/components/schemas/FormFactor' }
+        look: { type: string }
+        theme: { type: string }
+    ThemeList:
+      type: object
+      additionalProperties: false
+      required: [themes]
+      properties:
+        themes: { type: array, items: { $ref: '#/components/schemas/ThemeSummary' } }
+    ThemeSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, scheme, builtin, own, size, design]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        author: { type: string }
+        version: { type: string }
+        scheme: { type: string, description: 'dark or light.' }
+        builtin: { type: boolean, description: 'Every server has it; the others can be deleted.' }
+        own: { type: boolean, description: 'The person''s own; nobody else has it.' }
+        size: { type: integer, format: int64, description: 'Its package''s size in bytes; 0 for a built-in one.' }
+        changedAt: { type: integer, format: int64, description: 'When it was added, in seconds since 1970; left out for a built-in one.' }
+        design: { type: object, description: 'What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens'' ThemeMeta.' }
+    ThemeMade:
+      type: object
+      additionalProperties: false
+      required: [for, theme]
+      properties:
+        for: { $ref: '#/components/schemas/PersonalFor' }
+        theme: { type: object, description: 'WittyScreens'' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24).' }
+    ColoursSet:
+      type: object
+      additionalProperties: false
+      required: [warnings]
+      properties:
+        warnings: { type: array, items: { type: object }, description: 'WittyScreens'' ThemeWarning: which text on which surface, its contrast and what it needs.' }
+    Colours:
+      type: object
+      additionalProperties: false
+      required: [colours]
+      properties:
+        colours: { type: object, description: 'Colours by theme token, such as {"accent": "#e8a33a"}.' }
+    PlacementsChange:
+      type: object
+      additionalProperties: false
+      required: [placements]
+      properties:
+        placements: { type: object, description: 'WittyScreens'' RegionPlacements: by region, its position, style and whether it shows.' }

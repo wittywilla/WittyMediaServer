@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, Error, clean_name,
+    Core, EpisodeLayout, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
 };
@@ -19,6 +19,7 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
+const PAGE_PERSONALISATION: &str = "page-personalisation";
 // These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
 // so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
 // encoder code) need nothing translated.
@@ -27,6 +28,7 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+const EPISODE_LAYOUT: &str = "episode-layout";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -94,6 +96,11 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator
+    /// arranged them for everyone; what a profile arranged is kept for when it's turned back on.
+    pub page_personalisation: bool,
+    /// How a show's episodes are listed, unless an administrator chose otherwise for the show.
+    pub episode_layout: EpisodeLayout,
 }
 
 /// Settings to change. What's `None` stays.
@@ -127,6 +134,10 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::page_personalisation`].
+    pub page_personalisation: Option<bool>,
+    /// See [`Settings::episode_layout`].
+    pub episode_layout: Option<EpisodeLayout>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -168,6 +179,8 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            page_personalisation: get(c, PAGE_PERSONALISATION)?.is_none_or(|v| v == "true"),
+            episode_layout: get(c, EPISODE_LAYOUT)?.as_deref().and_then(EpisodeLayout::from_word).unwrap_or_default(),
         })
     }
 
@@ -310,6 +323,12 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(on) = change.page_personalisation {
+                set(tx, PAGE_PERSONALISATION, yes(on))?;
+            }
+            if let Some(layout) = change.episode_layout {
+                set(tx, EPISODE_LAYOUT, layout.word())?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

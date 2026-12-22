@@ -212,9 +212,28 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_subs", USERS),
     // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
     ("modules", MODULES),
+    // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
+    // among them) with the settings, and what each person set for themselves with the accounts.
+    ("module_store", MODULES),
+    ("module_settings", SETTINGS),
+    ("module_person_settings", USERS),
     ("log_settings", SETTINGS),
     // What each account turned off being told.
     ("notify_muted", USERS),
+    // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
+    ("arrangements", USERS),
+    // Each profile's saved views and player settings: with the accounts.
+    ("saved_views", USERS),
+    ("player_settings", USERS),
+    // An administrator's choice for one show: goes with the libraries its number comes from.
+    ("show_layouts", LIBRARY),
+    // The looks, colours and frame placements each profile (and the server) chose: with the accounts, like arrangements.
+    ("screen_choices", USERS),
+    // Themes the owner imported, the server's logo, and the pages and menu an administrator saved, with their history.
+    ("themes", SETTINGS),
+    ("server_logo", SETTINGS),
+    ("page_versions", SETTINGS),
+    ("page_heads", SETTINGS),
 ];
 
 /// Tables that stay out of every backup, for a reason:

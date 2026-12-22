@@ -26,7 +26,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
 pub use network::Network;
-pub use serve::{MAX_CONNECTIONS, bind, serve};
+pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
@@ -45,6 +45,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
 }
 
 /// What a handler is told about the caller.
@@ -58,6 +60,10 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
+    /// The name the request used for this server, when it came from the home network: one a phone there can open.
+    home_host: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
@@ -81,7 +87,23 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        let screens = wms_screens::Screens::builder(core.clone()).build();
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+            screens,
+        }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -113,11 +135,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml) and
+        // the streams modules start.
+        let (install, route, upload, stream) = (self.clone(), self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .route("/module-transcodes/{stream}/{file}", routing::get(move |p, r| stream.clone().module_stream(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
@@ -169,7 +193,9 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        let if_none_match = header("if-none-match");
+        let home_host = if origin.home && !origin.here { header("host") } else { None };
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, home_host })
     }
 }
 

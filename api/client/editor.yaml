@@ -1,0 +1,419 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /admin/screens:
+    get:
+      operationId: listStoredScreens
+      tags: [editor]
+      summary: Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use.
+      description: The menu is the screen called menu.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The stored pages.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredScreenList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}:
+    get:
+      operationId: getStoredScreen
+      tags: [editor]
+      summary: A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredScreen' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveStoredScreen
+      tags: [editor]
+      summary: Save a whole page (WittyScreens' Page) or, as menu, the main menu (its Navigation), as the draft or for everyone.
+      description: >-
+        It is checked with the witty-screens crate first (422 lists what's wrong); a page with a built-in page's ID
+        replaces it and must be of its kind. revision is the one the page was opened at: 409 when it changed since. Published, it is what every app is
+        sent in place of the built-in page, with each person's arrangement over it, and the draft is dropped; a draft is
+        seen only in a preview. Every save is a new version in the history. Sends the event server when published.
+      x-witty-auth: admin
+      x-witty-max-body: 524288
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenSave' }
+      responses:
+        '200':
+          description: The version saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVersion' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetStoredScreen
+      tags: [editor]
+      summary: Show everyone the built-in page (or menu) again. Its history and draft stay.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/publish:
+    post:
+      operationId: publishScreenDraft
+      tags: [editor]
+      summary: Show everyone the draft. 404 when there is none.
+      description: >-
+        409 when the page was published again since the draft was begun, unless overwrite is true. Compare the two
+        with diff first, or drop the draft to keep what's published.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+        - { name: overwrite, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200':
+          description: The version now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVersion' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/draft:
+    delete:
+      operationId: dropScreenDraft
+      tags: [editor]
+      summary: Throw the draft away. It stays in the history.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Thrown away. }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/preview:
+    post:
+      operationId: previewScreenDraft
+      tags: [editor]
+      summary: The draft (else the version in use) rendered for this administrator on this device, as a page or the menu would be.
+      description: Its buttons can't be pressed; the commands of a preview are never offered.
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenRequest' }
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/diff:
+    post:
+      operationId: diffScreen
+      tags: [editor]
+      summary: What changes between two versions of a page, as each renders for this administrator on this device.
+      description: >-
+        The answer is {from, to, patches}: the two renders' ETags and WittyScreens' patches from one to the other. from
+        left out is the version in use, to left out the draft; version 0 is the built-in page. The menu is compared by
+        previewing it (422).
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenDiff' }
+      responses:
+        '200':
+          description: The patches.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/versions:
+    get:
+      operationId: listScreenVersions
+      tags: [editor]
+      summary: The history of a page, newest first. The newest 50 are kept, and always the ones in use.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenVersionList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/versions/{version}:
+    get:
+      operationId: getScreenVersion
+      tags: [editor]
+      summary: One version of a page, as it was saved.
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The page or menu.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screens/{pageId}/versions/{version}/rollback:
+    post:
+      operationId: rollBackScreen
+      tags: [editor]
+      summary: Show everyone an earlier version again, saved as a new version that copies it.
+      x-witty-auth: admin
+      parameters:
+        - { name: pageId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The new version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVersion' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screen-bundle:
+    get:
+      operationId: exportScreens
+      tags: [editor]
+      summary: Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}.
+      x-witty-auth: admin
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: importScreens
+      tags: [editor]
+      summary: Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published.
+      description: >-
+        With replace, they take the place of everything stored: revision (the list's) is then needed, 409 when
+        anything changed since, and a page that isn't in the export goes back to the built-in one (published) or loses
+        its draft.
+      x-witty-auth: admin
+      x-witty-max-body: 4194304
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenBundle' }
+      responses:
+        '200':
+          description: How many were kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportedScreens' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screen-check:
+    post:
+      operationId: checkScreens
+      tags: [editor]
+      summary: Check pages and a menu without keeping anything. The menu may name the pages sent with it.
+      x-witty-auth: admin
+      x-witty-max-body: 4194304
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenCheck' }
+      responses:
+        '200':
+          description: What the checker says. Errors stop a save; warnings don't.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenFindings' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screen-catalogue:
+    get:
+      operationId: getScreenCatalogue
+      tags: [editor]
+      summary: WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
+      x-witty-auth: admin
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The catalogue.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screen-presets:
+    get:
+      operationId: listScreenPresets
+      tags: [editor]
+      summary: The ready-made pages and sections the editor offers, as the catalogue's presets.
+      x-witty-auth: admin
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The presets.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/screen-presets/{presetId}/apply:
+    post:
+      operationId: applyScreenPreset
+      tags: [editor]
+      summary: Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published.
+      x-witty-auth: admin
+      parameters:
+        - { name: presetId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PresetApply' }
+      responses:
+        '200':
+          description: The version saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVersion' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    StoredScreenList:
+      type: object
+      additionalProperties: false
+      required: [screens, revision]
+      properties:
+        screens: { type: array, items: { $ref: '#/components/schemas/StoredScreenHead' } }
+        revision: { type: string, description: 'Changes when any page does; a whole replacement names it.' }
+    StoredScreenHead:
+      type: object
+      additionalProperties: false
+      required: [page, title, kind, source]
+      properties:
+        page: { type: string, description: 'The page''s ID, or menu.' }
+        title: { type: string }
+        kind: { type: string, description: 'The page''s kind; empty for the menu.' }
+        source: { $ref: '#/components/schemas/ScreenSource' }
+        published: { type: integer, format: int64, description: 'The version in use; left out, the built-in one.' }
+        draft: { type: integer, format: int64 }
+        savedAt: { type: integer, format: int64, description: 'When the newest version was saved, in Unix seconds.' }
+    ScreenSource:
+      type: string
+      description: 'Where the one in use comes from. builtin: it ships with the server. replaced: an administrator''s in place of a built-in one. custom: an administrator''s own.'
+      enum: [builtin, replaced, custom]
+    StoredScreen:
+      type: object
+      additionalProperties: false
+      required: [page, revision, issues, draftIssues]
+      properties:
+        page: { type: string }
+        revision: { type: string, description: 'What a save of it names as made from.' }
+        issues: { type: array, items: { $ref: '#/components/schemas/ScreenIssue' }, description: 'What the checker says of inUse.' }
+        draftIssues: { type: array, items: { $ref: '#/components/schemas/ScreenIssue' } }
+        published: { type: integer, format: int64 }
+        draft: { type: integer, format: int64 }
+        inUse: { type: object, description: 'What everyone is shown: the version in use, else the built-in one.' }
+        draftDocument: { type: object }
+        builtIn: { type: object, description: 'The built-in page or menu, when there is one.' }
+    ScreenSave:
+      type: object
+      additionalProperties: false
+      required: [document, publish]
+      properties:
+        document: { type: object, description: 'WittyScreens'' Page (its id the page''s), or for menu its Navigation.' }
+        publish: { type: boolean, description: 'Show it to everyone now; false keeps it as the draft.' }
+        note: { type: string, maxLength: 200, description: 'A word about what changed, for the history.' }
+        revision: { type: string, maxLength: 64, description: 'The revision the page was opened at. Left out only for a page never saved.' }
+    SavedVersion:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, format: int64 }
+    ScreenDiff:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        from: { type: integer, format: int64, minimum: 0 }
+        to: { type: integer, format: int64, minimum: 0 }
+        device: { $ref: '#/components/schemas/ScreenRequest' }
+    ScreenVersionList:
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions: { type: array, items: { $ref: '#/components/schemas/ScreenVersion' } }
+    ScreenVersion:
+      type: object
+      additionalProperties: false
+      required: [version, savedAt, savedBy, note, published, draft]
+      properties:
+        version: { type: integer, format: int64 }
+        savedAt: { type: integer, format: int64 }
+        savedBy: { type: string }
+        note: { type: string }
+        published: { type: boolean }
+        draft: { type: boolean }
+    ScreenBundle:
+      type: object
+      additionalProperties: false
+      required: [pages, publish]
+      properties:
+        sdui: { type: integer, format: int32, description: 'The SDUI version it was exported from; another is refused.' }
+        pages: { type: array, maxItems: 200, items: { type: object } }
+        menu: { type: object }
+        publish: { type: boolean }
+        replace: { type: boolean, description: 'Take the place of everything stored.' }
+        revision: { type: string, maxLength: 64, description: 'The list''s revision; needed with replace.' }
+    ScreenCheck:
+      type: object
+      additionalProperties: false
+      properties:
+        pages: { type: array, maxItems: 200, items: { type: object } }
+        menu: { type: object }
+    ScreenIssue:
+      type: object
+      additionalProperties: false
+      required: [path, severity, message]
+      properties:
+        path: { type: string, description: 'A JSON Pointer to what''s wrong.' }
+        severity: { type: string, description: 'error or warning.' }
+        message: { type: string }
+        fix: { type: string }
+    ScreenFindings:
+      type: object
+      additionalProperties: false
+      required: [issues]
+      properties:
+        issues: { type: array, items: { $ref: '#/components/schemas/ScreenIssue' } }
+    ImportedScreens:
+      type: object
+      additionalProperties: false
+      required: [kept]
+      properties:
+        kept: { type: integer, format: int32 }
+    PresetApply:
+      type: object
+      additionalProperties: false
+      required: [page, publish]
+      properties:
+        page: { type: string, minLength: 1, maxLength: 64, description: 'The page it goes on (or makes).' }
+        publish: { type: boolean }

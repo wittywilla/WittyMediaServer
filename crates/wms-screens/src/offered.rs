@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Which commands, and which uploads, the last page of each screen offered each session.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Mutex, PoisonError};
+
+use serde_json::Value;
+
+/// How many (session, screen) pairs are kept. The oldest go first.
+const KEEP: usize = 4096;
+
+#[derive(Default)]
+pub(crate) struct Offered(Mutex<State>);
+
+#[derive(Default)]
+struct State {
+    ops: HashMap<(i64, String), Page>,
+    order: VecDeque<(i64, String)>,
+}
+
+/// What one page offered.
+#[derive(Default)]
+struct Page {
+    ops: HashSet<String>,
+    /// Each upload action's name, and the most megabytes it takes.
+    uploads: HashMap<String, u64>,
+}
+
+impl Offered {
+    /// Keeps what a page sent to a session offers, in place of what its last one did.
+    pub fn record(&self, session: i64, screen: &str, page: &Value) {
+        let (mut found, mut uploads) = (Vec::new(), Vec::new());
+        crate::commands(page, &mut found);
+        crate::uploads(page, &mut uploads);
+        let offered = Page { ops: found.into_iter().collect(), uploads: uploads.into_iter().collect() };
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = (session, screen.to_owned());
+        if s.ops.insert(key.clone(), offered).is_none() {
+            s.order.push_back(key);
+        }
+        while s.order.len() > KEEP {
+            if let Some(old) = s.order.pop_front() {
+                s.ops.remove(&old);
+            }
+        }
+    }
+
+    /// Adds what more of a page offers (its next items) to what the page offered.
+    pub fn add(&self, session: i64, screen: &str, more: &Value) {
+        let (mut found, mut uploads) = (Vec::new(), Vec::new());
+        crate::commands(more, &mut found);
+        crate::uploads(more, &mut uploads);
+        if found.is_empty() && uploads.is_empty() {
+            return;
+        }
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(page) = s.ops.get_mut(&(session, screen.to_owned())) {
+            page.ops.extend(found);
+            page.uploads.extend(uploads);
+        }
+    }
+
+    pub fn has(&self, session: i64, screen: &str, op: &str) -> bool {
+        let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        s.ops.get(&(session, screen.to_owned())).is_some_and(|p| p.ops.contains(op))
+    }
+
+    pub fn upload(&self, session: i64, screen: &str, name: &str) -> Option<u64> {
+        let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        s.ops.get(&(session, screen.to_owned())).and_then(|p| p.uploads.get(name).copied())
+    }
+
+    pub fn forget(&self, session: i64) {
+        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        s.ops.retain(|(id, _), _| *id != session);
+        s.order.retain(|(id, _)| *id != session);
+    }
+}

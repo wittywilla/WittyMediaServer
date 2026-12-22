@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, pagePersonalisation, episodeLayout]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -56,6 +56,12 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        pagePersonalisation: { type: boolean, description: 'Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone.' }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
+    EpisodeLayout:
+      type: string
+      description: 'How a show''s episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile''s own view of the page comes first.'
+      enum: [cards, list]
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -86,6 +92,8 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        pagePersonalisation: { type: boolean }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
     NameColourKind:
       type: string
       description: >-

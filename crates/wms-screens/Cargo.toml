@@ -1,0 +1,24 @@
+[package]
+name = "wms-screens"
+description = "Pages and the main menu for the apps: witty-screens renders them, this answers with the person's data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+# Its validator (the tools) checks what administrators and profiles save.
+witty-screens = { workspace = true, features = ["tools", "package"] }
+wms-core.workspace = true

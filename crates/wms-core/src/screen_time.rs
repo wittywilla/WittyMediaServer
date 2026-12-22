@@ -561,10 +561,17 @@ struct PlayingInner {
     over: AtomicBool,
 }
 
+impl Drop for PlayingInner {
+    fn drop(&mut self) {
+        self.core.play_ended();
+    }
+}
+
 impl Playing {
     fn new(core: &Core, account: i64, rules: Option<TimeRules>, until: Option<Timestamp>) -> Playing {
         let until = until.map_or(i64::MAX, Timestamp::as_second);
         let counted = core.inner.screen.now().timestamp().as_second();
+        core.play_started();
         Playing {
             inner: Arc::new(PlayingInner {
                 core: core.clone(),

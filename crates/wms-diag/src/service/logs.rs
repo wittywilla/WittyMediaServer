@@ -329,6 +329,8 @@ pub struct BundleAsked {
     pub sanitize: bool,
     /// What the server can name exactly, from the parts that know it.
     pub known: Known,
+    /// More files, from the parts of the server that keep them.
+    pub extra: Vec<bundle::BundleFile>,
 }
 
 /// One event an app reports.
@@ -843,13 +845,16 @@ impl Diag {
             known.hosts.extend(sysinfo::System::host_name());
         }
         let summary = self.summary(BTreeMap::new()).await;
-        let extra = vec![bundle::BundleFile {
+        let mut extra = vec![bundle::BundleFile {
             name: "summary.json".into(),
             description: "Version, system, disk space and settings that matter, with no secrets".into(),
             data: serde_json::to_vec_pretty(&summary).unwrap_or_default(),
             plain: Vec::new(),
         }];
-        let opts = bundle::BundleOptions { days: a.days, sanitize: a.sanitize, known, extra, ..Default::default() };
+        extra.extend(a.extra);
+        let earlier = crate::logs_cmd::earlier_logs(&setup.data_dir, &self.log_dir());
+        let opts =
+            bundle::BundleOptions { days: a.days, sanitize: a.sanitize, known, extra, earlier, ..Default::default() };
         (self.log_dir(), setup.crash_dir.clone(), opts)
     }
 

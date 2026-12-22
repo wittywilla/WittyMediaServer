@@ -225,7 +225,7 @@ impl Shared {
             let _ = writeln!(std::io::stderr().lock(), "{}", rec.to_console());
         }
         if let Some(w) = &self.writer {
-            w.send(day_of(rec.time), line);
+            w.send(day_of(rec.time), line, always || rec.level >= Level::Warn);
         }
         rec.seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         self.ring.lock().unwrap_or_else(PoisonError::into_inner).push(rec);
@@ -570,6 +570,13 @@ impl Logger {
     /// The folder log files go in now.
     pub fn dir(&self) -> Option<std::path::PathBuf> {
         self.shared.writer.as_ref().map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).dir.clone())
+    }
+
+    /// How to ask for the room on a drive. With it, a nearly full one gets only warnings and errors.
+    pub fn watch_room(&self, free: crate::writer::FreeBytes) {
+        if let Some(w) = &self.shared.writer {
+            let _ = w.free.set(free);
+        }
     }
 
     /// Whether the log folder can be used.

@@ -364,6 +364,7 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
     // The saved log settings are applied once the database's tables are ready (`diag::start`); until then the
     // recorders start with their defaults.
     logger.set_flight(true);
+    logger.watch_room(wms_diag::machine::free_bytes);
     logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
     Kept { _log: log, _marker: marker, pace }
 }

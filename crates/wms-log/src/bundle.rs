@@ -269,7 +269,7 @@ pub fn sanitize_file(
         }
     }
     let from = BufReader::new(File::open(input).map_err(|e| io(input, &e))?);
-    let mut to = std::io::BufWriter::new(File::create(output).map_err(|e| io(output, &e))?);
+    let mut to = std::io::BufWriter::new(File::create_new(output).map_err(|e| io(output, &e))?);
     sanitize_stream(from, &mut to, Some(&mut s)).map_err(|e| io(output, &e))?;
     to.flush().map_err(|e| io(output, &e))?;
     Ok(s.counts().clone())

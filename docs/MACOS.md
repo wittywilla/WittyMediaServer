@@ -206,7 +206,7 @@ sudo launchctl bootout system /Library/LaunchDaemons/com.wittywilla.wittymediase
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist   # start it
 ```
 
-**To change the port or the data folder,** edit `WITTY_LISTEN` (add it if it isn't there) or `WITTY_DATA_DIR` in the property list (it's root's: `sudo nano`), then stop and start it as above. Installing a newer `.pkg` keeps only the data folder: a port set in [`config.toml`](CONFIG.md#the-port) stays.
+**To change the port or the data folder,** edit `WITTY_LISTEN` (add it if it isn't there) or `WITTY_DATA_DIR` in the property list (it's root's: `sudo nano`), then stop and start it as above. Installing a newer `.pkg` keeps both. Without `WITTY_LISTEN`, the port is the one in Settings or [`config.toml`](CONFIG.md#the-port).
 
 **Its output** goes to the server's own logs (see the table above) and to the system log: `log show --last 1h --predicate 'process == "wittymediaserver"'`.
 

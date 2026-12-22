@@ -210,6 +210,12 @@ fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl App {
+    /// What Repair found and how the modules are, for a support bundle. Without Repair the bundle has none of it.
+    async fn bundle_files(&self) -> Vec<wms_log::bundle::BundleFile> {
+        let Some(service) = self.repair.clone() else { return Vec::new() };
+        tokio::task::spawn_blocking(move || service.bundle_files()).await.unwrap_or_default()
+    }
+
     async fn known(&self, caller: &Caller) -> diag::Known {
         let mut known = diag::Known::default();
         let Ok(viewer) = caller.viewer() else { return known };
@@ -258,6 +264,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let (name, zip) = self.logs()?.bundle(asked).await.map_err(failed)?;
         let mut response = (StatusCode::OK, zip).into_response();
@@ -275,6 +282,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let preview = self.logs()?.bundle_preview(asked).await.map_err(failed)?;
         Ok(same::<_, BundlePreview>(&preview)?.into())

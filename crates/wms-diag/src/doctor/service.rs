@@ -216,6 +216,42 @@ impl Service {
         self.state().running.is_some()
     }
 
+    /// What a support bundle says about this server's health: what the last check found, and how the modules and
+    /// private connections are now. It asks the running server, so it's for a thread that may wait.
+    pub fn bundle_files(&self) -> Vec<wms_log::bundle::BundleFile> {
+        // Keys whose text is the program's own sentences, which stay readable with paths and addresses hidden.
+        const WORDS: [&str; 12] = [
+            "title",
+            "what",
+            "fix",
+            "steps",
+            "details",
+            "name",
+            "notice",
+            "lastFailure",
+            "askError",
+            "error",
+            "mappingError",
+            "check",
+        ];
+        let file = |name: &str, description: &str, data: serde_json::Result<Vec<u8>>| wms_log::bundle::BundleFile {
+            name: name.into(),
+            description: description.into(),
+            data: data.unwrap_or_default(),
+            plain: WORDS.map(str::to_owned).into(),
+        };
+        let report = self.state().report.clone();
+        let mut files = Vec::new();
+        if let Some(report) = report {
+            files.push(file("doctor.json", "What Repair's last check found", serde_json::to_vec_pretty(&report)));
+        }
+        if let Some(features) = &self.0.server.features {
+            let what = "How every module and private connections away from home are, with no secrets";
+            files.push(file("features.json", what, serde_json::to_vec_pretty(&features.state())));
+        }
+        files
+    }
+
     /// The page's state. It reads files.
     pub fn view(&self) -> View {
         let restart_needed = repair::pending(self.data()).is_some();
@@ -330,5 +366,22 @@ impl Slot {
             state.results.clear();
         }
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A support bundle has what was found, once something was looked at.
+    #[test]
+    fn a_bundle_holds_the_last_check() {
+        let dir = tempfile::tempdir().expect("folder");
+        let service = Service::new(Settings::new(dir.path(), "0.10.0-alpha"));
+        assert!(service.bundle_files().is_empty(), "nothing was looked at yet");
+        service.claim(Doing::Check).expect("free").check(&["config-file".to_owned()]);
+        let files = service.bundle_files();
+        assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["doctor.json"]);
+        assert!(serde_json::from_slice::<DoctorReport>(&files[0].data).is_ok());
     }
 }

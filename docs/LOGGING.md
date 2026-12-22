@@ -21,6 +21,7 @@ Logs are plain text files named `server-<date>.log`, in the `logs` folder inside
 
 So they can't fill your disk:
 
+- With less than 100 MB free on the logs' drive, only warnings and errors are written until there's room again.
 - A new file starts after 20 MB.
 - They're kept for 14 days and 200 MB in all, and the oldest go first.
 
@@ -116,7 +117,7 @@ WARN stopping reason=tray-quit why="Quit was chosen in the tray icon" uptime=2h3
 4. Look through **What will be in it**. It counts what will be replaced, and **Compare some lines, before and after** shows examples. The "before" stays on this page and isn't in the ZIP.
 5. Press **Download logs as ZIP**.
 
-The ZIP holds recent logs (every module's lines among them), crash reports and a summary of this server. It's made on your server when you ask, and nothing is ever uploaded.
+The ZIP holds recent logs (every module's lines among them), crash reports, a summary of this server, what [Repair](REPAIR.md) last found and how each module is. It's made on your server when you ask, and nothing is ever uploaded.
 
 **Sanitized** replaces these with placeholders such as `[path-3]`:
 

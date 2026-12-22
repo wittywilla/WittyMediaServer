@@ -336,4 +336,4 @@ What the Rust server offers that 0.9's Go never did. Each owner lists here what 
 
 | ID | Beyond Go | Rust owner | Status |
 |---|---|---|---|
-| SYS-B001 | HTTP/2 from the server, alongside HTTP/1.1 (RUST-SERVER.md leaves it out for now; core decides) | core | todo |
+| SYS-B001 | HTTP/2 from the server, alongside HTTP/1.1 (crates/wms-http/src/serve.rs: http2_is_offered_and_serves_a_page_and_a_ranged_file) | core | done |

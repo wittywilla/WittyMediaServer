@@ -614,7 +614,9 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 
 **Stage 1 is done when** the server passes the host half of the SDK's conformance suite, WittyPlay runs on it, the web app uses nothing but the new API, and no Go is left.
 
-**0.10.0 is done when** every row of [the parity inventory](PARITY.md) is `done` or dropped with the owner's OK: 5,041 rows across the server, the web app, the modules and the SDK, with the apps' own list linked from it. `scripts/rust/go-left.py --release` must find no `.go` file in any repository, and no open row in [Required before 0.10.0](GO-REMOVAL.md#required-before-0100).
+**The first builds are testing and nightly, not 0.10.0** (owner, 2026-12-22). They are versioned by date and that day's build number (`2026.12.22-testing.1`), shown as in-progress builds and never as a release, and they start only once the rewrite is done and the owner says go. 0.10.0-alpha comes after them. A dated version is never compared with a 0.x one: a module fits a server by its Module API number, and a dated build carries the release line it builds towards (`0.10`) as separate data for `minServer`.
+
+**The rewrite is done, and the first testing or nightly build may be made, when** every row of [the parity inventory](PARITY.md) is `done` or dropped with the owner's OK: 5,041 rows across the server, the web app, the modules and the SDK, with the apps' own list linked from it. `scripts/rust/go-left.py --release` must find no `.go` file in any repository, and no open row in [Required before 0.10.0](GO-REMOVAL.md#required-before-0100). `release.yml` runs that gate for every tag but a 0.9 one, so a dated testing or nightly build can't be published before it passes, and neither can 0.10.0-alpha.
 
 ## Risks
 

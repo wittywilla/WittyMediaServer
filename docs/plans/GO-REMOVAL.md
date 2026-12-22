@@ -97,8 +97,9 @@ watching, BD-J menus in the Rust engine or HTTP/2. These rows are counted beside
 
 ## Required before 0.10.0
 
-Checks that ran against the Go server and left with it. None has a replacement for the Rust server yet. **The 0.10.0
-release fails while any row here is open:** `scripts/rust/go-left.py --release` reads this table, on a release tag
+Checks that ran against the Go server and left with it. None has a replacement for the Rust server yet. **No build of the Rust
+server is published while any row here is open, the dated testing and nightly builds that come before 0.10.0-alpha
+included:** `scripts/rust/go-left.py --release` reads this table, on a release tag
 (`go-left.yml`) and before anything is published (`release.yml`). It doesn't fail pull requests.
 
 A row is closed by setting its status to `done` and naming the job that does the check in **Covered by**, or to

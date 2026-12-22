@@ -668,18 +668,26 @@ in pieces and serves the playlist under `/api/v2/module-transcodes/`. The code i
 | `live.window` | How many seconds a player can go back, 1 to 21600 (6 hours) |
 | `maxHeight`, `copyVideo`, `lowPower`, `deinterlace` | The tallest picture, converting even what could be copied, taking as little of the computer as can be |
 | `output` `mpegts` | A recording: a `stream` or `feature` source written as it came, to the data folder or a picked folder |
+| `still` | One frame of an item, a disc title or a file at `start`, as a JPEG kept for ten minutes. No session |
+| `media` with `live` | A disc stretch the module described, played from `start` behind a live window |
 
-`changeTranscode` gives a running stream new limits, `endTranscode` ends it, and the event `transcode.ended` says why
+`changeTranscode` gives a running stream new limits (a film is made anew from where the player is, under the same
+addresses), `endTranscode` ends it, and the event `transcode.ended` says why
 one ended (`done`, `stopped`, `encrypted`, `unreachable`, `disk` or `refused`).
 
 What the host decides for every module:
 
 - A picture that every player shows is copied; any other is converted, to at most 1080 lines, or 720 on a small computer
   when it is taller than 1080. High dynamic range is always mapped. The sound is AAC 160k stereo 48 kHz.
-- A lost source is opened again, longer apart each time, and given up after five tries. Players get a dark frame meanwhile.
+- A lost source is opened again, longer apart each time, and given up after five tries. Players get a dark frame
+  meanwhile. A recording goes on in the same file, with the break marked in it.
 - A stream nobody asks for ends after 90 seconds. At most 16 streams run at once.
 - A stream plays only for the sign-in it was made for, or for the host when nobody's request started it.
-- A profile's limits hold: the kinds of channel it may watch or record, and its screen time.
+- A profile's limits hold: the kinds of channel it may watch or record, and its screen time, which is looked at when a
+  stream is started and with every piece sent.
+- Whoever is sent pieces of a stream is shown in "now watching" and counted in "Playing now", until it ends.
+- The administrator's "low power" setting makes live streams the small computer's way, running ones too.
+- A module's read is let go of when its stream stops.
 - Nothing encrypted is played or recorded.
 
 ---

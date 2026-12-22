@@ -297,7 +297,7 @@ impl App {
             }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             // A player asks for the playlist while it is paused too, so only the pieces count.
-            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK | modules::STILL);
             let playing = if watched {
                 Some(self.module_watching.start(&self.core, modules, &stream, v).await)
             } else {
@@ -330,7 +330,11 @@ impl App {
                     if watched {
                         self.show_watched(&caller, modules, &stream, bytes.len()).await;
                     }
-                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    let kind = match () {
+                        () if file == modules::STILL => "image/jpeg",
+                        () if file.ends_with(".m4s") => "video/iso.segment",
+                        () => "video/mp4",
+                    };
                     Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
                 }
             }

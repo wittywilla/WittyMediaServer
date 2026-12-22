@@ -1342,6 +1342,22 @@ impl Sessions {
         Ok(s)
     }
 
+    /// Puts a stream made to `spec` in the place of the one running under its id: the same addresses, made anew from
+    /// the next request on.
+    ///
+    /// # Errors
+    /// [`HlsError::Ended`] when there is no stream with that id.
+    pub fn replace(&self, spec: Spec) -> Result<(), HlsError> {
+        let old = self.inner.replace(spec)?;
+        old.end();
+        let wait = self.inner.cfg.timings.exit_wait;
+        tokio::spawn(async move {
+            old.stop_and_clean(wait).await;
+            let _ = std::fs::remove_dir_all(&old.dir);
+        });
+        Ok(())
+    }
+
     /// Ends and deletes a session.
     pub async fn stop(&self, id: &str) {
         self.inner.stop(id).await;
@@ -1456,16 +1472,38 @@ impl Manager {
         lock(&self.map).values().filter(|s| s.spec.group.as_deref() == Some(name)).cloned().collect()
     }
 
-    fn ensure(self: &Arc<Self>, mut spec: Spec) -> Result<(Arc<Session>, bool), HlsError> {
-        if !valid_id(&spec.id) {
-            return Err(HlsError::BadName(spec.id));
+    /// Swaps the stream under an id for a new one, and gives the old. Nobody looking meanwhile finds the id empty.
+    fn replace(self: &Arc<Self>, spec: Spec) -> Result<Arc<Session>, HlsError> {
+        let mut map = lock(&self.map);
+        let old = map.remove(&spec.id).ok_or(HlsError::Ended)?;
+        match self.add(&mut map, spec) {
+            Ok(_) => Ok(old),
+            Err(e) => {
+                map.insert(old.spec.id.clone(), old);
+                Err(e)
+            }
         }
+    }
+
+    fn ensure(self: &Arc<Self>, spec: Spec) -> Result<(Arc<Session>, bool), HlsError> {
         let mut map = lock(&self.map);
         if let Some(s) = map.get(&spec.id) {
             return Ok((s.clone(), false));
         }
+        self.add(&mut map, spec).map(|s| (s, true))
+    }
+
+    /// Makes a stream and keeps it. Call with the map locked.
+    fn add(
+        self: &Arc<Self>,
+        map: &mut HashMap<String, Arc<Session>>,
+        mut spec: Spec,
+    ) -> Result<Arc<Session>, HlsError> {
+        if !valid_id(&spec.id) {
+            return Err(HlsError::BadName(spec.id));
+        }
         if map.len() >= self.cfg.max_sessions {
-            Self::drop_oldest(&mut map);
+            Self::drop_oldest(map);
         }
         if spec.segment_sec <= 0.0 {
             spec.segment_sec = spec.segment_len();
@@ -1503,11 +1541,11 @@ impl Manager {
             news: watch::channel(News::default()).0,
         });
         if growing {
-            self.evict_growing(&mut map, self.cfg.max_growing.saturating_sub(1));
+            self.evict_growing(map, self.cfg.max_growing.saturating_sub(1));
         }
         map.insert(id, s.clone());
         self.sweep_wake.notify_one();
-        Ok((s, true))
+        Ok(s)
     }
 
     /// Ends the least recently used stream. Call with the map locked.

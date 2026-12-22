@@ -61,3 +61,7 @@ html.tv-mode .app[data-experience="compact"] .sdui-greet { font-size: var(--tvm-
 .app[data-experience="compact"] .sdui:not(.ff-tv) .track-list li > button:not(.btn) { min-block-size: 2.75rem; padding-block: var(--sp-1); }
 .app[data-experience="compact"] .track-list li > button:not(.btn):is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); }
 .app[data-experience="compact"] .track-list li > button:not(.btn):is(:hover, :focus-visible) :is(.muted, .tl-n, .tl-d) { color: inherit; }
+
+/* Right-to-left: a line's words start beside its picture (the shared .sdui-row says text-align: left, which put a name
+   at the far end of the line from its picture; lists are this look's home, so it is set right here). */
+.app[data-experience="compact"] .sdui-row { text-align: start; }

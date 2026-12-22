@@ -52,3 +52,6 @@ html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-ti
 html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt { padding: calc(var(--tvu) * 64) calc(var(--tvu) * 24) calc(var(--tvu) * 16); }
 /* The spotlight's larger words get a wider column, so a title of a few words stays on one line on a wide screen. */
 html:not(.tv-mode) .app[data-experience="bigpicture"] .sdui-hero .info { inline-size: min(46rem, calc(100% - 2 * var(--hero-inset))); }
+/* A phone: a title's actions stand four across (the shared grid fits as many as 3.5rem allows: five at this look's
+   type size, which left the sixth alone on a line of its own). */
+.app[data-experience="bigpicture"] .sdui.ff-phone .sdui-detail .sdui-detail-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }

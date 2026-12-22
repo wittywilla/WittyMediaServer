@@ -37,5 +37,17 @@
 
 /* The side shade is lighter than the shared one, so the full-bleed picture stays a picture; the words keep their own scrim. */
 @media (min-width: 701px) {
-  .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
+  html:not([data-scheme="light"]) .app[data-experience="stage"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
 }
+
+/* A light theme on a phone: the shared rule stands the picture alone at 16:9 and puts the words under it on the page
+   (finish.css), so there is no art under the words for the first row to climb: it follows at the page's own step
+   (it lay over Play and More info). */
+@media (max-width: 700px) {
+  html[data-scheme="light"]:not(.tv-mode) .app[data-experience="stage"] .sdui:not(.ff-tv) > .hero.sdui-hero:not(.bare, .peek) + * { margin-block-start: 0; }
+}
+
+/* A greeting above a spotlight (a home whose spotlight comes from the user's own layout): the art runs up under it, so it
+   stands on the art on a plate of the page's colour, as the menu's words do on their wash (it lay under the art's shade,
+   almost unreadable). Dark words on a light plate in a light theme, light on dark otherwise. */
+.app[data-experience="stage"] .sdui-greet:has(+ .sdui:not(.ff-tv) > .hero.sdui-hero) { position: relative; z-index: 2; inline-size: fit-content; max-inline-size: 100%; margin: 0 0 var(--sp-3); margin-inline-start: max(0px, calc((100% - var(--page-max)) / 2)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: rgb(var(--bg-rgb) / .88); color: var(--fg); }

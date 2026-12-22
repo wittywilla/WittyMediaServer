@@ -157,8 +157,8 @@
     "by": "PLAY-566"
   },
   "hostcall scan.identify": {
-    "planned": "library: the server asking the module what files are (wms-library ScanModules has no server side yet)",
-    "by": "PLAY-566"
+    "covered-by": "scanIdentify: ModuleScans (crates/wms-http/src/scan_modules.rs), Modules::identify (crates/wms-modules/src/scan.rs) + a_games_library_is_scanned_by_its_module_and_a_group_of_files_is_one_item, crates/wms-http/tests/scan_modules.rs + a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_stays_the_servers, crates/wms-http/tests/scan_modules.rs",
+    "differs": "one call for each file, with no last call for the whole library: files of one item share a group"
   },
   "hostcall select": {
     "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",

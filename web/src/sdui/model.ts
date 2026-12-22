@@ -7,7 +7,7 @@
 
 import { CARD_STYLES } from './cardStyles.ts'
 import type { SectionItems } from './answers.ts'
-import type { ActionButton, CardProps, ComponentType, CreditGroup, CreditsProps, Document, Fact, FilterField, Layout, More, Node, NodeOf, SortChoice } from './screens.ts'
+import type { ActionButton, CardProps, ComponentType, CreditGroup, CreditsProps, Document, Fact, FilterField, Layout, More, Node, NodeOf, SortChoice, TimeSlotProps } from './screens.ts'
 import { t, tn, tx } from './words.ts'
 
 type Drawn = {
@@ -291,6 +291,14 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
     case 'NativeView': e.label = x.props?.view || ''; break
     case 'QR': e.label = t('QR code: {what}', { what: tx(x.props?.label) || x.props?.value || '' }); say('title', tx(x.props?.label)); break
     case 'Form': e.label = tx(x.props?.title) || pageTitle; say('title', tx(x.props?.title)); break
+    case 'TimeGrid': e.label = tx(x.props?.title) || t('Schedule'); break
+    case 'TimeRow': e.label = [x.props?.number, tx(x.props?.title)].filter(Boolean).join(' '); break
+    case 'TimeSlot': {
+      const p = x.props || {}
+      e.label = slotLabel(p, p.progress !== undefined)
+      say('title', p.title, 1); say('subtitle', p.subtitle)
+      break
+    }
     // The app's frame is the app's to draw (witty_screens::Frame); no page holds one.
     case 'KeyLegend': case 'Divider': case 'Spacer': case 'Stack': case 'Split': case 'Frame': break
     default: x satisfies never
@@ -298,6 +306,12 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
   const v = Object.assign(e, { type: x.type, node: x }) as View
   v.children = (x.children || []).map((c) => viewOf(c, depth + 1, x, l, pageTitle))
   return v
+}
+
+// slotLabel: what a TimeGrid's slot is read as: its title, what follows, its times, its marks, and that it is on now.
+export function slotLabel(p: TimeSlotProps, on: boolean): string {
+  const marks: Record<string, string> = { new: t('New'), live: t('Live'), recording: t('Recording'), reminder: t('Reminder set'), encrypted: t('Encrypted'), favourite: t('Favourite') }
+  return join(p.title, p.subtitle, p.time, ...(p.flags || []).map((f) => marks[f]), on ? t('On now') : '')
 }
 
 // initials: the first letters of a person's first and last names, "AL" for Ana Lima.

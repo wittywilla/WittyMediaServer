@@ -29,7 +29,6 @@ import { buildPage, moreOf, sideMargin } from '../../src/sdui/model'
 import type { Action, Document, Menu } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
-import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import { setWire, type Wire } from '../../src/sdui/client'
 import { currentDevice } from '../../src/sdui/useDevice'
@@ -104,12 +103,6 @@ const deviceOf = (doc: Document): Device => {
   return { platform: 'web', formFactor: ff, locale: 'en', views: [], capabilities: ff === 'phone' || ff === 'tablet' ? ['touch'] : ['pointer', 'keyboard'] }
 }
 
-// A server lists the commands of the modules it has, and the golden cases use some. Each is known here, so that it can be pressed.
-const commandsIn = (v: unknown, out = new Set<string>()): Set<string> => {
-  if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o.op === 'string') out.add(o.op); Object.values(o).forEach((x) => commandsIn(x, out)) }
-  return out
-}
-
 const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
 // Nobody signed in, no libraries, nothing playing: a golden case draws the document alone.
 const host: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
@@ -123,7 +116,6 @@ async function sduiCase(doc: Document) {
   localStorage.clear()
   setWire(testWire)
   setTvMode(tv)
-  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   const handlers = {
     act: (a: Action | undefined) => { if (a) done.push(a) },
     more: () => {}, busy: () => false, failed: () => false, menu: () => {},
@@ -238,7 +230,6 @@ async function sduiAppCase(doc: Document) {
   const layout = buildPage(doc).layout
   localStorage.clear()
   setTvMode(layout.formFactor === 'tv')
-  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   setWire(testWire)
   const device = currentDevice()
   const style = { padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }

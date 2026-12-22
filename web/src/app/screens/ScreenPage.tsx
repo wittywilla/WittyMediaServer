@@ -15,18 +15,21 @@ import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
-import { ControlErrors } from '../../sdui/render/forms'
+import { ControlErrors, ControlSets } from '../../sdui/render/forms'
 import { runCommand } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useSession } from '../session'
 import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
 import { CommandAsk, type Given } from './CommandAsk'
+import { CopyByHand } from './CopyByHand'
+import { Layer } from './Layer'
+import { copyText, pickFile, saveFile } from './files'
+import { sendUpload } from '../api/upload'
 import type { Action, Document } from '../../sdui/screens'
 import type { View } from '../../sdui/model'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
-import { useSession } from '../session'
 import { playFor } from '../views/catalog'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
@@ -40,11 +43,36 @@ const problemOf = (e: unknown): Problem => ({
   error: e,
 })
 
-export default function ScreenPage({ page, params }: { page: string; params: Record<string, string> }) {
+/** Where a page is when that isn't the window's own address: in a layer over another page (Layer.tsx). */
+export type Place = {
+  pathname: string
+  search: string
+  change: (query: Record<string, string>) => void
+  layer: (to: string) => void
+  back: () => void
+  close: () => void
+  /** An Answer's `set` is for the page under it. */
+  set: (values: Record<string, unknown>) => void
+  title: (title: string) => void
+}
+
+export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
   const device = useDevice()
   const { user } = useHost()
-  const nav = useNavigate()
+  const navigate = useNavigate()
   const loc = useLocation()
+  const placeRef = useRef(place)
+  placeRef.current = place
+  // Going anywhere else from a layer closes it.
+  const nav = useCallback((to: string) => { placeRef.current?.close(); void navigate(to) }, [navigate])
+  const back = useCallback(() => { if (placeRef.current) placeRef.current.back(); else void navigate(-1) }, [navigate])
+  const [layer, setLayer] = useState('')
+  const [sets, setSets] = useState<{ n: number; values: Record<string, unknown> }>({ n: 0, values: {} })
+  const give = useCallback((values: Record<string, unknown>) => {
+    setDoc((was) => was && { ...was, root: setControls(was.root, values) })
+    setSets((s) => ({ n: s.n + 1, values }))
+  }, [])
+  const closeLayer = useCallback(() => setLayer(''), [])
   const { http } = useSession()
   const key = JSON.stringify(params)
   const [doc, setDoc] = useState<Document | null>(() => kept(page, device, params))
@@ -52,11 +80,18 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
   const [busy, setBusy] = useState<Set<string>>(() => new Set())
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
   const [n, setN] = useState(0)
-  const { http } = useSession()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState<Failure | null>(null)
-  const [asking, setAsking] = useState<{ a: Action; from?: View } | null>(null)
+  const [asking, setAsking] = useState<{ a: Action; from?: View; done: (ok: boolean) => void } | null>(null)
+  const [byHand, setByHand] = useState<string | null>(null)
+  const [sending, setSending] = useState<{ name: string; part: number; stop: () => void } | null>(null)
   const running = useRef(false)
+  const query = useCallback((q: Record<string, string>) => {
+    if (placeRef.current) placeRef.current.change(q)
+    else void navigate(withQuery(loc.pathname, loc.search, q), { replace: true })
+  }, [navigate, loc.pathname, loc.search])
+  const title = doc?.page.title
+  useEffect(() => { if (title) placeRef.current?.title(title) }, [title])
   const docRef = useRef(doc)
   docRef.current = doc
 
@@ -90,7 +125,7 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
 
   // A command: posted with the screen and section it was pressed in, then its Answer carried out step by step.
   const run = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
-    if (!a.op || running.current) return
+    if (!a.op || running.current) return false
     running.current = true
     setFailure(null)
     const root = docRef.current?.root
@@ -102,13 +137,14 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
     } catch (e) {
       reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
     } finally { running.current = false }
-    if (reply.kind === 'newer') { toast(t('This needs a newer server.'), { tone: 'warn' }); return }
-    if (reply.kind === 'failed') { setFailure(reply.failure); return }
+    if (reply.kind === 'newer') { toast(t('This needs a newer server.'), { tone: 'warn' }); return false }
+    if (reply.kind === 'failed') { setFailure(reply.failure); return false }
     setErrors({})
     for (const step of stepsOf(reply.answer)) {
       switch (step.do) {
-        case 'errors': setErrors(step.errors); return
-        case 'set': setDoc((was) => was && { ...was, root: setControls(was.root, step.values) }); break
+        // Answered: what was typed stays, with what is wrong beside it.
+        case 'errors': setErrors(step.errors); return true
+        case 'set': if (placeRef.current) placeRef.current.set(step.values); else give(step.values); break
         case 'replace': setDoc((was) => was && { ...was, root: step.nodes.reduce((r, node) => replaceNode(r, node.id, () => node), was.root) }); break
         // The whole page reads again; named sections come from a fresh read and only they change, so the rest of the
         // page keeps what it has drawn.
@@ -123,23 +159,50 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
           }
           break
         case 'go': actRef.current(step.action); break
-        case 'close': nav(-1); break
+        case 'close': if (placeRef.current) placeRef.current.close(); else back(); break
         case 'message': toast(step.text, { tone: TONE[step.tone] }); break
       }
     }
-  }, [http, page, nav, device, key]) // eslint-disable-line react-hooks/exhaustive-deps
+    return true
+  }, [http, page, back, give, device, key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const actRef = useRef<(a: Action | undefined, from?: View) => void>(() => {})
-  const act = useCallback((a: Action | undefined, from?: View) => {
+  // An action with a file: it is asked for and sent, showing how far it has got, and its command then runs with its ID.
+  const begin = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
+    const step = plan(a)
+    if (step.do !== 'upload') return run(a, from, given)
+    const file = await pickFile(step.accept)
+    if (!file) return false
+    setFailure(null)
+    if (step.maxMb && file.size > step.maxMb * 1024 * 1024) { setFailure({ status: 413, title: t('That file is too large.'), detail: t('It can be at most {size} MB.', { size: step.maxMb }) }); return false }
+    const stop = new AbortController()
+    setSending({ name: file.name, part: 0, stop: () => stop.abort() })
+    try {
+      const upload = await sendUpload(page, step.name, file, { signal: stop.signal, progress: (part) => setSending((s) => s && { ...s, part }) })
+      return await run(a, from, { ...given, upload })
+    } catch (e) {
+      if (stop.signal.aborted) return false
+      const reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
+      if (reply.kind === 'failed') setFailure(reply.failure)
+      else toast(t('This needs a newer server.'), { tone: 'warn' })
+      return false
+    } finally { setSending(null) }
+  }, [run, page])
+
+  const actRef = useRef<Handlers['act']>(() => {})
+  const act = useCallback<Handlers['act']>((a, from) => {
     const step = plan(a)
     // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
     // refresh) stay here.
-    if (a?.type === 'command' && a.op && (step.do === 'request' || step.do === 'nothing')) {
-      if (asksFirst(a)) setAsking({ a, from }); else void run(a, from)
-      return
+    if (a && (step.do === 'command' || step.do === 'upload')) {
+      if (asksFirst(a)) return new Promise<boolean>((done) => setAsking({ a, from, done }))
+      return begin(a, from)
     }
-    if (step.do === 'go' || step.do === 'layer' || step.do === 'back' || step.do === 'open') {
-      actOn(a, { go: (to) => nav(to), back: () => nav(-1), open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
+    if (step.do === 'tab') { query({ tab: step.tab }); return }
+    if (step.do === 'copy') { void copyText(step.text).then((ok) => { if (ok) toast(t('Copied'), { tone: 'ok' }); else setByHand(step.text) }); return }
+    if (step.do === 'download') { saveFile(step.url, step.filename); return }
+    if (step.do === 'layer') { if (placeRef.current) placeRef.current.layer(step.to); else setLayer(step.to); return }
+    if (step.do === 'go' || step.do === 'back' || step.do === 'open') {
+      actOn(a, { go: (to) => nav(to), back, open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
       return
     }
     if (step.do === 'refresh') { setN((x) => x + 1); return }
@@ -154,15 +217,15 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
     if (step.do === 'stream') { nav(streamPath(step.url, { ...(step.title ? { title: step.title } : {}), muted: step.muted })); return }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
-  }, [nav, run, http])
+  }, [nav, back, query, begin, http])
   actRef.current = act
 
   const handlers = useMemo<Handlers>(() => ({
     act, more,
-    setQuery: (change) => nav(withQuery(loc.pathname, loc.search, change), { replace: true }),
+    setQuery: query,
     busy: (id) => busy.has(id), failed: (id) => failed.has(id),
     menu: () => {},
-  }), [act, more, nav, loc.pathname, loc.search, busy, failed])
+  }), [act, more, query, busy, failed])
 
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
   if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
@@ -174,8 +237,15 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
         {failure.detail && <p>{failure.detail}</p>}
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
-      <PageView doc={doc} device={device} handlers={handlers} />
-      {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void run(was.a, was.from, given) }} />}
+      <ControlSets.Provider value={sets}><PageView doc={doc} device={device} handlers={handlers} /></ControlSets.Provider>
+      {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
+      {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}
+      {byHand !== null && <CopyByHand text={byHand} onClose={() => setByHand(null)} />}
+      {sending && <div className="sdui-sending" role="status">
+        <span>{t('Sending {file}', { file: sending.name })}</span>
+        <progress max={1} value={sending.part} aria-label={t('Sending {file}', { file: sending.name })} />
+        <button type="button" className="btn sm" onClick={sending.stop}>{t('Cancel')}</button>
+      </div>}
     </ControlErrors.Provider>
   )
 }

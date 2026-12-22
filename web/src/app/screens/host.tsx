@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // The app's side of the renderer (sdui/host.tsx): who is signed in and the libraries, from the app's session and
-// /api/v2, and the wire its pages come through. The app draws no extras of the old shell's: no slots are set.
+// /api/v2, and the wire its pages come through. Of the slots, the app fills the
+// guide's live preview.
 
-import { useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import { setWire } from '../../sdui/client'
-import { SduiHostProvider, setAddresses, type SduiHost } from '../../sdui/host'
+import { SduiHostProvider, setAddresses, setSlots, type SduiHost } from '../../sdui/host'
 import { listLibraries } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
@@ -15,6 +16,9 @@ import { appWire } from './wire'
 // Pictures come with the sign-in cookie, so an address is used as the server wrote it. An item's cover by its id isn't
 // a route of /api/v2 (pictures have ids of their own), so a card without one shows its placeholder.
 setAddresses({ media: (path) => path, poster: () => '', origin: () => window.location.origin })
+
+const LivePreview = lazy(() => import('../player/LivePreview'))
+setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense> })
 
 export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()

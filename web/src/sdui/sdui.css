@@ -435,3 +435,70 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .frame-failed a { color: var(--accent); }
 /* Reduced motion: nothing in the frame moves (Frame lays it out with window.reduceMotion too). */
 @media (prefers-reduced-motion: reduce) { .sdui-frame *, .player.mini.in-frame { transition: none !important; animation: none !important; } }
+
+/* A schedule (TimeGrid): a column of channels, then each one's slots placed by time. Its measures are witty-screens'
+   (stage.rs, time_grid). */
+.sdui-guide { min-width: 0; --guide-col: min(40%, 220px); --guide-row: max(2.75rem, calc(2.8 * var(--sdui-text-body, .875rem))); }
+.ff-phone .sdui-guide, .ff-tablet .sdui-guide { --guide-row: 3.5rem; }
+.ff-tv .sdui-guide { --guide-col: calc(280px * var(--sdui-pt)); --guide-row: calc(72px * var(--sdui-pt)); }
+.sdui-guide-grid { position: relative; }
+.sdui-guide-grid[data-compact] { --guide-col: 64px; }
+.sdui-guide-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sdui-s); margin-inline-start: auto; }
+.sdui-guide-nav .select { width: auto; }
+.sdui-guide-times { position: relative; margin-inline-start: var(--guide-col); height: calc(1.5 * var(--sdui-text-caption) + 2 * var(--sdui-s)); overflow: hidden; font-size: var(--sdui-text-caption); color: var(--fg-2); }
+.sdui-guide-times span { position: absolute; inset-block: 0; padding: var(--sdui-s); border-inline-start: 1px solid var(--border); overflow: hidden; white-space: nowrap; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.sdui-guide-row { display: flex; height: var(--guide-row); border-bottom: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto var(--guide-row); }
+.sdui-guide-row > .skel { flex: 1; margin: 2px 0; }
+.sdui-guide-channel { flex: 0 0 var(--guide-col); min-width: 0; display: flex; align-items: center; gap: var(--sdui-s); padding: var(--sdui-s); }
+.sdui-guide-number { flex: none; max-width: 33%; overflow: hidden; text-overflow: ellipsis; font-size: var(--sdui-text-caption); color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.sdui-guide-logo { position: relative; flex: 0 1 calc(var(--guide-row) - 2 * var(--sdui-s)); height: 100%; min-width: 0; border-radius: var(--r-sm); overflow: hidden; }
+.sdui-guide-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sdui-guide-logo:has(img) .sdui-noart { display: none; }
+.sdui-guide-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sdui-text-body); }
+[data-compact] .sdui-guide-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+[data-compact] .sdui-guide-channel { padding-inline: var(--sdui-xs); gap: var(--sdui-xs); }
+.sdui-guide-row.dim .sdui-guide-name { color: var(--fg-3); }
+.sdui-guide-lane { position: relative; flex: 1; min-width: 0; overflow: clip; overflow-clip-margin: 4px; }
+.sdui-guide-slot { position: absolute; inset-block: 2px; display: flex; gap: 2px; padding: var(--sdui-xs) var(--sdui-s); border: 1px solid transparent; background: var(--bg-3); background-clip: padding-box; border-radius: var(--r-sm); overflow: hidden; color: var(--fg); -webkit-touch-callout: none; user-select: none; }
+.sdui-guide-slot[data-kind=on] { background-color: var(--accent-soft); }
+.sdui-guide-slot[data-kind=gap] { background-color: var(--bg-2); color: var(--fg-2); }
+.sdui-guide-slot[tabindex] { cursor: pointer; }
+.sdui-guide-slot[tabindex]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.sdui-guide-slot[tabindex]:active { background-image: linear-gradient(var(--pressed), var(--pressed)); }
+.sdui-guide-slot:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; z-index: 2; }
+.ff-tv .sdui-guide-slot:focus { outline: calc(4px * var(--sdui-pt)) solid var(--focus); z-index: 2; }
+.sdui-guide-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sdui-guide-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.sdui-guide-words b { font-size: var(--sdui-text-body); font-weight: 500; }
+.sdui-guide-sub { font-size: var(--sdui-text-caption); color: var(--fg-2); }
+.sdui-guide-marks { flex: none; display: flex; gap: 2px; color: var(--fg-2); }
+.sdui-guide-marks svg { width: 1em; height: 1em; font-size: var(--sdui-text-caption); }
+.sdui-guide-slot .progress { position: absolute; inset-inline: var(--sdui-s); inset-block-end: 3px; height: 3px; }
+/* The line at now, over every row and the times: --at is how far across the window it is. */
+.sdui-guide-now { position: absolute; inset-block: 0; inset-inline-start: calc(var(--guide-col) + (100% - var(--guide-col)) * var(--at)); width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1; }
+.sdui-guide-preview { --guide-screen: clamp(120px, 38vh, 540px); display: flex; gap: var(--sdui-l); height: var(--guide-screen); margin-bottom: var(--sdui-m); }
+.sdui-guide-preview[data-size=s] { --guide-screen: clamp(120px, 28vh, 540px); }
+.sdui-guide-preview[data-size=l] { --guide-screen: clamp(120px, 50vh, 540px); }
+.sdui-guide-screen { position: relative; flex: 0 0 auto; height: 100%; aspect-ratio: 16 / 9; max-width: 60%; border-radius: var(--r-lg); overflow: hidden; background: var(--bg-3); }
+.sdui-guide-screen > img, .sdui-guide-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sdui-guide-live { opacity: 0; transition: opacity var(--dur-2); }
+.sdui-guide-live[data-on] { opacity: 1; }
+.sdui-guide-slate { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--sdui-text-title); color: var(--fg-2); }
+.sdui-guide-about { flex: 1; min-width: 0; overflow: hidden; }
+.sdui-guide-about b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--sdui-text-title); }
+.sdui-guide-about p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: var(--sdui-s) 0 0; font-size: var(--sdui-text-body); color: var(--fg-2); }
+@media (forced-colors: active) { .sdui-guide-slot { border-color: CanvasText; } .sdui-guide-now { background: Highlight; } }
+
+.sdui-sort-way .up { display: inline-flex; transform: scaleY(-1); }
+.sdui-search .sdui-clear { position: absolute; inset-inline-end: var(--sp-1); }
+.sdui-search:has(.sdui-voice) .sdui-clear { inset-inline-end: var(--sp-10); }
+.sdui-search .sdui-clear svg { position: static; color: currentColor; pointer-events: none; }
+.sdui-search:has(.sdui-clear) input { padding-inline-end: var(--sp-10); }
+.sdui-search:has(.sdui-clear):has(.sdui-voice) input { padding-inline-end: calc(2 * var(--sp-10)); }
+.sdui-search input::-webkit-search-cancel-button { display: none; }
+.sdui-sending { position: fixed; inset-inline: 0; inset-block-end: var(--sp-6); z-index: 50; display: flex; align-items: center; gap: var(--sp-3); width: fit-content; max-width: calc(100% - 2 * var(--sp-4)); margin-inline: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); }
+.sdui-sending span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sdui-control-error { color: var(--danger-text, var(--danger)); }
+.sdui-colour[data-none] { opacity: .4; }
+.sdui-layer .sdui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -49,7 +49,7 @@ pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
 };
-pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
+pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange, may_rearrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use episodes::EpisodeLayout;
 pub use events::{Change, Events, ServerWatch};

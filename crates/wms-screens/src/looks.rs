@@ -105,7 +105,7 @@ impl Screens {
         let theme = needs_theme.map_or(theme, |r| r.value);
         let places = core.choices_in_use(viewer, Choice::Placements).await?;
         let server: ws::RegionPlacements = read_map_of(places.iter().find(|c| c.account.is_none() && c.key == look.id));
-        let own: ws::RegionPlacements = if wms_core::may_arrange(viewer) {
+        let own: ws::RegionPlacements = if wms_core::may_rearrange(viewer) {
             read_map_of(for_device(&places, true, form_factor))
         } else {
             ws::RegionPlacements::new()

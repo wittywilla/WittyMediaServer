@@ -519,6 +519,17 @@ impl AccountsApi for App {
         Ok(shown_limits(limits.map_err(problem)?).into())
     }
 
+    async fn start_limits_anew(&self, caller: Caller, account_id: String) -> Outcome<Limits> {
+        // A server without modules has no switches; one that can't tell which there are doesn't start anything.
+        let all = match self.running_modules() {
+            Ok(modules) => modules.parental_switches().await.map_err(modules::trouble)?,
+            Err(_) => Vec::new(),
+        };
+        let switches = all.into_iter().flat_map(|m| m.switches).map(|(id, _)| id).collect();
+        let limits = self.core.start_limits_anew(caller.viewer()?, number(&account_id)?, switches).await;
+        Ok(shown_limits(limits.map_err(problem)?).into())
+    }
+
     async fn get_module_switches(&self, caller: Caller, account_id: String) -> Outcome<ModuleSwitches> {
         let kept = self.core.module_switches(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
         Ok(self.module_switches(kept).await?.into())

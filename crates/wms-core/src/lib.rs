@@ -60,8 +60,8 @@ pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{
-    AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MAX_MODULE_SWITCHES, MediaKind, ModuleSwitches,
-    Titles, is_module_switch,
+    AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MAX_MODULE_SWITCHES, MediaKind,
+    ModuleSwitches, Titles, is_module_switch,
 };
 pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
@@ -169,6 +169,9 @@ pub enum Error {
     /// Something in the database can't be read.
     #[error("something kept in the database can't be read: {0}")]
     Kept(String),
+    /// The limits kept for an account can't be read. Until someone starts them anew everything is refused for it.
+    #[error("the limits kept for this account can't be read: {0}")]
+    LimitsUnread(String),
     /// The system gave no random numbers, or hashing failed.
     #[error("{0}")]
     Crypto(String),

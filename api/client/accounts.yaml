@@ -511,6 +511,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Limits' }
         default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/limits/anew:
+    post:
+      operationId: startLimitsAnew
+      tags: [accounts]
+      summary: Give an account whose saved limits can't be read a new, strict set, to change from there.
+      description: >-
+        Only while getLimits answers 409 limits_unreadable: until then everything is refused for the account, and
+        afterwards this is a 409 conflict. A Kids or Guest account gets what a new one starts with, any other what a Guest
+        starts with, and every parental switch of the modules is off. It is never without limits. Ask the person first:
+        what the account was limited to before is gone.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The limits it has now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Limits' }
+        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/module-switches:
     get:
       operationId: getModuleSwitches

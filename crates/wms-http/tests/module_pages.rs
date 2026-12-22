@@ -534,6 +534,31 @@ async fn an_app_is_told_the_routes_of_the_pages_a_person_may_open() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn limits_that_cannot_be_read_refuse_everything_until_they_are_started_anew() {
+    let (server, _dir) = started().await;
+    let owner = server.sign_in("owner").await;
+    let id = server.sign_in("sam").await.get_me().await.unwrap().id;
+    let sam = App::of(&server, "sam").await;
+    let code = |e: witty_client_api::Error| format!("{e:?}");
+    let refused = code(owner.start_limits_anew(&id).await.unwrap_err());
+    assert!(refused.contains("conflict"), "limits that can be read stay: {refused}");
+    let spoil = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        tx.execute("UPDATE accounts SET limits = '{' WHERE name = 'sam'", []).map(|_| ()).map_err(wms_db::Error::from)
+    };
+    server.db.write(spoil).await.unwrap();
+    assert_ne!(sam.page("echo").await.0, 200, "nothing until then");
+    let unread = code(owner.get_limits(&id).await.unwrap_err());
+    assert!(unread.contains("limits_unreadable"), "{unread}");
+    assert!(owner.set_limits(&id, &Limits::default()).await.is_err(), "not by saving, which could be by accident");
+
+    let now = owner.start_limits_anew(&id).await.unwrap();
+    assert!(now.ages.is_some() && now.channels.is_some_and(|c| !c.library && !c.tuner), "an adult's are a guest's");
+    let switches = owner.get_module_switches(&id).await.unwrap();
+    assert!(switches.modules.iter().flat_map(|m| &m.switches).all(|s| s.off && !s.new), "{switches:?}");
+    assert!(sam.page("echo").await.1.to_string().contains("off [echo.far echo.loud]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_modules_own_switches_are_a_parents_to_turn_off() {
     let (server, _dir) = started().await;
     let owner = server.sign_in("owner").await;

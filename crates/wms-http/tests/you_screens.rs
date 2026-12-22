@@ -7,6 +7,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+#[path = "../../wms-modules/tests/support/package.rs"]
+mod package;
 mod support;
 
 use std::sync::Arc;
@@ -871,4 +873,54 @@ async fn what_the_server_does_is_shown_to_those_the_settings_let_see_it() {
     assert!(body.contains("you%2Factivity"), "{body}");
     let (_, body) = page(&server, &kid, "you/activity").await;
     assert!(body.contains("Tidying pictures") && !body.contains("admin.tasks."), "{body}");
+}
+
+#[tokio::test]
+async fn a_profiles_page_has_the_modules_switches_and_starts_unreadable_limits_anew() {
+    let (server, _, [owner, adult, kid, _]) = household().await;
+    let dir = tempfile::tempdir().unwrap();
+    let declared = json!({"declares": {"parental": [{"id": "loud", "label": "Loud echoes"}, {"id": "far", "label": "Far echoes"}]}});
+    let file = package::package(dir.path(), &package::manifest("echo", &[], declared), &[]);
+    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    let id = id_of(&server, "kid").await;
+    let screen = format!("profiles/{id}");
+    let states = async || {
+        let all = server.sign_in("adult").await.get_module_switches(&id).await.unwrap();
+        all.modules.iter().flat_map(|m| &m.switches).map(|s| (s.off, s.new)).collect::<Vec<_>>()
+    };
+
+    // Never touched, they are on and marked as new, also while the module is off.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "do").await;
+    assert_eq!(control(&body, "switch-echo.loud").unwrap()["value"], true, "{body}");
+    assert!(body.contains("Loud echoes") && body.contains("New. It is on until you turn it off."), "{body}");
+    let save = async |who: &str, params: Value| command(&server, who, "profiles.do", &screen, Some(&id), params).await;
+    let (status, answer) = save(&adult, json!({"switch-echo.loud": false, "switch-echo.far": true})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(states().await, [(true, false), (false, false)]);
+    let (_, body) = page_on_tab(&server, &adult, &screen, "do").await;
+    assert_eq!(control(&body, "switch-echo.loud").unwrap()["value"], false, "{body}");
+    // A form without them turns none on, and a value that isn't plainly on is off.
+    assert_eq!(save(&adult, json!({"feature-games": false})).await.0, StatusCode::OK);
+    assert_eq!(states().await[0], (true, false));
+    assert_eq!(save(&adult, json!({"switch-echo.far": null})).await.0, StatusCode::OK);
+    assert_eq!(states().await, [(true, false), (true, false)]);
+    assert_ne!(save(&kid, json!({"switch-echo.loud": true})).await.0, StatusCode::OK, "not their own to turn on");
+    assert_eq!(states().await, [(true, false), (true, false)]);
+
+    // Limits that can't be read: the page says so, saving a part doesn't write over them, and starting anew does.
+    let (_, body) = page(&server, &owner, &screen).await;
+    assert!(!body.contains("profiles.anew"), "{body}");
+    let spoil = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        tx.execute("UPDATE accounts SET limits = '{' WHERE name = 'kid'", []).map(|_| ()).map_err(wms_db::Error::from)
+    };
+    server.db.write(spoil).await.unwrap();
+    let (status, body) = page(&server, &adult, &screen).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("profiles.anew") && body.contains("Start the limits anew?"), "asked first: {body}");
+    assert_ne!(save(&adult, json!({"switch-echo.loud": true})).await.0, StatusCode::OK);
+    let (status, answer) = command(&server, &adult, "profiles.anew", &screen, None, json!({"account": id})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(states().await, [(true, false), (true, false)]);
+    let limits = server.sign_in("adult").await.get_limits(&id).await.unwrap();
+    assert!(limits.ages.is_some() && limits.time.is_some(), "a Kids profile's own start: {limits:?}");
 }

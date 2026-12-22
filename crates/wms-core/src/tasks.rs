@@ -231,7 +231,7 @@ pub enum Unfinished {
 impl From<Error> for Unfinished {
     fn from(error: Error) -> Self {
         match error {
-            Error::Database(_) | Error::Crypto(_) | Error::Kept(_) => {
+            Error::Database(_) | Error::Crypto(_) | Error::Kept(_) | Error::LimitsUnread(_) => {
                 tracing::error!(%error, "a task failed");
                 Unfinished::Failed("Something went wrong on the server. Its log has the details.".into())
             }

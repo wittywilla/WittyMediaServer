@@ -8,9 +8,10 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, updateAccount,
+  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, startLimitsAnew, updateAccount,
   type Account, type LimitFeature, type Limits, type ModuleSwitches, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
+import { Failed } from '../api/http'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
 import { PicturePicker, ProfilePicture } from '../profiles'
@@ -349,11 +350,33 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const ready = loaded.value && libraries.value && (switches.value || switches.failed)
   return (
     <Dialog title={t('Limits for {name}', { name })} size="wide" className="set-modal" onClose={close} description={t('What {name} can see. Anything outside these limits doesn’t exist for them: not in lists, searches or counts.', { name })}>
-      {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
+      {loaded.failed instanceof Failed && loaded.failed.code === 'limits_unreadable'
+        ? <StartAnew account={account} name={name} close={close} done={() => { loaded.reload(); switches.reload() }} />
+        : loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
         : <LimitsForm account={account} guide={ratings.value ?? undefined} genres={(titled.value?.genres ?? []).map((g) => g.name)} tags={(filters.value?.tags ?? []).map((x) => x.value)} pinSet={mine.value?.parentsPinSet === true} base={loaded.value!} switches={switches.value ?? undefined} noSwitches={switches.value ? undefined : <LoadFailed what={t('The modules’ switches')} why={why(switches.failed)} retry={switches.reload} />} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
+  )
+}
+
+// Limits that can't be read: everything is refused for the account until someone says plainly to start them anew. The
+// server gives it strict ones, never none, and the form then opens with those.
+function StartAnew({ account, name, close, done }: Close & { account: Account; name: string; done: () => void }) {
+  const { http } = useSession()
+  const f = useFormState<never>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy) return
+    void f.send([], async () => { await startLimitsAnew(http, account.id); toast(t('New limits are set. Look through them now.')); done() })
+  }
+  return (
+    <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
+      <p>{t('The limits saved for {name} can’t be read, so everything is refused for this profile.', { name })}</p>
+      <p>{t('Starting anew gives it strict limits, with every switch of the modules turned off. You can change them right after. What it was limited to before is gone.')}</p>
+      {f.failure && <div className="error" role="alert">{f.failure}</div>}
+      <Actions close={close} busy={f.busy} submit={t('Start the limits anew')} />
+    </form>
   )
 }
 

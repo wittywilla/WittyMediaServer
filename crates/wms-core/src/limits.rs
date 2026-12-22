@@ -541,7 +541,7 @@ impl Limits {
 pub(crate) fn read(c: &Connection, account: &Account) -> Result<Limits, Error> {
     let sql = "SELECT limits FROM accounts WHERE id = ?1";
     let kept: Option<String> = c.query_row(sql, [account.id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
-    let mut limits = Limits::kept(account.role, kept.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
+    let mut limits = Limits::kept(account.role, kept.as_deref()).map_err(|e| Error::LimitsUnread(e.to_string()))?;
     if let Some(libraries) = &mut limits.libraries {
         let there: BTreeSet<i64> =
             c.prepare_cached("SELECT id FROM libraries")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -590,6 +590,39 @@ impl Core {
         Ok(limits)
     }
 
+    /// Gives an account whose kept limits can't be read a new, strict set, for whoever looks after it to change from
+    /// there: what a new one of its kind starts with, or a Guest for an adult, which starts with none. The modules'
+    /// switches in `switches`, and every one that was decided on before, are off. Limits that can be read are left alone.
+    pub async fn start_limits_anew(
+        &self,
+        viewer: &Viewer,
+        account: i64,
+        switches: Vec<String>,
+    ) -> Result<Limits, Error> {
+        let viewer = viewer.clone();
+        let write = self.inner.db.write(move |tx| {
+            let account = limitable(tx, &viewer, account)?;
+            match read(tx, &account) {
+                Err(Error::LimitsUnread(_)) => {}
+                Err(e) => return Err(e),
+                Ok(_) => return Err(Error::Conflict("These limits can be read, so they can be changed as they are.")),
+            }
+            let mut limits = Limits::of_role(account.role);
+            if limits.is_none() {
+                limits = Limits::of_role(Role::Guest);
+            }
+            limits.modules_off = seen(tx, &account)?;
+            limits.modules_off.extend(switches.into_iter().filter(|s| is_module_switch(s)));
+            see(tx, &account, &limits.modules_off)?;
+            keep(tx, &account, &limits)?;
+            read(tx, &account)
+        });
+        let limits = write.await?;
+        tracing::warn!(account, "an account's limits couldn't be read, and were started anew");
+        self.limits_changed(account);
+        Ok(limits)
+    }
+
     /// The modules' own parental switches of an account this person looks after. Nobody sees their own here.
     pub async fn module_switches(&self, viewer: &Viewer, account: i64) -> Result<ModuleSwitches, Error> {
         let viewer = viewer.clone();
@@ -623,12 +656,7 @@ impl Core {
                 return Err(Error::invalid("/switches", "That is too many switches for one profile."));
             }
             keep(tx, &account, &limits)?;
-            let mut seen = tx.prepare_cached(
-                "INSERT INTO module_switches_seen (account_id, switch) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
-            )?;
-            for (name, _) in &change {
-                seen.execute(params![account.id, name])?;
-            }
+            see(tx, &account, change.iter().map(|(name, _)| name))?;
             switches(tx, &account)
         });
         let now = write.await?;
@@ -656,11 +684,25 @@ pub struct ModuleSwitches {
 
 fn switches(c: &Connection, account: &Account) -> Result<ModuleSwitches, Error> {
     let off = read(c, account)?.modules_off;
-    let seen = c
-        .prepare_cached("SELECT switch FROM module_switches_seen WHERE account_id = ?1")?
-        .query_map([account.id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    Ok(ModuleSwitches { off, seen })
+    Ok(ModuleSwitches { off, seen: seen(c, account)? })
+}
+
+/// The switches someone has decided on for an account.
+fn seen(c: &Connection, account: &Account) -> Result<BTreeSet<String>, Error> {
+    let mut find = c.prepare_cached("SELECT switch FROM module_switches_seen WHERE account_id = ?1")?;
+    let all = find.query_map([account.id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(all)
+}
+
+/// Notes that someone decided on these.
+fn see<'a>(c: &Connection, account: &Account, switches: impl IntoIterator<Item = &'a String>) -> Result<(), Error> {
+    let mut note = c.prepare_cached(
+        "INSERT INTO module_switches_seen (account_id, switch) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+    )?;
+    for name in switches {
+        note.execute(params![account.id, name])?;
+    }
+    Ok(())
 }
 
 /// An account this person looks after that can have limits.
@@ -869,15 +911,47 @@ mod tests {
     #[tokio::test]
     async fn limits_that_cannot_be_read_are_not_written_over() {
         let (_folder, core, ada, _, kim) = family().await;
-        let spoil = core.inner.db.write(move |tx| {
-            tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from)
-        });
+        let spoil = core
+            .inner
+            .db
+            .write(move |tx| tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from));
         spoil.await.expect("spoiled");
         assert!(core.module_switches(&ada, kim).await.is_err());
         assert!(core.set_limits(&ada, kim, Limits::default()).await.is_err());
         let on = vec![("wittytv.live-tv".to_owned(), false)];
         assert!(core.set_module_switches(&ada, kim, on).await.is_err());
         assert!(core.account_for_server(kim).await.is_err(), "and nothing is said of them");
+    }
+
+    #[tokio::test]
+    async fn limits_that_cannot_be_read_can_be_started_anew_and_are_strict() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let (live, dvr) = ("wittytv.live-tv".to_owned(), "wittytv.recordings".to_owned());
+        let anew = async |who: &Viewer, id| core.start_limits_anew(who, id, vec![dvr.clone()]).await;
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        core.set_module_switches(&ada, kim, vec![(live.clone(), false)]).await.expect("set");
+        assert!(matches!(anew(&ada, kim).await, Err(Error::Conflict(_))), "limits that can be read stay");
+        assert!(core.limits(&ada, kim).await.expect("read").is_none());
+
+        let spoil = core.inner.db.write(move |tx| {
+            tx.execute("UPDATE accounts SET limits = '{' WHERE id IN (?1, ?2)", [kim, sam]).map_err(Error::from)
+        });
+        spoil.await.expect("spoiled");
+        assert!(matches!(core.limits(&ada, kim).await, Err(Error::LimitsUnread(_))));
+        let (account, limits) = core.account_for_server(ada.account.id).await.expect("read");
+        let child = Viewer { account: Account { id: kim, role: Role::Kids, ..account }, limits, ..ada.clone() };
+        assert!(anew(&child, kim).await.is_err(), "nobody starts their own");
+
+        let now = anew(&ada, kim).await.expect("anew");
+        let off: BTreeSet<String> = [live, dvr.clone()].into();
+        assert_eq!(now, Limits { modules_off: off.clone(), ..Limits::of_role(Role::Kids) });
+        assert_eq!(
+            core.module_switches(&ada, kim).await.expect("read"),
+            ModuleSwitches { off: off.clone(), seen: off }
+        );
+        let adult = anew(&ada, sam).await.expect("anew");
+        assert_eq!(adult, Limits { modules_off: [dvr].into(), ..Limits::of_role(Role::Guest) }, "never without limits");
+        core.set_limits(&ada, kim, Limits::default()).await.expect("and they can be changed again");
     }
 
     const FILM: Facts<'_> = Facts {

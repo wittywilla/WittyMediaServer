@@ -2,11 +2,14 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Where the visualizer module draws, in the cover's place (its docs/EMBEDDING.md, "web app"). Everything it shows,
 // its notice about moving lights and its flash guard included, is its own: this only mounts it and takes it away.
+// Its data files are those of the module's view `visualizer` (root dist/), read at a signed address; no code of the
+// module's package runs in the app.
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
-import { getModuleSettings, getMyUi, saveModuleSettings, setMyUi } from '../api/client.generated'
-import { BASE, type Http } from '../api/http'
+import { getModuleSettings, getMyUi, saveModuleSettings, setMyUi, signViewAddress } from '../api/client.generated'
+import type { Http } from '../api/http'
+import { loadViews } from '../views/catalog'
 import type { Engine } from './useEngine'
 
 type Saved = { module: Record<string, unknown>; player: { notice: boolean; on: boolean; favourites: string[] } }
@@ -20,12 +23,20 @@ type Package = {
 const found = import.meta.glob<Package>('/node_modules/@wittywilla/wittyvisualizer/dist/index.js')
 const load = Object.values(found)[0]
 
-/** Whether there is a visualizer to offer: in this build, and the module installed. Asked once a song is up. */
+const MODULE = 'wittyvisualizer'
+const VIEW = 'visualizer'
+
+/** Whether there is a visualizer to offer: in this build, and the module on with its view. Asked once a song is up. */
 export function useVisualizer(http: Http, wanted: boolean) {
   const [has, setHas] = useState(false)
   useEffect(() => {
     if (!load || !wanted) return
-    getModuleSettings(http, 'wittyvisualizer', { scope: 'person' }).then(() => setHas(true), () => setHas(false))
+    let gone = false
+    loadViews(http).then(
+      (list) => { if (!gone) setHas(list.modules.some((m) => m.module === MODULE && m.views.some((v) => v.name === VIEW))) },
+      () => { if (!gone) setHas(false) },
+    )
+    return () => { gone = true }
   }, [http, wanted])
   return has
 }
@@ -50,16 +61,18 @@ export function VisualizerSlot({ http, engine, person, off }: { http: Http; engi
       const s = last
       if (!s) return
       last = null
-      void saveModuleSettings(http, 'wittyvisualizer', { values: s.module }, { scope: 'person' }).catch(() => {})
+      void saveModuleSettings(http, MODULE, { values: s.module }, { scope: 'person' }).catch(() => {})
       void getMyUi(http).then((ui) => setMyUi(http, { document: { ...ui.document, visualizerPlayer: s.player } })).catch(() => {})
     }
     void (async () => {
-      const [v, kept, ui] = await Promise.all([load(), getModuleSettings(http, 'wittyvisualizer', { scope: 'person' }), getMyUi(http)])
+      const [v, kept, ui] = await Promise.all([load(), getModuleSettings(http, MODULE, { scope: 'person' }), getMyUi(http)])
       if (gone || !place.current) return
       const graph = engine.graph.current
+      // All of them are read while it mounts, and it mounts again each time the page is seen: one address is enough.
+      const signed = signViewAddress(http, MODULE, VIEW, { kind: 'files' })
       const mounted = await v.mount(place.current, {
         files: async (path: string) => {
-          const r = await fetch(`${BASE}/modules/wittyvisualizer/files/${path}`, { credentials: 'include' })
+          const r = await fetch((await signed).url + path)
           if (!r.ok) throw new Error(`${path}: ${r.status}`)
           return r.text()
         },

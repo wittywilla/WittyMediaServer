@@ -551,3 +551,30 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-colour[data-none] { opacity: .4; }
 .sdui-layer .sdui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sdui-page .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Cover flow (render/CoverFlow.tsx). */
+.sdui-cf { --cf-size: min(280px, 56vw); --cf-dir: 1; position: relative; overflow: hidden; touch-action: pan-y; padding-block: var(--sp-3); perspective: 1200px; }
+[dir='rtl'] .sdui-cf { --cf-dir: -1; }
+.sdui-cf-row { position: relative; height: var(--cf-size); display: flex; justify-content: center; transform-style: preserve-3d; }
+.sdui-cf.tall .sdui-cf-row { height: calc(var(--cf-size) * 1.5); }
+.sdui-cf-cover { position: absolute; top: 0; width: var(--cf-size); height: 100%; padding: 0; border: 0; background: none; cursor: pointer; transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .62 + clamp(-1, var(--d), 1) * var(--cf-size) * .24))) rotateY(calc(var(--cf-dir) * clamp(-1, var(--d), 1) * -52deg)) scale(calc(1 - var(--a) * .06)); transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3); opacity: calc(1.15 - var(--a) * .28); }
+.sdui-cf-cover.front { transform: none; opacity: 1; }
+.sdui-cf-art { display: block; position: relative; width: 100%; height: 100%; border-radius: var(--r-md); overflow: hidden; background: var(--picture-bg); box-shadow: var(--e-3); }
+.sdui-cf-art img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.sdui-cf-cover:focus-visible { outline: none; }
+.sdui-cf-cover:focus-visible .sdui-cf-art { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: -3px; }
+.sdui-cf-step { position: absolute; top: calc(var(--cf-size) / 2); z-index: 9; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--scrim); color: var(--on-image); cursor: pointer; }
+.sdui-cf-step[disabled] { opacity: .3; cursor: default; }
+.sdui-cf-step.prev { inset-inline-start: var(--sp-2); }
+.sdui-cf-step.next { inset-inline-end: var(--sp-2); }
+[dir='rtl'] .sdui-cf-step svg { transform: scaleX(-1); }
+.sdui-cf-name { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block-start: var(--sp-3); }
+@media (max-width: 599px) { .sdui-cf-cover { transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) rotateY(calc(var(--cf-dir) * clamp(-1, var(--d), 1) * -24deg)); } .sdui-cf-cover.front { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sdui-cf-cover { transition: none; transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) scale(.86); } .sdui-cf-cover.front { transform: none; } }
+
+/* A song's heart and menu beside its row, and what a list of songs can be asked. */
+.sdui-tracks .tl-tools { margin-block-end: var(--sp-3); }
+.sdui-tracks .track-list li.has-tools { display: flex; flex-wrap: wrap; align-items: center; }
+.sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 0; min-width: 0; }
+.sdui-tracks .tl-heart:not(.on) svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.sdui-tracks .tl-heart.on { color: var(--accent-text); }

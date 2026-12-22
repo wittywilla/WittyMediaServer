@@ -5,16 +5,29 @@ import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
-import { getSongExtra, getSongExtraPath, listSongExtras, type MusicExtra } from '../api/client.generated'
+import { safeLink } from '../../safeLink'
+import { getItem, getLyrics, getSongExtra, getSongExtraPath, listSongExtras, type Lyrics, type MusicExtra } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { albumExtras, type AlbumExtra } from './coming'
 
 export function ReadPanel({ http, songId, close }: { http: Http; songId: string; close: () => void }) {
   const [files, setFiles] = useState<MusicExtra[] | null>(null)
   const [text, setText] = useState<{ name: string; text: string } | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
+  const [album, setAlbum] = useState<AlbumExtra[]>([])
+  const [words, setWords] = useState<Lyrics | null>(null)
   useEffect(() => { listSongExtras(http, songId).then((l) => setFiles(l.files), setFailed) }, [http, songId])
+  useEffect(() => { getLyrics(http, songId).then(setWords, () => {}) }, [http, songId])
+  useEffect(() => {
+    const list = albumExtras
+    if (!list) return
+    getItem(http, songId).then((i) => (i.parentId ? list(http, i.parentId) : { files: [] })).then((l) => setAlbum(l.files), () => {})
+  }, [http, songId])
+  // What the album's own list adds to the song's: pictures, and anything it alone knows of.
+  const more = album.filter((a) => !files?.some((f) => f.name === a.name))
+  const source = safeLink(words?.creditUrl)
   const read = async (name: string) => {
     try {
       const answer = await getSongExtra(http, songId, { name })
@@ -34,13 +47,20 @@ export function ReadPanel({ http, songId, close }: { http: Http; songId: string;
       {text ? <>
         <Button size="sm" onClick={() => setText(null)}>{t('Back')}</Button>
         <pre className="mu-big-plain" tabIndex={0} dir="auto">{text.text}</pre>
-      </> : !files ? (!failed && <Spinner />) : !files.length ? <p className="mu-none" role="status">{t('Nothing came with this album.')}</p> : (
+      </> : !files ? (!failed && <Spinner />) : <>
+        {!files.length && !more.length && !words?.plain && <p className="mu-none" role="status">{t('Nothing came with this album.')}</p>}
         <ul className="mu-lists">
+          {more.map((f) => <li key={f.name}><a className="btn ghost" href={f.url} target="_blank" rel="noreferrer">{f.kind === 'booklet' ? t('Booklet') : f.kind === 'picture' ? t('Picture') : t('Text')}: <bdi>{f.name}</bdi></a></li>)}
           {files.map((f) => <li key={f.name}>{f.kind === 'booklet'
             ? <a className="btn ghost" href={BASE + getSongExtraPath(songId, { name: f.name })} target="_blank" rel="noreferrer">{t('Booklet')}: <bdi>{f.name}</bdi></a>
             : <Button variant="ghost" onClick={() => void read(f.name)}><bdi>{f.name}</bdi></Button>}</li>)}
         </ul>
-      )}
+        {!!words?.plain && <>
+          <h3>{t('Words')}</h3>
+          <pre className="mu-big-plain" tabIndex={0} dir="auto">{words.plain}</pre>
+          {words.creditName && <p className="mu-none">{t('Words from')} {source ? <a href={source} target="_blank" rel="noreferrer"><bdi>{words.creditName}</bdi></a> : <bdi>{words.creditName}</bdi>}</p>}
+        </>}
+      </>}
     </section>
   )
 }

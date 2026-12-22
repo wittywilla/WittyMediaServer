@@ -11,7 +11,7 @@ import { getSyncplay, type SyncListing } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { declinedBy, keepDeclined } from './declined'
 import { allowed } from './party'
-import { keepRoom, keptRoom, PARTY_CHANGED } from './seat'
+import { keepRoom, keptRoom, PARTY_CHANGED, seated } from './seat'
 import './together.css'
 
 const ON_MS = 30_000, OFF_MS = 300_000
@@ -38,7 +38,7 @@ export default function Invites() {
           const said = declinedBy(me.id)
           const still = said.filter((id) => info.rooms.some((r) => r.id === id))
           if (info.enabled && still.length !== said.length) keepDeclined(me.id, still)
-          setRooms(allowed(info).join ? info.rooms.filter((r) => (r.memberId ? r.id === keptRoom() : r.invited && !still.includes(r.id))) : [])
+          setRooms(allowed(info).join ? info.rooms.filter((r) => (r.memberId ? r.id === keptRoom() && r.id !== seated()?.room.id : r.invited && !still.includes(r.id))) : [])
           next = info.enabled ? ON_MS : OFF_MS
       } catch { next = Math.min(OFF_MS, ON_MS * 2 ** ++fails); if (on) setRooms([]) }
       if (on) timer = setTimeout(() => void look(), next)

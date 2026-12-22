@@ -11,13 +11,13 @@ import { createSyncRoom, getItem, getQueue, getSyncplay, joinSyncRoom, type Item
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { usePlayerHost } from '../player/PlayerHost'
+import { partySpec } from './spec'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { declinedBy, keepDeclined } from './declined'
 import { allowed, inviteIn, keptInStep, queueWindow, tidyCode } from './party'
-import Room from './Room'
-import { handOn, keepRoom, keptCode, keptRoom, partyChanged, partyWhy, taken, windowName } from './seat'
+import { keepRoom, keptCode, keptRoom, partyChanged, partyWhy, seat, seated, windowName } from './seat'
 import './together.css'
 
 export function PartyPage() {
@@ -33,11 +33,8 @@ export function PartyPage() {
   const { value: info, failed, reload } = useReload(() => getSyncplay(http))
   useChanges(['server', 'me'], reload)
 
-  const [room, setRoom] = useState<SyncRoom | null>(() => (code ? taken(code)?.room ?? null : null))
-  const [held, setHeld] = useState(() => !!(code && taken(code)?.held))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const [said, setSaid] = useState('')
   const can = allowed(info)
 
   // A title brought along. One this profile can't read is not offered.
@@ -53,15 +50,13 @@ export function PartyPage() {
 
   const enter = async (get: () => Promise<SyncRoom>, search = location.search, quiet = false) => {
     if (busy) return
-    setBusy(true); setProblem(''); setSaid('')
+    setBusy(true); setProblem('')
     // What plays here stops: the party is what plays now.
     player.close()
     try {
       const r = await get()
       keepRoom(r.id, r.code)
-      handOn(r, quiet)
-      setHeld(quiet)
-      setRoom(r)
+      seat({ room: r, held: quiet })
       void navigate('/party/' + encodeURIComponent(r.code) + search, { replace: true })
     } catch (e) { setProblem(partyWhy(e)) } finally { setBusy(false) }
   }
@@ -71,7 +66,7 @@ export function PartyPage() {
   const resumed = useRef(false)
   const mine = code && code === keptCode() ? info?.rooms.find((r) => r.id === keptRoom() && r.memberId) : undefined
   useEffect(() => {
-    if (!mine || resumed.current || room || !can.join) return
+    if (!mine || resumed.current || seated() || !can.join) return
     resumed.current = true
     join({ roomId: mine.id }, true)
   })
@@ -87,25 +82,26 @@ export function PartyPage() {
     join({ roomId: accept })
   })
 
-  const out = (reason: string) => {
-    keepRoom(''); setRoom(null); setHeld(false); setSaid(reason || t('You’ve left the watch party.'))
-    partyChanged()
-    void navigate('/party', { replace: true })
-    void reload()
-  }
-  const inRoom = can.on && room && (!code || room.code === code) ? room : null
+  // In a party, the app's one player is what shows it: handed over here, full on this address and in the corner elsewhere.
+  const here = can.on ? seated() : null
+  const inRoom = here && code && here.room.code === code ? here : null
+  const offered = item && keptInStep(item.kind) ? { id: item.id, title: item.title } : undefined
+  useEffect(() => {
+    if (inRoom && info) player.register(partySpec(inRoom, info.limits, offered, () => void navigate(location.pathname, { replace: true })))
+  })
+  // Come for a title while already in a party: it is offered there.
+  useEffect(() => {
+    if (!code && itemId && here) void navigate('/party/' + encodeURIComponent(here.room.code) + location.search, { replace: true })
+  }, [code, itemId, here?.room.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (inRoom) return null
   return (
     <div className="pt">
-      <PageHead title={t('Watch party')} desc={inRoom ? undefined : t('Watch or listen together, each on their own screen, kept in step.')} />
-      {said && <p role="status">{said}</p>}
+      <PageHead title={t('Watch party')} desc={t('Watch or listen together, each on their own screen, kept in step.')} />
       {problem && <p className="error" role="alert">{problem}</p>}
       {!info ? (failed ? <LoadFailed what={t('Watch parties')} why={why(failed)} retry={() => void reload()} /> : <Spinner />)
         : !can.on ? <p>{t('Watch parties are turned off on this server.')}</p>
-          : inRoom ? (
-            <Room key={inRoom.id + inRoom.you} first={inRoom} limits={info.limits} onOut={out} held={held}
-              offered={item && keptInStep(item.kind) ? { id: item.id, title: item.title } : undefined} onOffered={() => void navigate(location.pathname, { replace: true })} />
-          ) : (
+          : (
             <Lobby info={info} me={me.id} code={code} invite={inviteIn(location.hash)} busy={busy} join={join} changed={() => void reload()}
               item={item} itemFailed={itemFailed}
               start={(o) => void enter(async () => {

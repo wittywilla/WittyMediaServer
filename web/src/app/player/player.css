@@ -107,3 +107,7 @@
 .ap-timing span { min-inline-size: 5em; text-align: center; font-variant-numeric: tabular-nums; }
 .ap-lyrics a { color: var(--accent-text); }
 @media (forced-colors: active) { .ap-lines .now button { border: 1px solid Highlight; } }
+
+/* 3D video: drawn over the picture from the element behind it. */
+.ap .dp-stereo { position: absolute; pointer-events: none; }
+.ap .dp-stereo-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }

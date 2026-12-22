@@ -12,14 +12,17 @@ import { toast } from '../../ui/Toast'
 import { useMedia } from '../../ui/useMedia'
 import { TvPart } from '../tv/OnAComputer'
 import {
-  cancelTask, clearCanvasLoop, cutCanvasFromUpload, deleteCanvas, getItem, getTask, listItems, makeCanvas, setCanvasLoop, uploadCanvas,
+  cancelTask, clearCanvasLoop, deleteCanvas, getItem, getMusicLinks, getTask, listItems, makeCanvas, setCanvasLoop, uploadCanvas,
   type Canvas, type Item, type Task,
 } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { useMe, useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Spinner } from '../ui/parts'
 import { why } from '../words'
+import { thisDevice } from '../player/device'
+import { startPlayback, stopPlayback } from '../api/client.generated'
 import { canvasSrc } from './CanvasVideo'
+import { sendClip } from './sendClip'
 import { LoopEditor } from './LoopEditor'
 import { GEN_MAX_SEC, GEN_MIN_SEC, MAX_CLIP, MAX_UPLOAD, parseClock, type Range } from './rules'
 import { noteCanvasChanged, useCanvas } from './useCanvas'
@@ -46,11 +49,32 @@ function useTask(http: Http, done: (task: Task) => void) {
   useEffect(() => {
     if (!id) return
     const timer = window.setInterval(() => {
+      if (document.hidden) return
       getTask(http, id).then((now) => { setTask(now); if (now.endedAt) after.current(now) }, () => {})
     }, 1500)
     return () => window.clearInterval(timer)
   }, [http, id])
   return [task, setTask] as const
+}
+
+/**
+ * The address of a video on the server that this browser can play as it is, for the loop editor's pictures. Undefined
+ * where the server would have to convert it: then the times are typed.
+ */
+function useServerVideo(http: Http, id: string) {
+  const [got, setGot] = useState<{ id: string; url: string } | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let on = true, playback = ''
+    const stop = (one: string) => void stopPlayback(http, one).catch(() => {})
+    startPlayback(http, id, { device: thisDevice(), positionMs: 0 }).then((p) => {
+      if (!on) { if (p.id) stop(p.id); return }
+      playback = p.id
+      if (p.method === 'direct' && p.url) setGot({ id, url: p.url })
+    }, () => {})
+    return () => { on = false; if (playback) stop(playback) }
+  }, [http, id])
+  return got && got.id === id ? got.url : undefined
 }
 
 /** The studio for one title, or an album with a song to choose first. */
@@ -96,6 +120,8 @@ function One({ title }: { title: Item }) {
     noteCanvasChanged(title.id)
   })
   useEffect(() => () => { if (picked?.kind === 'device') URL.revokeObjectURL(picked.url) }, [picked])
+  const seen = useServerVideo(http, picked?.kind === 'self' ? title.id : picked?.kind === 'server' ? picked.item.id : '')
+  const [sent, setSent] = useState<number>()
 
   const length = (p: Picked) => (p.kind === 'device' ? p.duration : p.kind === 'server' ? (p.item.runtimeMs ?? 0) / 1000 : p.kind === 'self' ? (title.runtimeMs ?? 0) / 1000 : (info?.durationMs ?? 0) / 1000)
   const choose = (p: Picked) => {
@@ -117,9 +143,9 @@ function One({ title }: { title: Item }) {
       return
     }
     const startMs = Math.round(range.start * 1000), durationMs = Math.round((range.end - range.start) * 1000)
-    setTask(picked.kind === 'device'
-      ? await cutCanvasFromUpload(http, title.id, picked.file, 'application/octet-stream', { startMs, durationMs, crossfade: fade })
-      : await makeCanvas(http, title.id, { startMs, durationMs, crossfade: fade, ...(picked.kind === 'server' ? { fromId: picked.item.id } : {}) }))
+    if (picked.kind === 'device') {
+      try { setTask(await sendClip(title.id, picked.file, { startMs, durationMs, crossfade: fade }, setSent)) } finally { setSent(undefined) }
+    } else setTask(await makeCanvas(http, title.id, { startMs, durationMs, crossfade: fade, ...(picked.kind === 'server' ? { fromId: picked.item.id } : {}) }))
   })
   const whole = () => run(async () => { await clearCanvasLoop(http, title.id); noteCanvasChanged(title.id) })
   const remove = async () => {
@@ -152,11 +178,12 @@ function One({ title }: { title: Item }) {
         <h3>{picked.kind === 'current' ? t('The part that loops') : picked.kind === 'device' ? picked.file.name : picked.kind === 'server' ? picked.item.title : t('This title’s own video')}</h3>
         {tooShort ? <p role="alert">{t('That video is too short to loop.')}</p> : len > 0 ? <>
           <LoopEditor duration={len} value={range} onChange={setRange} min={picked.kind === 'current' ? 0.5 : GEN_MIN_SEC} max={picked.kind === 'current' ? len : Math.min(GEN_MAX_SEC, len)}
-            url={picked.kind === 'device' ? picked.url : picked.kind === 'current' ? canvasSrc(title.id, c.stamp) : undefined} />
+            url={picked.kind === 'device' ? picked.url : picked.kind === 'current' ? canvasSrc(title.id, c.stamp) : seen} />
           {(picked.kind === 'self' || picked.kind === 'server') && <Times key={picked.kind} range={range} set={setRange} duration={len} />}
         </> : <p role="status">{t('How long this video is isn’t known.')}</p>}
         {picked.kind !== 'current' && <label className="cv-check"><input type="checkbox" checked={fade} onChange={(e) => setFade(e.target.checked)} /> {t('Blend the end into the start, so the loop has no jump')}</label>}
         {picked.kind === 'device' && <p>{t('The clip is sent to the server, the part between the handles is cut from it, and the clip is deleted.')}</p>}
+        {sent !== undefined && <div className="cv-task" role="status"><span>{t('Sending the clip…')} {t('{n}%', { n: sent })}</span><Bar value={sent} label={t('Sending the clip…')} /></div>}
         <div className="cv-row">
           <Button variant="ghost" disabled={busy} onClick={() => setPicked(null)}>{t('Back')}</Button>
           <Button variant="primary" busy={busy} disabled={busy || running || tooShort || !len} onClick={() => void make()}>{picked.kind === 'current' ? t('Save the loop') : t('Make the canvas')}</Button>
@@ -212,7 +239,16 @@ function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; ca
   const [sending, setSending] = useState(false)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Item[] | null>(null)
-  // A song's own music videos come first.
+  const [suggested, setSuggested] = useState<Item[]>([])
+  // A song's own music videos, tied or thought to be its, are offered first.
+  useEffect(() => {
+    if (!canMake || title.kind !== 'track') return
+    let on = true
+    getMusicLinks(http, title.id)
+      .then((l) => Promise.all([...new Set([...l.tied, ...l.suggested].map((x) => x.videoId))].slice(0, 8).map((id) => getItem(http, id))))
+      .then((items) => { if (on) setSuggested(items) }, () => {})
+    return () => { on = false }
+  }, [http, title.id, title.kind, canMake])
   useEffect(() => {
     if (!canMake) return
     let on = true
@@ -251,6 +287,8 @@ function Sources({ title, canMake, disabled, pick, uploaded }: { title: Item; ca
       {canMake && title.kind !== 'track' && <Button disabled={disabled} onClick={() => pick({ kind: 'self' })}>{t('Cut from this title’s own video')}</Button>}
       {canMake && <section aria-label={t('From a video on the server')}>
         <h3>{t('From a video on the server')}</h3>
+        {!!suggested.length && <><h4>{t('This song’s music videos')}</h4>
+          <ul className="cv-list">{suggested.map((v) => <li key={v.id}><Button variant="ghost" disabled={disabled} onClick={() => pick({ kind: 'server', item: v })}><bdi>{v.title}</bdi></Button></li>)}</ul></>}
         <form className="cv-row" onSubmit={search}>
           <Field label={t('Search videos')}><Input value={q} onChange={(e) => setQ(e.target.value)} /></Field>
           <Button type="submit">{t('Search')}</Button>

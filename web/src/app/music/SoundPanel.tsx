@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The sound settings beside Now playing: how one song follows another, and the equaliser. Kept on this device.
 import { t } from '../../i18n'
+import { fileSizeText } from '../../sizeText'
 import { IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { Select, Switch } from '../../ui/Field'
@@ -49,6 +50,25 @@ export function SoundPanel({ engine, close }: { engine: Engine; close: () => voi
         {EQ_FREQS.map((f, i) => band(hz(f), s.eqGains[i], (v) => engine.setSound({ eqPreset: 'own', eqGains: s.eqGains.map((g, n) => (n === i ? v : g)) }), f))}
       </>}
       <Button size="sm" onClick={() => engine.setSound(SOUND_DEFAULTS)}>{t('Reset')}</Button>
+      {engine.info && <Playing info={engine.info} />}
     </section>
+  )
+}
+
+/** What is heard: the file it comes from, and whether the server changes it on the way. */
+function Playing({ info }: { info: NonNullable<Engine['info']> }) {
+  const from = info.source
+  const rows: [string, string][] = [
+    [t('Sent'), info.method === 'direct' ? t('As the file is') : t('Converted by the server')],
+    [t('File type'), from?.container ?? ''],
+    [t('Codec'), [from?.codecs ?? []].flat().join(', ')],
+    [t('Bit rate'), from?.bitrate ? t('{n} kbps', { n: Math.round(from.bitrate / 1000) }) : ''],
+    [t('Size'), from?.size ? fileSizeText(from.size) : ''],
+  ]
+  return (
+    <>
+      <h3>{t('Playing now')}</h3>
+      <dl className="mu-info">{rows.filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl>
+    </>
   )
 }

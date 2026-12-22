@@ -8,7 +8,7 @@
 
 import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { media, origin, poster, slot, useHost } from '../host'
+import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
@@ -38,6 +38,8 @@ import { TimeGridView } from './TimeGrid'
 import { WidgetGridView } from './widgets'
 import { pointerChooser } from '../../ui/pointerChoose'
 import { CardRouteContext } from './cardRoute'
+import { CoverFlow, coverSection } from './CoverFlow'
+import { ActionMenu, type Entry } from './CardMenu'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
@@ -644,9 +646,12 @@ function Extras(p: { place: 'tools' | 'below'; header: ViewOf<'DetailHeader'>['n
   const C = slot('detailExtras')
   return C ? <Suspense fallback={null}><C {...p} /></Suspense> : null
 }
-function Native({ children, ...p }: { view: string; library: string; inert: boolean; children: ReactNode }) {
+function Native({ children, node, ...p }: { view: string; library: string; inert: boolean; node: View; children: ReactNode }) {
   const C = slot('nativeView')
-  return C ? <C {...p}>{children}</C> : <>{children}</>
+  if (C) return <C {...p}>{children}</C>
+  // The cover flow is the renderer's own, over the covers sent inside; with none yet, the sections say why.
+  const covers = p.view === 'coverFlow' ? coverSection(node) : undefined
+  return covers ? <CoverFlow section={covers} /> : <>{children}</>
 }
 function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
   const p = header.props || {}
@@ -1020,9 +1025,26 @@ function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; com
   )
 }
 
+function Heart({ on, title, toggle }: { on: boolean; title: string; toggle: () => void }) {
+  return <button type="button" className={'btn icon sm tl-heart' + (on ? ' on' : '')} aria-pressed={on} aria-label={t('Like {title}', { title })} onClick={toggle}>{sduiIcon('heart')}</button>
+}
+function MoreButton({ title, press }: { title: string; press: (at: Element) => void }) {
+  return <button type="button" className="btn icon sm tl-more" aria-haspopup="menu" aria-label={t('More for {title}', { title })} onClick={(e) => press(e.currentTarget)}><IconMore /></button>
+}
+// An app without song tools: no hearts, and the menu has only what a page can do by itself.
+const useNoSongs = (): SongTools | null => null
+
 function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const page = usePage()
-  const { current, playing } = useHost().audio
+  const { libraries, audio: { current, playing } } = useHost()
+  // Hearts and stations are for music: an album's or artist's page, or a music library's own lists.
+  const head = firstOf(page.doc.root, 'DetailHeader')?.props
+  const library = String(page.doc.page.params?.library ?? '')
+  const music = head ? ['album', 'artist', 'playlist'].includes(head.kind || '') : libraries.find((l) => l.id === library)?.type === 'music'
+  const useSongs = slot('useSongs') ?? useNoSongs
+  const tools = useSongs({ music, library })
+  const [menu, setMenu] = useState<{ song: ViewOf<'Track'>; x: number; y: number } | null>(null)
+  const openMenu = (song: ViewOf<'Track'>, from: Element) => { const r = from.getBoundingClientRect(); setMenu({ song, x: r.left, y: r.bottom }) }
   const waiting = loading(view, page.busy(view.id))
   const { showNumbers = true, discs: discCount = 0 } = view.node.props || {}
   const songs = view.children.filter((c): c is ViewOf<'Track'> => c.type === 'Track')
@@ -1036,9 +1058,43 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const ticked = ticks.filter((s) => s.node.props?.checked === true).length
   const tick = (a: Action | undefined, at?: View) => { if (a && !page.inert) page.act(a, at) }
   const tickName = (n: unknown, title: string) => t('Select track {n}, {title}', { n: String(n), title })
+  const ids = songs.map((s) => s.node.props?.itemId || '').filter(Boolean)
+  const allLiked = !!tools?.liked && ids.length > 0 && ids.every((id) => tools.liked!.has(id))
+  // A list on a disc being copied is for ticking, not for playing.
+  const plays = !page.inert && !ticks.length && !waiting && ids.length > 0
+  // An album's header has Play and Shuffle of its own; a list elsewhere gets them here.
+  const own = plays && !head && ids.length > 1
+  const album = plays && head?.kind === 'album'
+  const first = songs.find((s) => s.node.action)
+  const chosen = menu?.song.node.props
+  const entries: Entry[] = []
+  if (menu && chosen?.itemId) {
+    const id = chosen.itemId
+    if (menu.song.node.action) entries.push({ key: 'play', label: t('Play'), action: menu.song.node.action })
+    entries.push({ key: 'next', label: t('Play next'), action: { type: 'command', op: 'queue.next', item: id } })
+    entries.push({ key: 'add', label: t('Add to queue'), action: { type: 'command', op: 'queue.add', item: id } })
+    if (tools?.liked) entries.push({ key: 'like', label: tools.liked.has(id) ? t('Unlike') : t('Like'), action: { type: 'native', to: 'song.like' } })
+    if (tools && music) entries.push({ key: 'station', label: t('Start a station'), action: { type: 'native', to: 'song.station' } })
+    if (tools?.playOn) entries.push({ key: 'on', label: t('Play on…'), action: { type: 'native', to: 'song.playOn' } })
+  }
+  const chose = (a: Action | undefined) => {
+    const id = chosen?.itemId
+    if (!a || !menu || !id) return
+    if (a.to === 'song.like') tools?.like([id], !tools.liked?.has(id))
+    else if (a.to === 'song.station') tools?.station(id)
+    else if (a.to === 'song.playOn') tools?.playOn?.(id, menu.song.text.title || '')
+    else void page.act(a, menu.song)
+  }
   return (
     <section className="sdui-tracks" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={view.id}>
       <StateLine view={view} />
+      {(own || (album && tools)) && <div className="actions tl-tools">
+        {own && first && <button type="button" className="btn sm primary" onClick={() => void page.act(first.node.action, first)}>{t('Play')}</button>}
+        {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
+        {album && tools?.liked && <button type="button" className="btn sm" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{allLiked ? t('Unlike all') : t('Like all')}</button>}
+        {album && tools && music && <button type="button" className="btn sm" onClick={() => tools.station(ids[0])}>{t('Station')}</button>}
+        {album && tools?.playOn && head?.itemId && <button type="button" className="btn sm" onClick={() => tools.playOn!(head.itemId!, head.title || '')}>{t('Play on…')}</button>}
+      </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
           aria-checked={ticked > 0 && ticked < ticks.length ? 'mixed' : ticked === ticks.length} disabled={page.inert} onChange={() => tick(tickAll)} />
@@ -1050,8 +1106,11 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
           const on = current != null && String(current.id) === p.itemId
           const disc = discs ? p.disc || 1 : 0
           const newDisc = discs && (i === 0 || (songs[i - 1].node.props?.disc || 1) !== disc)
+          const liked = !!p.itemId && !!tools?.liked?.has(p.itemId)
+          const menued = plays && !!p.itemId
           return (
-            <li key={t.id} className={(on || p.playing ? 'on' : '') + (newDisc ? ' new-disc' : '') + (typeof p.checked === 'boolean' ? ' ticks' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
+            <li key={t.id} className={(on || p.playing ? 'on' : '') + (newDisc ? ' new-disc' : '') + (typeof p.checked === 'boolean' ? ' ticks' : '') + (menued ? ' has-tools' : '')} data-disc={newDisc ? discLabel(disc) : undefined}
+              onContextMenu={menued ? (e) => { e.preventDefault(); setMenu({ song: t, x: e.clientX, y: e.clientY }) } : undefined}>
               {typeof p.checked === 'boolean' && <input type="checkbox" className="sdui-tick tl-tick" checked={p.checked} disabled={page.inert} onChange={() => tick(p.toggle, t)}
                 aria-label={tx(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
               <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on || p.playing ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}
@@ -1062,11 +1121,14 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
                 {t.text.duration && <span className="tl-d muted" data-part="duration">{t.text.duration}</span>}
                 {p.note && <span className="tl-note muted" data-part="note">{tx(p.note)}</span>}
               </button>
+              {menued && tools?.liked && <Heart on={liked} title={t.text.title || ''} toggle={() => tools.like([p.itemId!], !liked)} />}
+              {menued && <MoreButton title={t.text.title || ''} press={(at) => openMenu(t, at)} />}
             </li>
           )
         })}
       </ol>
       {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
+      {menu && <ActionMenu label={menu.song.text.title || t('Options')} entries={entries} x={menu.x} y={menu.y} act={chose} onClose={() => setMenu(null)} />}
     </section>
   )
 }
@@ -1472,7 +1534,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'NativeView': return (
       <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
         <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-          <Native view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
+          <Native node={view} view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
         </Suspense>
       </section>
     )

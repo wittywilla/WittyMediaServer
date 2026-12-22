@@ -122,7 +122,8 @@ export default function StreamPlayer({ http, url, what, title, view }: { http: H
     const ask = () => { if (!document.hidden) http.json<Now>('GET', nowPath).then((n) => { if (on) setNow(n) }, () => {}) }
     ask()
     const id = window.setInterval(ask, NOW_MS)
-    return () => { on = false; window.clearInterval(id) }
+    document.addEventListener('visibilitychange', ask)
+    return () => { on = false; window.clearInterval(id); document.removeEventListener('visibilitychange', ask) }
   }, [http, nowPath, paused])
 
   useEffect(() => {

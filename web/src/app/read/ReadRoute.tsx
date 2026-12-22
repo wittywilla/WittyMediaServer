@@ -13,7 +13,8 @@ import { useMe, useSession } from '../session'
 import { useTitle } from '../ui/a11y'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { openBook } from '../views/catalog'
+import { readerParams, readerTarget, viewPath } from '../views/bridge'
+import { loadViews } from '../views/catalog'
 import { PageBook } from './PageBook'
 import { Shell, useLeave, useReadingKeys } from './shell'
 import { TextBook } from './TextBook'
@@ -41,8 +42,10 @@ function Book({ id }: { id: string }) {
         throw e
       }
       // Reading is the module's: its reader view wherever it has one. The pages below are only for one without a view.
-      const to = await openBook(http, id, !item.progress?.watched).catch(() => null)
-      if (to && !to.startsWith('/read/')) return { item, view: to }
+      // It opens at the saved place (hello's start); a finished book opens at the beginning.
+      const list = await loadViews(http).catch(() => null)
+      const to = readerTarget(list, reading.module, reading.format)
+      if (to) return { item, view: viewPath(to.module, to.view, readerParams(item.progress?.watched ? { ...item, progress: undefined } : item, reading)) }
       // A PDF is drawn by its module's view alone.
       if (reading.format === 'pdf' || !(reading.spine?.length || reading.pages)) return { item, none: true as const }
       return { item, reading }

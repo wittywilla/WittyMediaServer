@@ -29,6 +29,7 @@ wms-http.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
 wms-update.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mimalloc.workspace = true
@@ -41,5 +42,4 @@ name = "wittymediaserver"
 path = "src/main.rs"
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile.workspace = true

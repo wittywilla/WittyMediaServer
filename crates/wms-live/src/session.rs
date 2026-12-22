@@ -37,7 +37,7 @@ const AHEAD_COPIED: f64 = 24.0;
 /// The least worth a run of its own, seconds.
 const SHORT: f64 = 0.5;
 /// How often a source that drops is opened again before it is given up, unless it played in between.
-const TRIES: u32 = 4;
+const TRIES: u32 = 5;
 /// How long a run may go without making anything.
 const STUCK: Duration = Duration::from_secs(40);
 /// How long a player's first request waits for the first segment.
@@ -396,7 +396,8 @@ impl Maker {
             };
             self.at = self.elapsed();
             let before = self.at;
-            let work = Work::Transport { picture: head.picture };
+            let facts = if head.hevc { self.look_at(&head.bytes).await } else { Facts::default() };
+            let work = Work::Transport { picture: head.picture, facts };
             match self.run(work, None, Some((&mut feed, head.bytes)), None).await? {
                 Ran::Changed => {}
                 Ran::Finished | Ran::Dropped => {
@@ -411,6 +412,17 @@ impl Maker {
                 }
             }
         }
+    }
+
+    /// Probes the start of a transport stream. One that can't be read is taken for an ordinary picture.
+    async fn look_at(&self, head: &[u8]) -> Facts {
+        let p = self.dir.join("head.ts");
+        if tokio::fs::write(&p, head).await.is_err() {
+            return Facts::default();
+        }
+        let info = self.cfg.tools.probe(&p).await;
+        let _ = tokio::fs::remove_file(&p).await;
+        info.as_ref().map(Facts::of_head).unwrap_or_default()
     }
 
     async fn playlist(&mut self, address: &str, home: bool) -> Result<(), End> {
@@ -468,8 +480,7 @@ impl Maker {
     fn encoder(&self, small: bool) -> HwChoice {
         let quality = Quality::default();
         let preset = match (self.low_power, small) {
-            (true, _) => Some("ultrafast"),
-            (false, true) => Some("superfast"),
+            (true, _) | (_, true) => Some("ultrafast"),
             _ => None,
         };
         // Decoded on the processor: a live source changes size and streams in ways the chips' decoders stop at.
@@ -489,7 +500,6 @@ impl Maker {
         let small = (self.cfg.small)();
         let copies = work.copies(shape);
         let paced = length.is_some();
-        let ahead = if copies { AHEAD_COPIED } else { AHEAD };
         let hw = self.encoder(small);
         let run = self.run;
         self.run += 1;
@@ -499,11 +509,12 @@ impl Maker {
             work,
             length,
             offset: self.made,
-            burst: if paced { ahead - (self.at - self.elapsed()) } else { AHEAD },
+            burst: if paced { burst(copies, self.at - self.elapsed()) } else { AHEAD },
             dir: &dir,
             hw: &hw,
             shape,
-            segment: if paced { 4.0 } else { 2.0 },
+            // Short ones are ready sooner, which a small computer needs.
+            segment: if paced && !small { 4.0 } else { 2.0 },
             small,
         });
         tracing::debug!(args = ?wms_media::redact_args(&args), "a live run starts");
@@ -621,6 +632,11 @@ impl Maker {
     }
 }
 
+/// How many seconds a playout's run makes at once, when `made` seconds are ready ahead of the clock already.
+fn burst(copies: bool, made: f64) -> f64 {
+    (if copies { AHEAD_COPIED } else { AHEAD }) - made
+}
+
 /// Waits until a stream is told to stop.
 pub(crate) async fn told(stop: &mut watch::Receiver<bool>) {
     if stop.wait_for(|s| *s).await.is_err() {
@@ -704,4 +720,17 @@ async fn feed_one(feed: &mut Feed, to: &mpsc::Sender<Vec<u8>>, waiting: &mut Opt
         place.send(b);
     }
     Fed::More
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_playout_starts_with_what_a_player_holds_back() {
+        assert!((burst(false, 0.0) - 12.0).abs() < 1e-9);
+        assert!((burst(true, 0.0) - 24.0).abs() < 1e-9, "a copied picture costs next to nothing");
+        // The next piece only makes up for what was played meanwhile.
+        assert!((burst(false, 9.5) - 2.5).abs() < 1e-9);
+    }
 }

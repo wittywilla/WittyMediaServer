@@ -18,6 +18,10 @@ const QUIET: Duration = Duration::from_secs(20);
 const MOST_HEAD: usize = 24 << 20;
 /// H.264's stream type in a programme's table.
 const H264: u8 = 0x1b;
+/// HEVC's: the one that may be HDR.
+const HEVC: u8 = 0x24;
+/// How much of an HEVC stream is read before it is looked at: its headers may go over several packets.
+const HEADERS: usize = 256 << 10;
 
 pub(crate) struct Feed {
     from: Arc<dyn Open>,
@@ -30,6 +34,8 @@ pub(crate) struct Feed {
 pub(crate) struct Head {
     pub bytes: Vec<u8>,
     pub picture: Option<H264Picture>,
+    /// The picture is HEVC, which has to be probed to know whether it is HDR.
+    pub hevc: bool,
 }
 
 impl Feed {
@@ -84,14 +90,23 @@ impl Feed {
         let mut read = 0;
         while !start.is_done() && read < MOST_HEAD {
             let Some(b) = self.next().await? else {
-                return if bytes.is_empty() { Err(End::Unreachable) } else { Ok(Head { bytes, picture: None }) };
+                return if bytes.is_empty() {
+                    Err(End::Unreachable)
+                } else {
+                    Ok(Head { bytes, picture: None, hevc: false })
+                };
             };
             read += b.len();
             start.push(&b, &mut bytes);
         }
         let h264 = start.picture_type() == Some(H264);
         let picture = h264.then(|| first_picture(&bytes)).flatten();
-        Ok(Head { bytes, picture })
+        let hevc = start.picture_type() == Some(HEVC);
+        while hevc && bytes.len() < HEADERS {
+            let Some(b) = self.next().await? else { break };
+            start.push(&b, &mut bytes);
+        }
+        Ok(Head { bytes, picture, hevc })
     }
 }
 

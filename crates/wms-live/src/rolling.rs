@@ -137,8 +137,11 @@ impl Rolling {
         let mut s = String::with_capacity(200 + self.held.len() * 90);
         let _ = write!(
             s,
-            "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:{}\n#EXT-X-DISCONTINUITY-SEQUENCE:{}\n#EXT-X-INDEPENDENT-SEGMENTS\n",
-            self.target, self.sequence, self.breaks
+            "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:{}\n#EXT-X-DISCONTINUITY-SEQUENCE:{}\n#EXT-X-SERVER-CONTROL:HOLD-BACK={}\n#EXT-X-INDEPENDENT-SEGMENTS\n",
+            self.target,
+            self.sequence,
+            self.breaks,
+            self.target * 3
         );
         for (i, g) in self.held.iter().enumerate() {
             if g.first {
@@ -221,7 +224,10 @@ mod tests {
         r.push(1, Written { n: 8, length: 5.4 }, at(44));
         let t = r.text();
         assert!(
-            t.contains("TARGETDURATION:5") && t.contains("SEQUENCE:4\n") && t.contains("DATE-TIME:2023-11-14T22:13:36"),
+            t.contains("TARGETDURATION:5")
+                && t.contains("HOLD-BACK=15\n")
+                && t.contains("SEQUENCE:4\n")
+                && t.contains("DATE-TIME:2023-11-14T22:13:36"),
             "{t}"
         );
         r.over();

@@ -100,6 +100,37 @@ async fn played(t: &Tools, live: &Live, to: &Path) -> (String, String) {
     (text, said)
 }
 
+/// The segments of a run as one file.
+fn join(live: &Live, list: &str, run: usize, to: &Path) -> PathBuf {
+    let mut b = std::fs::read(live.file(&format!("r{run}.mp4")).unwrap()).unwrap();
+    for name in list.lines().filter(|l| l.starts_with(&format!("r{run}-"))) {
+        b.extend(std::fs::read(live.file(name).unwrap()).unwrap());
+    }
+    let p = to.join(format!("run{run}.mp4"));
+    std::fs::write(&p, b).unwrap();
+    p
+}
+
+/// When the first packet of a file's picture (`v`) or sound (`a`) starts, and the last ends.
+async fn span(t: &Tools, file: &Path, kind: &str) -> (f64, f64) {
+    let o = tokio::process::Command::new(&t.ffprobe)
+        .args(["-v", "error", "-select_streams", kind, "-show_entries", "packet=pts_time,duration_time"])
+        .args(["-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .await
+        .unwrap();
+    let said = String::from_utf8_lossy(&o.stdout).into_owned();
+    let mut all = (f64::MAX, f64::MIN);
+    for l in said.lines() {
+        let mut n = l.split(',').filter_map(|n| n.parse::<f64>().ok());
+        let (Some(at), Some(long)) = (n.next(), n.next()) else { continue };
+        all = (all.0.min(at), all.1.max(at + long));
+    }
+    assert!(all.0 < all.1, "no {kind} packets: {said}");
+    all
+}
+
 fn seconds(list: &str) -> f64 {
     let of = |l: &str| l.strip_prefix("#EXTINF:")?.trim_end_matches(',').parse::<f64>().ok();
     list.lines().filter_map(of).sum()
@@ -151,6 +182,12 @@ async fn a_playout_plays_its_pieces_one_after_another() {
     assert!(list.ends_with("#EXT-X-ENDLIST\n"), "{list}");
     assert!((seconds(&list) - 14.0).abs() < 1.0, "the schedule's length: {list}");
     assert!(list.matches("#EXT-X-DISCONTINUITY\n").count() >= 4, "{list}");
+    // Sound and picture begin and end together in every run, so a join never moves one from the other.
+    for run in 0..=list.matches("#EXT-X-DISCONTINUITY\n").count() {
+        let joined = join(&live, &list, run, dir.path());
+        let ((v0, v1), (a0, a1)) = (span(&t, &joined, "v").await, span(&t, &joined, "a").await);
+        assert!((v0 - a0).abs() < 0.15 && (v1 - a1).abs() < 0.25, "run {run}: {v0}-{v1} and {a0}-{a1}");
+    }
     let folder = dir.path().join("transcode/clip-a-r1");
     assert!(folder.is_dir());
     e.stop("clip-a").await;
@@ -237,6 +274,23 @@ async fn a_tuners_stream_is_copied_until_less_is_asked_for() {
     e.stop("clip-t").await;
     assert_eq!(within("the end", end).await.unwrap(), End::Stopped);
     assert!(!e.change("clip-t", Shape::default()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tuners_hdr_picture_is_made_an_ordinary_one() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let hdr = "-vf setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc \
+               -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=none:keyint=25";
+    let air = broadcast(&t, dir.path(), 20, &hdr.split_whitespace().collect::<Vec<_>>().join(" ")).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let _end = start(&e, "clip-d", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-d").unwrap();
+    let list = within("the first segment", live.playlist()).await.unwrap();
+    let info = t.probe(&join(&live, &list, 0, dir.path())).await.unwrap();
+    let v = info.streams.iter().find_map(|s| s.video.as_ref()).unwrap();
+    assert_eq!((v.pixel_format.as_deref(), v.color_transfer.as_deref()), (Some("yuv420p"), Some("bt709")), "{info:?}");
+    e.stop("clip-d").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

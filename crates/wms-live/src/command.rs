@@ -13,6 +13,8 @@ use wms_play::hls::{HdrRange, HwChoice, Input, filters::tone_map_to};
 
 /// The tallest live picture, unless less is asked for: what H.264 at level 4.1, which every player shows, holds.
 const TALLEST: u32 = 1080;
+/// The same on a small computer, of a picture taller than that: it can't convert a 4K one any larger in time.
+const TALLEST_SMALL: u32 = 720;
 /// The most a copied picture may need, kbit/s: more than a home network carries well is converted.
 const COPY_KBPS: i64 = 20_000;
 /// How many pictures a second a still has.
@@ -57,6 +59,8 @@ pub enum Work<'a> {
     Transport {
         /// The picture, when it is H.264 and could be read.
         picture: Option<H264Picture>,
+        /// What the probe of an HEVC picture found: how tall it is, and whether it is HDR.
+        facts: Facts,
     },
     /// An HLS playlist: the options that open it.
     Playlist {
@@ -85,6 +89,14 @@ impl Default for Facts {
     /// An input nothing is known of: it is taken to have a picture and sound.
     fn default() -> Facts {
         Facts { video: Some(0), audio: true, interlaced: false, range: None, height: 0, plain: false }
+    }
+}
+
+impl Facts {
+    /// What the start of a transport stream tells. Sound may only come later in it, so it is taken to have some.
+    pub(crate) fn of_head(info: &MediaInfo) -> Facts {
+        let f = Facts::from(info);
+        Facts { range: f.range, height: f.height, ..Facts::default() }
     }
 }
 
@@ -123,7 +135,7 @@ impl Work<'_> {
             }
             Work::Playlist { facts, .. } => facts.plain && facts.height <= shape.height(),
             // The coded picture of 1080 lines has 1088.
-            Work::Transport { picture: Some(p) } => {
+            Work::Transport { picture: Some(p), .. } => {
                 p.progressive && p.plain && p.level <= 51 && p.height <= shape.height().next_multiple_of(16)
             }
             _ => false,
@@ -207,7 +219,8 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
             dark(&mut a);
             facts.audio = false;
         }
-        Work::Transport { .. } => {
+        Work::Transport { facts: f, .. } => {
+            facts = *f;
             // Joined at a keyframe by the reader, so little has to be looked at to know its streams.
             a.add(["-fflags", "+genpts+discardcorrupt", "-probesize", "4M", "-analyzeduration", "3M"]);
             a.add(["-f", "mpegts", "-i", "pipe:0"]);
@@ -252,6 +265,11 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
             "-g".into(),
             ((r.segment * 60.0) as u32).to_string(),
         ]);
+        // A broadcast changes its rate from one programme to the next, and may miss pictures: each keeps its own time.
+        // FFmpeg would otherwise make up a steady rate for HLS.
+        if matches!(r.work, Work::Transport { .. } | Work::Playlist { .. }) {
+            a.add(["-fps_mode", "vfr"]);
+        }
     }
     // The same sound on every run, so a join never changes it.
     let mut af = "aresample=async=1:min_hard_comp=0.01:first_pts=0".to_owned();
@@ -273,7 +291,10 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
 /// The picture's filters.
 fn filters(r: &Run<'_>, facts: &Facts, deinterlaces: bool) -> String {
     let enc = &r.hw.encoder;
-    let h = r.shape.height();
+    let mut h = r.shape.height();
+    if r.small && facts.height > TALLEST.next_multiple_of(16) {
+        h = h.min(TALLEST_SMALL);
+    }
     let mut vf: Vec<String> = Vec::new();
     if deinterlaces {
         // The lighter one on a small computer.
@@ -338,18 +359,13 @@ mod tests {
     }
 
     fn line(work: Work<'_>, shape: Shape, length: Option<f64>) -> String {
+        line_on(work, shape, length, false)
+    }
+
+    fn line_on(work: Work<'_>, shape: Shape, length: Option<f64>, small: bool) -> String {
         let hw = HwChoice::software(EncoderChoice::software("h264", &Quality::default(), None, false));
-        let r = Run {
-            work,
-            length,
-            offset: 12.0,
-            burst: 12.0,
-            dir: Path::new("/t"),
-            hw: &hw,
-            shape,
-            segment: 4.0,
-            small: false,
-        };
+        let r =
+            Run { work, length, offset: 12.0, burst: 12.0, dir: Path::new("/t"), hw: &hw, shape, segment: 4.0, small };
         let l: Vec<String> = command_line(&r).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         l.join(" ")
     }
@@ -394,15 +410,35 @@ mod tests {
     #[test]
     fn a_tuner_is_copied_only_when_every_player_shows_it() {
         let p = |progressive, height| Some(H264Picture { progressive, plain: true, height, level: 40 });
-        let copies = |picture, shape| Work::Transport { picture }.copies(shape);
+        let copies = |picture, shape| Work::Transport { picture, facts: Facts::default() }.copies(shape);
         assert!(copies(p(true, 1088), Shape::default()) && copies(p(true, 720), Shape::default()));
         assert!(!copies(p(false, 1088), Shape::default()) && !copies(None, Shape::default()));
         assert!(!copies(p(true, 1088), Shape { max_height: Some(720), max_kbps: None }));
-        let l = line(Work::Transport { picture: None }, Shape::default(), None);
+        let l = line(Work::Transport { picture: None, facts: Facts::default() }, Shape::default(), None);
         assert!(l.contains("-f mpegts -i pipe:0") && l.contains("bwdif=mode=send_frame:deint=interlaced"), "{l}");
         assert!(
             !l.contains("-nostdin") && !l.contains("-readrate") && !l.contains("tpad") && !l.contains("-t "),
             "{l}"
         );
+        assert!(l.contains("-fps_mode vfr"), "a broadcast's rate changes: {l}");
+        assert!(!l.contains("zscale"), "{l}");
+        assert!(l.contains("-c:a aac -ac 2 -ar 48000 -b:a 160k"), "{l}");
+        let hdr = Facts::of_head(&info("hevc", 2160, |v| v.color_transfer = Some("arib-std-b67".into())));
+        let l = line(Work::Transport { picture: None, facts: hdr }, Shape::default(), None);
+        assert!(l.contains("zscale=w=-2:h='min(ih,1080)'") && l.contains("arib-std-b67"), "{l}");
+        assert!(!l.contains("anullsrc"), "its sound may come later: {l}");
+    }
+
+    #[test]
+    fn a_small_computer_makes_a_4k_channel_720_lines() {
+        let i = input();
+        let tall = |height, shape| {
+            let facts = Facts::from(&info("hevc", height, |_| {}));
+            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false };
+            line_on(work, shape, Some(8.0), true)
+        };
+        assert!(tall(2160, Shape::default()).contains("min(ih,720)"));
+        assert!(tall(1080, Shape::default()).contains("min(ih,1080)"));
+        assert!(tall(2160, Shape { max_height: Some(480), max_kbps: None }).contains("min(ih,480)"));
     }
 }

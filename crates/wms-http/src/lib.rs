@@ -43,13 +43,9 @@ pub use host_media::{
 };
 pub use internet::Fake;
 pub use network::Network;
-<<<<<<< HEAD
 pub use play::{PlayRules, Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
-pub use serve::{MAX_CONNECTIONS, bind, serve};
-=======
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
->>>>>>> origin/rust-server-0.10
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]

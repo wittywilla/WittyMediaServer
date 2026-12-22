@@ -94,7 +94,7 @@ export function ModuleProtection() {
               </Row>
             ))}
           </Section>
-          {failure && <Notice tone="danger" title={t('That wasn’t saved')}>{failure}</Notice>}
+          {failure && <div className="mod-box-state"><Notice tone="danger" title={t('That wasn’t saved')}>{failure}</Notice></div>}
           {value.parts.some((p) => !p.there) && (
             <div className="actions app-actions">
               <Button variant="primary" busy={busy === 'save'} disabled={!!busy || !value.parts.some((p) => ticked(p) !== p.waived)} onClick={() => void save([])}>{t('Save')}</Button>
@@ -108,7 +108,7 @@ export function ModuleProtection() {
 }
 
 function State({ box }: { box: ModuleBox }) {
-  if (!box.starts) return <Notice tone="warn" title={t('Modules don’t start here.')}>{t('This system lacks parts of the box, and nobody has let modules run without them.')}</Notice>
+  if (!box.starts) return <Notice tone="warn" title={t('Modules don’t start here.')}>{!box.parts.some((p) => !p.there && p.waived) && t('This system lacks parts of the box, and nobody has let modules run without them.')}</Notice>
   if (box.parts.some((p) => !p.there)) return <Notice tone="warn" title={t('Modules start here, but without some of their protection.')} />
   return <Notice tone="ok" title={t('Modules start here, with all of their protection.')} />
 }

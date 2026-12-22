@@ -242,6 +242,7 @@ pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
     "convert_runs",
+    "convert_files",
     "migrations",
     "sqlite_sequence",
     "queues",

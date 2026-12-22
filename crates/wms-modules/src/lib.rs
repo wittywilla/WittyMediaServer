@@ -122,7 +122,6 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use start_guard::{BoxState, Part};
 pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
@@ -130,6 +129,7 @@ pub use scan_files::Folders;
 pub use scans::{ScanAsker, Scans};
 pub use server_calls::{Answer, Cancel, LibraryFolders, Server, account};
 pub use setup_steps::{DeclaredStep, StepRun};
+pub use start_guard::{BoxState, Part};
 pub use tasks::MOST_TASKS;
 pub use transcode::{
     ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,

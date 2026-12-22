@@ -31,7 +31,8 @@ use witty_hostkit::{
 use witty_manifest::{Manifest, SettingsPage};
 
 use crate::{
-    Actor, Came, Modules, ROUTE_TIME, Running, asked, data, library_calls::picture_type, routes::hides_parts, rows, schema,
+    Actor, Came, Modules, ROUTE_TIME, Running, asked, data, library_calls::picture_type, routes::hides_parts, rows,
+    schema,
 };
 
 /// The largest picture of a module's that a page shows, in bytes.

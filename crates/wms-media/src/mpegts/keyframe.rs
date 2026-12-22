@@ -103,7 +103,7 @@ impl KeyframeStart {
         let passes = match (pes_time(data), self.first) {
             (Some(time), Some(first)) => {
                 let d = later(time, first);
-                d >= -JOIN_SLACK || d < -FAR
+                !(-FAR..-JOIN_SLACK).contains(&d)
             }
             _ => true,
         };

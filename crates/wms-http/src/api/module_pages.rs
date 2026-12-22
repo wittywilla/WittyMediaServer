@@ -78,7 +78,11 @@ impl wms_screens::Modules for ModulePages {
 
     fn setup_steps(&self) -> BoxFuture<'_, Vec<SetupStep>> {
         Box::pin(async move {
-            let steps = self.0.steps_to_show();
+            let mut steps = self.0.setup_steps().await.unwrap_or_else(|error| {
+                tracing::error!(%error, "the modules' setup steps can't be read");
+                Vec::new()
+            });
+            steps.retain(|s| s.on && !s.page.is_empty());
             if steps.is_empty() {
                 return Vec::new();
             }
@@ -86,13 +90,13 @@ impl wms_screens::Modules for ModulePages {
                 tracing::error!(%error, "what became of the modules' setup steps can't be read");
                 BTreeMap::new()
             });
-            let waiting = |s: &wms_modules::StepToShow| {
-                decided.get(&(s.module.clone(), s.id.clone())).is_none_or(|(_, version)| *version < s.version)
+            let waiting = |s: &wms_modules::DeclaredStep| {
+                decided.get(&(s.module.clone(), s.step.clone())).is_none_or(|(_, version)| *version < s.version)
             };
-            let one = |s: wms_modules::StepToShow| SetupStep {
+            let one = |s: wms_modules::DeclaredStep| SetupStep {
                 module: s.module,
-                name: s.name,
-                id: s.id,
+                name: s.module_name,
+                id: s.step,
                 label: s.label,
                 page: s.page,
             };
@@ -188,8 +192,9 @@ impl App {
         }
         let params = body.params.clone().unwrap_or_default();
         let (module, step) = (self.about(body, &params).await?, needed(&params, "step")?);
-        let steps = self.installed()?.steps_to_show();
-        let found = steps.into_iter().find(|s| s.module == module && s.id == step).ok_or_else(Problem::not_found)?;
+        let steps = self.installed()?.setup_steps().await.map_err(trouble)?;
+        let found =
+            steps.into_iter().find(|s| s.on && s.module == module && s.step == step).ok_or_else(Problem::not_found)?;
         let outcome = if skipped { StepOutcome::Later } else { StepOutcome::Done };
         self.core.set_module_step(module, step, found.version, outcome).await.map_err(problem)?;
         let later = found.later;

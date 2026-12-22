@@ -23,6 +23,7 @@ mod events;
 mod fetch;
 mod host;
 mod manage;
+mod setup_steps;
 mod stores;
 mod transcode;
 mod ui;
@@ -66,8 +67,9 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use setup_steps::DeclaredStep;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
-pub use ui::{Asker, Brought, Found as SourceFound, StepToShow};
+pub use ui::{Asker, Brought, Found as SourceFound};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};

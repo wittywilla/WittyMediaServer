@@ -222,6 +222,7 @@ impl Server {
             password: PASSWORD.into_secret(),
             device: "test".into(),
             setup_code: None,
+            acknowledged_legal: None,
         };
         let made = self.client().create_first_account(&first).await.unwrap();
         self.client().with_token(made.token)

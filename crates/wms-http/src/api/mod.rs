@@ -26,11 +26,14 @@ mod saved_views;
 mod screens;
 mod server;
 mod settings;
+mod setup;
 mod shows;
 mod store;
 mod tasks;
 mod update;
 mod views;
+
+pub(crate) use setup::site;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

@@ -124,7 +124,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 458 | 48 | 133 | 2 | 191 |  |
+| `internal/server` | 164 | core | 454 | 48 | 137 | 2 | 191 |  |
 | `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 21 | 10 | 19 | 0 | 20 |  |
 | `internal/server` | 56 | library | 225 | 3 | 9 | 1 | 236 |  |

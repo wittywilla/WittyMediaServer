@@ -911,6 +911,31 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// Where first-run setup is.
+    pub async fn get_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::GET, path(&["setup"])?, None::<&()>).await
+    }
+
+    /// Save the step first-run setup is on, and the steps done.
+    pub async fn save_first_run(&self, body: &FirstRunSave) -> Result<FirstRun, Error> {
+        self.send(Method::PUT, path(&["setup"])?, Some(body)).await
+    }
+
+    /// Finish first-run setup. Once finished, asking again changes nothing.
+    pub async fn finish_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::POST, path(&["setup", "finish"])?, None::<&()>).await
+    }
+
+    /// The setup steps the installed modules declare, and what became of each.
+    pub async fn list_module_steps(&self) -> Result<ModuleStepList, Error> {
+        self.send(Method::GET, path(&["setup", "module-steps"])?, None::<&()>).await
+    }
+
+    /// Put a module's setup step off, or record it as done. 404 for a step no installed module declares.
+    pub async fn set_module_step(&self, module_id: &str, step_id: &str, body: &ModuleStepChange) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["setup", "module-steps", module_id, step_id])?, Some(body)).await
+    }
+
     /// How one show's episodes are listed, and the server's usual way.
     pub async fn get_show_episode_layout(&self, show_id: &str) -> Result<ShowEpisodeLayout, Error> {
         self.send(Method::GET, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await

@@ -547,6 +547,10 @@ pub struct FirstAccount {
     #[serde(rename = "setupCode")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup_code: Option<String>,
+    /// Whether the first-run notice was read and accepted.
+    #[serde(rename = "acknowledgedLegal")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acknowledged_legal: Option<bool>,
 }
 
 impl Validate for FirstAccount {
@@ -7401,6 +7405,265 @@ impl Validate for NameMark {
         if let Some(v) = &self.text {
             check::length(v, None, Some(8), &format!("{at}/text"))?;
         }
+        Ok(())
+    }
+}
+
+/// A step of first-run setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SetupStep {
+    /// `welcome`
+    #[serde(rename = "welcome")]
+    Welcome,
+    /// `account`
+    #[serde(rename = "account")]
+    Account,
+    /// `modules`
+    #[serde(rename = "modules")]
+    Modules,
+    /// `media`
+    #[serde(rename = "media")]
+    Media,
+    /// `look`
+    #[serde(rename = "look")]
+    Look,
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SetupStep {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Welcome => "welcome",
+            Self::Account => "account",
+            Self::Modules => "modules",
+            Self::Media => "media",
+            Self::Look => "look",
+            Self::Ready => "ready",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SetupStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of welcome, account, modules, media, look, ready")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `FirstRun`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FirstRun {
+    /// `complete`
+    pub complete: bool,
+    /// Every step, in order.
+    pub steps: Vec<SetupStep>,
+    /// `step`
+    pub step: SetupStep,
+    /// The steps done, in order.
+    pub done: Vec<SetupStep>,
+    /// The address of the setup page, on the name the request was sent to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl Validate for FirstRun {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.step;
+        v.validate(&format!("{at}/step"))?;
+
+        let v = &self.done;
+        {
+            let at = &format!("{at}/done");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `FirstRunSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirstRunSave {
+    /// `step`
+    pub step: SetupStep,
+    /// `done`
+    pub done: Vec<SetupStep>,
+}
+
+impl Validate for FirstRunSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.step;
+        v.validate(&format!("{at}/step"))?;
+
+        let v = &self.done;
+        check::count(v.len(), None, Some(12), &format!("{at}/done"))?;
+        {
+            let at = &format!("{at}/done");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// waiting: nothing was decided, or the step changed since. later: put off. done: gone through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModuleStepState {
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `later`
+    #[serde(rename = "later")]
+    Later,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ModuleStepState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Later => "later",
+            Self::Done => "done",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ModuleStepState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of waiting, later, done")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ModuleStepOutcome`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModuleStepOutcome {
+    /// `later`
+    #[serde(rename = "later")]
+    Later,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ModuleStepOutcome {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Later => "later",
+            Self::Done => "done",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ModuleStepOutcome {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of later, done")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ModuleStepChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleStepChange {
+    /// `state`
+    pub state: ModuleStepOutcome,
+}
+
+impl Validate for ModuleStepChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `ModuleStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleStep {
+    /// `module`
+    pub module: String,
+    /// `moduleName`
+    #[serde(rename = "moduleName")]
+    pub module_name: String,
+    /// `step`
+    pub step: String,
+    /// `label`
+    pub label: String,
+    /// Where to find the step once it is put off, in the module's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<String>,
+    /// A step with a new version is waiting again.
+    pub version: i32,
+    /// `state`
+    pub state: ModuleStepState,
+}
+
+impl Validate for ModuleStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `ModuleStepList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleStepList {
+    /// `steps`
+    pub steps: Vec<ModuleStep>,
+}
+
+impl Validate for ModuleStepList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }

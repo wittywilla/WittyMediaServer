@@ -31,7 +31,7 @@ pub(crate) fn address(id: &str, rest: &str) -> String {
 }
 
 /// What a video file's name says it is.
-fn video_type(path: &Path) -> &'static str {
+pub(super) fn video_type(path: &Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("mp4" | "m4v") => "video/mp4",

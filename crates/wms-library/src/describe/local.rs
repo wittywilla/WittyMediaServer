@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use wms_metadata::Source;
 use wms_metadata::merge::{TitleKind, TitleState};
-use wms_scan::sidecars::json::{json_sidecars_read, metadata_json_paths};
+use wms_scan::names::LibraryKind;
+use wms_scan::sidecars::json::{json_sidecars_read, metadata_json_paths, video_sidecar_for};
 use wms_scan::sidecars::nfo::{self, Facts, NfoKind};
 use wms_scan::sidecars::pictures::{self, FolderPictures};
 use wms_scan::sidecars::wittyinfo;
@@ -63,7 +64,26 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
         _ => (None, String::new()),
     };
     let Some(dir) = dir else { return out };
-    // A title's own JSON, the lowest layer.
+    // What the archiver of a creator's video wrote beside it, under everything a person wrote.
+    if lib.kind.is_creator()
+        && let Some(media) = &at.media
+    {
+        let (side, problems) = video_sidecar_for(media);
+        out.problems.extend(problems);
+        if let Some(side) = side {
+            let some = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+            let age = side.age_limit.filter(|a| *a > 0).map(|a| format!("{a}+"));
+            let facts = Facts {
+                title: some(&side.title),
+                overview: some(&side.description),
+                genres: if side.genres.is_empty() { side.categories.clone() } else { side.genres.clone() },
+                content_rating: some(&side.content_rating).or(age),
+                ..Facts::default()
+            };
+            out.layers.push(Layer { source: Source::Local, facts });
+        }
+    }
+    // A title's own JSON.
     if kind != TitleKind::Show
         && json_sidecars_read(lib.kind)
         && let Some(media) = &at.media
@@ -88,6 +108,7 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
     let want = match kind {
         TitleKind::Show => Some(NfoKind::Show),
         TitleKind::Episode => Some(NfoKind::Episode),
+        TitleKind::Film if lib.kind == LibraryKind::Musicvideos => Some(NfoKind::MusicVideo),
         TitleKind::Film => Some(NfoKind::Movie),
     };
     for p in &nfo_paths {
@@ -96,6 +117,7 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
                 let facts = match kind {
                     TitleKind::Show => n.show_facts(),
                     TitleKind::Episode => n.episode_facts(),
+                    TitleKind::Film if want == Some(NfoKind::MusicVideo) => n.music_video_facts(),
                     TitleKind::Film => n.movie_facts(at.name_year),
                 };
                 if kind != TitleKind::Film || n.says_something() {

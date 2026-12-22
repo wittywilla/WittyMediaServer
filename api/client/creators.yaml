@@ -91,8 +91,155 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Subscription' }
         default: { $ref: '#/components/responses/Problem' }
+  /videos:
+    get:
+      operationId: listVideos
+      tags: [creators]
+      summary: The short videos, channel videos and music videos this account may see.
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: Only this library. It must hold creators' videos. }
+        - { name: creator, in: query, schema: { type: string }, description: Only this creator. }
+        - { name: playlist, in: query, schema: { type: string, maxLength: 200 }, description: Only this playlist. Empty for those in none. }
+        - { name: tag, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: platform, in: query, schema: { type: string, maxLength: 80 }, description: Only from this place. }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 }, description: 'Words in the title, the description, the tags or the creator''s name.' }
+        - { name: vertical, in: query, schema: { type: boolean }, description: Only upright (true) or only wide (false) videos. }
+        - { name: long, in: query, schema: { type: boolean }, description: Only of 20 minutes or more (true) or only shorter (false). }
+        - { name: subscribed, in: query, schema: { type: boolean }, description: Only of creators this account follows. }
+        - { name: liked, in: query, schema: { type: boolean }, description: Only those this account liked. }
+        - { name: history, in: query, schema: { type: boolean }, description: 'Only those this account played, the last first.' }
+        - { name: sort, in: query, schema: { $ref: '#/components/schemas/VideoOrder' }, description: latest when left out. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 40 when left out. }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /videos/tags:
+    get:
+      operationId: listVideoTags
+      tags: [creators]
+      summary: The thirty tags most of a library's videos have, the most used first.
+      x-witty-auth: user
+      parameters:
+        - { name: library, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The tags.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoTags' }
+        default: { $ref: '#/components/responses/Problem' }
+  /videos/{itemId}:
+    get:
+      operationId: getVideo
+      tags: [creators]
+      summary: One creator's video, with who made it and how it did.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The video.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Video' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: editVideo
+      tags: [creators]
+      summary: Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed.
+      description: Its title, description, genres and rating are edited like any other title's.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VideoChange' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Video' }
+        default: { $ref: '#/components/responses/Problem' }
+  /videos/{itemId}/related:
+    get:
+      operationId: listRelatedVideos
+      tags: [creators]
+      summary: What to watch after a video.
+      description: The rest of its playlist, then videos that share its tags, then its creator's, then what is played most.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 60 }, description: 20 when left out. }
+      responses:
+        '200':
+          description: The videos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoPage' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    VideoOrder:
+      type: string
+      enum: [latest, oldest, popular, title, creator]
+    VideoDetail:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        value: { type: string, maxLength: 2000 }
+    Video:
+      type: object
+      required: [item, creatorId, creator, hasAvatar, vertical, views, origViews, likes, origLikes, comments, reaction]
+      properties:
+        item: { $ref: '#/components/schemas/Item' }
+        creatorId: { type: string }
+        creator: { type: string }
+        hasAvatar: { type: boolean, description: Whether the creator has a picture. }
+        platform: { type: string, description: Where it came from. }
+        sourceUrl: { type: string, description: Its page there. }
+        uploadDate: { type: string, description: 'The day it was first shown, such as 2024-05-31.' }
+        playlist: { type: string }
+        vertical: { type: boolean, description: It is taller than it is wide. }
+        views: { type: integer, format: int64, description: Plays on this server. }
+        origViews: { type: integer, format: int64, description: 'Plays where it came from, when it was archived.' }
+        likes: { type: integer, format: int64, description: Likes on this server. }
+        origLikes: { type: integer, format: int64 }
+        comments: { type: integer, format: int64 }
+        reaction: { type: integer, format: int32, description: 'What this account said: 1 liked, -1 disliked, 0 neither.' }
+        custom: { type: array, items: { $ref: '#/components/schemas/VideoDetail' }, description: Free details. }
+    VideoPage:
+      type: object
+      required: [videos, more]
+      properties:
+        videos: { type: array, items: { $ref: '#/components/schemas/Video' } }
+        more: { type: boolean }
+    VideoTags:
+      type: object
+      required: [tags]
+      properties:
+        tags: { type: array, items: { type: string } }
+    VideoChange:
+      type: object
+      additionalProperties: false
+      properties:
+        platform: { type: string, maxLength: 80 }
+        sourceUrl: { type: string, maxLength: 2000, description: 'A web address starting with http:// or https://, or empty.' }
+        uploadDate: { type: string, maxLength: 40, description: 'Such as 2024-05-31, or empty.' }
+        tags: { type: array, maxItems: 200, items: { type: string, maxLength: 200 }, description: Forty are kept. }
+        playlist: { type: string, maxLength: 200 }
+        creator: { type: string, minLength: 1, maxLength: 200, description: 'Who made it, by name. One the library doesn''t know yet is added.' }
+        custom: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/VideoDetail' }, description: 'Free details, all of them.' }
     Creator:
       type: object
       required: [id, libraryId, name, hasAvatar, hasBanner, videos, subscribed, subscribers, updatedAt]

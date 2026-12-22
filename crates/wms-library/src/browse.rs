@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, ToSql, params_from_iter, types::Value};
+use wms_pictures::logos::brand_key;
 
+use crate::facets::language;
 use crate::items::{self, COLUMNS, FROM, Item, ItemKind};
 use crate::{Error, Library};
 
@@ -31,6 +33,8 @@ pub enum BrowseSort {
     Oldest,
     /// Best scored first.
     Rating,
+    /// The biggest picture first; a show by its best episode.
+    Quality,
     /// In an order that follows the seed, so a page and the next one agree.
     Shuffle,
     /// By its number in what holds it (a season's episodes, an album's songs).
@@ -39,6 +43,19 @@ pub enum BrowseSort {
     Artist,
     /// By series (a comic's, a book's), then its number.
     Series,
+}
+
+/// Whether a title is a disc. A show is when one of its episodes is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnDisc {
+    /// It isn't.
+    No,
+    /// Any disc.
+    Any,
+    /// A DVD.
+    Dvd,
+    /// A Blu-ray.
+    Bluray,
 }
 
 /// What to find. Everything left out is no restriction.
@@ -78,6 +95,22 @@ pub struct Browse {
     pub reading: Option<String>,
     /// Only this file format (epub, pdf, cbz).
     pub format: Option<String>,
+    /// Only what has sound in this language. A show is found by what any of its episodes has, here and below.
+    pub audio: Option<String>,
+    /// Only what has subtitles in this language, in the file or beside it.
+    pub subtitles: Option<String>,
+    /// Only what has this format of sound, such as AC-3 5.1.
+    pub audio_format: Option<String>,
+    /// Only this edition, such as Director's Cut.
+    pub edition: Option<String>,
+    /// Only the films of this film series.
+    pub film_series: Option<String>,
+    /// Only what is a disc, or isn't.
+    pub on_disc: Option<OnDisc>,
+    /// Only what this streaming service lists. Nothing while listings are off.
+    pub service: Option<String>,
+    /// Only what this person is in.
+    pub person: Option<i64>,
     /// Only what this artist, author or series is of: the name it holds.
     pub artist: Option<String>,
     /// Only this series (a comic's, a book's).
@@ -107,27 +140,6 @@ pub struct Found {
     pub items: Vec<Item>,
     /// How many there are in all.
     pub total: usize,
-}
-
-/// The choices of each filter in a library.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Facets {
-    /// Genres, most titles first.
-    pub genres: Vec<String>,
-    /// First years of decades, newest first.
-    pub decades: Vec<i64>,
-    /// Years, newest first.
-    pub years: Vec<i64>,
-    /// Certificates.
-    pub contents: Vec<String>,
-    /// 4k, 1080p, 720p, sd.
-    pub resolutions: Vec<String>,
-    /// Studios, most titles first.
-    pub studios: Vec<String>,
-    /// Networks, most titles first.
-    pub networks: Vec<String>,
-    /// Tags, most titles first.
-    pub tags: Vec<String>,
 }
 
 /// A season of a show and what is in it.
@@ -215,11 +227,41 @@ pub(crate) const DEPARTMENTS: [(&str, &[&str]); 9] = [
     ("costume", &["costume & make-up", "costume"]),
 ];
 
-/// The picture size words of a title's width and height.
-const SIZE: &str = "CASE WHEN coalesce(json_extract(i.extra, '$.width'), 0) >= 3800 OR coalesce(json_extract(i.extra, '$.height'), 0) >= 2100 THEN '4k' \
-    WHEN coalesce(json_extract(i.extra, '$.width'), 0) >= 1900 OR coalesce(json_extract(i.extra, '$.height'), 0) >= 1000 THEN '1080p' \
-    WHEN coalesce(json_extract(i.extra, '$.width'), 0) >= 1200 OR coalesce(json_extract(i.extra, '$.height'), 0) >= 700 THEN '720p' \
-    WHEN coalesce(json_extract(i.extra, '$.width'), 0) > 0 THEN 'sd' END";
+/// The picture size word of a title or episode (the alias `of`), from its width and height.
+pub(crate) fn size_of(of: &str) -> String {
+    let (w, h) = (format!("json_extract({of}.extra, '$.width')"), format!("json_extract({of}.extra, '$.height')"));
+    format!(
+        "CASE WHEN coalesce({w}, 0) >= 3800 OR coalesce({h}, 0) >= 2100 THEN '4k' \
+         WHEN coalesce({w}, 0) >= 1900 OR coalesce({h}, 0) >= 1000 THEN '1080p' \
+         WHEN coalesce({w}, 0) >= 1200 OR coalesce({h}, 0) >= 700 THEN '720p' \
+         WHEN coalesce({w}, 0) > 0 THEN 'sd' END"
+    )
+}
+
+/// The kind of disc a title or episode (the alias `of`) is, or nothing.
+pub(crate) fn title_disc(of: &str) -> String {
+    format!("coalesce(json_extract({of}.extra, '$.disc.format'), '')")
+}
+
+/// A condition on a title that a show meets when one of its episodes does. `on` writes it for an alias.
+fn held(on: impl Fn(&str) -> String) -> String {
+    format!(
+        "CASE WHEN i.kind = 'show' THEN EXISTS (SELECT 1 FROM items e JOIN items s ON s.id = e.parent_id \
+            WHERE s.parent_id = i.id AND e.kind = 'episode' AND e.missing = 0 AND e.hidden = 0 AND ({})) \
+         ELSE ({}) END",
+        on("e"),
+        on("i")
+    )
+}
+
+/// The values titles have in a list, of one library or of all, as they are written.
+fn written(c: &Connection, library: Option<i64>, list: &str) -> Result<Vec<String>, Error> {
+    let sql = format!(
+        "SELECT DISTINCT v.value FROM items i, json_each({list}) v \
+         WHERE (?1 IS NULL OR i.library_id = ?1) AND v.type = 'text'"
+    );
+    Ok(c.prepare(&sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?)
+}
 
 /// Episodes of a show as (episode) rows, for what a show counts.
 const EPISODES_OF_SHOW: &str = "SELECT e.id FROM items e JOIN items s ON s.id = e.parent_id \
@@ -271,16 +313,26 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     }
     // What holds a title shares its genres and studios: an episode has its show's. Only the title's own are matched.
     if let Some(genre) = &b.genre {
-        let n = a.push(genre.clone());
-        filters.push(format!("EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = {n} COLLATE NOCASE)"));
+        // Every spelling the category stands for.
+        let all = written(c, b.library, "i.genres")?;
+        let names = crate::categories::Arranged::read(c, b.library)?.spellings(genre, &all);
+        let marks: Vec<String> = names.into_iter().map(|n| a.push(n)).collect();
+        filters.push(format!(
+            "EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value COLLATE NOCASE IN ({}))",
+            marks.join(", ")
+        ));
     }
     if let Some(studio) = &b.studio {
-        let n = a.push(studio.clone());
-        filters.push(format!("EXISTS (SELECT 1 FROM json_each(i.studios) g WHERE g.value = {n} COLLATE NOCASE)"));
+        let key = brand_key(studio);
+        let names = written(c, b.library, "i.studios")?.into_iter().filter(|s| brand_key(s) == key);
+        let marks: Vec<String> = names.map(|n| a.push(n)).collect();
+        filters.push(format!("EXISTS (SELECT 1 FROM json_each(i.studios) g WHERE g.value IN ({}))", marks.join(", ")));
     }
     if let Some(network) = &b.network {
-        let n = a.push(network.clone());
-        filters.push(format!("json_extract(i.extra, '$.network') = {n} COLLATE NOCASE"));
+        let key = brand_key(network);
+        let names = written(c, b.library, "json_array(json_extract(i.extra, '$.network'))")?;
+        let marks: Vec<String> = names.into_iter().filter(|s| brand_key(s) == key).map(|n| a.push(n)).collect();
+        filters.push(format!("json_extract(i.extra, '$.network') IN ({})", marks.join(", ")));
     }
     if let Some(tag) = &b.tag {
         let n = a.push(tag.clone());
@@ -304,7 +356,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
     }
     if let Some(size) = &b.resolution {
         let n = a.push(size.to_ascii_lowercase());
-        filters.push(format!("({SIZE}) = {n}"));
+        filters.push(held(|of| format!("({}) = {n}", size_of(of))));
     }
     if let Some(watched) = b.watched {
         let n = a.push(account);
@@ -338,6 +390,78 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
         };
         let marks: Vec<String> = wanted.iter().map(|f| a.push((*f).to_owned())).collect();
         filters.push(format!("json_extract(i.extra, '$.format') IN ({})", marks.join(", ")));
+    }
+    if let Some(wanted) = b.audio.as_deref().and_then(language) {
+        let tags = written(c, b.library, "json_extract(i.extra, '$.audioLangs')")?;
+        let marks: Vec<String> =
+            tags.into_iter().filter(|t| language(t).as_ref() == Some(&wanted)).map(|t| a.push(t)).collect();
+        let marks = marks.join(", ");
+        filters.push(held(|of| {
+            format!(
+                "EXISTS (SELECT 1 FROM json_each(json_extract({of}.extra, '$.audioLangs')) l WHERE l.value IN ({marks}))"
+            )
+        }));
+    }
+    if let Some(wanted) = b.subtitles.as_deref().and_then(language) {
+        let mut tags = written(c, b.library, "json_extract(i.extra, '$.subLangs')")?;
+        let mut beside = c.prepare(
+            "SELECT DISTINCT json_extract(facts, '$.language') FROM side_files
+             WHERE role = 'subtitle' AND json_extract(facts, '$.language') IS NOT NULL",
+        )?;
+        for tag in beside.query_map([], |r| r.get::<_, String>(0))? {
+            tags.push(tag?);
+        }
+        let marks: Vec<String> =
+            tags.into_iter().filter(|t| language(t).as_ref() == Some(&wanted)).map(|t| a.push(t)).collect();
+        let marks = marks.join(", ");
+        filters.push(held(|of| {
+            format!(
+                "EXISTS (SELECT 1 FROM json_each(json_extract({of}.extra, '$.subLangs')) l WHERE l.value IN ({marks})) \
+                 OR EXISTS (SELECT 1 FROM side_files f WHERE f.item_id = {of}.id AND f.role = 'subtitle' \
+                   AND json_extract(f.facts, '$.language') IN ({marks}))"
+            )
+        }));
+    }
+    if let Some(format) = &b.audio_format {
+        let n = a.push(format.clone());
+        filters.push(held(|of| format!("json_extract({of}.extra, '$.audioFormat') = {n} COLLATE NOCASE")));
+    }
+    if let Some(edition) = &b.edition {
+        let n = a.push(edition.trim().to_lowercase());
+        filters.push(format!(
+            "instr('|' || lower(coalesce(json_extract(i.extra, '$.edition'), '')) || '|', '|' || {n} || '|') > 0"
+        ));
+    }
+    if let Some(series) = &b.film_series {
+        let n = a.push(series.clone());
+        filters.push(format!("json_extract(i.extra, '$.series') = {n} COLLATE NOCASE"));
+    }
+    if let Some(on) = b.on_disc {
+        filters.push(held(|of| {
+            let disc = title_disc(of);
+            match on {
+                OnDisc::No => format!("{disc} = ''"),
+                OnDisc::Any => format!("{disc} != ''"),
+                OnDisc::Dvd => format!("{disc} = 'dvd'"),
+                OnDisc::Bluray => format!("{disc} = 'bluray'"),
+            }
+        }));
+    }
+    if let Some(service) = &b.service {
+        if crate::describe::listings::listings_on(c) {
+            let n = a.push(service.clone());
+            filters.push(format!("i.id IN (SELECT l.item_id FROM item_listings l WHERE l.service = {n})"));
+        } else {
+            filters.push("0".into());
+        }
+    }
+    if let Some(person) = b.person {
+        let n = a.push(person);
+        filters.push(format!(
+            "(i.id IN (SELECT cr.item_id FROM credits cr WHERE cr.person_id = {n}) OR EXISTS (SELECT 1 FROM credits cr \
+               JOIN items e ON e.id = cr.item_id JOIN items s ON s.id = e.parent_id \
+             WHERE cr.person_id = {n} AND s.parent_id = i.id AND e.kind = 'episode' AND e.missing = 0 AND e.hidden = 0))"
+        ));
     }
     if let Some(artist) = &b.artist {
         let n = a.push(artist.clone());
@@ -375,6 +499,21 @@ fn order_of(b: &Browse, a: &mut Vec<Value>) -> String {
         BrowseSort::Number => ("coalesce(i.disc_number, 0) * 100000 + coalesce(i.number, 0)", false),
         BrowseSort::Artist => ("lower(coalesce(i.album_artist, i.artist, ''))", false),
         BrowseSort::Series => ("lower(coalesce(i.album, '')) || printf('%08d', coalesce(i.number, 0))", false),
+        BrowseSort::Quality => {
+            let pixels = |of: &str| {
+                format!(
+                    "coalesce(json_extract({of}.extra, '$.width'), 0) * coalesce(json_extract({of}.extra, '$.height'), 0)"
+                )
+            };
+            let dir = if b.descending { "ASC" } else { "DESC" };
+            return format!(
+                "CASE WHEN i.kind = 'show' THEN (SELECT coalesce(max({}), 0) FROM items e JOIN items s ON s.id = e.parent_id \
+                   WHERE s.parent_id = i.id AND e.kind = 'episode' AND e.missing = 0 AND e.hidden = 0) \
+                 ELSE {} END {dir}, i.sort_title, i.id",
+                pixels("e"),
+                pixels("i")
+            );
+        }
         BrowseSort::Shuffle => {
             a.push(Value::Integer(b.seed.rem_euclid(1 << 31)));
             return format!("((i.id + ?{}) * 2654435761) % 4294967296, i.id", a.len());
@@ -400,72 +539,6 @@ fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
         .query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), items::item)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Found { items: found, total: usize::try_from(total).unwrap_or(0) })
-}
-
-/// The values a column holds in a library's visible titles, most titles first.
-fn popular(c: &Connection, viewer: &Viewer, library: i64, values: &str, limit: usize) -> Result<Vec<String>, Error> {
-    let (limits_sql, mut args) = items::limits(viewer);
-    args.push(Value::Integer(library));
-    let n = args.len();
-    let sql = format!(
-        "SELECT v.value FROM {FROM}, json_each({values}) v WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) \
-         AND i.library_id = ?{n} AND i.parent_id IS NULL AND v.value != '' GROUP BY v.value COLLATE NOCASE \
-         ORDER BY count(*) DESC, v.value LIMIT {limit}"
-    );
-    Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
-}
-
-fn facets(c: &Connection, viewer: &Viewer, library: i64) -> Result<Facets, Error> {
-    if !viewer.limits.allows_library(library) {
-        return Err(Error::NotFound);
-    }
-    let (limits_sql, mut args) = items::limits(viewer);
-    args.push(Value::Integer(library));
-    let n = args.len();
-    let base = format!(
-        "FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.library_id = ?{n} AND i.parent_id IS NULL"
-    );
-    let years: Vec<i64> = c
-        .prepare(&format!("SELECT DISTINCT i.year {base} AND i.year > 0 ORDER BY i.year DESC LIMIT 200"))?
-        .query_map(params_from_iter(&args), |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    let mut decades: Vec<i64> = years.iter().map(|y| y / 10 * 10).collect();
-    decades.dedup();
-    let contents: Vec<String> = c
-        .prepare(&format!(
-            "SELECT i.content_rating {base} AND coalesce(i.content_rating, '') != '' GROUP BY i.content_rating \
-             ORDER BY count(*) DESC, i.content_rating LIMIT 30"
-        ))?
-        .query_map(params_from_iter(&args), |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    let sizes: HashSet<String> = c
-        .prepare(&format!("SELECT DISTINCT {SIZE} {base}"))?
-        .query_map(params_from_iter(&args), |r| r.get::<_, Option<String>>(0))?
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
-        .flatten()
-        .collect();
-    let networks: Vec<String> = c
-        .prepare(&format!(
-            "SELECT json_extract(i.extra, '$.network') {base} AND coalesce(json_extract(i.extra, '$.network'), '') != '' \
-             GROUP BY json_extract(i.extra, '$.network') COLLATE NOCASE ORDER BY count(*) DESC LIMIT 60"
-        ))?
-        .query_map(params_from_iter(&args), |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    Ok(Facets {
-        genres: popular(c, viewer, library, "i.genres", 60)?,
-        decades,
-        years,
-        contents,
-        resolutions: ["4k", "1080p", "720p", "sd"]
-            .into_iter()
-            .filter(|s| sizes.contains(*s))
-            .map(str::to_owned)
-            .collect(),
-        studios: popular(c, viewer, library, "i.studios", 60)?,
-        networks,
-        tags: popular(c, viewer, library, "i.tags", 60)?,
-    })
 }
 
 /// How many episodes each show, season or album holds and how many of those the viewer hasn't finished.
@@ -537,6 +610,35 @@ fn credits(c: &Connection, viewer: &Viewer, item: i64) -> Result<Vec<Credit>, Er
                 job: r.get(4)?,
                 character: r.get(5)?,
                 photo: r.get(6)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+/// The guest stars of a season, those in the most episodes first.
+fn season_guests(c: &Connection, viewer: &Viewer, show: i64, season: i64) -> Result<Vec<Credit>, Error> {
+    let show = items::get(c, viewer, show)?;
+    let (limits_sql, mut args) = items::limits(viewer);
+    args.push(Value::Integer(show.id));
+    args.push(Value::Integer(season));
+    let (s, n) = (args.len() - 1, args.len());
+    let sql = format!(
+        "SELECT ps.id, ps.name, min(cr.character), coalesce(ps.photo, '') != '' FROM {FROM}
+           JOIN credits cr ON cr.item_id = i.id JOIN people ps ON ps.id = cr.person_id
+         WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.kind = 'episode' AND g.id = ?{s}
+           AND coalesce(p.number, 0) = ?{n} AND cr.role = 'guest'
+         GROUP BY ps.id ORDER BY count(DISTINCT i.id) DESC, min(cr.position), ps.name"
+    );
+    Ok(c.prepare(&sql)?
+        .query_map(params_from_iter(&args), |r| {
+            Ok(Credit {
+                person: r.get(0)?,
+                name: r.get(1)?,
+                role: "guest".into(),
+                department: String::new(),
+                job: String::new(),
+                character: r.get(2)?,
+                photo: r.get(3)?,
             })
         })?
         .collect::<Result<_, _>>()?)
@@ -691,25 +793,6 @@ impl Library {
         self.db.read(move |c| browse(c, &viewer, &query)).await
     }
 
-    /// The choices of each filter in a library, from the titles the viewer may see.
-    pub async fn facets(&self, viewer: &Viewer, library: i64) -> Result<Facets, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| facets(c, &viewer, library)).await
-    }
-
-    /// The genres of a library, most titles first.
-    pub async fn genres(&self, viewer: &Viewer, library: i64) -> Result<Vec<String>, Error> {
-        let viewer = viewer.clone();
-        self.db
-            .read(move |c| {
-                if !viewer.limits.allows_library(library) {
-                    return Err(Error::NotFound);
-                }
-                popular(c, &viewer, library, "i.genres", 200)
-            })
-            .await
-    }
-
     /// A show's seasons, with how many episodes each holds and how many the viewer hasn't finished.
     pub async fn seasons(&self, viewer: &Viewer, show: i64) -> Result<Vec<SeasonRow>, Error> {
         let viewer = viewer.clone();
@@ -781,6 +864,20 @@ impl Library {
     pub async fn credits(&self, viewer: &Viewer, item: i64) -> Result<Vec<Credit>, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| credits(c, &viewer, item)).await
+    }
+
+    /// The people in a show with the guest stars of one season: those in most of its episodes first.
+    pub async fn season_credits(&self, viewer: &Viewer, show: i64, season: i64) -> Result<Vec<Credit>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let mut all = credits(c, &viewer, show)?;
+                all.retain(|k| k.role != "guest");
+                let crew = all.iter().position(|k| k.role == "crew").unwrap_or(all.len());
+                all.splice(crew..crew, season_guests(c, &viewer, show, season)?);
+                Ok(all)
+            })
+            .await
     }
 
     /// A person, when they are in something the viewer may see.

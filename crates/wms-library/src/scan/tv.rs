@@ -146,7 +146,7 @@ fn build(r: &Runner, u: &Unit, infos: &[Option<MediaInfo>], disc: Option<DiscKin
             .map(|p| vec![Pic { role: "thumbnail", source: "beside", location: p.to_string_lossy().into_owned() }])
             .unwrap_or_default(),
     );
-    Job { ancestors, draft: d, attach: None }
+    Job { ancestors, draft: d, attach: None, made: None }
 }
 
 /// One folder of a show.

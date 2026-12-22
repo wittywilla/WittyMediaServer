@@ -218,6 +218,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("convert_memo", LIBRARY),
     ("convert_manager", LIBRARY),
     ("creators", LIBRARY),
+    ("library_categories", LIBRARY),
     ("creator_items", LIBRARY),
     // What each account watched and looked for.
     ("progress", HISTORY),
@@ -266,6 +267,7 @@ pub const NEVER_TABLES: &[&str] = &[
     "tasks",
     "task_began",
     "convert_runs",
+    "convert_files",
     "migrations",
     "sqlite_sequence",
     "queues",

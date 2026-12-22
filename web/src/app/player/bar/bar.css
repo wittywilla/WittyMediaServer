@@ -193,5 +193,8 @@
 .pbi-head { margin: 0; padding-inline: var(--sp-2); font-size: var(--text-sm); font-weight: 600; color: var(--fg-2); }
 .pbi-reasons { margin: 0; padding-inline: calc(var(--sp-2) + 1.1rem) var(--sp-2); font-size: var(--text-sm); }
 .pbi-close { justify-content: center; }
+/* The player's own settings (Advanced, Viewing settings, Bookmarks) in the same panel: the sheet's rows, the panel's inset. */
+.pbi-set .ap-set, .pbi-set .ap-choice { padding-inline: var(--sp-2); }
+.pbi-set .ap-none { padding-inline: var(--sp-2); }
 .pb-sub-how { padding: 0 var(--sp-1); border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 0.2em; }
 .pb-sub-how:hover { background: color-mix(in srgb, currentColor 16%, transparent); }

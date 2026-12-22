@@ -47,6 +47,7 @@ import { barKey, stepSpeed, type BarKey } from './bar/keys'
 import { TilePicker } from './bar/TilePicker'
 import { useBuffered } from './bar/useBuffered'
 import { SimpleChrome } from './bar/SimpleChrome'
+import { InfoPanel } from './bar/PlayInfo'
 import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
 import { VideoRemote } from './bar/VideoRemote'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
@@ -141,6 +142,13 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
   const opener = useRef<HTMLElement | null>(null)
   const openSheet = (tab: Tab) => { opener.current = document.activeElement as HTMLElement | null; setSheet(tab) }
+  // On a computer the same choices sit in the bar's panel, which dims nothing: closed by a key, the focus goes back
+  // to the button that led there ("…", or Quality for its Advanced).
+  const closePanel = (refocus: boolean) => {
+    const from = sheet === 'quality' ? 'quality' : 'more'
+    setSheet(null)
+    if (refocus) requestAnimationFrame(() => (root.current?.querySelector<HTMLElement>(`.pb [data-menu="${from}"]`) ?? root.current?.querySelector<HTMLElement>('.pb [data-menu="more"]') ?? root.current)?.focus({ preventScroll: true }))
+  }
   const closeSheet = () => {
     setSheet(null)
     requestAnimationFrame(() => { const to = opener.current?.isConnected ? opener.current : root.current; to?.focus({ preventScroll: true }) })
@@ -324,10 +332,12 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   }, [shownSub, playback])
 
   const v = () => video.current
+  // The place a party's room sent this device to, while the server is still being asked for the title from there.
+  const sentTo = useRef<number | null>(null)
   // Kept with the room while this playback plays.
   useEffect(() => {
     const m = video.current
-    if (m && playback && joined.current) return joined.current.follow(m, playback)
+    if (m && playback && joined.current) return joined.current.follow(m, playback, { place: () => sentTo.current ?? placeOf(m), length: () => lengthOf(m), seek: seekHere })
   }, [playback])
   // A press that lets this browser sound, in a party: started within the press, and held again if the room is.
   const join = () => { joined.current?.join(); void video.current?.play().then(() => { if (joined.current?.paused) video.current?.pause() }, () => {}) }
@@ -345,10 +355,18 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     if (!m) return
     const at = Math.max(0, Math.min(lengthOf(m) || Infinity, to))
     if (joined.current) { joined.current.send({ type: 'seek', positionSec: at }); return }
+    seekHere(at)
+  }
+  // This device alone to a place of the title: what a party's room asks of it, and what a seek here comes to.
+  const seekHere = (at: number) => {
+    const m = v()
+    if (!m) return
     if (loadedAt(at)) { m.currentTime = at - base.current; return }
     // Beyond what the server has made so far: it is asked for the title from there, as for another track or quality.
     setTime((was) => ({ ...was, now: at, waiting: true }))
-    void start(Math.round(at * 1000), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack })
+    // Until the answer comes the old stream still plays: the room is told the place asked for, so it asks only once.
+    sentTo.current = at
+    void start(Math.round(at * 1000), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }).finally(() => { sentTo.current = null })
   }
   // Whether the element itself can go to a place: always for a whole file or a list that has ended; on a growing list
   // only within what is listed so far.
@@ -610,6 +628,18 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     watch?.observe(m)
     return () => { m.removeEventListener('loadedmetadata', measure); watch?.disconnect() }
   }, [wants3d, playback])
+  // What the settings sheet holds; on a computer one tab of it at a time, in the bar's panel.
+  const sheetLists: Record<Exclude<Tab, 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]> = { audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }
+  const sheetExtras = extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, run: () => runControl(c) }))
+  const sheetMarks = itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video')
+    ? <TimedBookmarks key={itemId} item={itemId} here={() => ({ seconds: Math.floor(here() / 1000) })} go={(p) => { if (detailed) closePanel(true); else closeSheet(); seekPlace(p.seconds) }} /> : undefined
+  const panelList = sheet && sheet !== 'view' && sheet !== 'marks' && sheet !== 'more' ? sheetLists[sheet] : undefined
+  const panel = sheet && detailed && !view.docked ? (
+    <InfoPanel key={sheet} label={sheet === 'view' ? t('Viewing settings') : sheet === 'marks' ? t('Bookmarks') : sheet === 'more' ? t('More') : t(TABS.find(([k]) => k === sheet)![1])} className="pbi-set" onClose={closePanel}>
+      <SheetBody tab={sheet} list={panelList?.[0] ?? []} pick={panelList?.[1] ?? (() => {})} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
+        streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined} marks={sheetMarks} extras={sheetExtras} busy={modules.busy} />
+    </InfoPanel>
+  ) : undefined
   return (
     <>
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
@@ -640,6 +670,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         detailed ? (
         <VideoChrome ref={chrome} shown={shown} title={title} sub={[item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)}
           onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
+          panel={panel}
           topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
           onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
           now={time.now} duration={time.duration} buffered={buffered} marks={marks} seekBar={view_.seekBar} chapterMarks={view_.chapterMarks}
@@ -751,14 +782,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         ? <TilePicker heading={t('Audio & language')} tiles={audio.map((a) => ({ id: a.id, title: a.label, active: a.on }))} onPick={chooseAudio} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />
         : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}
       {party?.aside}
-      {lyrics && itemId && !view.docked && <Suspense fallback={null}><LyricsPanel http={http} itemId={itemId} video={video} isVideo={!sound} close={closeLyrics} /></Suspense>}
-      {sheet && !view.docked && (
+      {lyrics && itemId && !view.docked && <Suspense fallback={null}><LyricsPanel http={http} itemId={itemId} video={video} place={() => { const m = v(); return m ? placeOf(m) : 0 }} seek={seekPlace} isVideo={!sound} close={closeLyrics} /></Suspense>}
+      {sheet && !detailed && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
           streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined}
-          marks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video')
-            ? <TimedBookmarks key={itemId} item={itemId} here={() => ({ seconds: Math.floor(here() / 1000) })} go={(p) => { closeSheet(); seekPlace(p.seconds) }} /> : undefined}
-          extras={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, run: () => runControl(c) }))} busy={modules.busy}
-          lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }} />
+          marks={sheetMarks} extras={sheetExtras} busy={modules.busy} lists={sheetLists} />
       )}
     </div>
     {/* Outside the player's element, so its keys don't steer the video. */}
@@ -807,6 +835,21 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
             <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{label}</button>
           ))}
         </div>
+        <SheetBody tab={tab} list={list} pick={pick} view={view} changeView={changeView} scope={scope} setScope={setScope} streaming={streaming} marks={marks} extras={extras} busy={busy} />
+      </div>
+    </>
+  )
+}
+
+type Body = {
+  tab: Tab; list: Choice[]; pick: (id: number) => void; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
+  scope: Scope; setScope?: (s: Scope) => void; streaming?: { value: DeviceStreaming; set: (v: DeviceStreaming) => void }
+  marks?: ReactNode; extras: { key: string; label: string; run: () => void }[]; busy: boolean
+}
+// What one tab holds: in the sheet (phone, TV), or alone in the bar's panel on a computer.
+function SheetBody({ tab, list, pick, view, changeView, scope, setScope, streaming, marks, extras, busy }: Body) {
+  return (
+    <>
         {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : tab === 'marks' ? marks : tab === 'more' ? <div className="ap-list" role="menu" aria-label={t('More')}>
           {extras.map((x) => <button key={x.key} type="button" role="menuitem" className="ap-choice" disabled={busy} onClick={x.run}><span><bdi>{x.label}</bdi></span></button>)}
         </div> : <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
@@ -822,7 +865,6 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
               <option value="auto">{t('Follow the server')}</option><option value="standard">{t('Standard')}</option><option value="robust">{t('Robust')}</option>
             </select></label>
         )}
-      </div>
     </>
   )
 }

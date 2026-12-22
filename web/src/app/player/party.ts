@@ -5,6 +5,10 @@
 import type { ReactNode } from 'react'
 import type { Playback, SyncCommand } from '../api/client.generated'
 
+/** The title's own clock: its place and length in seconds, whatever the element's clock says (a stream begun partway
+ * starts its element at nought), and a move to a place of it on this device alone. */
+export type TitleClock = { place: () => number; length: () => number; seek: (place: number) => void }
+
 export type PartyLink = {
   /** Where the room is now, in seconds. */
   at: () => number
@@ -18,7 +22,7 @@ export type PartyLink = {
   /** A command for everyone; refused with a word when this member may not. */
   send: (command: Omit<SyncCommand, 'member'>) => void
   /** Keeps the element with the room while this playback plays. Gives back how to stop. */
-  follow: (video: HTMLVideoElement, playback: Playback) => () => void
+  follow: (video: HTMLVideoElement, playback: Playback, clock?: TitleClock) => () => void
   /** Who the room waits for, in words; "" when nobody. */
   waiting: string
   /** Buttons of the party for the player's top bar, and its panel beside the picture (null while shut). */

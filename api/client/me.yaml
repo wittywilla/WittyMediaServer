@@ -179,7 +179,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 64, description: Someone who manages this profile. }
         password: { type: string, format: password, minLength: 1, maxLength: 256 }
         code: { type: string, maxLength: 32, description: 'Their two-factor code, when they have two-factor sign-in.' }
-    StreamingMode:
+    StreamingChoiceMode:
       type: string
       description: 'auto: the server decides. original: no change of your own. limits: the limits given.'
       enum: [auto, original, limits]
@@ -188,7 +188,7 @@ components:
       additionalProperties: false
       required: [mode]
       properties:
-        mode: { $ref: '#/components/schemas/StreamingMode' }
+        mode: { $ref: '#/components/schemas/StreamingChoiceMode' }
         maxHeight: { type: integer, format: int32, minimum: 144, maximum: 4320, description: The most lines of picture. }
         maxKbps: { type: integer, format: int32, minimum: 200, maximum: 400000, description: 'Picture and sound together, kbit/s.' }
         videoCodec: { $ref: '#/components/schemas/StreamingCodec' }

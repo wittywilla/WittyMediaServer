@@ -12,6 +12,9 @@
 //!
 //! Page ids: `admin/settings` (an index of every screen), `admin/settings/<section>`, `admin/backup`, `admin/logs`,
 //! `admin/health`, `admin/update`, `admin/connect` and `admin/notifications`.
+//!
+//! The same crate makes the pages for everyone else, about themselves and the profiles they look after ([`PeoplePages`]
+//! and [`People`]): `you/account`, `you/devices`, `you/notifications`, `profiles/all` and `profiles/<id>`.
 
 mod backend;
 mod backup;
@@ -21,8 +24,11 @@ mod health;
 mod logs;
 mod notifications;
 mod parts;
+mod people;
+mod profiles;
 mod settings;
 mod update;
+mod you;
 
 use std::sync::Arc;
 
@@ -32,6 +38,7 @@ use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 
 pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
+pub use people::People;
 
 use parts::{document, form, heading, item, list, notice, password, sign_in_code, text, with_control};
 
@@ -60,6 +67,40 @@ impl Admin {
     /// The screens, over what the server's areas say.
     pub fn new(backend: Arc<dyn Backend>) -> Arc<Admin> {
         Arc::new(Admin { backend })
+    }
+}
+
+/// The pages about the person asking (`you/`) or the profiles they look after (`profiles/`).
+pub struct PeoplePages {
+    backend: Arc<dyn Backend>,
+    prefix: &'static str,
+}
+
+impl PeoplePages {
+    /// The "you" pages.
+    pub fn you(backend: Arc<dyn Backend>) -> Arc<PeoplePages> {
+        Arc::new(PeoplePages { backend, prefix: "you/" })
+    }
+
+    /// The profiles pages.
+    pub fn profiles(backend: Arc<dyn Backend>) -> Arc<PeoplePages> {
+        Arc::new(PeoplePages { backend, prefix: "profiles/" })
+    }
+}
+
+impl Pages for PeoplePages {
+    fn prefix(&self) -> &str {
+        self.prefix
+    }
+
+    fn page<'a>(&'a self, ask: &'a Ask, id: &'a str) -> BoxFuture<'a, Result<Option<Page>, Error>> {
+        Box::pin(async move {
+            let backend = self.backend.as_ref();
+            Ok(match self.prefix {
+                "you/" => you::page(backend, ask, id).await,
+                _ => profiles::page(backend, ask, id).await,
+            })
+        })
     }
 }
 

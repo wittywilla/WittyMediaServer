@@ -26,14 +26,16 @@ const fn cmd(op: &'static str, label: &'static str, description: &'static str) -
     Command { op, label, description }
 }
 
-/// Every command the admin screens offer. Each runs only for an administrator, and only from a page that offered it.
+/// Every command the server's own screens offer, each only from a page that offered it: `admin.*` only for an
+/// administrator, `you.*` only about the person asking, and `profiles.*` only about a profile they look after. The SDK
+/// catalogue's built-in commands (`settings.save`, `sessions.endOthers`, `setup.skip`, `setup.done`) are run by name
+/// and never declared here again.
 pub const COMMANDS: &[Command] = &[
     cmd(
         "admin.confirm",
         "Confirm it's you",
         "Confirms the session with the password, and the sign-in code when there is one.",
     ),
-    cmd("admin.settings.save", "Save settings", "Saves the settings a form shows. The item names the section."),
     cmd("admin.settings.clearPin", "Take the parents' PIN away", "Removes the parents' PIN."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
     cmd("admin.backup.cancel", "Stop", "Stops the backup, check or restore that is running."),
@@ -116,6 +118,58 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.notifications.read", "Mark them all read", "Marks this administrator's notifications as read."),
     cmd("admin.notifications.clear", "Clear them", "Removes this administrator's notifications."),
     cmd("admin.notifications.remove", "Remove one", "Removes one notification (params.id)."),
+    cmd("admin.legal.save", "Save your notice", "Saves the owner's own notice and contact, shown on the Legal page."),
+    cmd(
+        "you.confirm",
+        "Confirm it's you",
+        "Confirms the session with the password, and the sign-in code when there is one.",
+    ),
+    cmd("you.names", "Save name and picture", "Saves the person's own names (adults) and picture."),
+    cmd("you.corner", "Choose the corner", "Chooses whether the corner shows the username or the profile name."),
+    cmd("you.password", "Change password", "Changes the person's own password; other devices are signed out."),
+    cmd("you.twoFactor.start", "Set up two-step sign-in", "Makes a new secret for an authenticator app and shows it."),
+    cmd("you.twoFactor.on", "Turn on two-step sign-in", "Turns two-step sign-in on with a code from the app."),
+    cmd("you.twoFactor.off", "Turn off two-step sign-in", "Turns two-step sign-in off."),
+    cmd(
+        "you.away.invite",
+        "Connect a device",
+        "Makes an invitation for one device, as the person or a profile they look after.",
+    ),
+    cmd("you.away.remove", "Remove a device", "Takes one of the person's devices off the list (params.id)."),
+    cmd("you.pair.check", "Check a TV's code", "Says which device shows a code (params.code)."),
+    cmd("you.pair.answer", "Sign in a TV", "Signs in, or refuses, the device that shows a code."),
+    cmd(
+        "you.notifications.open",
+        "Open a notification",
+        "Marks one notification read and opens what it is about (params.id).",
+    ),
+    cmd("you.notifications.read", "Mark all read", "Marks the person's notifications as read."),
+    cmd("you.notifications.clear", "Clear all", "Removes the person's notifications."),
+    cmd("you.notifications.remove", "Clear one", "Removes one notification (params.id)."),
+    cmd(
+        "you.notifications.choices",
+        "Save what you're told about",
+        "Saves which kinds of notification the person gets.",
+    ),
+    cmd("profiles.add", "Add a profile", "Adds a profile of a kind the person looks after."),
+    cmd("profiles.names", "Save name and picture", "Saves a profile's names and picture (item: the profile)."),
+    cmd("profiles.password", "Save a password", "Gives a profile a new password or PIN (item: the profile)."),
+    cmd("profiles.removePassword", "Remove the password", "Lets a Kids or Guest profile sign in with a tap at home."),
+    cmd(
+        "profiles.see",
+        "Save what they see",
+        "Saves a profile's ages, libraries, genres and tags (item: the profile).",
+    ),
+    cmd("profiles.do", "Save what they can do", "Saves what a profile may do (item: the profile)."),
+    cmd("profiles.time", "Save screen time", "Saves a profile's daily allowance and hours (item: the profile)."),
+    cmd("profiles.extra", "Give more time", "Gives a profile more time today (params.account, params.minutes)."),
+    cmd("profiles.remove", "Remove a profile", "Removes a profile and its watch history (params.account)."),
+    cmd(
+        "profiles.house",
+        "Save for the household",
+        "Saves the parents' PIN, the ratings country and who manages Kids profiles.",
+    ),
+    cmd("profiles.clearPin", "Remove the parents' PIN", "Removes the parents' PIN."),
 ];
 
 /// The page the backup upload is on.
@@ -151,6 +205,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.healthDrives", "The server's drives", &[]),
     ("server.healthSystem", "The computer the server runs on", &[]),
     ("server.healthEncoders", "Hardware encoders", &[]),
+    ("server.healthOwner", "The owner's own notice", &[]),
     ("server.updateStatus", "Where updates stand", &[]),
     ("server.updateSettings", "How updates are looked for", &[]),
     ("server.remoteStatus", "How remote access stands", &[]),
@@ -166,10 +221,42 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.notifyChannels", "Where notifications go", &[]),
     ("server.notifyChoices", "What an administrator hears about", &[]),
     ("server.notifyRecent", "An administrator's notifications", &[]),
+    ("server.youConfirm", "The password to confirm", &[]),
+    ("server.youNames", "Your name and picture", &[]),
+    ("server.youCorner", "What the corner shows", &[]),
+    ("server.youToday", "Your screen time today", &[]),
+    ("server.youPassword", "A new password", &[]),
+    ("server.youCode", "A code from an authenticator app", &[]),
+    ("server.youDevices", "Where you are signed in", &[]),
+    ("server.youAway", "Your devices away from home", &[]),
+    ("server.youInvite", "Who a device signs in as", &[]),
+    ("server.youPairCode", "A TV's code", &[]),
+    ("server.youPair", "Signing in a TV", &[]),
+    ("server.youNotes", "Your notifications", &[]),
+    ("server.youChoices", "What you're told about", &[]),
+    ("server.profileList", "The profiles you look after", &[]),
+    ("server.profileNew", "A new profile", &[]),
+    ("server.profileHouse", "The household's parental settings", &[]),
+    ("server.profileName", "A profile's name and picture", &["account"]),
+    ("server.profilePassword", "A profile's new password", &["account"]),
+    ("server.profileSee", "What a profile sees", &["account"]),
+    ("server.profileDo", "What a profile can do", &["account"]),
+    ("server.profileTime", "A profile's screen time", &["account"]),
+    ("server.profileToday", "A profile's screen time today", &["account"]),
 ];
 
-/// The source types, for the registry that answers them.
-pub(crate) static SOURCE_TYPES: LazyLock<Vec<&'static str>> = LazyLock::new(|| SOURCES.iter().map(|s| s.0).collect());
+/// Whether a source is one of the pages about people (`you` and `profiles`), which answer for everyone.
+fn for_people(kind: &str) -> bool {
+    kind.starts_with("server.you") || kind.starts_with("server.profile")
+}
+
+/// The administrator's source types, for the registry that answers them.
+pub(crate) static SOURCE_TYPES: LazyLock<Vec<&'static str>> =
+    LazyLock::new(|| SOURCES.iter().map(|s| s.0).filter(|k| !for_people(k)).collect());
+
+/// The people pages' source types.
+pub(crate) static PEOPLE_SOURCE_TYPES: LazyLock<Vec<&'static str>> =
+    LazyLock::new(|| SOURCES.iter().map(|s| s.0).filter(|k| for_people(k)).collect());
 
 /// The screens' data sources and commands, as a module's screens file would declare them, under the server's own name.
 /// Register it with the screens so that pages may name them and the commands are known.
@@ -181,7 +268,7 @@ pub fn declaration() -> ModuleUi {
             label: (*label).into(),
             yields: vec!["view".into()],
             card_style: "tile".into(),
-            description: format!("{label}, for an administrator's screens"),
+            description: format!("{label}, for the server's own screens"),
             params: params
                 .iter()
                 .map(|name| PropSpec {
@@ -213,7 +300,8 @@ mod tests {
     #[test]
     fn commands_are_bare_and_named_for_their_area() {
         for c in COMMANDS {
-            assert!(c.op.starts_with("admin.") && !c.op.contains(':'), "{}", c.op);
+            let area = ["admin.", "you.", "profiles."].iter().any(|a| c.op.starts_with(a));
+            assert!(area && !c.op.contains(':'), "{}", c.op);
             assert!(witty_screens::catalogue::command(c.op).is_none(), "{} is the catalogue's", c.op);
         }
         for (kind, _, _) in SOURCES {

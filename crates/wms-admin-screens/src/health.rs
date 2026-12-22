@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Health and the system: whether the server and its drives are well, what it runs on and what it is doing now.
+//! Health and the system: whether the server and its drives are well, what it runs on and what it is doing now. Its
+//! other tabs are the Legal page and the short legal notices the apps show beside content.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
 
 use serde_json::json;
-use witty_client_api::types::{BackupView, CrashList, LogSummary, MetricsNow, RemoteView, SystemFacts, UpdateStatus};
+use witty_client_api::types::{
+    BackupView, CrashList, LogSummary, MetricsNow, RemoteView, Settings, SystemFacts, UpdateStatus,
+};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
@@ -78,7 +85,213 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         json!({}),
         "No hardware encoders were found.",
     ));
-    document(ID, TITLE, "chart", s)
+    let parts = vec![
+        ("health", "Health", s),
+        ("legal", "Legal", legal(backend, ask).await),
+        ("notices", "Notices", notices(backend, ask).await),
+    ];
+    document(ID, TITLE, "chart", vec![tabs("parts", parts)])
+}
+
+/// One heading of the Legal page.
+#[derive(Deserialize)]
+struct LegalSection {
+    id: String,
+    title: String,
+    body: Vec<String>,
+}
+
+/// One outside service on the privacy list.
+#[derive(Deserialize)]
+struct Service {
+    name: String,
+    gets: String,
+    when: String,
+    control: String,
+}
+
+/// The Legal page.
+#[derive(Deserialize)]
+struct Legal {
+    updated: String,
+    sections: Vec<LegalSection>,
+    services: Vec<Service>,
+}
+
+/// One short notice.
+#[derive(Deserialize)]
+struct Notice {
+    text: String,
+    section: String,
+}
+
+/// The short notices.
+#[derive(Deserialize)]
+struct Notices {
+    ack: String,
+    notices: BTreeMap<String, Notice>,
+}
+
+/// A paragraph of the Legal page as markdown: what the project's owner still has to fill in is said so.
+fn paragraph(p: &str) -> String {
+    p.replace("[[FILL IN:", "[To be filled in:").replace("]]", "]")
+}
+
+/// The Legal page: terms, who is responsible for what, what leaves this server, and the notices the law or a licence
+/// asks for.
+async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
+    let l: Legal = match get(backend, &ask.viewer, Read::Legal).await {
+        Ok(l) => l,
+        Err(fault) => return vec![notice("legal-failed", "warning", "The Legal page can't be shown", fault.words())],
+    };
+    let mut s = owner_card(backend, ask, "legal-owner").await;
+    s.push(text(
+        "legal-about",
+        "body",
+        "Terms of use, who's responsible for what, what leaves this server, and the notices the law or a licence asks for.",
+    ));
+    for section in &l.sections {
+        s.push(heading(&format!("legal-{}-title", section.id), &section.title));
+        let body: Vec<String> = section.body.iter().map(|p| paragraph(p)).collect();
+        for (i, part) in pieces(&body).iter().enumerate() {
+            let id = if i == 0 { format!("legal-{}", section.id) } else { format!("legal-{}-{}", section.id, i + 1) };
+            s.push(markdown(&id, part));
+        }
+        if section.id == "privacy" && !l.services.is_empty() {
+            let rows: Vec<String> = l
+                .services
+                .iter()
+                .map(|v| format!("- **{}**: receives {}. When: {}. {}", v.name, v.gets, v.when, v.control))
+                .collect();
+            s.push(heading("legal-services-title", "Outside services and what each one receives"));
+            s.push(markdown("legal-services", &rows.join("\n")));
+        }
+    }
+    s.push(text(
+        "legal-updated",
+        "caption",
+        &format!("Last changed {}. This page is plain-language information, not legal advice.", l.updated),
+    ));
+    s
+}
+
+/// The short notices the apps show beside content, each with the part of the Legal page it points to, and what an
+/// administrator agrees to when the server is set up.
+async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
+    let n: Notices = match get(backend, &ask.viewer, Read::Notices).await {
+        Ok(n) => n,
+        Err(fault) => return vec![notice("notices-failed", "warning", "The notices can't be shown", fault.words())],
+    };
+    let mut s = owner_card(backend, ask, "notices-owner").await;
+    s.extend([
+        text(
+            "owner-about",
+            "body",
+            "Only you see this form. What you write appears at the top of the Legal page for everyone, including people who aren't signed in, so don't write anything you want kept private. It's shown as plain text.",
+        ),
+        form(
+            "owner",
+            "Your notice for people using this server",
+            "admin.legal.save",
+            "",
+            "Save",
+            vec![list("owner-rows", "", "server.healthOwner", json!({}), "")],
+        ),
+    ]);
+    s.extend(vec![
+        text(
+            "notices-about",
+            "body",
+            "These short notes are shown beside what they are about, in every app. Each points to a part of the Legal page.",
+        ),
+        heading("notices-ack-title", "What you agreed to when the server was set up"),
+        text("notices-ack", "body", &n.ack),
+    ]);
+    for (kind, note) in &n.notices {
+        s.push(notice(&format!("notice-{kind}"), "info", &format!("Beside {}", words_of(kind)), &note.text));
+        s.push(text(
+            &format!("notice-{kind}-see"),
+            "caption",
+            &format!("More under \"{}\" on the Legal tab.", note.section),
+        ));
+    }
+    s
+}
+
+/// The most characters of one Text section.
+const MOST_TEXT: usize = 4000;
+
+/// Paragraphs joined into as few texts as fit one Text section each; a paragraph longer than that is cut between words.
+fn pieces(paragraphs: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut now = String::new();
+    for p in paragraphs {
+        for part in cut(p) {
+            if !now.is_empty() && now.chars().count() + 2 + part.chars().count() > MOST_TEXT {
+                out.push(std::mem::take(&mut now));
+            }
+            if !now.is_empty() {
+                now.push_str("\n\n");
+            }
+            now.push_str(&part);
+        }
+    }
+    if !now.is_empty() {
+        out.push(now);
+    }
+    out
+}
+
+/// A paragraph in parts of at most [`MOST_TEXT`] characters, cut between words.
+fn cut(p: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut now = String::new();
+    for word in p.split(' ') {
+        if !now.is_empty() && now.chars().count() + 1 + word.chars().count() > MOST_TEXT {
+            out.push(std::mem::take(&mut now));
+        }
+        if !now.is_empty() {
+            now.push(' ');
+        }
+        now.push_str(word);
+    }
+    out.push(now);
+    out
+}
+
+/// What whoever runs this server wrote for everyone, when they wrote something.
+async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_screens::Section> {
+    let Ok(s) = get::<Settings>(backend, &ask.viewer, Read::Settings).await else { return Vec::new() };
+    if s.owner_notice.is_empty() && s.owner_contact.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![heading(&format!("{id}-title"), "From this server's owner")];
+    if !s.owner_notice.is_empty() {
+        out.push(text(id, "body", &s.owner_notice));
+    }
+    if !s.owner_contact.is_empty() {
+        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", s.owner_contact)));
+    }
+    out.push(text(
+        &format!("{id}-who"),
+        "caption",
+        "Written by whoever runs this server, not by the WittyMediaServer project.",
+    ));
+    out
+}
+
+/// A notice's kind in words: `searchResults` is "search results".
+fn words_of(kind: &str) -> String {
+    let mut out = String::new();
+    for c in kind.chars() {
+        if c.is_ascii_uppercase() {
+            out.push(' ');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Every check there is, from what each area says. An area the server runs without is left out.
@@ -238,6 +451,25 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 })
                 .collect::<Vec<_>>()
                 .into()
+        }
+        "server.healthOwner" => {
+            let s: Settings = get(backend, v, Read::Settings).await?;
+            let mut contact = field("ownerContact", &s.owner_contact, "text", "");
+            contact.max_length = 300;
+            let mut words = field("ownerNotice", &s.owner_notice, "text", "");
+            (words.max_length, words.multiline) = (4000, true);
+            vec![
+                with_control(item("ownerContact", "Contact", "An address or other way to reach you. Optional."), contact),
+                with_control(
+                    item(
+                        "ownerNotice",
+                        "Your notice",
+                        "For example, house rules, who may use this server, or how to reach you about something on it. Rules that apply to you depend on where you live.",
+                    ),
+                    words,
+                ),
+            ]
+            .into()
         }
         _ => Vec::<Item>::new().into(),
     })

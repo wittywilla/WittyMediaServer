@@ -19,9 +19,10 @@ use serde_json::{Map, Value, json};
 use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
-use wms_admin_screens::{Admin, Backend, Fault, Read};
+use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, BackupApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi, SystemApi, UpdateApi,
+    AccountsApi, BackupApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi, SystemApi,
+    UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -30,17 +31,17 @@ use wms_screens::BoxFuture;
 use crate::{App, Caller};
 
 /// What a command answers when it worked and the page should be read again.
-fn done(message: &str) -> Answer {
+pub(super) fn done(message: &str) -> Answer {
     Answer::refresh().with_message(message, "success")
 }
 
 /// What a command answers to say something and leave the page as it is.
-fn said(message: &str) -> Answer {
+pub(super) fn said(message: &str) -> Answer {
     Answer::message(message, "info")
 }
 
 /// The page again, with a note in `tone`.
-fn noted(message: impl Into<String>, tone: &str) -> Answer {
+pub(super) fn noted(message: impl Into<String>, tone: &str) -> Answer {
     Answer::refresh().with_message(message, tone)
 }
 
@@ -51,7 +52,7 @@ fn on_password(p: Problem) -> Problem {
 
 /// The Answer for what someone typed that can't be kept: each wrong field's words, by the control it came from. Any
 /// other failure stays a Problem.
-fn answer_or_problem(op: &str, p: Problem) -> Result<Answer, Problem> {
+pub(super) fn answer_or_problem(op: &str, p: Problem) -> Result<Answer, Problem> {
     let typed = (400..500).contains(&p.status()) && !p.errors().is_empty();
     if !typed {
         return Err(p);
@@ -70,17 +71,21 @@ fn control_of(op: &str, pointer: &str) -> String {
         ("admin.p2p.invite", "userId") => "user",
         ("admin.p2p.invite", "twoFactorCode") => "code",
         ("admin.p2p.join", "code") => "joinCode",
+        ("you.password" | "profiles.password", "password") => "new",
+        ("you.away.invite", "userId") => "user",
+        ("you.away.invite", "twoFactorCode") => "code",
+        (_, "picture") => "shape",
         _ => name,
     };
     renamed.to_owned()
 }
 
 /// A form's values, read leniently: a switch may arrive as a flag, a number as text.
-struct Form<'a>(&'a Map<String, Value>);
+pub(super) struct Form<'a>(pub(super) &'a Map<String, Value>);
 
 impl Form<'_> {
     /// Text, when the form has the control. A number is read as its digits.
-    fn text(&self, key: &str) -> Option<String> {
+    pub(super) fn text(&self, key: &str) -> Option<String> {
         match self.0.get(key)? {
             Value::String(s) => Some(s.clone()),
             Value::Number(n) => Some(n.to_string()),
@@ -90,12 +95,12 @@ impl Form<'_> {
     }
 
     /// Text that was typed in, when there is some.
-    fn typed(&self, key: &str) -> Option<String> {
+    pub(super) fn typed(&self, key: &str) -> Option<String> {
         self.text(key).filter(|s| !s.trim().is_empty())
     }
 
     /// A switch, when the form has it.
-    fn flag(&self, key: &str) -> Option<bool> {
+    pub(super) fn flag(&self, key: &str) -> Option<bool> {
         match self.0.get(key)? {
             Value::Bool(b) => Some(*b),
             Value::String(s) => Some(matches!(s.as_str(), "true" | "on" | "yes" | "1")),
@@ -104,7 +109,7 @@ impl Form<'_> {
     }
 
     /// A whole number, when the form has one.
-    fn int(&self, key: &str) -> Option<i64> {
+    pub(super) fn int(&self, key: &str) -> Option<i64> {
         match self.0.get(key)? {
             Value::Number(n) => n.as_i64(),
             Value::String(s) => s.trim().parse().ok(),
@@ -113,7 +118,7 @@ impl Form<'_> {
     }
 
     /// The ids of the controls named `<prefix><id>` that are on.
-    fn chosen(&self, prefix: &str) -> Vec<String> {
+    pub(super) fn chosen(&self, prefix: &str) -> Vec<String> {
         self.0
             .keys()
             .filter_map(|k| k.strip_prefix(prefix).map(|id| (k, id)))
@@ -124,7 +129,7 @@ impl Form<'_> {
 }
 
 /// A body for the JSON route's handler, read from what a form sent and checked the way the router checks it.
-fn body<T: DeserializeOwned + Validate>(value: Value) -> Result<T, Problem> {
+pub(super) fn body<T: DeserializeOwned + Validate>(value: Value) -> Result<T, Problem> {
     let read: T = serde_json::from_value(value).map_err(|e| {
         Problem::new(StatusCode::BAD_REQUEST, "unreadable", "The request couldn't be read").detail(e.to_string())
     })?;
@@ -133,14 +138,14 @@ fn body<T: DeserializeOwned + Validate>(value: Value) -> Result<T, Problem> {
 }
 
 /// Puts a value in a body, when there is one.
-fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>) {
+pub(super) fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>) {
     if let Some(v) = value {
         map.insert(key.into(), v.into());
     }
 }
 
 /// The text of an id a command was given: in its `params`, or else the item that was pressed.
-fn id_of(form: &Form<'_>, request: &CommandRequest, key: &str) -> Result<String, Problem> {
+pub(super) fn id_of(form: &Form<'_>, request: &CommandRequest, key: &str) -> Result<String, Problem> {
     form.typed(key).or_else(|| request.item.clone()).ok_or_else(|| {
         Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
             .detail(format!("`{key}` is needed."))
@@ -152,7 +157,13 @@ impl App {
     fn inside(viewer: &Viewer) -> Caller {
         Caller {
             viewer: Some(viewer.clone()),
-            origin: Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true },
+            origin: Origin {
+                address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                here: true,
+                home: true,
+                secure: false,
+                proxied: false,
+            },
             token: None,
             page: None,
             last_event: None,
@@ -164,14 +175,25 @@ impl App {
         }
     }
 
-    /// The screens, over this server's areas, in place of the bare pages. Call it once the areas are added.
-    pub fn admin_screens(self) -> App {
-        let admin = Admin::new(Arc::new(self.clone()));
-        let screens = wms_screens::Screens::builder(self.core.clone())
+    /// The server's own screens, over its areas, in place of the bare pages: the administrator's, and the pages about
+    /// each person and the profiles they look after. Call it once the areas are added.
+    pub fn server_screens(self) -> App {
+        self.server_screens_and(Vec::new())
+    }
+
+    /// The server's own screens and `more` pages beside them, such as a module's until modules draw their own.
+    pub fn server_screens_and(self, more: Vec<Arc<dyn wms_screens::Pages>>) -> App {
+        let backend: Arc<dyn Backend> = Arc::new(self.clone());
+        let admin = Admin::new(backend.clone());
+        let people = People::new(backend.clone());
+        let mut builder = wms_screens::Screens::builder(self.core.clone())
             .pages(admin.clone())
-            .source(admin)
-            .declare(wms_admin_screens::declaration())
-            .build();
+            .pages(PeoplePages::you(backend.clone()))
+            .pages(PeoplePages::profiles(backend));
+        for pages in more {
+            builder = builder.pages(pages);
+        }
+        let screens = builder.source(admin).source(people).declare(wms_admin_screens::declaration()).build();
         self.screens(screens)
     }
 
@@ -203,6 +225,15 @@ impl App {
             Read::NotificationChoices => value(self.get_notification_choices(c).await),
             Read::Notifications => value(self.list_notifications(c, ListNotificationsQuery::default()).await),
             Read::Accounts => value(self.list_accounts(c).await),
+            Read::Me => value(self.get_me(c).await),
+            Read::Sessions => value(self.list_sessions(c).await),
+            Read::TwoFactor => value(self.get_two_factor(c).await),
+            Read::Limits(id) => value(self.get_limits(c, id).await),
+            Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::Libraries => value(self.list_libraries(c).await),
+            Read::P2pInfo => value(self.get_p2p(c, GetP2pQuery::default()).await),
+            Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
+            Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
         }
     }
 
@@ -242,10 +273,18 @@ impl App {
                 self.confirm_me(c, confirmation).await.map_err(on_password)?;
                 Ok(done("Thank you. You can go ahead."))
             }
-            "admin.settings.save" => {
+            "settings.save" => {
                 let change = self.settings_change(&form, request.item.as_deref().unwrap_or_default())?;
                 self.change_settings(c, change).await?;
                 Ok(done("Saved."))
+            }
+            "admin.legal.save" => {
+                let change: SettingsChange = body(json!({
+                    "ownerNotice": form.text("ownerNotice").unwrap_or_default(),
+                    "ownerContact": form.text("ownerContact").unwrap_or_default(),
+                }))?;
+                self.change_settings(c, change).await?;
+                Ok(done("Saved. It is at the top of the Legal page for everyone."))
             }
             "admin.settings.clearPin" => {
                 let change: SettingsChange = body(json!({"parentsPin": ""}))?;

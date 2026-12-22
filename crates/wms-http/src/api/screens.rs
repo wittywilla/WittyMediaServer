@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 use witty_client_api::types::{CommandRequest, FormFactor, ScreenParams, ScreenRequest, UploadForCommandQuery};
-use wms_api::server::ScreensApi;
+use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
 use wms_screens::{Ask, Error, Rendered};
 
@@ -92,12 +92,55 @@ impl App {
                 };
                 serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
             }
+            "sessions.endOthers" => {
+                let ended = self.delete_other_sessions(caller.clone()).await?.into_value().ended;
+                let words = match ended {
+                    0 => "You weren't signed in anywhere else.".to_owned(),
+                    1 => "Signed out on 1 other device.".to_owned(),
+                    n => format!("Signed out on {n} other devices."),
+                };
+                serde_json::to_value(witty_screens::Answer::refresh().with_message(words, "success"))
+                    .map_err(|e| Problem::internal(&e))
+            }
+            // A module's setup step, put off (the Dismiss of its notice on Home) or gone through in first-run setup.
+            "setup.skip" | "setup.done" => self.setup_step(caller, op, body).await,
             // The server's own areas' commands, declared with the screens; each handler checks permission again.
-            op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body, upload).await,
+            "settings.save" => self.admin_command(caller, op, body, upload).await,
+            op if wms_admin_screens::is_command(op) && op.starts_with("admin.") => {
+                self.admin_command(caller, op, body, upload).await
+            }
+            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body).await,
             // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),
         }
+    }
+
+    /// `setup.skip` and `setup.done`, for administrators: a step that a module in use declares, named by
+    /// `params.module` and `params.step`. Modules don't run in the Rust server yet, so none declares a step and every
+    /// one is answered as not found; the server keeps no record of steps gone through until they do.
+    async fn setup_step(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let param = |name: &str| {
+            body.params.as_ref().and_then(|p| p.get(name)).and_then(Value::as_str).map(str::trim).unwrap_or_default()
+        };
+        let (module, step) = (param("module"), param("step"));
+        if module.is_empty() || step.is_empty() {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail("A setup step is named by `module` and `step`.")
+                .field(if module.is_empty() { "/params/module" } else { "/params/step" }));
+        }
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on {
+            // The module is in use, but the Rust server can't ask it for its setup steps yet.
+            return Err(Problem::planned(op));
+        }
+        Err(Problem::not_found().detail("No module in use has that setup step."))
     }
 
     /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.

@@ -71,6 +71,8 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
         lan_discovery: s.lan_discovery,
+        owner_notice: s.owner_notice,
+        owner_contact: s.owner_contact,
         values: table.values,
         secrets_set: table.secrets_set,
         time_zone_now,
@@ -126,6 +128,8 @@ impl SettingsApi for App {
             remote_streaming,
             syncplay_create,
             lan_discovery: body.lan_discovery,
+            owner_notice: body.owner_notice,
+            owner_contact: body.owner_contact,
             stored,
         };
         self.core.change_settings(change).await.map_err(problem)?;

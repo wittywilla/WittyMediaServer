@@ -136,7 +136,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
 | `internal/ffmpeg` | 29 | library | 1 | 2 | 32 | 0 | 0 |  |
-| `internal/hls` | 28 | library | 5 | 1 | 32 | 0 | 0 |  |
+| `internal/hls` | 28 | library | 8 | 0 | 30 | 0 | 0 |  |
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 1 | 0 | 33 | 0 | 1 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |

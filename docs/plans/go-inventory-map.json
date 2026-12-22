@@ -209,8 +209,8 @@
     "differs": "the damage scan asks the engine in the same process, so there is no call to make"
   },
   "job task-type:convert": {
-    "planned": "library conversion: runs, including new files converted by themselves",
-    "by": "RT2-025"
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "job task-type:guide": {
     "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
@@ -266,8 +266,8 @@
     "by": "RT1-182"
   },
   "route DELETE /api/libtranscode/files/{}/leftover": {
-    "planned": "library conversion: deleting a kept original",
-    "by": "RT2-016"
+    "covered-by": "deleteConversionLeftover DELETE /api/v2/libtranscode/files/{fileId}/leftover + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route DELETE /api/media/{}/canvas": {
     "planned": "canvas: removing an uploaded canvas (deleteCanvas removes one made here)",
@@ -570,36 +570,36 @@
     "by": "RT1-185"
   },
   "route GET /api/libtranscode/leftovers": {
-    "planned": "library conversion: the originals kept",
-    "by": "RT2-019"
+    "covered-by": "listConversionLeftovers GET /api/v2/libtranscode/leftovers + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/libraries": {
-    "planned": "library conversion: the libraries and their rules",
-    "by": "RT2-020"
+    "covered-by": "listConversionLibraries GET /api/v2/libtranscode/libraries + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/libraries/{}/items": {
-    "planned": "library conversion: searching a library's files",
-    "by": "RT2-022"
+    "covered-by": "listConversionItems GET /api/v2/libtranscode/libraries/{libraryId}/items + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/options": {
-    "planned": "library conversion: the choices offered",
-    "by": "RT2-029"
+    "covered-by": "getConversionOptions GET /api/v2/libtranscode/options + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs": {
-    "planned": "library conversion: recent runs",
-    "by": "RT2-026"
+    "covered-by": "listConversionRuns GET /api/v2/libtranscode/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs/{}": {
-    "planned": "library conversion: one run",
-    "by": "RT2-027"
+    "covered-by": "getConversionRun GET /api/v2/libtranscode/runs/{runId} + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs/{}/files": {
-    "planned": "library conversion: the files of a run",
-    "by": "RT2-028"
+    "covered-by": "listConversionFiles GET /api/v2/libtranscode/runs/{runId}/files + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/settings": {
-    "planned": "library conversion: reading its settings",
-    "by": "RT2-030"
+    "covered-by": "getConversionSettings GET /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/tdarr": {
     "covered-by": "getTranscodeManager GET /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
@@ -1034,24 +1034,24 @@
     "by": "RT2-015"
   },
   "route POST /api/libtranscode/files/{}/undo": {
-    "planned": "library conversion: putting the original back",
-    "by": "RT2-017"
+    "covered-by": "undoConversion POST /api/v2/libtranscode/files/{fileId}/undo + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route POST /api/libtranscode/files/{}/use-copy": {
-    "planned": "library conversion: keeping the converted copy",
-    "by": "RT2-018"
+    "covered-by": "useConvertedCopy POST /api/v2/libtranscode/files/{fileId}/use-copy + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route POST /api/libtranscode/libraries/{}/preview": {
-    "planned": "library conversion: previewing one file",
-    "by": "RT2-023"
+    "covered-by": "previewConversion POST /api/v2/libtranscode/libraries/{libraryId}/preview + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/libraries/{}/runs": {
-    "planned": "library conversion: starting a run",
-    "by": "RT2-025"
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/libraries/{}/sample": {
-    "planned": "library conversion: converting a short sample",
-    "by": "RT2-024"
+    "covered-by": "sampleConversion POST /api/v2/libtranscode/libraries/{libraryId}/sample + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/tdarr/send": {
     "covered-by": "sendToTranscodeManager POST /api/v2/libtranscode/manager/send + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
@@ -1168,12 +1168,12 @@
     "by": "RT2-009"
   },
   "route PUT /api/libtranscode/libraries/{}": {
-    "planned": "library conversion: saving a library's recipe",
-    "by": "RT2-021"
+    "covered-by": "setConversionRule PUT /api/v2/libtranscode/libraries/{libraryId} + crates/wms-http/tests/convert_library.rs: every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route PUT /api/libtranscode/settings": {
-    "planned": "library conversion: changing its settings",
-    "by": "RT2-031"
+    "covered-by": "setConversionSettings PUT /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
   },
   "route PUT /api/libtranscode/tdarr": {
     "covered-by": "setTranscodeManager PUT /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
@@ -1342,56 +1342,56 @@
     "differs": "kept on the title, not as one setting"
   },
   "setting libtranscode.settings": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), every field + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.acknowledged": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field acknowledged + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.enabled": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field enabled + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursFrom": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursFrom + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursOn": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursOn + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursTo": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursTo + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.lowPriority": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field lowPriority + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.maxJobs": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field maxJobs + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.minFreeGb": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field minFreeGb + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.pauseWhileStreaming": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field pauseWhileStreaming + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.settleSeconds": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field settleSeconds + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.threads": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field threads + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.useHardware": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field useHardware + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.tdarr": {
     "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled, url, keySet and mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",

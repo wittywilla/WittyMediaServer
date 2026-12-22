@@ -377,3 +377,105 @@ async fn a_librarys_films_are_looked_at_converted_and_put_back() {
     assert_eq!(code(owner.get_conversion_run("999").await), "not_found");
     assert_eq!(code(owner.start_conversion("1", &start(true, &[&"999".to_owned()])).await), "not_found");
 }
+
+/// Saves these recipes one after the other and gives back what was kept of each.
+async fn kept(owner: &Client<Wire>, bodies: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let mut found = Vec::new();
+    for policy in bodies {
+        let mut one = rule(ConversionOutput::Keep);
+        one.policy = serde_json::from_value(policy).unwrap();
+        let saved = owner.set_conversion_rule("1", &one).await.unwrap();
+        found.push(serde_json::to_value(&saved.policy).unwrap());
+    }
+    found
+}
+
+#[tokio::test]
+async fn every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let dir = tempfile::tempdir().unwrap();
+    stock(&server, dir.path(), &[]).await;
+    // Every field said, twice, with other choices.
+    let first = serde_json::json!({
+        "preset": "custom", "container": "mkv",
+        "video": {
+            "codec": "hevc", "accept": ["hevc", "av1"], "quality": 23, "speed": "slower", "maxHeight": 1080,
+            "hdr": "tonemap", "dolbyVision": "base", "eightBit": true, "deinterlace": true, "constantRate": true,
+            "threeD": "flatten", "extraVideo": "drop", "minSavingPercent": 20, "skipBelowKbps": 1500
+        },
+        "audio": {
+            "keep": "languages", "languages": ["en", "ja"], "keepOriginal": true, "untagged": "drop",
+            "untaggedAs": "en", "commentary": "drop", "description": "drop", "default": "ja", "codec": "eac3",
+            "accept": ["ac3"], "lossless": "convert", "objects": "convert", "maxChannels": 6, "addStereo": true,
+            "stereoFirst": true
+        },
+        "subtitles": {
+            "keep": "languages", "languages": ["en"], "forced": "burn-images", "sdh": "drop", "untagged": "drop",
+            "images": "export", "text": "srt", "sidecars": "embed"
+        }
+    });
+    let second = serde_json::json!({
+        "preset": "custom", "container": "keep",
+        "video": {
+            "codec": "av1", "accept": [], "quality": 28, "speed": "faster", "maxHeight": 0, "hdr": "refuse",
+            "dolbyVision": "keep", "eightBit": false, "deinterlace": false, "constantRate": false,
+            "threeD": "refuse", "extraVideo": "keep", "minSavingPercent": 0, "skipBelowKbps": 0
+        },
+        "audio": {
+            "keep": "all", "languages": [], "keepOriginal": false, "untagged": "keep", "untaggedAs": "",
+            "commentary": "keep", "description": "keep", "default": "", "codec": "opus", "accept": [],
+            "lossless": "keep", "objects": "keep", "maxChannels": 0, "addStereo": false, "stereoFirst": false
+        },
+        "subtitles": {
+            "keep": "none", "languages": [], "forced": "drop", "sdh": "keep", "untagged": "keep", "images": "drop",
+            "text": "keep", "sidecars": "leave"
+        }
+    });
+    let saved = kept(&owner, vec![first.clone(), second.clone()]).await;
+    assert_eq!(saved, [first, second.clone()]);
+    // The words that are left of each choice.
+    let word = |group: &str, key: &str, word: &str| {
+        let mut one = second.clone();
+        one[group][key] = word.into();
+        one
+    };
+    let left = vec![
+        word("video", "codec", "keep"),
+        word("video", "codec", "h264"),
+        word("video", "speed", "balanced"),
+        word("video", "hdr", "keep"),
+        word("video", "threeD", "keep"),
+        word("audio", "codec", "keep"),
+        word("audio", "codec", "aac"),
+        word("audio", "codec", "ac3"),
+        word("subtitles", "keep", "all"),
+        word("subtitles", "forced", "keep"),
+        word("subtitles", "forced", "burn"),
+        word("subtitles", "images", "keep"),
+    ];
+    assert_eq!(kept(&owner, left.clone()).await, left);
+    // A preset is kept by its name and says everything it does.
+    for (preset, container) in [("compatible", "mp4"), ("save-space", "mkv"), ("best-quality", "mkv")] {
+        let saved = kept(&owner, vec![serde_json::json!({ "preset": preset })]).await.remove(0);
+        assert_eq!((&saved["preset"], &saved["container"]), (&preset.into(), &container.into()), "{saved}");
+    }
+    for (group, key, bad) in [
+        ("video", "quality", serde_json::json!(37)),
+        ("video", "maxHeight", serde_json::json!(9000)),
+        ("audio", "maxChannels", serde_json::json!(3)),
+        ("audio", "languages", serde_json::json!(["not a language"])),
+        ("audio", "keep", serde_json::json!("none")),
+    ] {
+        let mut one = rule(ConversionOutput::Keep);
+        let mut policy = second.clone();
+        policy[group][key] = bad;
+        one.policy = serde_json::from_value(policy).unwrap();
+        assert_eq!(code(owner.set_conversion_rule("1", &one).await), "invalid", "{group}.{key}");
+    }
+    // Automatic conversion is the library's own switch.
+    let mut auto = rule(ConversionOutput::Beside);
+    auto.auto = true;
+    let saved = owner.set_conversion_rule("1", &auto).await.unwrap();
+    assert!(saved.auto && saved.output == ConversionOutput::Beside);
+}

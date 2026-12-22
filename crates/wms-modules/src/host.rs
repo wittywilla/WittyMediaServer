@@ -29,10 +29,10 @@ use witty_api::{
         Library, LibraryEntries, LibraryFileWritten, LibraryItemIds, LibraryNew, LibraryRename, LibraryScan,
         ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
         Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
-        PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
-        ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
-        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade, TaskNew,
-        TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
+        PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
+        ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
+        StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade,
+        TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
         VersionReport, WakePut,
     },
 };
@@ -147,6 +147,8 @@ impl HostApi for Api {
             module: c.module,
             process: c.process,
             capabilities: c.capabilities,
+            // Nothing is named here before it works.
+            can: Vec::new(),
         })
     }
 
@@ -619,8 +621,13 @@ impl HostApi for Api {
         headers: HeaderMap,
         id: String,
         path: String,
+        q: PutLibraryFileParams,
         data: Body,
     ) -> Result<(u16, LibraryFileWritten), Problem> {
+        if q.rating.is_some() || q.rating_system.is_some() {
+            // Without its rating, the file would be there for people it isn't for.
+            return Err(Problem::not_answered("putLibraryFile with a rating"));
+        }
         self.inner()?.put_library_file(&c, &headers, &id, &path, data).await
     }
 

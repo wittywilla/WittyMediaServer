@@ -1285,3 +1285,26 @@ async fn a_folders_catalogue_and_packages_are_checked_like_any_other() {
     assert!(matches!(refused, Err(Error::Package(_))), "a changed package is refused");
     assert!(m.get("one").await.is_err());
 }
+
+#[tokio::test]
+async fn a_store_that_cant_be_reached_says_so_and_what_is_installed_stays() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let list = s.shop.path("catalog.json");
+    let kept = std::fs::read(&list).unwrap();
+    std::fs::remove_file(&list).unwrap();
+    let look = s.m.check_store(&s.store).await.unwrap();
+    assert!(look.problem.unwrap().contains("has nothing at"), "the store answers 404, and that is said");
+    assert_eq!(s.version("one").await, "1.0.0");
+    s.managed("one").await;
+    assert_eq!(offered(s.m.offers().await.unwrap()), ["one"], "the last catalogue read is still offered");
+
+    // With none ever kept, the answer still lists what is installed.
+    std::fs::remove_dir_all(s.data.path().join("module-stores").join(&s.store)).unwrap();
+    assert!(s.m.offers().await.unwrap().is_empty());
+    s.managed("one").await;
+    assert!(s.m.stores().await.unwrap().iter().any(|x| x.id == s.store && x.problem.is_some()));
+
+    std::fs::write(&list, kept).unwrap();
+    assert_eq!(s.m.check_store(&s.store).await.unwrap().problem, None, "trying again reads it");
+}

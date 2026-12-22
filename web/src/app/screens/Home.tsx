@@ -3,12 +3,14 @@
 // What the app adds around the server's Home: the welcome of a server with no libraries, the greeting, "Can't decide?"
 // and the ways to the libraries' settings.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { t, tn } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
-import { browseTitles, getPicturePath, type Item } from '../api/client.generated'
+import { browseTitles, getPicturePath, getScan, type Item } from '../api/client.generated'
 import { BASE } from '../api/http'
+import { useChanges } from '../events'
 import { LibraryForm } from '../libraries'
 import { addLibrary } from '../scans'
 import { useMe, useSession } from '../session'
@@ -69,5 +71,47 @@ export function ShuffleCard({ play }: { play: (item: string) => void }) {
         </div>
       </div>
     </section>
+  )
+}
+
+/** The server's shuffle banner gives its place to ShuffleCard, so Customise moves and hides it as any section. */
+export function ShufflePlace({ changed, play }: { changed: unknown; play: (item: string) => void }) {
+  const marker = useRef<HTMLSpanElement | null>(null)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const banner = marker.current?.parentElement?.querySelector<HTMLElement>('[data-node="shuffle"]')
+    if (!banner) return
+    const made = document.createElement('div')
+    banner.before(made)
+    banner.style.display = 'none'
+    setBox(made)
+    return () => { banner.style.display = ''; made.remove(); setBox(null) }
+  }, [changed])
+  return (<>
+    <span ref={marker} hidden />
+    {box && createPortal(<ShuffleCard play={play} />, box)}
+  </>)
+}
+
+/** Libraries, but nothing on Home yet. The words differ while a scan runs. */
+export function EmptyHome({ libraries }: { libraries: string[] }) {
+  const { http } = useSession()
+  const me = useMe()
+  const admin = me?.role === 'admin'
+  const [scanning, setScanning] = useState(false)
+  const key = libraries.join()
+  const look = useCallback(() => {
+    void Promise.all(libraries.map((id) => getScan(http, id).then((s) => s.scanning, () => false))).then((all) => setScanning(all.some(Boolean)))
+  }, [http, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { look() }, [look])
+  useChanges(['tasks', 'libraries'], look)
+  return (
+    <div className="screen-card" role="status">
+      <h2>{scanning ? t('Reading your files') : t('Nothing to show yet')}</h2>
+      <p className="muted">{scanning
+        ? t('What’s in your folders appears here as it is read. The first time can take a while.')
+        : admin ? t('Check that your libraries’ folders hold media, then scan them.') : t('Whoever runs this server can add media to it.')}</p>
+      {admin && !scanning && <LinkButton to="/settings/libraries">{t('Open library settings')}</LinkButton>}
+    </div>
   )
 }

@@ -884,8 +884,9 @@ function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }
 
 // The show a page is about, from its header ("show-5"), or ''.
 function showOf(root: Node): string {
-  const id = firstOf(root, 'DetailHeader')?.props?.itemId || ''
-  return /^show-\d+$/.test(id) ? id : ''
+  // A show's page says so by its kind; its id is whatever the server gave it.
+  const h = firstOf(root, 'DetailHeader')?.props
+  return h?.kind === 'show' ? h.itemId || '' : ''
 }
 
 function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {

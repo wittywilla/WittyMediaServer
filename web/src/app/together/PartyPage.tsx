@@ -15,9 +15,9 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { declinedBy, keepDeclined } from './declined'
-import { allowed, inviteIn, queueWindow, tidyCode } from './party'
+import { allowed, inviteIn, keptInStep, queueWindow, tidyCode } from './party'
 import Room from './Room'
-import { handOn, keepRoom, keptRoom, partyWhy, taken, windowName } from './seat'
+import { handOn, keepRoom, keptCode, keptRoom, partyChanged, partyWhy, taken, windowName } from './seat'
 import './together.css'
 
 export function PartyPage() {
@@ -33,7 +33,8 @@ export function PartyPage() {
   const { value: info, failed, reload } = useReload(() => getSyncplay(http))
   useChanges(['server', 'me'], reload)
 
-  const [room, setRoom] = useState<SyncRoom | null>(() => (code ? taken(code) : null))
+  const [room, setRoom] = useState<SyncRoom | null>(() => (code ? taken(code)?.room ?? null : null))
+  const [held, setHeld] = useState(() => !!(code && taken(code)?.held))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [said, setSaid] = useState('')
@@ -50,20 +51,32 @@ export function PartyPage() {
     return () => { on = false }
   }, [http, itemId])
 
-  const enter = async (get: () => Promise<SyncRoom>, search = location.search) => {
+  const enter = async (get: () => Promise<SyncRoom>, search = location.search, quiet = false) => {
     if (busy) return
     setBusy(true); setProblem(''); setSaid('')
     // What plays here stops: the party is what plays now.
     player.close()
     try {
       const r = await get()
-      keepRoom(r.id)
-      handOn(r)
+      keepRoom(r.id, r.code)
+      handOn(r, quiet)
+      setHeld(quiet)
       setRoom(r)
       void navigate('/party/' + encodeURIComponent(r.code) + search, { replace: true })
     } catch (e) { setProblem(partyWhy(e)) } finally { setBusy(false) }
   }
-  const join = (how: SyncJoin) => void enter(() => joinSyncRoom(http, { ...how, window: windowName() }))
+  const join = (how: SyncJoin, quiet = false) => void enter(() => joinSyncRoom(http, { ...how, window: windowName() }), location.search, quiet)
+
+  // Loaded again while in a party: the seat is taken back by itself, held, so that nothing sounds without a press.
+  const resumed = useRef(false)
+  const mine = code && code === keptCode() ? info?.rooms.find((r) => r.id === keptRoom() && r.memberId) : undefined
+  useEffect(() => {
+    if (!mine || resumed.current || room || !can.join) return
+    resumed.current = true
+    join({ roomId: mine.id }, true)
+  })
+  // Leaving the page leaves the seat kept: the way back is offered at once.
+  useEffect(() => () => partyChanged(), [])
 
   // An invitation accepted elsewhere in the app joins on arrival.
   const accept = (location.state as { accept?: string } | null)?.accept
@@ -75,7 +88,8 @@ export function PartyPage() {
   })
 
   const out = (reason: string) => {
-    keepRoom(''); setRoom(null); setSaid(reason || t('You’ve left the watch party.'))
+    keepRoom(''); setRoom(null); setHeld(false); setSaid(reason || t('You’ve left the watch party.'))
+    partyChanged()
     void navigate('/party', { replace: true })
     void reload()
   }
@@ -89,8 +103,8 @@ export function PartyPage() {
       {!info ? (failed ? <LoadFailed what={t('Watch parties')} why={why(failed)} retry={() => void reload()} /> : <Spinner />)
         : !can.on ? <p>{t('Watch parties are turned off on this server.')}</p>
           : inRoom ? (
-            <Room key={inRoom.id + inRoom.you} first={inRoom} limits={info.limits} onOut={out}
-              offered={item ? { id: item.id, title: item.title } : undefined} onOffered={() => void navigate(location.pathname, { replace: true })} />
+            <Room key={inRoom.id + inRoom.you} first={inRoom} limits={info.limits} onOut={out} held={held}
+              offered={item && keptInStep(item.kind) ? { id: item.id, title: item.title } : undefined} onOffered={() => void navigate(location.pathname, { replace: true })} />
           ) : (
             <Lobby info={info} me={me.id} code={code} invite={inviteIn(location.hash)} busy={busy} join={join} changed={() => void reload()}
               item={item} itemFailed={itemFailed}
@@ -122,7 +136,8 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
 }) {
   const { http } = useSession()
   const can = allowed(info)
-  const [typed, setTyped] = useState(code)
+  const length = info.limits.codeLength || 6
+  const [typed, setTyped] = useState(() => tidyCode(code, length))
   const [everyone, setEveryone] = useState(false)
   const [wait, setWait] = useState(true)
   const [queued, setQueued] = useState(0)
@@ -130,7 +145,9 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
   const no = declinedBy(me)
   const rooms = info.rooms.filter((r) => r.memberId || (r.invited && !no.includes(r.id)))
   const kept = keptRoom()
-  const byCode = (e: FormEvent) => { e.preventDefault(); if (tidyCode(typed)) join({ code: tidyCode(typed) }) }
+  const whole = typed.length === length
+  const byCode = (e: FormEvent) => { e.preventDefault(); if (whole) join({ code: typed }) }
+  const unfit = !!item && !keptInStep(item.kind)
   const sound = item?.kind === 'track' || item?.kind === 'album'
   return (
     <>
@@ -148,20 +165,21 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
                 <span className="pt-what"><strong>{r.name}</strong><span>{t('Hosted by {name}', { name: r.hostName })} · {tn('{count} person', '{count} people', r.members)}</span></span>
                 <span className="pt-row">
                   <Button size="sm" variant={r.id === kept ? 'primary' : undefined} busy={busy} onClick={() => join({ roomId: r.id })}>{r.memberId ? t('Go back in') : t('Join')}</Button>
-                  {!r.memberId && <Button size="sm" onClick={() => { keepDeclined(me, [...no, r.id]); changed() }}>{t('Decline')}</Button>}
+                  {!r.memberId && <Button size="sm" onClick={() => { keepDeclined(me, [...no, r.id]); changed(); partyChanged() }}>{t('Decline')}</Button>}
                 </span>
               </li>
             ))}
           </ul>
         </Section>
       )}
-      {can.start && (item || queued > 0 || itemFailed) && (
-        <Section title={item ? (sound ? t('Start a listening party') : t('Start a watch party')) : t('Start a party')} desc={item?.title}>
+      {unfit && <p role="status">{t('A watch party can’t play this kind of title.')}</p>}
+      {can.start && ((item && !unfit) || queued > 0 || itemFailed) && (
+        <Section title={item && !unfit ? (sound ? t('Start a listening party') : t('Start a watch party')) : t('Start a party')} desc={unfit ? undefined : item?.title}>
           {itemFailed && <p className="error" role="alert">{itemFailed}</p>}
           <label className="pt-switch"><span>{t('Everyone can play, pause and seek')}</span><Switch label={t('Everyone can play, pause and seek')} checked={everyone} onChange={setEveryone} /></label>
           <label className="pt-switch"><span>{t('Wait for everyone when someone’s video stalls')}</span><Switch label={t('Wait for everyone when someone’s video stalls')} checked={wait} onChange={setWait} /></label>
           <div className="pt-row">
-            {item && <Button variant="primary" busy={busy} onClick={() => start({ fromQueue: false, everyone, wait })}>{t('Start')}</Button>}
+            {item && !unfit && <Button variant="primary" busy={busy} onClick={() => start({ fromQueue: false, everyone, wait })}>{t('Start')}</Button>}
             {queued > 0 && <Button busy={busy} onClick={() => start({ fromQueue: true, everyone, wait })}>{tn('Start with your queue ({count} title)', 'Start with your queue ({count} titles)', queued)}</Button>}
           </div>
         </Section>
@@ -169,8 +187,8 @@ function Lobby({ info, me, code, invite, busy, join, start, changed, item, itemF
       {can.join && (
         <Section title={t('Join with a code')}>
           <form className="pt-row" onSubmit={byCode}>
-            <Field label={t('Party code')}><Input value={typed} dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={32} onChange={(e) => setTyped(tidyCode(e.target.value))} /></Field>
-            <Button type="submit" busy={busy} disabled={!tidyCode(typed)}>{t('Join')}</Button>
+            <Field label={t('Party code')}><Input value={typed} dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={length + 4} onChange={(e) => setTyped(tidyCode(e.target.value, length))} /></Field>
+            <Button type="submit" busy={busy} disabled={!whole}>{t('Join')}</Button>
           </form>
         </Section>
       )}

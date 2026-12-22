@@ -31,3 +31,25 @@
 .ap-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--sp-3); }
 .ap-cards article { background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-3); }
 .ap-cards h3 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }
+/* The layout editor's picture: grid columns follow the direction of the language. */
+.ap-screen { display: grid; gap: var(--sp-2); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "start top centre end" "start floating center end" "side nav dock end" "side bottom bottom end" "look look look look"; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-md); padding: var(--sp-3); margin-block-end: var(--sp-3); }
+.ap-place { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding: var(--sp-2); border: 1px dashed var(--border); border-radius: var(--r-sm); font-size: var(--text-sm); }
+.ap-place.open { border-color: var(--accent); }
+.ap-place.over { background: var(--bg-3); border-style: solid; }
+.ap-place-top { grid-area: top; }
+.ap-place-centre { grid-area: centre; }
+.ap-place-center { grid-area: center; }
+.ap-place-floating { grid-area: floating; }
+.ap-place-start { grid-area: start; }
+.ap-place-end { grid-area: end; }
+.ap-place-side { grid-area: side; }
+.ap-place-nav { grid-area: nav; }
+.ap-place-dock { grid-area: dock; }
+.ap-place-bottom { grid-area: bottom; }
+.ap-place-look { grid-area: look; }
+@media (max-width: 700px) { .ap-screen { display: flex; flex-direction: column; } }
+.ap-tile { display: flex; align-items: center; gap: var(--sp-1); background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.ap-tile.on { border-color: var(--accent); }
+.ap-tile.held { outline: 2px solid var(--focus); }
+.ap-tile button { flex: 1; min-inline-size: 0; min-block-size: 2.75rem; background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ap-grip { display: inline-flex; align-self: stretch; align-items: center; padding-inline: var(--sp-1); cursor: grab; touch-action: none; color: var(--fg-2); }

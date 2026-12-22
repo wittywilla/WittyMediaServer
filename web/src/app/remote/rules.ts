@@ -5,26 +5,52 @@
 
 import type { RemoteCapabilities, RemoteDevice, RemoteDeviceState } from '../api/client.generated'
 
-/** The app's players, as a remote knows them. */
-export type PlayerKind = 'video' | 'audio' | 'disc'
+/** The players a remote knows. */
+export type PlayerKind = 'video' | 'disc' | 'cd' | 'audio' | 'radio' | 'tv' | 'book' | 'photo' | 'game'
 
 const DISCS = ['dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder']
 /** The remote's word for a kind of title, as the server has it: every kind of film is a video, on a disc or not. */
 export const mediaKind = (kind: string | undefined): string =>
   kind === 'track' || kind === 'album' || kind === 'artist' ? 'audio' : kind === 'photo' ? 'photo' : kind === 'book' || kind === 'comic' ? 'book' : 'video'
 
+/** The kinds opened by a page that isn't a media player (RemoteProvider's usePageTarget). Named here once that page
+ * registers itself: a kind claimed with nothing to take it would leave the remote waiting. */
+export const PAGE_KINDS: readonly string[] = ['book', 'photo']
+
 /** What this browser plays and how it can be steered. Every player here seeks, changes volume and speed and takes keys. */
 export const CAPABILITIES: RemoteCapabilities = {
-  mediaKinds: ['video', 'audio', ...DISCS],
+  mediaKinds: ['video', 'audio', ...DISCS, ...PAGE_KINDS],
   features: ['seek', 'volume', 'queue', 'audio', 'subtitles', 'navigate', 'rate'],
 }
 
+/** The most titles a queue sent here may have. */
+export const MAX_QUEUE = 200
+
+// What each player answers to, beyond `play` (the device's own). A live channel moves only by a number of seconds, a
+// station not at all, and a game has the keys and the controller to itself.
 const TAKES: Record<PlayerKind, readonly string[]> = {
-  video: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'audio', 'subtitle', 'rate'],
-  audio: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'rate'],
-  disc: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'audio', 'subtitle', 'rate'],
+  video: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'audio', 'subtitle', 'rate', 'navigate'],
+  disc: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'audio', 'subtitle', 'rate', 'navigate'],
+  cd: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'navigate'],
+  audio: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'rate', 'navigate'],
+  radio: ['pause', 'resume', 'stop', 'next', 'previous', 'volume', 'mute', 'navigate'],
+  tv: ['pause', 'resume', 'stop', 'seek', 'next', 'previous', 'volume', 'mute', 'audio', 'subtitle', 'navigate'],
+  book: ['stop', 'next', 'previous', 'navigate'],
+  photo: ['pause', 'resume', 'stop', 'next', 'previous', 'navigate'],
+  game: ['stop'],
 }
 export const takes = (player: PlayerKind, command: string): boolean => TAKES[player].includes(command)
+
+/** The player a title of this kind is in, where the kind alone says it; a film may be a file or a disc. */
+export const playerOf = (itemKind: string | undefined): PlayerKind | null =>
+  itemKind === 'track' ? 'audio' : itemKind === 'book' || itemKind === 'comic' ? 'book' : itemKind === 'photo' ? 'photo' : itemKind === 'radio' ? 'radio' : itemKind === 'game' ? 'game' : null
+
+/** Where this browser is, in a word, for a remote that shows it when nothing plays. */
+export function screenWord(pathname: string): string {
+  if (pathname === '/' || pathname === '') return 'home'
+  const first = pathname.split('/')[1]
+  return ({ play: 'player', read: 'reader', tv: 'guide', search: 'search', settings: 'settings', you: 'you' } as Record<string, string>)[first] ?? 'browse'
+}
 
 /** The key of this browser's interface that a remote's key is. Home is a place, and playpause is a command. */
 export const KEYS: Record<string, string> = {
@@ -32,14 +58,19 @@ export const KEYS: Record<string, string> = {
 }
 
 /** What a device can be asked to do now, for the buttons shown for it. */
-export function controls(d: Pick<RemoteDevice, 'online' | 'hidden' | 'state' | 'capabilities'>) {
+export function controls(d: Pick<RemoteDevice, 'online' | 'hidden' | 'state' | 'capabilities' | 'itemKind'>) {
   const has = (f: string) => d.online && (d.capabilities.features ?? []).includes(f)
-  const busy = d.online && d.state.status !== 'idle' && !!d.state.status
+  // A live channel that isn't a title is listed as idle, with only its screen.
+  const live = d.state.screen === 'tv'
+  const busy = d.online && (live || (d.state.status !== 'idle' && !!d.state.status))
+  // What the player of this kind of title can't do isn't offered, whatever the device claims as a whole.
+  const player = d.hidden ? null : playerOf(d.itemKind)
+  const can = (c: string) => !player || takes(player, c)
   const length = d.state.durationSec ?? 0
   return {
-    play: busy, stop: busy, seek: busy && !d.hidden && has('seek') && length > 0, step: busy && has('queue'),
-    volume: has('volume') && d.state.volume !== undefined, audio: has('audio') && (d.state.audioTracks?.length ?? 0) > 1,
-    subtitles: has('subtitles') && (d.state.subtitleTracks?.length ?? 0) > 0, keys: has('navigate'), rate: busy && has('rate'),
+    play: busy && can('pause'), stop: busy, seek: busy && !d.hidden && has('seek') && length > 0 && can('seek'), step: busy && has('queue') && can('next'),
+    volume: has('volume') && d.state.volume !== undefined && can('volume'), audio: has('audio') && (d.state.audioTracks?.length ?? 0) > 1,
+    subtitles: has('subtitles') && (d.state.subtitleTracks?.length ?? 0) > 0, keys: has('navigate') && can('navigate'), rate: busy && has('rate') && can('rate'),
   }
 }
 

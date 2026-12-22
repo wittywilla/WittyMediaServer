@@ -3,6 +3,7 @@
 // /photo/:item: one photo over the whole window, with the ones before and after it in its library, zoom, a slideshow and
 // what is known about it. The grids are the server's own pages.
 
+import { usePageTarget } from '../remote/RemoteProvider'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { date, t } from '../../i18n'
@@ -73,6 +74,7 @@ export function PhotoRoute() {
   const open = useCallback((to: Item | undefined) => { if (to) nav(`/photo/${encodeURIComponent(to.id)}`, { replace: true }) }, [nav])
   const next = () => open(after)
   const previous = () => open(before)
+  usePageTarget('photo', id, { next, previous, stop: leave, playing, setPlaying })
   useReadingKeys({
     next, previous, first: () => open(roll?.items[0]), last: () => open(roll?.items[roll.items.length - 1]),
     leave: () => (details ? setDetails(false) : leave()),

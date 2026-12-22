@@ -26,9 +26,11 @@ export type Sound = {
   gapless: boolean; crossfade: number
   /** Also between songs of one album, which are often meant to run together. */
   crossfadeAlbums: boolean
+  /** Songs brought to one loudness: each by itself, or an album kept as it was made. */
+  replayGain: 'off' | 'track' | 'album'
 }
 
-export const SOUND_DEFAULTS: Sound = { eqOn: false, eqPreset: 'flat', eqGains: EQ_PRESETS[0].gains, preamp: 0, gapless: true, crossfade: 0, crossfadeAlbums: false }
+export const SOUND_DEFAULTS: Sound = { eqOn: false, eqPreset: 'flat', eqGains: EQ_PRESETS[0].gains, preamp: 0, gapless: true, crossfade: 0, crossfadeAlbums: false, replayGain: 'off' }
 const KEY = 'wms.sound'
 
 const within = (v: unknown, low: number, high: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(low, Math.min(high, v)) : 0)
@@ -44,6 +46,7 @@ export function loadSound(): Sound {
     gapless: s.gapless !== false,
     crossfade: within(s.crossfade, 0, 12),
     crossfadeAlbums: s.crossfadeAlbums === true,
+    replayGain: s.replayGain === 'track' || s.replayGain === 'album' ? s.replayGain : 'off',
   }
 }
 export function saveSound(s: Sound) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* for this visit only */ } }
@@ -56,3 +59,9 @@ export const trimOf = (milliDb: number | undefined) => (milliDb ? Math.min(1, 10
 
 /** iPhones and iPads fix an element's volume, and stop Web Audio when the screen locks. */
 export const isAppleMobile = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+/** The share of the person's volume a measured song plays at. It only ever turns down. */
+export function gainShare(mode: Sound['replayGain'], l: { trackGainDb?: number; albumGainDb?: number }): number {
+  const db = mode === 'off' ? undefined : mode === 'album' ? l.albumGainDb ?? l.trackGainDb : l.trackGainDb
+  return db === undefined || !Number.isFinite(db) ? 1 : Math.min(1, 10 ** (db / 20))
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { date, t, tn } from '../../../i18n'
 import { IconPlug, IconRefresh, IconSearch } from '../../../icons'
 import { Button, LinkButton } from '../../../ui/Button'
@@ -30,6 +30,8 @@ type Tab = 'installed' | 'browse' | 'updates'
 /** The module manager: /settings/modules, and below it a module, the other stores and what happened. */
 export function Modules() {
   const below = useLocation().pathname.split('/').filter(Boolean).slice(2)
+  // The old store's addresses: its list, and a module's page with or without the store's name.
+  if (below[0] === 'store') return <Navigate replace to={below.length > 1 ? '/settings/modules/' + below[below.length - 1] : '/settings/modules?tab=browse'} />
   if (below.length > 1) return <NotFound />
   switch (below[0]) {
     case undefined: return <Home />

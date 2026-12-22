@@ -20,7 +20,9 @@ setAddresses({ media: (path) => path, poster: () => '', origin: () => window.loc
 
 const LivePreview = lazy(() => import('../player/LivePreview'))
 const DetailExtras = lazy(() => import('./DetailExtras'))
-setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras })
+const TitleCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.TitleCanvas })))
+const AlbumCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.AlbumCanvas })))
+setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras, titleCanvas: TitleCanvas, albumCanvas: AlbumCanvas })
 
 export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()

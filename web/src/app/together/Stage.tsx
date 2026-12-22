@@ -3,7 +3,7 @@
 // What a watch party plays, kept with the room: this member's own playback of the title (startPlayback, so their limits
 // apply as if they watched alone), put at the room's place and nudged when it drifts. It is drawn only after a press
 // that joined, so no sound starts by itself.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { t } from '../../i18n'
 import { IconExpand, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
@@ -29,10 +29,17 @@ const SETTLE_MS = 2_000
 type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void }
 type Chosen = { audioTrack?: number; subtitleTrack?: number }
 
-export function Stage({ room, limits, serverNow, send }: { room: SyncRoom; limits: SyncLimits; serverNow: () => number; send: Send }) {
+export function Stage({ room, limits, serverNow, send, held: waitForPress, full, lagging }: {
+  room: SyncRoom; limits: SyncLimits; serverNow: () => number; send: Send
+  /** Joined by itself: nothing sounds until a press. */
+  held?: boolean
+  /** What fills the screen: the player with its party beside it. */
+  full?: RefObject<HTMLElement | null>
+  /** The room stopped waiting for this member. */
+  lagging?: boolean
+}) {
   const { http } = useSession()
   const video = useRef<HTMLVideoElement | null>(null)
-  const box = useRef<HTMLDivElement | null>(null)
   const now = useRef(room)
   now.current = room
   const sending = useRef(send)
@@ -43,8 +50,8 @@ export function Stage({ room, limits, serverNow, send }: { room: SyncRoom; limit
   const [playback, setPlayback] = useState<Playback | null>(null)
   const [title, setTitle] = useState('')
   const [failed, setFailed] = useState('')
-  const [press, setPress] = useState(false)
-  const refused = useRef(false)
+  const [press, setPress] = useState(!!waitForPress)
+  const refused = useRef(!!waitForPress)
   const [time, setTime] = useState({ now: 0, duration: 0, buffering: true })
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
@@ -169,15 +176,19 @@ export function Stage({ room, limits, serverNow, send }: { room: SyncRoom; limit
     setPicked({ item, chosen: { audioTrack: playback?.audioTrack, subtitleTrack: index } })
   }
   const shown = held ?? time.now
+  const holding = room.members.filter((m) => !m.you && (m.state === 'loading' || m.state === 'buffering')).map((m) => m.name)
+  const waiting = !room.state.waiting ? (lagging ? t('The party isn’t waiting for you. You will catch up.') : '')
+    : holding.length ? t('Waiting for {names}', { names: holding.join(', ') }) : t('Waiting for everyone to be ready')
 
   return (
-    <div className="pt-stage" ref={box} role="group" aria-label={title || t('Watch party player')}>
+    <div className="pt-stage" role="group" aria-label={title || t('Watch party player')}>
       <div className="pt-screen">
         <video ref={video} playsInline preload="auto" crossOrigin="use-credentials">
           {playback?.subtitleTracks.filter((x) => x.url).map((x, n) => (
             <track key={x.index} id={String(x.index)} kind="subtitles" src={x.url} srcLang={x.language} label={trackName(x, n, words)} />
           ))}
         </video>
+        <p className="pt-wait" role="status">{item ? waiting : ''}</p>
         {!item && <p className="pt-over" role="status">{room.timeUp ? t('Your screen time is over for now. The party goes on without you.') : room.blocked ? t('This profile may not watch what is playing now.') : t('Nothing is playing.')}</p>}
         {item && failed && <p className="pt-over" role="alert">{failed}</p>}
         {item && !failed && (!playback || time.buffering) && !press && <div className="pt-over"><Spinner /></div>}
@@ -199,7 +210,7 @@ export function Stage({ room, limits, serverNow, send }: { room: SyncRoom; limit
         {room.queue.length > 1 && <IconButton label={t('Next')} disabled={!room.canControl || s.index + 1 >= room.queue.length} onClick={() => void send({ type: 'next', ifSeq: s.seq })}><IconNext /></IconButton>}
         <IconButton label={muted ? t('Unmute') : t('Mute')} onClick={() => setMuted(!muted)}>{muted ? <IconMute /> : <IconVolume />}</IconButton>
         <input type="range" className="pt-volume" min={0} max={1} step={0.05} value={muted ? 0 : volume} aria-label={t('Volume on this device')} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false) }} />
-        <IconButton label={t('Full screen')} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void box.current?.requestFullscreen?.() }}><IconExpand /></IconButton>
+        <IconButton label={t('Full screen')} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void full?.current?.requestFullscreen?.() }}><IconExpand /></IconButton>
       </div>
       {!room.canControl && <p className="pt-note">{t('Only the host controls this watch party.')}</p>}
       <div className="pt-picks">

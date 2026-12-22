@@ -23,11 +23,14 @@ import { qualityOptions, streamingSoon } from './streaming'
 import { isBackKey } from '../../ui/spatial'
 import { IconDevices } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { inBook } from '../audio/book'
 import { requestPlay } from '../music/request'
 import { musicSpec, NOW_PLAYING } from '../music/spec'
 import { usePlayerHostActions } from './PlayerHost'
 import { mediaKind } from '../remote/rules'
 import { stateOf, steer } from '../remote/steer'
+import { globalView, setGlobalView, upgradeStored, type ViewPrefs } from '../../player/viewPrefs'
+import { useMedia } from '../../ui/useMedia'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
 
@@ -37,10 +40,9 @@ const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m
 type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void }
 type Chosen = { audioTrack?: number; subtitleTrack?: number }
 
-// As the Rust client: back 10 seconds and on 30, and the controls go after three seconds of playing untouched.
+// As the Rust client: back 10 seconds and on 30.
 const BACK_S = 10
 const FORWARD_S = 30
-const HIDE_AFTER_MS = 3000
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
 // The media keys of a remote or a keyboard.
@@ -68,6 +70,11 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const [shownSub, setShownSub] = useState<number | null>(null)
   const [speed, setSpeed] = useState(1)
   const [shown, setShown] = useState(true)
+  // This device's choices for the picture and the controls over it.
+  const [view_, setView] = useState<ViewPrefs>(() => { upgradeStored(); return globalView() })
+  const changeView = (patch: Partial<ViewPrefs>) => { setGlobalView(patch); setView(globalView()) }
+  const wide = useMedia('(min-width: 901px) and (pointer: fine)')
+  const simple = view_.controls === 'simple' || (view_.controls === 'auto' && !wide)
   const [sheet, setSheet] = useState<Tab | null>(null)
   // This device's own choice of picture size and data rate, for where it is now. Null for a stream, which plays as it is.
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
@@ -106,7 +113,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const drawn = useRef(view)
   drawn.current = view
   const toMusic = (atMs: number | undefined) => {
-    if (!itemId || window.location.pathname.startsWith('/listen/')) return false
+    if (!itemId || inBook(itemId) || window.location.pathname.startsWith('/listen/')) return false
     // A queue another device sent here goes along.
     requestPlay({ item: itemId, atMs, queue: remote.device?.queueOf(itemId) })
     if (drawn.current.docked) host.register(musicSpec(http))
@@ -228,7 +235,8 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const wake = () => {
     setShown(true)
     if (hide.current) clearTimeout(hide.current)
-    hide.current = setTimeout(() => { if (!v()?.paused) setShown(false) }, HIDE_AFTER_MS)
+    const after = globalView().hideAfter
+    if (after > 0) hide.current = setTimeout(() => { if (!v()?.paused) setShown(false) }, after * 1000)
   }
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
   useEffect(() => { if (time.paused) setShown(true) }, [time.paused])
@@ -326,7 +334,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       onKeyDown={keys} onPointerMove={view.docked ? undefined : (e) => { if (!isFinger(e.pointerType)) wake() }}>
-      <video ref={video} className="ap-video" playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
+      <video ref={video} className={view_.picture === 'fill' && !view.docked ? 'ap-video ap-fill' : 'ap-video'} playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
         onPointerUp={press}>
         {playback?.subtitleTracks.filter((s) => s.url).map((s, n) => (
           <track key={s.index} id={String(s.index)} kind="subtitles" src={s.url} srcLang={s.language} label={trackName(s, n, words)} />
@@ -359,36 +367,39 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
               <span>{clock(time.now)}</span>
               {time.duration > 0 && <span aria-label={t('{time} left', { time: clock(left) })}>−{clock(left)}</span>}
             </div>
-            <input type="range" className="ap-seek" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(time.now)}
+            {view_.seekBar && view_.chapterMarks && (playback?.chapters.length ?? 0) > 1 && time.duration > 0 && (
+              <div className="ap-marks" aria-hidden="true">{playback!.chapters.slice(1).map((c) => <span key={c.startMs} style={{ insetInlineStart: `${Math.min(100, c.startMs / 10 / time.duration)}%` }} />)}</div>
+            )}
+            {view_.seekBar && <input type="range" className="ap-seek" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(time.now)}
               aria-label={t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(time.now), total: clock(time.duration) })}
               style={{ '--done': `${time.duration > 0 ? (time.now / time.duration) * 100 : 0}%` } as CSSProperties}
-              onChange={(e) => { const m = v(); if (m) m.currentTime = Number(e.target.value) }} />
+              onChange={(e) => { const m = v(); if (m) m.currentTime = Number(e.target.value) }} />}
             <div className="ap-row">
               <button type="button" className="ap-pill ap-accent ap-play" onClick={toggle}>{time.paused ? t('Play') : t('Pause')}</button>
-              <button type="button" className="ap-pill ap-step" onClick={() => seekBy(-BACK_S)} aria-label={t('Back {n} seconds', { n: BACK_S })}>−{BACK_S} s</button>
-              <button type="button" className="ap-pill ap-step" onClick={() => seekBy(FORWARD_S)} aria-label={t('Forward {n} seconds', { n: FORWARD_S })}>+{FORWARD_S} s</button>
+              {!simple && <><button type="button" className="ap-pill ap-step" onClick={() => seekBy(-BACK_S)} aria-label={t('Back {n} seconds', { n: BACK_S })}>−{BACK_S} s</button>
+              <button type="button" className="ap-pill ap-step" onClick={() => seekBy(FORWARD_S)} aria-label={t('Forward {n} seconds', { n: FORWARD_S })}>+{FORWARD_S} s</button></>}
             </div>
           </div>
         </div>
       )}
       {lyrics && itemId && !view.docked && <Suspense fallback={null}><LyricsPanel http={http} itemId={itemId} video={video} isVideo={!sound} close={closeLyrics} /></Suspense>}
       {sheet && !view.docked && (
-        <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet}
+        <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView}
           lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.value === quality?.chosen })), (id) => chooseQuality(sizes[id].value)] }} />
       )}
     </div>
   )
 }
 
-type Tab = 'audio' | 'subtitles' | 'speed' | 'quality'
+type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view'
 type Choice = { id: number; label: string; on: boolean }
-const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality']]
+const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality'], ['view', 'Controls']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
-function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Tab, [Choice[], (id: number) => void]> }) {
+function Sheet({ tab, onTab, onClose, lists, view, changeView }: { tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus({ preventScroll: true }) }, [tab])
-  const [list, pick] = lists[tab]
+  const [list, pick] = tab === 'view' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
@@ -406,14 +417,34 @@ function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => vo
             <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{t(label)}</button>
           ))}
         </div>
-        <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
+        {tab === 'view' ? <ViewChoices view={view} change={changeView} /> : <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
           {list.length ? list.map((c) => (
             <button key={c.id} type="button" role="menuitemradio" aria-checked={c.on} className={'ap-choice' + (c.on ? ' on' : '')} onClick={() => pick(c.id)}>
               <span>{c.label}</span>{c.on && <IconCheck />}
             </button>
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
-        </div>
+        </div>}
       </div>
     </>
+  )
+}
+
+// How a video looks while it plays, kept on this device.
+function ViewChoices({ view, change }: { view: ViewPrefs; change: (p: Partial<ViewPrefs>) => void }) {
+  const pick = (label: string, value: string, options: [string, string][], set: (v: string) => void) => (
+    <label className="ap-set"><span>{label}</span>
+      <select className="input" value={value} onChange={(e) => set(e.target.value)}>{options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
+  )
+  const tick = (label: string, checked: boolean, set: (v: boolean) => void) => (
+    <label className="ap-set"><span>{label}</span><input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} /></label>
+  )
+  return (
+    <div className="ap-list">
+      {pick(t('Control bar'), view.controls, [['auto', t('Automatic')], ['detailed', t('Detailed')], ['simple', t('Simple')]], (v) => change({ controls: v as ViewPrefs['controls'] }))}
+      {tick(t('Seek bar'), view.seekBar, (seekBar) => change({ seekBar }))}
+      {tick(t('Chapter marks'), view.chapterMarks, (chapterMarks) => change({ chapterMarks }))}
+      {pick(t('Hide the controls'), String(view.hideAfter), [['2', t('After {n} seconds', { n: 2 })], ['3.5', t('After {n} seconds', { n: 3.5 })], ['6', t('After {n} seconds', { n: 6 })], ['0', t('Never')]], (v) => change({ hideAfter: Number(v) }))}
+      {pick(t('Picture'), view.picture, [['fit', t('Fit')], ['fill', t('Fill the screen')]], (v) => change({ picture: v as ViewPrefs['picture'] }))}
+    </div>
   )
 }

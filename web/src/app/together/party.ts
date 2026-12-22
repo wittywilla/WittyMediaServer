@@ -49,8 +49,12 @@ export function pingSample(p: { t0: number; t1: number; t2: number }, t3: number
 export const bestOffset = (samples: readonly { offset: number; rtt: number }[], otherwise: number): number =>
   samples.reduce<{ offset: number; rtt: number } | null>((best, s) => (!best || s.rtt < best.rtt ? s : best), null)?.offset ?? otherwise
 
+/** Whether a party can keep this kind of title in step: films and music can; a book, picture, game, station or disc has no
+ * place in time a room could agree on. Not known is no. */
+export const keptInStep = (kind: string | undefined): boolean => !!kind && !/^(book|comic|photo|game|radio|disc)/.test(kind)
+
 /** A room code as typed: capitals and no spaces or dashes. The server is as forgiving; this is what is shown. */
-export const tidyCode = (typed: string): string => typed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32)
+export const tidyCode = (typed: string, length = 6): string => typed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, length)
 
 /** An invitation link's secret, from the address's fragment, which never reaches a server's log. */
 export const inviteIn = (hash: string): string => new URLSearchParams(hash.replace(/^#/, '')).get('invite') ?? ''

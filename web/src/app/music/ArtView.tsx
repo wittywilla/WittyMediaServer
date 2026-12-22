@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The cover in the chosen shape, its colour, and a small pulse with the low notes. All in CSS; motion is off for
+// someone who asked for less.
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useMedia } from '../../ui/useMedia'
+import type { Graph } from './graph'
+import type { Look } from './look'
+
+const colours = new Map<string, string>()
+
+/** The most colourful bright part of a picture, from a tiny copy. Empty where there is none to read. */
+export function useArtColour(url: string) {
+  const [colour, setColour] = useState(() => colours.get(url) ?? '')
+  useEffect(() => {
+    setColour(colours.get(url) ?? '')
+    if (!url || colours.has(url)) return
+    let live = true
+    const img = new Image()
+    img.crossOrigin = 'use-credentials'
+    img.onload = () => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 16
+      const g = c.getContext('2d', { willReadFrequently: true })
+      if (!g) return
+      g.drawImage(img, 0, 0, 16, 16)
+      let data: Uint8ClampedArray
+      try { data = g.getImageData(0, 0, 16, 16).data } catch { return }
+      let r = 0, gr = 0, b = 0, weight = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const hi = Math.max(data[i], data[i + 1], data[i + 2]), lo = Math.min(data[i], data[i + 1], data[i + 2])
+        const w = (hi - lo + 8) * (hi + 24)
+        r += data[i] * w; gr += data[i + 1] * w; b += data[i + 2] * w; weight += w
+      }
+      const lift = Math.min(2.2, 190 / Math.max(r / weight, gr / weight, b / weight, 1))
+      const to = `rgb(${[r, gr, b].map((v) => Math.round(Math.min(255, (v / weight) * lift))).join(' ')})`
+      if (colours.size >= 400) colours.clear()
+      colours.set(url, to)
+      if (live) setColour(to)
+    }
+    img.src = url
+    return () => { live = false }
+  }, [url])
+  return colour
+}
+
+export function ArtView({ src, look, playing, title, graph, canvas }: {
+  src: string; look: Look; playing: boolean; title: string; graph: Graph | null
+  /** A canvas in the cover's place. */
+  canvas?: ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const still = useMedia('(prefers-reduced-motion: reduce)')
+  const pulse = look.pulse && playing && !still && !!graph
+  useEffect(() => {
+    const el = box.current
+    if (!pulse || !el || !graph) return
+    const tap = graph.ctx.createAnalyser()
+    tap.fftSize = 256
+    graph.output.connect(tap)
+    const bins = new Uint8Array(tap.frequencyBinCount)
+    // Twelve a second is enough for a swell, and costs next to nothing.
+    const timer = window.setInterval(() => {
+      if (document.hidden) return
+      tap.getByteFrequencyData(bins)
+      el.style.setProperty('--beat', String((bins[0] + bins[1] + bins[2]) / 765))
+    }, 80)
+    return () => { window.clearInterval(timer); try { graph.output.disconnect(tap) } catch { /* closed */ } el.style.removeProperty('--beat') }
+  }, [pulse, graph])
+  const tilt = (e: PointerEvent) => {
+    const el = box.current
+    if (look.art !== 'tilt' || still || !el) return
+    const r = el.getBoundingClientRect()
+    el.style.setProperty('--tx', String((e.clientX - r.left) / r.width - 0.5))
+    el.style.setProperty('--ty', String((e.clientY - r.top) / r.height - 0.5))
+  }
+  const rest = () => { box.current?.style.removeProperty('--tx'); box.current?.style.removeProperty('--ty') }
+  return (
+    <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
+      onPointerMove={tilt} onPointerLeave={rest}>
+      <div className="mu-cover-in">
+        {canvas ?? (src ? <img className="mu-art" src={src} alt="" /> : <span className="mu-art mu-noart" aria-hidden="true">♪</span>)}
+      </div>
+      {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
+    </div>
+  )
+}

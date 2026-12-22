@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanPolicy, effectiveChoice, mayDelete, place, placementsToSave, wrongDefaults } from './model.ts'
+import { cleanPolicy, effectiveChoice, mayDelete, place, placementsToSave, pushHistory, redoHistory, startHistory, stepPosition, undoHistory, wrongDefaults } from './model.ts'
 
 test('a built-in theme is never deleted, and only an owner or an administrator deletes another', () => {
   assert.equal(mayDelete({ builtin: true, own: true }, 'admin'), false)
@@ -35,4 +35,14 @@ test('a locked region is never hidden, and a person keeps only what they set', (
   const shown = { nav: { position: 'top' }, clock: { visible: false } }
   assert.deepEqual(placementsToSave('device', shown, {}, ['clock']), { clock: { visible: false } })
   assert.deepEqual(placementsToSave('everyone', shown, {}, []), shown)
+})
+
+test('undo and redo walk the same changes, and a new change forgets what was undone', () => {
+  let h = pushHistory(pushHistory(startHistory(1), 2), 3)
+  h = undoHistory(h)
+  assert.equal(h.now, 2)
+  assert.equal(redoHistory(h).now, 3)
+  assert.deepEqual(pushHistory(h, 4).future, [])
+  assert.equal(stepPosition(['a', 'b'], 'b', 1), 'a')
+  assert.equal(stepPosition(['a', 'b'], undefined, -1), 'b')
 })

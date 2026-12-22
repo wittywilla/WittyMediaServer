@@ -45,6 +45,10 @@
 .ap-seek::-webkit-slider-thumb { appearance: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: calc(3px - 0.55em); border-radius: var(--r-full); background: var(--on-image); border: 0; }
 .ap-seek::-moz-range-thumb { inline-size: 1.1em; block-size: 1.1em; border-radius: var(--r-full); background: var(--on-image); border: 0; }
 .ap-row { display: flex; gap: 0.8em; }
+.ap-fill { object-fit: cover; }
+.ap-marks { position: relative; block-size: 0.4em; margin-block-end: calc(-1 * var(--sp-2)); }
+.ap-marks span { position: absolute; inset-block: 0; inline-size: 2px; background: var(--on-image); }
+.ap-set { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-block-size: 2.8em; padding: 0 1em; }
 .ap-play { min-inline-size: 6em; }
 .ap-step { min-inline-size: 5em; font-variant-numeric: tabular-nums; }
 

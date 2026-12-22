@@ -37,7 +37,9 @@ export default function Pairing({ back }: { back: () => void }) {
   // When the PIN was last seen to change: from then on the next change can be counted down to.
   const seen = useRef({ pin: '', at: 0 })
   if (pin !== seen.current.pin) seen.current = { pin, at: seen.current.pin && pin ? Date.now() : 0 }
-  const pinLeft = useCountdown(pin ? nextPin(seen.current.at, Date.now()) : 0)
+  // When the server says when the PIN ends, that is counted down to; else it is worked out from when it last changed.
+  const [pinEnds, setPinEnds] = useState(0)
+  const pinLeft = useCountdown(pin ? pinEnds || nextPin(seen.current.at, Date.now()) : 0)
   useTitle(t('Sign in with your phone'))
   useHeadingFocus(stage.is === 'ended' ? 'ended' : 'live', true)
 
@@ -46,7 +48,7 @@ export default function Pairing({ back }: { back: () => void }) {
     setTrouble('')
     try {
       const pairing = await startPairing(http, { device: deviceName(navigator.userAgent, LIMITS.NewPairing.device.maxLength), platform: 'web' })
-      if (alive.current) { setPin(pairing.pin ?? ''); setStage({ is: 'waiting', pairing }) }
+      if (alive.current) { setPin(pairing.pin ?? ''); setPinEnds(endOf(pairing)); setStage({ is: 'waiting', pairing }) }
     } catch (e) {
       if (alive.current) setStage({ is: 'ended', because: 'failed', detail: why(e) })
     }
@@ -73,6 +75,7 @@ export default function Pairing({ back }: { back: () => void }) {
         if (stopped) return
         setTrouble('')
         setPin(state.pin ?? '')
+        setPinEnds(endOf(state))
         if (state.signedIn) {
           stopped = true
           await keep(state.signedIn)
@@ -147,6 +150,12 @@ export default function Pairing({ back }: { back: () => void }) {
       <div className="sa-links"><button type="button" className="sa-text-btn" onClick={back}>{t('Back to the sign-in page')}</button><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></div>
     </StandaloneCard>
   )
+}
+
+/** When the PIN shown now ends, where the server says so (pinExpiresAt); 0 where it doesn't. */
+function endOf(said: object): number {
+  const at = Date.parse((said as { pinExpiresAt?: string }).pinExpiresAt ?? '')
+  return Number.isFinite(at) ? at : 0
 }
 
 // Said in the app's words, when it is shown.

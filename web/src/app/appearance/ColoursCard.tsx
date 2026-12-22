@@ -15,6 +15,7 @@ import { getColours, resetColours, setColours, type ColoursSet } from '../api/cl
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { TvPart } from '../tv/OnAComputer'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { paletteOf, SEEDS, WORKED, type Palette } from './model.ts'
@@ -35,7 +36,9 @@ export function ColoursCard({ modules, palette, admin }: { modules: string[]; pa
           <Select value={module} onChange={(e) => setModule(e.target.value)} options={[{ value: '', label: t('The whole app') }, ...modules.map((m) => ({ value: m, label: m }))]} />
         </Row>
       )}
-      <Editor key={who + '/' + module} who={who} module={module} palette={palette} />
+      <TvPart id={who === 'me' ? 'appearance.personal-colours' : 'appearance.engine-colours'}>
+        <Editor key={who + '/' + module} who={who} module={module} palette={palette} />
+      </TvPart>
     </Section>
   )
 }

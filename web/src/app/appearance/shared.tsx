@@ -4,7 +4,7 @@
 // them, the words for colours, and saving a theme's package as a file.
 
 import type { CSSProperties } from 'react'
-import { nameWarnings, partsFromCells, markShown, type BrandColor, type Mark } from '../../brandStyle.ts'
+import { nameWarnings, partsFromCells, markShown, type BrandColor, type Mark, type StyledPart } from '../../brandStyle.ts'
 import { t, tk, tx } from '../../i18n'
 import { tokenVar } from '../../themeOverrides.ts'
 import { downloadTheme, type NameColour, type ThemeSummary } from '../api/client.generated'
@@ -52,12 +52,14 @@ export function shownName(d: NameDraft): NameShown {
 }
 
 /** Which parts of the name are under 4.5 to 1 on this theme's menu and top bar, with the measured contrast. */
-export function nameFaint(d: NameDraft, colors: Palette) {
+export function faintName(parts: StyledPart[], colors: Palette) {
   if (!colors.bg) return []
-  return nameWarnings(partsFromCells(d.name, d.cells),
+  return nameWarnings(parts,
     [{ name: t('the side menu'), colour: colors.bg2 ?? colors.bg }, { name: t('the top bar'), colour: colors.bg }],
     (token) => colors[token === 'brandAccent' ? 'accentText' : token] ?? '')
 }
+
+export const nameFaint = (d: NameDraft, colors: Palette) => faintName(partsFromCells(d.name, d.cells), colors)
 
 export function NameInTheme({ draft, colors, label }: { draft: NameDraft; colors: Palette; label: string }) {
   const faint = nameFaint(draft, colors)

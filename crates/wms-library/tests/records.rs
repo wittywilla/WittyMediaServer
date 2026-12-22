@@ -290,8 +290,12 @@ async fn a_modules_items_and_its_own_words_for_them_are_found() {
     assert_eq!(find(Some(("tv".into(), vec![1])), None).await, theirs, "what is in a library it holds too");
     assert!(find(Some(("other".into(), vec![])), None).await.is_empty());
     assert!(find(None, Some("reel")).await.is_empty());
-    let entry =
-        |path: &str, title: &str| Entry { path: path.into(), kind: "clip".into(), title: title.into(), ..Entry::default() };
+    let entry = |path: &str, title: &str| Entry {
+        path: path.into(),
+        kind: "clip".into(),
+        title: title.into(),
+        ..Entry::default()
+    };
     let mut one = entry("a://1", "One");
     one.module_kind = Some("reel".into());
     let ids = w.library.put_entries(1, vec![one, entry("a://2", "Two")]).await.unwrap();

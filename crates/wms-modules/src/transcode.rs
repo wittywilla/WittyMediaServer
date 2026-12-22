@@ -26,12 +26,13 @@ use std::{
 };
 use tokio::sync::watch;
 use witty_api::{
-    Failure, Problem,
+    Problem,
     host::{
         DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, RouteSource, TranscodeOutputFormat,
         TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
     module::Person,
+    rt::Failure,
 };
 use wms_guard::Range;
 use wms_play::hls::{

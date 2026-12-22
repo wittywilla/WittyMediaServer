@@ -909,7 +909,6 @@ impl Modules {
         self.get(id).await
     }
 
-    /// Makes everything a module that is on runs with, without starting it.
     /// The address of the container engine that answers now, for a module that may use one.
     async fn engine_for(&self, row: &Row) -> Option<String> {
         let m = self.manifest(&row.id, &row.version).ok()?;
@@ -917,6 +916,7 @@ impl Modules {
         witty_hostkit::containers::find(&p.engines).await.address
     }
 
+    /// Makes everything a module that is on runs with, without starting it.
     fn build(&self, row: &Row, folders: &folders::Picked, engine: Option<String>) -> Result<Running, Error> {
         let dir = self.0.root.join(&row.id).join(&row.version);
         let manifest = self.manifest(&row.id, &row.version)?;

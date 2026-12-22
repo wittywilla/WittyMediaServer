@@ -94,6 +94,17 @@ pub struct Viewer {
     pub(crate) confirmed_until: i64,
 }
 
+/// What an account may see, whoever is asking: for telling whether a title may be shown to someone who isn't the
+/// caller. `None` when there is no such account.
+pub fn limits_of(c: &Connection, account: i64) -> Result<Option<Limits>, Error> {
+    let row = c
+        .prepare_cached("SELECT role, limits FROM accounts WHERE id = ?1")?
+        .query_row([account], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+        .optional()?;
+    let Some((role, limits)) = row else { return Ok(None) };
+    Limits::kept(Role::kept(&role), limits.as_deref()).map(Some).map_err(|e| Error::Kept(e.to_string()))
+}
+
 impl Viewer {
     /// Whether they run the server.
     pub fn is_admin(&self) -> bool {

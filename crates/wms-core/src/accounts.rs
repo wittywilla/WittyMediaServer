@@ -42,6 +42,12 @@ impl Role {
         }
     }
 
+    /// The role a word in the database means. The table allows only known words. If it ever held another, the least
+    /// allowed is the safe reading.
+    pub(crate) fn kept(word: &str) -> Role {
+        Role::ALL.into_iter().find(|r| r.word() == word).unwrap_or(Role::Guest)
+    }
+
     /// Whether this is an adult or an administrator.
     pub fn is_adult(self) -> bool {
         matches!(self, Role::Admin | Role::Adult)
@@ -104,8 +110,7 @@ impl Account {
 
     pub(crate) fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Account> {
         let word: String = row.get(2)?;
-        // The table allows only known words. If it ever held another, the least allowed is the safe reading.
-        let role = Role::ALL.into_iter().find(|r| r.word() == word).unwrap_or(Role::Guest);
+        let role = Role::kept(&word);
         Ok(Account {
             id: row.get(0)?,
             name: row.get(1)?,

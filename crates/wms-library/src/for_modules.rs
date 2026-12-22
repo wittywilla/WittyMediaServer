@@ -520,7 +520,7 @@ fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put
 
 /// Makes a film a show or a show a film, forgetting what it was matched as. False when nothing changed: it is that
 /// already, or someone fixed what it is.
-fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error> {
+fn rekind(tx: &Connection, id: i64, kind: &str, by_hand: bool, now: i64) -> Result<bool, Error> {
     if !["movie", "show"].contains(&kind) {
         return Err(Error::invalid("kind", "A title is made a movie or a show."));
     }
@@ -529,8 +529,12 @@ fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error>
     let row = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?, r.get(3)?));
     let found: Option<(String, String, bool, bool)> = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
     let (was, locks, holds, inside) = found.ok_or(Error::NotFound)?;
-    if was == kind || json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
+    // What an administrator fixed wins over a module, and over nothing they do themselves.
+    if was == kind || !by_hand && json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
         return Ok(false);
+    }
+    if by_hand && !["movie", "show"].contains(&was.as_str()) {
+        return Err(Error::invalid("kind", "Only a film or a series changes its kind."));
     }
     if holds || inside {
         return Err(Error::invalid("kind", "A title that holds others, or is part of one, keeps its kind."));
@@ -743,7 +747,7 @@ impl Library {
             .write(move |tx| {
                 let library = edit(tx, id, &change, now)?;
                 let rekinded = match &change.kind {
-                    Some(kind) => rekind(tx, id, kind, now)?,
+                    Some(kind) => rekind(tx, id, kind, false, now)?,
                     None => false,
                 };
                 Ok::<_, Error>((library, rekinded))
@@ -751,6 +755,33 @@ impl Library {
             .await?;
         self.items_changed(library, &[id]).await;
         Ok(rekinded.then_some(library))
+    }
+
+    /// Makes a title a film (`movie`) or a series (`show`) as an administrator says, and keeps it so: `kind` is locked,
+    /// which scans and modules leave alone. Gives the title's library when the kind changed, so it is looked up again.
+    pub async fn set_kind(&self, id: i64, kind: String) -> Result<Option<i64>, Error> {
+        let now = crate::now();
+        let (library, changed) = self
+            .db
+            .write(move |tx| {
+                let sql = "SELECT library_id, kind FROM items WHERE id = ?1";
+                let row = |r: &Row<'_>| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?));
+                let found = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
+                let (library, was) = found.ok_or(Error::NotFound)?;
+                if !["movie", "show"].contains(&was.as_str()) {
+                    return Err(Error::invalid("kind", "Only a film or a series has its kind set."));
+                }
+                let changed = rekind(tx, id, &kind, true, now)?;
+                tx.execute(
+                    "UPDATE items SET locks = json_insert(locks, '$[#]', 'kind')
+                     WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(locks) WHERE value = 'kind')",
+                    [id],
+                )?;
+                Ok::<_, Error>((library, changed))
+            })
+            .await?;
+        self.items_changed(library, &[id]).await;
+        Ok(changed.then_some(library))
     }
 
     /// Takes one item out of its library, with what it holds. Files stay.

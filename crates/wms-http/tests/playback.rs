@@ -1367,6 +1367,32 @@ fn listed_secs(text: &str) -> f64 {
 }
 
 #[tokio::test]
+async fn an_address_ends_when_its_accounts_limits_change() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song, _) = seed(&server, folder.path(), 4000).await;
+    let kid = owner
+        .create_account(&NewAccount {
+            name: "Viewer".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let token = server.token("Viewer").await;
+    let token = token.expose();
+    let device = web_device(&server, token).await;
+    let url = start_with(&server, token, song, &device).await["url"].as_str().unwrap().to_owned();
+    let range = [("range", "bytes=0-1")];
+    assert_eq!(server.send("GET", &url, &range).await.0, 206);
+    let limits = Limits { library_ids: Some(Default::default()), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    assert_eq!(server.send("GET", &url, &range).await.0, 404);
+}
+
+#[tokio::test]
 async fn starting_a_song_says_what_plays_after_it() {
     let Some(server) = Server::start_media().await else { return };
     let _owner = server.owner().await;
@@ -2863,6 +2889,43 @@ async fn a_discs_titles_keep_their_own_places() {
     assert_eq!(watched().await, json!(false));
     assert_eq!(put(token, 3, at(990_000)).await, 204);
     assert_eq!(watched().await, json!(true));
+
+    // A started episode lists the disc in Continue watching, and Play goes on with the next one wherever it is asked.
+    let first = |v: &Value| v["id"] == id.to_string();
+    let (_, _, text) = server.raw("GET", "/api/v2/me/continue-watching", Some(other), None).await;
+    let shelf: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    assert!(shelf["items"].as_array().is_some_and(|i| i.iter().any(first)), "{shelf}");
+    let device = web_device(&server, other).await;
+    let played = start_with(&server, other, id, &device).await;
+    assert_eq!(played["route"], "/play/disc/wittydvd/1?ttn=3&t=200", "{played}");
+
+    // A seen mark outlives a disc that is ranked differently.
+    let fewer = json!({ "positionMs": 1000, "runtimeMs": 1_000_000, "episodes": [3] });
+    assert_eq!(put(token, 3, fewer).await, 204);
+    assert_eq!(list(token).await.1["titles"].as_array().map(Vec::len), Some(1));
+    assert_eq!(put(token, 2, at(1_000)).await, 204);
+    assert_eq!(list(token).await.1["titles"][0]["watched"], json!(true));
+
+    // Ids out of range and huge bodies are refused.
+    for item in ["0", "-1", "99999999999999999999", "x"] {
+        let (status, ..) = server.raw("GET", &format!("/api/v2/items/{item}/disc-titles"), Some(token), None).await;
+        assert!(status.is_client_error(), "{item}: {status}");
+    }
+    assert_eq!(put(token, -1, at(0)).await, 400);
+    let huge = json!({ "positionMs": 0, "runtimeMs": 1000, "episodes": [2], "pad": "x".repeat(100_000) });
+    assert_eq!(put(token, 2, huge).await, 413);
+
+    // Thousands of saves of changing lists keep the rows bounded.
+    for n in 0..300 {
+        let one = json!({ "positionMs": 999_000, "runtimeMs": 1_000_000, "episodes": [n] });
+        assert_eq!(put(token, n, one).await, 204);
+    }
+    let rows: i64 = server
+        .db
+        .write(|tx| Ok::<_, wms_library::Error>(tx.query_row("SELECT count(*) FROM disc_titles", [], |r| r.get(0))?))
+        .await
+        .unwrap();
+    assert!(rows <= 99 + 1 + 2, "{rows}");
 
     // A disc hidden from the person is neither read nor written.
     let limits = Limits { library_ids: Some(Default::default()), ..owner.get_limits(&kid.id).await.unwrap() };

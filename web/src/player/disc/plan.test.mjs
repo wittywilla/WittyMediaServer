@@ -9,6 +9,8 @@ test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
   for (const k of ['m', 'ContextMenu']) assert.equal(commandFor(k), 'menu')
   assert.equal(commandFor('t'), 'title')
+  assert.deepEqual([commandFor('MediaPlay'), commandFor('MediaPause'), commandFor('j'), commandFor('l')], ['play', 'pause', 'rew', 'ff'])
+  assert.equal(commandFor('Backspace'), 'back')
   assert.equal(commandFor('r'), 'remote')
   assert.equal(commandFor('f'), 'fullscreen')
   assert.equal(commandFor('a'), 'audio')

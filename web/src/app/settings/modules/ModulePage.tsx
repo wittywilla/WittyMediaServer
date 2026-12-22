@@ -108,6 +108,8 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
           {newest.capabilities.length ? <ul className="mod-tags">{newest.capabilities.map((c) => <li key={c} className="set-pill"><bdi>{c}</bdi></li>)}</ul> : <p className="muted">{t('It asks for nothing.')}</p>}
         </Section>
       )}
+      {m && <Uses title={t('Built on')} ids={m.builtOn} modules={modules} />}
+      {m && <Uses title={t('Used by')} ids={m.usedBy} modules={modules} />}
       <Section title={t('Details')}>
         <dl className="app-facts">
           {m && <div><dt>{t('Version')}</dt><dd><bdi>{channel?.shown ?? m.version}</bdi></dd></div>}
@@ -144,6 +146,16 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       {open === 'agree' && m && pending && <AgreeDialog title={t('Update {name} to {version}?', { name: item.name, version: pending.version })} words={t('The new version asks for this.')} asks={pending.asks} granted={m.grants} fresh={pending.new} confirm={t('Agree and update')} close={() => setOpen('')}
         send={async (grants) => { await agreeToUpdate(http, m.id, { grants }); toast(t('{name} is now version {version}', { name: item.name, version: pending.version })); modules.reload() }} />}
     </>
+  )
+}
+
+/** Other modules this one has to do with, each a link to its page. One no list knows is named by its id. */
+function Uses({ title, ids, modules }: { title: string; ids: string[]; modules: Modules }) {
+  if (!ids.length) return null
+  return (
+    <Section title={title}>
+      {ids.map((id) => <Row key={id} label={<Link to={'/settings/modules/' + encodeURIComponent(id)}><bdi>{modules.list?.find((i) => i.id === id)?.name ?? id}</bdi></Link>} />)}
+    </Section>
   )
 }
 

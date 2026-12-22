@@ -4628,6 +4628,11 @@ export interface BatchRef {
   batch: string
 }
 
+export interface TitleKindInput {
+  /** movie (a film) or show (a series). */
+  kind: string
+}
+
 export interface TitleEdit {
   fields?: FieldValue[]
   lock?: string[]
@@ -12254,6 +12259,9 @@ export const previewTitleMatch = (http: Http, target: string, id: string, body: 
 
 /** Fetch a title's details again from its match. */
 export const refreshTitle = (http: Http, target: string, id: string, body: RefreshInput, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/refresh`, body, options)
+
+/** Make a title a film or a series, and keep it so. */
+export const setTitleKind = (http: Http, target: string, id: string, body: TitleKindInput, options?: Options): Promise<TitleEditor> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/kind`, body, options)
 
 /** Search for likely matches to one title and keep the best as its suggestions. */
 export const suggestTitleMatches = (http: Http, target: string, id: string, options?: Options): Promise<MatchSuggestions> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/suggest`, undefined, options)

@@ -30,12 +30,9 @@ unused-allowed-license = "allow"
 crate = "attohttpc"
 allow = ["MPL-2.0"]
 # The certificate authorities browsers trust, as data. CDLA-Permissive-2.0 asks only that its text goes along with the
-# data, which the licence page does (crates/wms-diag/data/license-texts.json.gz); it is allowed for these two only.
+# data, which the licence page does (crates/wms-diag/data/license-texts.json.gz); it is allowed for that crate only.
 [[licenses.exceptions]]
 crate = "webpki-roots"
-allow = ["CDLA-Permissive-2.0"]
-[[licenses.exceptions]]
-crate = "webpki-root-certs"
 allow = ["CDLA-Permissive-2.0"]
 
 [bans]

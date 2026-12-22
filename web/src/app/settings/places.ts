@@ -23,8 +23,8 @@ export type ModuleHere = { id: string; pages: string[]; menus?: ModuleMenu[] }
 
 const NAME = /^[a-z0-9-]{1,64}$/
 
-// /m/ opens a module's view, or its own server-drawn page and nobody else's.
-const addressOf = (e: ModuleMenu): string => {
+/** The address an entry opens: /m/ is a module's view, or its own server-drawn page and nobody else's. Nothing for a command. */
+export const addressOf = (e: Pick<ModuleMenu, 'module' | 'run'>): string => {
   const at = e.run.view ?? e.run.page ?? ''
   return NAME.test(e.module) && NAME.test(at) ? `/m/${e.module}/${at}` : ''
 }
@@ -43,13 +43,18 @@ export function moduleAddress(row: string, here: ModuleHere[]): string {
   return found ? addressOf(found) : ''
 }
 
-/** Declared entries the SDK's menu has no row for, as rows to add: the admin menu's under Server, the others under Yours. */
-export function extraModuleRows(here: ModuleHere[], role: string): { id: string; group: 'server' | 'yours'; to: string; title: string }[] {
+export type ModuleRow = { id: string; group: 'server' | 'yours'; to: string; title: string; icon?: string; entry: ModuleMenu }
+
+/**
+ * Declared entries the SDK's menu has no row for, as rows to add: the admin menu's under Server, the others under
+ * Yours. An entry that runs a command has no address (and fills no row of the SDK's). `add` entries are not rows.
+ */
+export function extraModuleRows(here: ModuleHere[], role: string): ModuleRow[] {
   const slots = new Set(Object.values(MODULE_ROWS))
   return entries(here)
-    .filter((e) => !slots.has(e.id) && (role === 'admin' || (!e.admin && e.menu !== 'admin')))
-    .map((e) => ({ id: `${e.module}.${e.id}`, group: e.menu === 'admin' ? 'server' as const : 'yours' as const, to: addressOf(e), title: e.label }))
-    .filter((r) => r.to)
+    .filter((e) => (!slots.has(e.id) || !!e.run.command) && (e.menu === 'account' || e.menu === 'admin') && (role === 'admin' || (e.admin === false && e.menu !== 'admin')))
+    .map((e) => ({ id: `${e.module}.${e.id}`, group: e.menu === 'admin' ? 'server' as const : 'yours' as const, to: addressOf(e), title: e.label, ...(e.icon ? { icon: e.icon } : {}), entry: e }))
+    .filter((r) => r.to || r.entry.run.command)
 }
 
 // Old addresses of parts of Settings, by the module row that has their place now.
@@ -86,7 +91,7 @@ export function redirect(rest: string, hash: string, role: string, here: ModuleH
 }
 
 /** What this person may do, as far as the rows of the menu care. */
-export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean }
+export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean; remoteControl: boolean; activity: boolean }
 
 /**
  * The features whose rows are hidden. An administrator keeps the Share links row when links are off, since the page is
@@ -95,6 +100,8 @@ export type Allowed = { games: boolean; sharing: boolean; watchParties: boolean;
 export function offFor(role: string, features: Allowed | undefined, shareLinks: boolean | undefined): string[] {
   const off: string[] = []
   if (features && !features.games) off.push('games')
+  // One's own history and year: an administrator has no limits of their own.
+  if (role !== 'admin' && features && features.activity !== true) off.push('activity')
   if (role !== 'admin' && (shareLinks === false || (features && !features.sharing))) off.push('sharing')
   if (features && !features.watchParties) off.push('syncplay')
   if (features && !features.remoteControl) off.push('remoteControl')

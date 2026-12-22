@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { isBackKey } from '../ui/spatial'
 import { driveSoundsOn, type Scope, type ViewPrefs } from './viewPrefs'
 import { useRef } from 'react'
 import { num, t } from '../i18n'
@@ -46,7 +47,7 @@ export default function ViewSettings({ prefs, scope, onChange, onScope, onClose,
   useOutsidePress(box, onClose)
   return (
     <div className="view-settings" ref={box} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('Viewing settings')}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'XF86Back' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose() } }}>
       <div className="vs-head">
         <h4>{t('Picture and controls')}</h4>
         <button type="button" className="ibtn" onClick={onClose} aria-label={t('Close viewing settings')}>✕</button>

@@ -2,11 +2,14 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The loop editor: a timeline with the part to loop between two handles. Drag a handle to move one end, drag the
 // part to move both. For the keyboard each is a slider (arrows a tenth of a second, Shift a second, Page keys five).
-// Where the browser holds the video itself (a clip from this device, or a canvas already made) it also has pictures
-// along the timeline, the join shown end beside start, and the part playing round. Nothing here plays sound.
+// It has pictures along the timeline and the join shown end beside start: read from the video where the browser holds it
+// (a clip from this device, or a canvas already made), else asked of the server for a title of its own. The part plays
+// round only where the browser holds it. Nothing here plays sound.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { num, t } from '../../i18n'
 import { Button } from '../../ui/Button'
+import { useFrames } from '../player/useFrame'
+import { useSession } from '../session'
 import { fitRange, type Range } from './rules'
 
 const PICTURES = 12
@@ -51,9 +54,11 @@ function usePictures(url: string | undefined, times: number[]) {
   return pictures
 }
 
-export function LoopEditor({ url, duration, value, onChange, min, max }: {
-  /** Left out for a video the browser can't hold: then the times alone. */
+export function LoopEditor({ url, frames, duration, value, onChange, min, max }: {
+  /** Left out for a video the browser can't hold: then it doesn't play round. */
   url?: string
+  /** The title the server cuts the pictures from, where there is no `url`. */
+  frames?: string
   duration: number; value: Range; onChange: (r: Range) => void; min: number; max: number
 }) {
   const track = useRef<HTMLDivElement>(null)
@@ -64,10 +69,17 @@ export function LoopEditor({ url, duration, value, onChange, min, max }: {
   const zoomed = dur > 90
   const span = zoomed ? 60 : dur
   const from = zoomed ? Math.max(0, Math.min(dur - span, (value.start + value.end) / 2 - span / 2)) : 0
-  const pictures = usePictures(url, url ? Array.from({ length: PICTURES }, (_, i) => (dur * (i + 0.5)) / PICTURES) : [])
+  const { http } = useSession()
+  const times = Array.from({ length: PICTURES }, (_, i) => (dur * (i + 0.5)) / PICTURES)
+  const local = usePictures(url, url ? times : [])
+  const sent = useFrames(http, url ? null : frames ?? null, times, 160)
+  const pictures = url ? local : sent
   const [settled, setSettled] = useState(value)
   useEffect(() => { const id = window.setTimeout(() => setSettled(value), 300); return () => window.clearTimeout(id) }, [value.start, value.end]) // eslint-disable-line react-hooks/exhaustive-deps
-  const seam = usePictures(url, url ? [Math.max(settled.start, settled.end - 0.05), settled.start] : [])
+  const join = [Math.max(settled.start, settled.end - 0.05), settled.start]
+  const localSeam = usePictures(url, url ? join : [])
+  const sentSeam = useFrames(http, url ? null : frames ?? null, join, 320)
+  const seam = url ? localSeam : sentSeam
 
   const move = (moving: 'start' | 'end' | 'both', by: number) => {
     const r = moving === 'both' ? { start: value.start + by, end: value.end + by } : { ...value, [moving]: value[moving] + by }

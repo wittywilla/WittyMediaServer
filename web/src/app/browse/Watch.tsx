@@ -15,7 +15,7 @@ import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 import { trackName } from '../player/media'
 import { deviceChoice, setDeviceChoice, type Where } from '../player/quality'
-import { qualityOptions, streamingSoon } from '../player/streaming'
+import { ladderOptions, streamingSoon, trackWords } from '../player/streaming'
 import { Avatar, VideoCard } from './cards'
 import { Clip } from './Clip'
 import { Comments } from './Comments'
@@ -61,6 +61,7 @@ export function Watch({ id }: { id: string }) {
   const source = sourceOf(video)
   const overview = video.item.overview ?? ''
   const views = video.views + video.origViews
+  const sizes = quality ? ladderOptions(t('Follow my account'), playback?.ladder, quality.chosen) : []
   return (
     <div className={'br-watch' + (wide ? ' theatre' : '')}>
       <div className="br-stage">
@@ -69,9 +70,9 @@ export function Watch({ id }: { id: string }) {
           {!!playback?.subtitleTracks.length && (
             <Field label={t('Subtitles')}><Select value={String(subtitle === undefined ? playback.subtitleTrack ?? playback.subtitleTracks.find((s) => s.default && s.url)?.index ?? '' : subtitle ?? '')}
               onChange={(e) => setSubtitle(e.target.value === '' ? null : Number(e.target.value))}
-              options={[{ value: '', label: t('Off') }, ...playback.subtitleTracks.map((s, n) => ({ value: String(s.index), label: trackName(s, n, { track: (k: number) => t('Track {n}', { n: k }), forced: t('forced') }) }))]} /></Field>
+              options={[{ value: '', label: t('Off') }, ...playback.subtitleTracks.map((s, n) => ({ value: String(s.index), label: trackName(s, n, trackWords()) }))]} /></Field>
           )}
-          {quality && <Field label={t('Quality')}><Select value={quality.chosen} options={qualityOptions(t('Follow my account'))}
+          {quality && <Field label={t('Quality')}><Select value={sizes.find((o) => o.on)?.value ?? 'auto'} options={sizes}
             onChange={(e) => { setDeviceChoice(quality.where, e.target.value); setQuality({ ...quality, chosen: e.target.value }); setAsks((x) => x + 1) }} /></Field>}
         </div>
       </div>

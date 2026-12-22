@@ -539,8 +539,14 @@ async fn ask_about_discs(shared: &Shared, modules: &wms_modules::Modules, librar
                 tracing::warn!(item, %error, "who describes a title couldn't be kept");
                 continue;
             }
-            let (id, lib) = (item.to_string(), library.to_string());
-            if let Err(error) = modules.describe(module, &id, &lib, &disc, &path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: item.to_string(),
+                library: library.to_string(),
+                kind: disc.clone(),
+                module_kind: None,
+                path: path.clone(),
+            };
+            if let Err(error) = modules.describe(module, &ask, DESCRIBE_TIME).await {
                 tracing::warn!(item, module = %module, ?error, "a disc couldn't be described")
             }
         }

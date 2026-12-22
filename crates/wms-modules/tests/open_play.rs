@@ -12,6 +12,7 @@ use axum::{
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 
+#[allow(dead_code, reason = "each test program uses what it needs")]
 #[path = "support/run.rs"]
 mod run;
 #[path = "support/package.rs"]

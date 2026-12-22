@@ -374,7 +374,9 @@ impl Modules {
             for item in answer.items {
                 if (offset..end).contains(&seen) {
                     let mut item = Value::Object(item.into_iter().collect());
-                    self.sign_pictures(id, who.came.session, &mut item);
+                    if let Some(session) = who.came.session {
+                        self.sign_pictures(id, session, &mut item);
+                    }
                     found.items.push(item);
                 }
                 seen += 1;

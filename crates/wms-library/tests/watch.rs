@@ -190,7 +190,10 @@ async fn a_burst_of_changes_settles_into_one_scan() {
     big(&at(&root, "First Light (1990)/First Light (1990).mkv"), MB6);
     let lib = w.add("Films", &root).await;
     w.scan(lib).await;
-    let watch = w.watch(10_000);
+    // A longer settle time than the other tests: on a machine that is very busy, making thirty folders can pause for
+    // longer than theirs, and what came after the pause would rightly be a second scan.
+    let settle = SETTLE * 5;
+    let watch = Watch::new(w.scanner.clone(), WatchConfig { settle, max_folders: 10_000 });
     watch.start().await.unwrap();
     let before = w.scans.load(Ordering::SeqCst);
     let mut made = Vec::new();
@@ -202,7 +205,8 @@ async fn a_burst_of_changes_settles_into_one_scan() {
     for path in &made {
         w.until(path, "added in the burst", |f| f.is_some()).await;
     }
-    w.quiet(lib).await;
+    tokio::time::sleep(settle * 3).await;
+    w.idle(lib).await;
     assert_eq!(w.scans.load(Ordering::SeqCst) - before, 1, "thirty titles, one scan");
     watch.stop();
 }

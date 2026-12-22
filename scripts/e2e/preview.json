@@ -2,20 +2,11 @@
   "why": "Preview runs: rust-server-0.10 with open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. In a group, a branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
   "branches": [
     {
-      "branch": "lib/routes",
-      "rev": "90266672916a2178c5488893b7cad97665677725",
-      "owner": "library",
-      "gives": "item lists and pages",
-      "groups": [
-        "library"
-      ]
-    },
-    {
       "branch": "lib/playroutes",
-      "rev": "3bc577109fe84de0458a32b2620867ba5286fc90",
+      "rev": "3fec30343ffc59a4dae5f505a65286dee022e2b8",
       "pr": 1156,
       "owner": "library",
-      "gives": "playing: direct, HLS, sound alone",
+      "gives": "item lists and pages, scans, playing: direct, HLS, sound alone (holds lib/routes)",
       "groups": [
         "library"
       ]

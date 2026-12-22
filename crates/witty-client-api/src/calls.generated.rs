@@ -718,6 +718,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["me", "player-settings"])?, None::<&()>).await
     }
 
+    /// This account's saved views, in its order. Only views of libraries it may open.
+    pub async fn list_saved_views(&self) -> Result<SavedViewList, Error> {
+        self.send(Method::GET, path(&["saved-views"])?, None::<&()>).await
+    }
+
+    /// Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
+    pub async fn save_view(&self, body: &SavedViewInput) -> Result<SavedView, Error> {
+        self.send(Method::POST, path(&["saved-views"])?, Some(body)).await
+    }
+
+    /// Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
+    pub async fn change_saved_view(&self, view_id: &str, body: &SavedViewChange) -> Result<SavedView, Error> {
+        self.send(Method::PATCH, path(&["saved-views", view_id])?, Some(body)).await
+    }
+
+    /// Delete one of this account's views. Sends the event me.
+    pub async fn delete_saved_view(&self, view_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["saved-views", view_id])?, None::<&()>).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
@@ -915,25 +935,5 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_update_installer_path(&self) -> Result<String, Error> {
         path(&["update", "installer"])
-    }
-
-    /// This account's saved views, in its order. Only views of libraries it may open.
-    pub async fn list_saved_views(&self) -> Result<SavedViewList, Error> {
-        self.send(Method::GET, path(&["views"])?, None::<&()>).await
-    }
-
-    /// Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
-    pub async fn save_view(&self, body: &SavedViewInput) -> Result<SavedView, Error> {
-        self.send(Method::POST, path(&["views"])?, Some(body)).await
-    }
-
-    /// Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
-    pub async fn change_saved_view(&self, view_id: &str, body: &SavedViewChange) -> Result<SavedView, Error> {
-        self.send(Method::PATCH, path(&["views", view_id])?, Some(body)).await
-    }
-
-    /// Delete one of this account's views. Sends the event me.
-    pub async fn delete_saved_view(&self, view_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["views", view_id])?, None::<&()>).await
     }
 }

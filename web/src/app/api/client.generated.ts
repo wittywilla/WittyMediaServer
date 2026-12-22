@@ -1567,6 +1567,66 @@ export interface PlayerSettingsInput {
   music?: Record<string, unknown>
 }
 
+/** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
+export interface ViewFilter {
+  genre?: string
+  /** Such as 1980. */
+  decade?: string
+  year?: string
+  /** An age certificate. */
+  content?: string
+  resolution?: string
+  /** yes or no. */
+  watched?: string
+  studio?: string
+  network?: string
+  tag?: string
+  service?: string
+  /** reading, finished or unread. */
+  reading?: string
+  /** epub, pdf or cbz. */
+  format?: string
+  /** The lowest score, 1 to 10. */
+  minRating?: string
+  /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
+  sort?: string
+  /** 1 for descending, 0 for ascending. */
+  desc?: string
+}
+
+export interface SavedView {
+  id: string
+  libraryId: string
+  name: string
+  filter: ViewFilter
+  /** Whether it is a row on Home. */
+  pinned: boolean
+  /** Its place among the views, from 0. */
+  position: number
+  /** The library page it opens, with the filter as parameters. */
+  link: string
+}
+
+export interface SavedViewList {
+  views: SavedView[]
+}
+
+export interface SavedViewInput {
+  name: string
+  libraryId: string
+  filter: ViewFilter
+  pinned?: boolean
+}
+
+export interface SavedViewChange {
+  name?: string
+  libraryId?: string
+  filter?: ViewFilter
+  pinned?: boolean
+  /** Its new place, from 0. Past the end is the end. */
+  position?: number
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1912,66 +1972,6 @@ export interface UpdateStatus {
   beforeUpdate?: BeforeUpdate
 }
 
-/** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
-export interface ViewFilter {
-  genre?: string
-  /** Such as 1980. */
-  decade?: string
-  year?: string
-  /** An age certificate. */
-  content?: string
-  resolution?: string
-  /** yes or no. */
-  watched?: string
-  studio?: string
-  network?: string
-  tag?: string
-  service?: string
-  /** reading, finished or unread. */
-  reading?: string
-  /** epub, pdf or cbz. */
-  format?: string
-  /** The lowest score, 1 to 10. */
-  minRating?: string
-  /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
-  sort?: string
-  /** 1 for descending, 0 for ascending. */
-  desc?: string
-}
-
-export interface SavedView {
-  id: string
-  libraryId: string
-  name: string
-  filter: ViewFilter
-  /** Whether it is a row on Home. */
-  pinned: boolean
-  /** Its place among the views, from 0. */
-  position: number
-  /** The library page it opens, with the filter as parameters. */
-  link: string
-}
-
-export interface SavedViewList {
-  views: SavedView[]
-}
-
-export interface SavedViewInput {
-  name: string
-  libraryId: string
-  filter: ViewFilter
-  pinned?: boolean
-}
-
-export interface SavedViewChange {
-  name?: string
-  libraryId?: string
-  filter?: ViewFilter
-  pinned?: boolean
-  /** Its new place, from 0. Past the end is the end. */
-  position?: number
-}
-
 export const LIMITS = {
   Confirmation: {
     password: { minLength: 1, maxLength: 256 },
@@ -2181,6 +2181,30 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  ViewFilter: {
+    genre: { maxLength: 100 },
+    decade: { maxLength: 4 },
+    year: { maxLength: 4 },
+    content: { maxLength: 100 },
+    resolution: { maxLength: 100 },
+    watched: { maxLength: 3 },
+    studio: { maxLength: 100 },
+    network: { maxLength: 100 },
+    tag: { maxLength: 100 },
+    service: { maxLength: 100 },
+    reading: { maxLength: 8 },
+    format: { maxLength: 4 },
+    minRating: { maxLength: 2 },
+    sort: { maxLength: 20 },
+    desc: { maxLength: 1 },
+  },
+  SavedViewInput: {
+    name: { minLength: 1, maxLength: 60 },
+  },
+  SavedViewChange: {
+    name: { minLength: 1, maxLength: 60 },
+    position: { minimum: 0, maximum: 1000 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -2235,30 +2259,6 @@ export const LIMITS = {
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
-  },
-  ViewFilter: {
-    genre: { maxLength: 100 },
-    decade: { maxLength: 4 },
-    year: { maxLength: 4 },
-    content: { maxLength: 100 },
-    resolution: { maxLength: 100 },
-    watched: { maxLength: 3 },
-    studio: { maxLength: 100 },
-    network: { maxLength: 100 },
-    tag: { maxLength: 100 },
-    service: { maxLength: 100 },
-    reading: { maxLength: 8 },
-    format: { maxLength: 4 },
-    minRating: { maxLength: 2 },
-    sort: { maxLength: 20 },
-    desc: { maxLength: 1 },
-  },
-  SavedViewInput: {
-    name: { minLength: 1, maxLength: 60 },
-  },
-  SavedViewChange: {
-    name: { minLength: 1, maxLength: 60 },
-    position: { minimum: 0, maximum: 1000 },
   },
 } as const
 
@@ -3056,6 +3056,18 @@ export const setPlayerSettings = (http: Http, body: PlayerSettingsInput, options
 /** Put this account's player and music settings back to the defaults. Sends the event me. */
 export const resetPlayerSettings = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/player-settings', undefined, options)
 
+/** This account's saved views, in its order. Only views of libraries it may open. */
+export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/saved-views', undefined, options)
+
+/** Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me. */
+export const saveView = (http: Http, body: SavedViewInput, options?: Options): Promise<SavedView> => http.json('POST', '/saved-views', body, options)
+
+/** Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me. */
+export const changeSavedView = (http: Http, viewId: string, body: SavedViewChange, options?: Options): Promise<SavedView> => http.json('PATCH', `/saved-views/${segment(viewId)}`, body, options)
+
+/** Delete one of this account's views. Sends the event me. */
+export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/saved-views/${segment(viewId)}`, undefined, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -3219,15 +3231,3 @@ export const getUpdateInstallerPath = (): string => '/update/installer'
 
 /** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
 export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)
-
-/** This account's saved views, in its order. Only views of libraries it may open. */
-export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/views', undefined, options)
-
-/** Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me. */
-export const saveView = (http: Http, body: SavedViewInput, options?: Options): Promise<SavedView> => http.json('POST', '/views', body, options)
-
-/** Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me. */
-export const changeSavedView = (http: Http, viewId: string, body: SavedViewChange, options?: Options): Promise<SavedView> => http.json('PATCH', `/views/${segment(viewId)}`, body, options)
-
-/** Delete one of this account's views. Sends the event me. */
-export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/views/${segment(viewId)}`, undefined, options)

@@ -277,6 +277,8 @@ struct Setup {
     personal: Option<ws::Personal>,
     source: &'static str,
     looks: InForce,
+    /// The look of live TV the theme suggests.
+    tv_theme: String,
     /// The colours of each module's pages, by module.
     scopes: BTreeMap<String, BTreeMap<String, String>>,
     /// The conditions' flags that hold.
@@ -492,6 +494,7 @@ impl Screens {
                 base_path: "/api/v2".into(),
                 source: "preview".into(),
                 experience: Some(look),
+                tv_theme: theme.file.tv_theme.clone(),
                 resolver: Some(&sample::Sample),
                 ..ws::RenderContext::default()
             };
@@ -716,6 +719,7 @@ impl Screens {
     ) -> Result<Setup, Error> {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
+        let tv_theme = self.tv_theme(&ask.viewer, &looks).await?;
         let ui = self.ui_for(&ask.viewer).await?;
         let mut scopes = self.scopes(&ask.viewer, &looks).await?;
         // A module's own colours, where nobody chose others.
@@ -737,7 +741,7 @@ impl Screens {
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
         }
-        Ok(Setup { ui, vars, personal, source, looks, scopes, flags })
+        Ok(Setup { ui, vars, personal, source, looks, tv_theme, scopes, flags })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered, and the words
@@ -785,6 +789,7 @@ impl Screens {
             ctx.resolver = Some(&bridge);
             ctx.source = setup.source.into();
             ctx.experience = Some(setup.looks.look);
+            ctx.tv_theme = setup.tv_theme;
             ctx.placements = setup.looks.placements;
             ctx.scopes = setup.scopes;
             work(&ctx, &words)

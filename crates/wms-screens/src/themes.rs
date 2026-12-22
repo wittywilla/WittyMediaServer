@@ -92,6 +92,20 @@ pub(crate) fn refused(at: &str, e: &ThemeError) -> Error {
     Error::Invalid(e.0.iter().map(|s| (at.to_owned(), s.clone())).collect())
 }
 
+/// The look of live TV a theme suggests (its `tvTheme`), or nothing. The automatic theme is one of two, so it suggests
+/// only what both do. A theme that's gone gives way to `instead`, the look's own.
+fn tv_theme(theme: &str, instead: &str, suggests: impl Fn(&str) -> Option<String>) -> String {
+    let one = |id: &str| {
+        if id != AUTO_THEME {
+            return suggests(id);
+        }
+        let mut both = catalogue::AUTO_LOOKS.iter().map(|(_, id)| suggests(id).unwrap_or_default());
+        let first = both.next().unwrap_or_default();
+        Some(if both.all(|other| other == first) { first } else { String::new() })
+    };
+    one(theme).or_else(|| one(instead)).unwrap_or_default()
+}
+
 impl Screens {
     /// The themes people added that this person can see (without one, those for everyone). Each package is read once,
     /// while it stays the same.
@@ -287,6 +301,17 @@ impl Screens {
         Ok(catalogue::resolve(theme, |id| added.get(id).map(|(_, t)| t.as_ref()), &layers))
     }
 
+    /// The look of live TV the theme in force suggests, or nothing.
+    pub(crate) async fn tv_theme(&self, viewer: &Viewer, looks: &InForce) -> Result<String, Error> {
+        let ours = looks.theme == AUTO_THEME || catalogue::is_built_in(&looks.theme);
+        let added = if ours { Added::new() } else { self.added(Some(viewer)).await? };
+        let suggests = |id: &str| {
+            let file = added.get(id).map(|(_, t)| &t.file).or_else(|| catalogue::built_in(id).map(|t| &t.file));
+            file.map(|f| f.tv_theme.clone())
+        };
+        Ok(tv_theme(&looks.theme, &looks.look.theme, suggests))
+    }
+
     /// What each module's pages have in colours of their own, for a page's nodes to carry. Most servers have none, and
     /// then no theme is worked out for a page.
     pub(crate) async fn scopes(&self, viewer: &Viewer, looks: &InForce) -> Result<BTreeMap<String, Palette>, Error> {
@@ -460,6 +485,21 @@ mod tests {
         for plain in ["dusk", "own-dusk", "own-12-", "own-"] {
             assert_eq!(own_name(plain), plain);
         }
+    }
+
+    #[test]
+    fn the_chosen_theme_suggests_the_look_of_live_tv() {
+        let named = |all: &'static [(&str, &str)]| {
+            move |id: &str| all.iter().find(|(name, _)| *name == id).map(|(_, tv)| (*tv).to_owned())
+        };
+        let some = named(&[("dusk", "classic"), ("plain", ""), ("default", "modern"), ("light", "modern")]);
+        assert_eq!(tv_theme("dusk", "default", some), "classic");
+        assert_eq!(tv_theme("plain", "dusk", some), "", "it suggests none, which leaves it to the app's look");
+        assert_eq!(tv_theme("gone", "dusk", some), "classic", "one that's gone gives way to the look's own");
+        assert_eq!(tv_theme("gone", "gone too", some), "");
+        assert_eq!(tv_theme(AUTO_THEME, "dusk", some), "modern", "both of the automatic theme's");
+        let apart = named(&[("default", "modern"), ("light", "classic")]);
+        assert_eq!(tv_theme(AUTO_THEME, "dusk", apart), "", "which of the two it is, only the device knows");
     }
 
     #[test]

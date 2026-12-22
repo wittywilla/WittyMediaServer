@@ -20,11 +20,11 @@ case "$(cd "$(dirname "$path")" 2>/dev/null && pwd -P)/" in
   "$(pwd -P)"/*) echo "$path is inside this repository. Keep the key outside it." >&2; exit 1 ;;
 esac
 
-# scripts/sign says the public half goes elsewhere, because it is written for the server's
-# key, so what it prints is not passed on. -key means no other key is even looked for.
+# witty-release says the public half goes elsewhere, because it is written for the server's
+# key, so what it prints is not passed on. --key means no other key is even looked for.
 unset WMS_SIGNING_KEY
-go run ./scripts/sign keygen -key "$path" >/dev/null
-public=$(go run ./scripts/sign pubkey -key "$path")
+cargo run --quiet --locked -p witty-release -- keygen --key "$path" >/dev/null
+public=$(cargo run --quiet --locked -p witty-release -- pubkey --key "$path")
 
 cat <<EOF
 
@@ -35,9 +35,9 @@ Its public half, which isn't secret:
 
   $public
 
-It goes in internal/update/keys.go, as moduleKey:
+It goes in crates/wms-update/src/verify.rs, as MODULE_KEY:
 
-  const moduleKey = "$public"
+  "$public"
 
 Next: scripts/set-module-secret.sh $path
 EOF

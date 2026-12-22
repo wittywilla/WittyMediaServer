@@ -572,14 +572,6 @@
       "system"
     ],
     [
-      "scripts/pack/*",
-      "system"
-    ],
-    [
-      "scripts/sign/*",
-      "system"
-    ],
-    [
       "scripts/corebuilds/*",
       "system"
     ],

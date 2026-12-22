@@ -374,7 +374,7 @@ impl ServerSources {
         Ok((
             vec![
                 fact("libraries", "Libraries", libraries.to_string()),
-                fact("playing", "Playing now", self.playbacks.playing().to_string()),
+                fact("playing", "Playing now", (self.playbacks.playing() + self.module_streams()).to_string()),
                 fact("uptime", "Up for", up),
             ],
             false,

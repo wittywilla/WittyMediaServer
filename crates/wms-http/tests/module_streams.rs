@@ -208,3 +208,38 @@ async fn a_day_that_cannot_be_read_gives_nothing() {
     }
     assert_eq!(file(&server, &free, "seg0.m4s", &adult).await.0, 200, "who has no time rules isn't held up");
 }
+
+/// Who is watching what, as this person may see it. None when the statistics are kept from them.
+async fn watched(server: &Server, name: &str) -> Option<Vec<StreamNow>> {
+    let ask = GetMetricsNowQuery { sections: Some("streams".into()) };
+    server.sign_in(name).await.get_metrics_now(&ask).await.ok().and_then(|now| now.streams)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_stream_is_among_what_is_watched_until_it_ends() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let adult = server.token("owner").await.expose().to_owned();
+    let (kid, token) = child_with(&server, "kid", minutes(60)).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    // A playlist is no watching: nothing is there before a piece is sent.
+    assert_eq!(file(&server, &folder, "index.m3u8", &token).await.0, 200);
+    assert_eq!(watched(&server, "owner").await.unwrap().len(), 0);
+    assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
+    let hers = stream(&server, &adult, TranscodeRequest::default()).await;
+    assert_eq!(file(&server, &hers, "seg0.m4s", &adult).await.0, 200);
+
+    let all = watched(&server, "owner").await.unwrap();
+    let row = all.iter().find(|s| s.account_id == kid.id).unwrap();
+    assert_eq!((all.len(), row.title.as_str()), (2, "Echo"), "named by the module, which plays a file of its own");
+    assert!(row.bytes > 0);
+    // Nobody else's watching is told to who may not see it.
+    assert!(watched(&server, "kid").await.is_none_or(|own| own.iter().all(|s| s.account_id == kid.id)));
+
+    // Ended: gone from the list at once.
+    let session = folder.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    let host = server.modules.host_client("tv", None).unwrap();
+    host.end_transcode(&session).await.unwrap();
+    let left = watched(&server, "owner").await.unwrap();
+    assert!(left.iter().all(|s| s.account_id != kid.id), "{left:?}");
+}

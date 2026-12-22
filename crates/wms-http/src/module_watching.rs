@@ -14,6 +14,8 @@ use std::{
 use wms_core::{Core, Error, Playing, Refused, TimeRules, Viewer};
 use wms_modules::{Modules, Watcher};
 
+use crate::watching::Stream;
+
 /// How long someone may ask for nothing before they stopped watching. A silence this long isn't counted either.
 const IDLE: Duration = Duration::from_secs(90);
 /// How often it's looked whether someone still watches, and whether the stream is still there.
@@ -27,14 +29,26 @@ type Key = (String, i64);
 /// Someone watching a stream.
 struct Watch {
     playing: Playing,
+    account: i64,
     /// The time rules it was started under: with others, it's asked again.
     rules: Option<TimeRules>,
     asked: Mutex<Instant>,
+    /// Its row among what is being watched, until it is over.
+    row: Mutex<Option<Arc<Stream>>>,
 }
 
 impl Watch {
     fn asked(&self) -> MutexGuard<'_, Instant> {
         self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn row(&self) -> MutexGuard<'_, Option<Arc<Stream>>> {
+        self.row.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// It is over: it leaves the list of what is being watched.
+    fn leave(&self) {
+        self.row().take();
     }
 }
 
@@ -61,6 +75,7 @@ impl ModuleWatching {
         let mut now = self.now();
         let watch = now.get(key)?;
         if watch.playing.is_over() || watch.rules != viewer.limits.time {
+            watch.leave();
             now.remove(key);
             return None;
         }
@@ -84,9 +99,12 @@ impl ModuleWatching {
         let may = core.may_play_for(viewer.account.id, &viewer.limits).await;
         may.inspect_err(|e| self.note(&key, viewer, e))?;
         let playing = core.start_playing_for(viewer.account.id, &viewer.limits).await?;
-        let watch = Arc::new(Watch { playing, rules: viewer.limits.time.clone(), asked: Mutex::new(Instant::now()) });
+        let (rules, asked) = (viewer.limits.time.clone(), Mutex::new(Instant::now()));
+        let watch = Arc::new(Watch { playing, account: viewer.account.id, rules, asked, row: Mutex::default() });
         // Two pieces asked for at once are one person watching: the later one is what counts from here.
-        self.now().insert(key.clone(), watch.clone());
+        if let Some(before) = self.now().insert(key.clone(), watch.clone()) {
+            before.leave();
+        }
         let who = Watcher::Session { account: viewer.account.id, session: viewer.session };
         tokio::spawn(follow(self.clone(), modules.clone(), key, who, watch.clone()));
         Ok(watch.playing.clone())
@@ -101,6 +119,29 @@ impl ModuleWatching {
         }
         let may = core.may_play_for(viewer.account.id, &viewer.limits).await;
         may.inspect_err(|e| self.note(&key, viewer, e)).err().map(Err)
+    }
+
+    /// The row of someone watching among what is being watched, made when there is none yet.
+    pub(crate) fn row(&self, stream: &str, session: i64, make: impl FnOnce() -> Arc<Stream>) -> Option<Arc<Stream>> {
+        let watch = self.now().get(&(stream.to_owned(), session)).cloned()?;
+        let row = watch.row().get_or_insert_with(make).clone();
+        Some(row)
+    }
+
+    /// How many watch a module's stream now. Those whose stream is gone, or who left, are let go first.
+    pub(crate) fn count(&self, modules: &Modules) -> usize {
+        let mut now = self.now();
+        now.retain(|(stream, session), watch| {
+            let who = Watcher::Session { account: watch.account, session: *session };
+            let there = !watch.playing.is_over()
+                && watch.asked().elapsed() < IDLE
+                && modules.transcode_for(stream, who).is_ok();
+            if !there {
+                watch.leave();
+            }
+            there
+        });
+        now.len()
     }
 
     /// Writes down for whoever looks after them that they were refused.
@@ -132,6 +173,7 @@ async fn follow(all: Arc<ModuleWatching>, modules: Modules, key: Key, who: Watch
             break;
         }
     }
+    watch.leave();
     let mut now = all.now();
     if now.get(&key).is_some_and(|w| Arc::ptr_eq(w, &watch)) {
         now.remove(&key);

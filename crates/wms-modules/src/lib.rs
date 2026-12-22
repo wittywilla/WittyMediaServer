@@ -1257,6 +1257,11 @@ impl Modules {
         }
     }
 
+    /// What a module's stream is called now, and whether it is a live one: for the list of what is being watched.
+    pub fn stream_shown(&self, session: &str) -> Option<(String, bool)> {
+        self.0.shown(session)
+    }
+
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
     pub fn set_library(&self, l: Arc<dyn Library>) -> Result<(), Error> {
         self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))

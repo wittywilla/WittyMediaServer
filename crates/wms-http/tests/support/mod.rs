@@ -174,7 +174,7 @@ impl Server {
     ) -> (Server, App) {
         let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
         let keep = kept.clone();
-        let server = Server::start_app(false, None, with_diag, areas, move |app| {
+        let server = Server::start_app(false, None, with_diag, areas, None, move |app| {
             *keep.lock().unwrap() = Some(app.clone());
             app.server_screens_and(more)
         })

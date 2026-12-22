@@ -607,6 +607,96 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** The Documents folder, the folder the program is installed in, or a folder of one's own. */
+export type DataPlaceChoice = 'documents' | 'install' | 'custom' | (string & {})
+
+export interface DataChoice {
+  choice: DataPlaceChoice
+  /** The whole path, for custom. */
+  path?: string
+}
+
+export interface DataPlaceOption {
+  choice: DataPlaceChoice
+  /** Empty when there is no such folder. */
+  path: string
+  available: boolean
+  /** Why it can't be used, in a sentence. */
+  why?: string
+  /** The data is there now. */
+  current: boolean
+  /** Missing when the system can't say. */
+  freeBytes?: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+}
+
+export interface DataMoveResult {
+  from: string
+  to: string
+  ok: boolean
+  files: number
+  bytes: number
+  /** What went wrong, in words. */
+  error?: string
+}
+
+export interface DataLocation {
+  /** The data folder. */
+  path: string
+  movable: boolean
+  /** Why it can't be moved from here, in a sentence. */
+  why?: string
+  /** Setup should ask where to keep the data: the server is new and nothing chose. */
+  ask: boolean
+  files: number
+  bytes: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+  options: DataPlaceOption[]
+  /** Folders set outside the data folder, which don't move. */
+  apart: string[]
+  /** Where the data moves at the next start, when a move waits. */
+  waiting?: string
+  last?: DataMoveResult
+  /** The old folder the last move kept. */
+  old?: string
+}
+
+export interface DataTarget {
+  path: string
+  /** Why it can't be used, in a sentence. Missing when it can. */
+  problem?: string
+  /** The data is there now. */
+  current: boolean
+  freeBytes?: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+}
+
+export interface DataMove {
+  /** False when the data was there already. */
+  restarting: boolean
+  /** Where the data will be. */
+  path: string
+}
+
+export interface OldDataDeleted {
+  /** The folder it was in. */
+  path: string
+}
+
+export interface DataMoveProgress {
+  moving: boolean
+  /** Bytes copied, while it moves. */
+  done?: number
+  /** Bytes to copy, while it moves. */
+  total?: number
+  /** The data folder, once the server is back. */
+  path?: string
+  last?: DataMoveResult
+}
+
 /** What a folder is to the server. */
 export type DiagnoserRole = 'library' | 'data' | 'transcode' | 'cache' | 'images' | 'logs' | (string & {})
 
@@ -3191,6 +3281,9 @@ export const LIMITS = {
   ResetRequest: {
     confirm: { maxLength: 20 },
   },
+  DataChoice: {
+    path: { maxLength: 4096 },
+  },
   StorageCheck: {
     targets: { minItems: 1, maxItems: 64 },
   },
@@ -3823,6 +3916,24 @@ export const resetServer = (http: Http, body: ResetRequest, options?: Options): 
 
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** Where the server's data is, the places it can move to, and how the last move went. */
+export const getDataLocation = (http: Http, options?: Options): Promise<DataLocation> => http.json('GET', '/data-location', undefined, options)
+
+/** Keep the data somewhere else. The server restarts, and copies it before it opens anything. */
+export const moveData = (http: Http, body: DataChoice, options?: Options): Promise<DataMove> => http.json('POST', '/data-location', body, options)
+
+/** What choosing a folder would mean, before it is chosen. */
+export const checkDataLocation = (http: Http, body: DataChoice, options?: Options): Promise<DataTarget> => http.json('POST', '/data-location/check', body, options)
+
+/** Take back a move that waits for the next start. */
+export const cancelDataMove = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/data-location/request', undefined, options)
+
+/** Delete the copy the last move kept. Takes a confirmed session. 409 when it can't be deleted. */
+export const deleteOldData = (http: Http, options?: Options): Promise<OldDataDeleted> => http.json('DELETE', '/data-location/old', undefined, options)
+
+/** How far a move is. Once the server is back it says moving false, where the data is and how it went. */
+export const getDataMoveProgress = (http: Http, options?: Options): Promise<DataMoveProgress> => http.json('GET', '/data-location/progress', undefined, options)
 
 /** The log settings, files and crash reports, and what is being recorded. */
 export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)

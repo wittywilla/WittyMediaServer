@@ -237,11 +237,11 @@ impl App {
     }
 
     /// Asks the server to start again a moment from now, so the answer arrives first.
-    fn restart_soon(&self) {
+    pub(super) fn restart_soon(&self, reason: wms_instance::StopReason, what: &'static str) {
         let network = self.network.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            network.ask_restart();
+            network.ask_restart(reason, what);
         });
     }
 
@@ -398,6 +398,7 @@ impl BackupApi for App {
     async fn set_backup_folder(&self, caller: Caller, body: BackupFolder) -> Outcome<BackupView> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
+        self.admin_path(&caller, &body.folder, "/folder")?;
         service.set_folder(&body.folder).await.map_err(|e| match e {
             backup::Error::Failed(_) => {
                 Problem::new(StatusCode::BAD_REQUEST, "folder_refused", "That folder can't be used")
@@ -458,7 +459,7 @@ impl BackupApi for App {
             .run_job("Restoring a backup", slot, move |slot, observer| async move {
                 service.restore(slot, body.parts, Some(observer)).await?;
                 service.restarting();
-                app.restart_soon();
+                app.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
                 Ok("Ready. The server restarts to bring it in.".into())
             })
             .await?;
@@ -507,7 +508,7 @@ impl BackupApi for App {
         caller.viewer()?.confirmed().map_err(problem)?;
         service.ask_undo(&body.copy).map_err(|_| Problem::not_found())?;
         tracing::warn!(copy = %body.copy, by = caller.viewer()?.account.id, "a restore is being undone");
-        self.restart_soon();
+        self.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
         Ok(Restarting { restarting: true }.into())
     }
 
@@ -535,7 +536,7 @@ impl BackupApi for App {
         backup::reset::ask(&folders.data, backup::reset::Request::new(mode, outside))
             .map_err(|e| Problem::internal(&e))?;
         tracing::warn!(?mode, by = caller.viewer()?.account.id, "the server was asked to reset");
-        self.restart_soon();
+        self.restart_soon(wms_instance::StopReason::RestartSetting, "resetting the server");
         Ok(Restarting { restarting: true }.into())
     }
 
@@ -546,7 +547,7 @@ impl BackupApi for App {
         request.copy = body.copy.clone();
         backup::reset::ask(&service.folders().data, request).map_err(|_| Problem::not_found())?;
         tracing::warn!(copy = %body.copy, by = caller.viewer()?.account.id, "the server was asked to bring back a copy");
-        self.restart_soon();
+        self.restart_soon(wms_instance::StopReason::RestartSetting, "bringing back a copy");
         Ok(Restarting { restarting: true }.into())
     }
 }

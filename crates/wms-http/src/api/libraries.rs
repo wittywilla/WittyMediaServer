@@ -25,13 +25,22 @@ fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
     Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
 }
 
+impl App {
+    /// Refuses folders on another machine, unless the library has them already.
+    fn new_folders(&self, caller: &Caller, body: &LibraryInput, already: &[String]) -> Result<(), Problem> {
+        let new = body.folders.iter().enumerate().filter(|(_, f)| !already.contains(f));
+        new.map(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}"))).collect()
+    }
+}
+
 impl LibrariesApi for App {
     async fn list_libraries(&self, caller: Caller) -> Outcome<LibraryList> {
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         Ok(LibraryList { libraries: libraries.into_iter().map(library).collect() }.into())
     }
 
-    async fn create_library(&self, _: Caller, body: LibraryInput) -> Outcome<Library> {
+    async fn create_library(&self, caller: Caller, body: LibraryInput) -> Outcome<Library> {
+        self.new_folders(&caller, &body, &[])?;
         Ok(library(self.core.create_library(draft(body)?).await.map_err(problem)?).into())
     }
 
@@ -40,7 +49,9 @@ impl LibrariesApi for App {
         Ok(library(found.map_err(problem)?).into())
     }
 
-    async fn update_library(&self, _: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
+    async fn update_library(&self, caller: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
+        let now = self.core.library(caller.viewer()?, number(&library_id)?).await.map_err(problem)?;
+        self.new_folders(&caller, &body, &now.folders)?;
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
         Ok(library(changed.map_err(problem)?).into())
     }

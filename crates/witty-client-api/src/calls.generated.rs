@@ -275,6 +275,36 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
     }
 
+    /// Where the server's data is, the places it can move to, and how the last move went.
+    pub async fn get_data_location(&self) -> Result<DataLocation, Error> {
+        self.send(Method::GET, path(&["data-location"])?, None::<&()>).await
+    }
+
+    /// Keep the data somewhere else. The server restarts, and copies it before it opens anything.
+    pub async fn move_data(&self, body: &DataChoice) -> Result<DataMove, Error> {
+        self.send(Method::POST, path(&["data-location"])?, Some(body)).await
+    }
+
+    /// What choosing a folder would mean, before it is chosen.
+    pub async fn check_data_location(&self, body: &DataChoice) -> Result<DataTarget, Error> {
+        self.send(Method::POST, path(&["data-location", "check"])?, Some(body)).await
+    }
+
+    /// Take back a move that waits for the next start.
+    pub async fn cancel_data_move(&self) -> Result<Cancelled, Error> {
+        self.send(Method::DELETE, path(&["data-location", "request"])?, None::<&()>).await
+    }
+
+    /// Delete the copy the last move kept. Takes a confirmed session. 409 when it can't be deleted.
+    pub async fn delete_old_data(&self) -> Result<OldDataDeleted, Error> {
+        self.send(Method::DELETE, path(&["data-location", "old"])?, None::<&()>).await
+    }
+
+    /// How far a move is. Once the server is back it says moving false, where the data is and how it went.
+    pub async fn get_data_move_progress(&self) -> Result<DataMoveProgress, Error> {
+        self.send(Method::GET, path(&["data-location", "progress"])?, None::<&()>).await
+    }
+
     /// The log settings, files and crash reports, and what is being recorded.
     pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
         self.send(Method::GET, path(&["logs"])?, None::<&()>).await

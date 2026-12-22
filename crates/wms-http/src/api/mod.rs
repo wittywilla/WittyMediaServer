@@ -12,6 +12,7 @@ use wms_core as core;
 mod accounts;
 pub(crate) mod admin;
 pub(crate) mod backup;
+mod data_location;
 mod diag;
 mod diagnoser;
 mod fs;

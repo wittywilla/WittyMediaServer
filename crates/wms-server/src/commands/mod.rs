@@ -359,8 +359,8 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,
-        free_bytes: &|_| None,
-        same_folder: &|a, b| a == b,
+        free_bytes: &wms_diag::machine::free_bytes,
+        same_folder: &wms_instance::datahome::same,
     };
     let started = match wms_instance::start::begin(&options) {
         wms_instance::start::Begin::Go(started) => started,

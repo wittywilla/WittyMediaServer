@@ -1673,6 +1673,176 @@
         }
       }
     },
+    "/data-location": {
+      "get": {
+        "operationId": "getDataLocation",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "Where the server's data is, the places it can move to, and how the last move went.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The data folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLocation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "moveData",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "Keep the data somewhere else. The server restarts, and copies it before it opens anything.",
+        "description": "The copy is checked before the server uses it. The old folder is kept until deleteOldData, unless the server is new and nothing had chosen its folder yet; then it is cleared. Choosing the folder the data is in already only remembers the choice. Refused with 409 when the folder is set where the server is started. While it copies, the server's port answers only getDataMoveProgress, without a session.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Asked, or already there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataMove"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/data-location/check": {
+      "post": {
+        "operationId": "checkDataLocation",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "What choosing a folder would mean, before it is chosen.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The folder, and why it can't be used when it can't.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTarget"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/data-location/request": {
+      "delete": {
+        "operationId": "cancelDataMove",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "Take back a move that waits for the next start.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Whether one was waiting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancelled"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/data-location/old": {
+      "delete": {
+        "operationId": "deleteOldData",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "Delete the copy the last move kept. Takes a confirmed session. 409 when it can't be deleted.",
+        "description": "Only what was copied out of the old folder goes. Anything someone put there since stays.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldDataDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/data-location/progress": {
+      "get": {
+        "operationId": "getDataMoveProgress",
+        "tags": [
+          "data-location"
+        ],
+        "summary": "How far a move is. Once the server is back it says moving false, where the data is and how it went.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataMoveProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/logs": {
       "get": {
         "operationId": "getLogSettings",
@@ -8638,6 +8808,253 @@
         "properties": {
           "cancelled": {
             "type": "boolean"
+          }
+        }
+      },
+      "DataPlaceChoice": {
+        "type": "string",
+        "enum": [
+          "documents",
+          "install",
+          "custom"
+        ],
+        "description": "The Documents folder, the folder the program is installed in, or a folder of one's own."
+      },
+      "DataChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "choice"
+        ],
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/DataPlaceChoice"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The whole path, for custom."
+          }
+        }
+      },
+      "DataPlaceOption": {
+        "type": "object",
+        "required": [
+          "choice",
+          "path",
+          "available",
+          "current"
+        ],
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/DataPlaceChoice"
+          },
+          "path": {
+            "type": "string",
+            "description": "Empty when there is no such folder."
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it can't be used, in a sentence."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The data is there now."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Missing when the system can't say."
+          },
+          "syncedBy": {
+            "type": "string",
+            "description": "The cloud storage program that looks after the folder."
+          }
+        }
+      },
+      "DataMoveResult": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "ok",
+          "files",
+          "bytes"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "string",
+            "description": "What went wrong, in words."
+          }
+        }
+      },
+      "DataLocation": {
+        "type": "object",
+        "required": [
+          "path",
+          "movable",
+          "ask",
+          "files",
+          "bytes",
+          "options",
+          "apart"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The data folder."
+          },
+          "movable": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it can't be moved from here, in a sentence."
+          },
+          "ask": {
+            "type": "boolean",
+            "description": "Setup should ask where to keep the data: the server is new and nothing chose."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "syncedBy": {
+            "type": "string",
+            "description": "The cloud storage program that looks after the folder."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataPlaceOption"
+            }
+          },
+          "apart": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders set outside the data folder, which don't move."
+          },
+          "waiting": {
+            "type": "string",
+            "description": "Where the data moves at the next start, when a move waits."
+          },
+          "last": {
+            "$ref": "#/components/schemas/DataMoveResult"
+          },
+          "old": {
+            "type": "string",
+            "description": "The old folder the last move kept."
+          }
+        }
+      },
+      "DataTarget": {
+        "type": "object",
+        "required": [
+          "path",
+          "current"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it can't be used, in a sentence. Missing when it can."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The data is there now."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "syncedBy": {
+            "type": "string",
+            "description": "The cloud storage program that looks after the folder."
+          }
+        }
+      },
+      "DataMove": {
+        "type": "object",
+        "required": [
+          "restarting",
+          "path"
+        ],
+        "properties": {
+          "restarting": {
+            "type": "boolean",
+            "description": "False when the data was there already."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where the data will be."
+          }
+        }
+      },
+      "OldDataDeleted": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder it was in."
+          }
+        }
+      },
+      "DataMoveProgress": {
+        "type": "object",
+        "required": [
+          "moving"
+        ],
+        "properties": {
+          "moving": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes copied, while it moves."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes to copy, while it moves."
+          },
+          "path": {
+            "type": "string",
+            "description": "The data folder, once the server is back."
+          },
+          "last": {
+            "$ref": "#/components/schemas/DataMoveResult"
           }
         }
       },

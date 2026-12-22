@@ -199,9 +199,10 @@ impl DiagnoserApi for App {
         Ok(job(view).into())
     }
 
-    async fn check_disc(&self, _: Caller, body: DiscCheck) -> Outcome<DiagnoserJob> {
+    async fn check_disc(&self, caller: Caller, body: DiscCheck) -> Outcome<DiagnoserJob> {
         self.checks()?;
         let options = DiscOptions { crawl: body.crawl.unwrap_or(false), damage: body.damage.unwrap_or(false) };
+        self.admin_path(&caller, &body.path, "/path")?;
         let path = tokio::task::spawn_blocking(move || folders::pick(&body.path))
             .await
             .map_err(|e| Problem::internal(&e))?

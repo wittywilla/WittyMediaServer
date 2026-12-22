@@ -13,6 +13,7 @@ use axum::http::StatusCode;
 use tokio::sync::Notify;
 use wms_api::Problem;
 use wms_config::SetBy;
+use wms_instance::StopReason;
 
 /// Where the server answers, and how to start it again.
 #[derive(Debug, Clone)]
@@ -27,25 +28,37 @@ struct Inner {
     file: PathBuf,
     next: Mutex<u16>,
     restart: Notify,
+    why: Mutex<(StopReason, &'static str)>,
 }
 
 impl Network {
     /// The server answers on `address`, which `set_by` set. A new port goes in `file`.
     pub fn new(address: SocketAddr, set_by: SetBy, file: PathBuf) -> Network {
         let next = Mutex::new(address.port());
-        Network { inner: Arc::new(Inner { address, set_by, file, next, restart: Notify::new() }) }
+        Network {
+            inner: Arc::new(Inner {
+                address,
+                set_by,
+                file,
+                next,
+                restart: Notify::new(),
+                why: Mutex::new((StopReason::Api, "")),
+            }),
+        }
     }
 
-    /// Finishes once someone asks for a restart.
-    pub async fn restart_asked(&self) {
+    /// Finishes once someone asks for a restart, with why: the reason for the log, and what for in a few words.
+    pub async fn restart_asked(&self) -> (StopReason, &'static str) {
         self.inner.restart.notified().await;
+        *self.inner.why.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn address(&self) -> SocketAddr {
         self.inner.address
     }
 
-    pub(crate) fn ask_restart(&self) {
+    pub(crate) fn ask_restart(&self, reason: StopReason, what: &'static str) {
+        *self.inner.why.lock().unwrap_or_else(PoisonError::into_inner) = (reason, what);
         self.inner.restart.notify_one();
     }
 

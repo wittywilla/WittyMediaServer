@@ -2280,6 +2280,258 @@ impl Validate for Cancelled {
     }
 }
 
+/// The Documents folder, the folder the program is installed in, or a folder of one's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DataPlaceChoice {
+    /// `documents`
+    #[serde(rename = "documents")]
+    Documents,
+    /// `install`
+    #[serde(rename = "install")]
+    Install,
+    /// `custom`
+    #[serde(rename = "custom")]
+    Custom,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DataPlaceChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Documents => "documents",
+            Self::Install => "install",
+            Self::Custom => "custom",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DataPlaceChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of documents, install, custom")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DataChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DataChoice {
+    /// `choice`
+    pub choice: DataPlaceChoice,
+    /// The whole path, for custom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for DataChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choice;
+        v.validate(&format!("{at}/choice"))?;
+
+        if let Some(v) = &self.path {
+            check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `DataPlaceOption`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataPlaceOption {
+    /// `choice`
+    pub choice: DataPlaceChoice,
+    /// Empty when there is no such folder.
+    pub path: String,
+    /// `available`
+    pub available: bool,
+    /// Why it can't be used, in a sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The data is there now.
+    pub current: bool,
+    /// Missing when the system can't say.
+    #[serde(rename = "freeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_bytes: Option<i64>,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+}
+
+impl Validate for DataPlaceOption {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choice;
+        v.validate(&format!("{at}/choice"))?;
+
+        Ok(())
+    }
+}
+
+/// `DataMoveResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMoveResult {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// `ok`
+    pub ok: bool,
+    /// `files`
+    pub files: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// What went wrong, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for DataMoveResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataLocation`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataLocation {
+    /// The data folder.
+    pub path: String,
+    /// `movable`
+    pub movable: bool,
+    /// Why it can't be moved from here, in a sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Setup should ask where to keep the data: the server is new and nothing chose.
+    pub ask: bool,
+    /// `files`
+    pub files: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+    /// `options`
+    pub options: Vec<DataPlaceOption>,
+    /// Folders set outside the data folder, which don't move.
+    pub apart: Vec<String>,
+    /// Where the data moves at the next start, when a move waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<DataMoveResult>,
+    /// The old folder the last move kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<String>,
+}
+
+impl Validate for DataLocation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.options;
+        {
+            let at = &format!("{at}/options");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `DataTarget`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataTarget {
+    /// `path`
+    pub path: String,
+    /// Why it can't be used, in a sentence. Missing when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The data is there now.
+    pub current: bool,
+    /// `freeBytes`
+    #[serde(rename = "freeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_bytes: Option<i64>,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+}
+
+impl Validate for DataTarget {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataMove`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMove {
+    /// False when the data was there already.
+    pub restarting: bool,
+    /// Where the data will be.
+    pub path: String,
+}
+
+impl Validate for DataMove {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `OldDataDeleted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OldDataDeleted {
+    /// The folder it was in.
+    pub path: String,
+}
+
+impl Validate for OldDataDeleted {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataMoveProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMoveProgress {
+    /// `moving`
+    pub moving: bool,
+    /// Bytes copied, while it moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+    /// Bytes to copy, while it moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    /// The data folder, once the server is back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<DataMoveResult>,
+}
+
+impl Validate for DataMoveProgress {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What a folder is to the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DiagnoserRole {

@@ -308,9 +308,9 @@ async fn start(
                 () = service_stop() => {
                     recorder.note_stop(wms_instance::StopReason::Service, "the Windows service manager", "");
                 }
-                () = network.restart_asked() => {
+                (reason, what) = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
-                    restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
+                    restarter.request(&recorder, reason, what, "");
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
@@ -319,8 +319,12 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app =
-        App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups).diagnoser(diagnoser);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .diagnoser(diagnoser)
+        .data_place(wms_http::DataPlace::new(&config))
+        .allow_network_paths(config.allow_network_paths);
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());

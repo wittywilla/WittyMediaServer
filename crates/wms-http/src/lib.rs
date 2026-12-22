@@ -10,6 +10,7 @@ mod files;
 mod folders;
 mod network;
 mod pages;
+mod place;
 mod reach;
 mod serve;
 mod trust;
@@ -31,6 +32,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
 pub use network::Network;
+pub use place::DataPlace;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// The number of this API's major version, which the server names itself with on the home network.
@@ -71,6 +73,17 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// Where the data is. Without it the operations that move it answer 503.
+    place: Option<std::sync::Arc<KeptPlace>>,
+    /// Whether an administrator on another device may name folders on other machines.
+    allow_network_paths: bool,
+}
+
+/// The data folder's place, and whether someone chose it since the server started.
+#[derive(Debug)]
+pub(crate) struct KeptPlace {
+    pub(crate) place: DataPlace,
+    pub(crate) chosen: std::sync::atomic::AtomicBool,
 }
 
 /// What a handler is told about the caller.
@@ -133,6 +146,8 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            place: None,
+            allow_network_paths: false,
         }
     }
 
@@ -166,6 +181,16 @@ impl App {
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the data folder be moved from Settings.
+    pub fn data_place(self, place: DataPlace) -> App {
+        App { place: Some(std::sync::Arc::new(KeptPlace { place, chosen: false.into() })), ..self }
+    }
+
+    /// Lets administrators on other devices name network shares and device paths, as the config file can say.
+    pub fn allow_network_paths(self, on: bool) -> App {
+        App { allow_network_paths: on, ..self }
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.

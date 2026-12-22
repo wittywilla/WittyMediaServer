@@ -30,7 +30,8 @@ pub use env::{Environment, ids, puid_mismatch};
 pub use init::{init, starter};
 pub use location::{
     Choice, DataFrom, FILE_NAME, POINTER_NAME, Pointer, default_data_dir, documents_data_dir, documents_dir,
-    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, user_config_file, write_pointer,
+    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, synced_by, user_config_file,
+    write_pointer,
 };
 pub use port::{PortProblem, check_port, save_port};
 pub use prompt::{PromptError, prompt_password, read_line};

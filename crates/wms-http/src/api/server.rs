@@ -82,7 +82,7 @@ impl ServerApi for App {
 
     async fn restart_server(&self, caller: Caller) -> Outcome<()> {
         tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting, as an administrator asked");
-        self.network.ask_restart();
+        self.network.ask_restart(wms_instance::StopReason::Api, "asked for in Settings");
         Ok(().into())
     }
 }

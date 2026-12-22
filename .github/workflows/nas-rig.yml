@@ -17,6 +17,7 @@ on:
         default: "1800"
         required: true
   pull_request:
+    branches-ignore: [rust-server-0.10]
     paths:
       - "internal/hls/**"
       - "internal/playback/**"

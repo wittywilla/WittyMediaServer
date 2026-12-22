@@ -98,11 +98,7 @@ pub fn build(data: &Path, at: i64, areas: &[wms_db::Area]) -> Result<(String, Re
 fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recovered, Error> {
     use wms_db::rusqlite::Connection;
     // Every area this server knows, at its newest step, so that no area's tables are lost.
-    let newest: std::collections::BTreeMap<String, i64> = std::iter::once(wms_db::core_area())
-        .chain(areas.iter().copied())
-        .map(|a| (a.name.to_owned(), a.steps.len() as i64))
-        .collect();
-    wms_db::build_at(dir, areas, &newest)?;
+    wms_db::build(dir, areas)?;
     let new = Connection::open(dir.join(wms_db::FILE))?;
     new.pragma_update(None, "foreign_keys", false)?;
     new.execute("ATTACH DATABASE ?1 AS old", [old.to_string_lossy()])?;

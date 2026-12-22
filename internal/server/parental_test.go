@@ -303,8 +303,6 @@ func TestFeaturesTurnedOff(t *testing.T) {
 		feature, method, target string
 		body                    any
 	}{
-		{"recordings", "GET", "/api/recordings", nil},
-		{"recordings", "POST", "/api/recording-rules", map[string]any{}},
 		{"downloads", "GET", fmt.Sprintf("/api/items/%d/original", film.ID), nil},
 		{"sharing", "POST", "/api/shares", map[string]any{"kind": "item", "id": film.ID}},
 		{"comments", "GET", fmt.Sprintf("/api/items/%d/comments", film.ID), nil},
@@ -359,10 +357,10 @@ func TestFeaturesTurnedOff(t *testing.T) {
 	if mine.Limited || !mine.Features["games"] || !mine.Features["writeComments"] {
 		t.Errorf("an account with no limits: %+v", mine)
 	}
-	// The refusals are there for whoever manages the profile. (Games' own routes are WittyPlay's,
-	// refused by module_routes.go for its feature.)
+	// The refusals are there for whoever manages the profile. (Games' and recordings' own routes are
+	// their modules'.)
 	var n int
-	if err := ts.DB.QueryRow(`SELECT COUNT(*) FROM profile_events WHERE user_id = ? AND kind = 'feature'`, limited.ID).Scan(&n); err != nil || n != 4 {
+	if err := ts.DB.QueryRow(`SELECT COUNT(*) FROM profile_events WHERE user_id = ? AND kind = 'feature'`, limited.ID).Scan(&n); err != nil || n != 3 {
 		t.Errorf("%d kinds of refusal written down, want one for each feature: %v", n, err)
 	}
 }

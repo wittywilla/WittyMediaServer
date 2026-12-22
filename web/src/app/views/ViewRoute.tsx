@@ -9,26 +9,26 @@
 // does for what is over a page); when Back takes it away, the view has a second to say it handled it, and the entry is
 // put back, or the app goes back itself.
 //
-// A player view (one that extends.players names) is asked about the player's keys: a remote's or keyboard's play,
-// pause, stop, next and previous (bridge.ts: CONTROL_KEYS) go to it as `control`. When it says it didn't handle one, or
-// says nothing within a second, the key goes on to the app as if it had never been held back.
+// A link or the view's own navigate that leads away asks it to stop first, as Back and closing do.
+//
+// The player's keys and a remote go to the view first, as far as it takes them (modules/viewTarget.ts).
 
-import { useViewTarget } from '../modules/viewTarget'
+import { leavesView, type Action } from '../modules/controls'
+import { useViewKeys, useViewTarget } from '../modules/viewTarget'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconBack } from '../../icons'
-import { toast } from '../../ui/Toast'
 import { isBackKey } from '../../ui/spatial'
 import type { ViewList } from '../api/client.generated'
 import { useSession } from '../session'
 import { useTitle } from '../ui/a11y'
 import { LoadFailed, NotFound, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
+import { paramsFromSearch, problemOf } from './bridge'
 import { loadViews } from './catalog'
 import { giveResult, OPENER, openDialogs, openViewDialog } from './open'
-import { mayClose, ViewFrame, type ViewControl, handedBack } from './ViewFrame'
+import { mayClose, ViewFrame, type ViewControl } from './ViewFrame'
 import './views.css'
 
 const MARK = 'wittyView'
@@ -79,6 +79,11 @@ export default function ViewRoute() {
     window.history.go(-1)
   }, [asDialog, key, moduleId, viewName, opened])
 
+  const [actions, setActions] = useState<Action[] | null>(null)
+  // One question at a time, however the person tries to leave; `away` while a navigation elsewhere is held.
+  const asking = useRef(false)
+  const away = useRef(false)
+
   // The entry Back takes away first.
   const ready = !!view && !!opened.params && !asDialog
   useEffect(() => {
@@ -86,17 +91,18 @@ export default function ViewRoute() {
     leaving.current = false
     const hold = () => window.history.pushState({ ...(window.history.state ?? {}), [MARK]: true }, '')
     if (!marked(window.history.state)) hold()
-    let asking = false
+    const at = window.location.pathname
     const pop = async () => {
-      if (leaving.current || marked(window.history.state)) return
+      // Another address is the blocker's, below.
+      if (leaving.current || away.current || window.location.pathname !== at || marked(window.history.state)) return
       // Back again while the view is still asked: the entry is kept, and the first Back decides.
-      if (asking) { hold(); return }
-      asking = true
+      if (asking.current) { hold(); return }
+      asking.current = true
       const handled = await (control.current?.back() ?? Promise.resolve(false))
       // Held again while the view stops, so that another Back can't take the page from under it.
       if (!marked(window.history.state)) hold()
-      const close = !handled && await mayClose(control)
-      asking = false
+      const close = !handled && await mayClose(control, leave)
+      asking.current = false
       if (close) leave()
     }
     window.addEventListener('popstate', pop)
@@ -106,6 +112,27 @@ export default function ViewRoute() {
       if (!leaving.current && marked(window.history.state)) { leaving.current = true; window.history.back() }
     }
   }, [ready, key, nav, leave])
+
+  // A link away, the view's navigate, or a Back that goes further than this view: it stops first.
+  const blocker = useBlocker(useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+    const held = ready && !leaving.current && leavesView(currentLocation, nextLocation)
+    if (held) away.current = true
+    return held
+  }, [ready]))
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    const to = blocker.location
+    const stay = () => { away.current = false; blocker.reset() }
+    if (asking.current) { stay(); return }
+    asking.current = true
+    void mayClose(control, () => { leaving.current = true; nav(to.pathname + to.search + to.hash, { state: to.state }) }).then((yes) => {
+      asking.current = false
+      if (!yes) { stay(); return }
+      leaving.current = true
+      away.current = false
+      blocker.proceed()
+    })
+  }, [blocker.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Whoever opened it hears nothing more: it went without giving anything.
   useEffect(() => () => giveResult(opener, undefined), [opener])
@@ -126,41 +153,8 @@ export default function ViewRoute() {
     document.addEventListener('keydown', keys, true)
     return () => document.removeEventListener('keydown', keys, true)
   }, [ready])
-  // The player's keys go to a player view first.
-  const isPlayer = !!module && !!view && isPlayerView(module, view.name)
-  useEffect(() => {
-    if (!ready || !isPlayer) return
-    // Whether the view is playing, as far as its answers say: it was opened to play.
-    let playing = true
-    const ours = new WeakSet<Event>()
-    const keys = (e: KeyboardEvent) => {
-      if (ours.has(e) || handedBack.has(e) || e.defaultPrevented || openDialogs().length) return
-      const asked = controlOfKey(e.key, playing)
-      if (!asked) return
-      e.preventDefault()
-      e.stopPropagation()
-      const target: EventTarget = (e.target as Node | null)?.isConnected ? e.target as EventTarget : document
-      void (control.current?.control(asked) ?? Promise.resolve(false)).then((handled) => {
-        if (handled === 'refused') { toast(t('This view can’t do that yet.'), { tone: 'warn' }); return }
-        if (handled) {
-          if (asked.action === 'play') playing = true
-          else if (asked.action === 'pause' || asked.action === 'stop') playing = false
-          return
-        }
-        // Not the view's: the same key again, for the app's own handlers, which this listener lets by.
-        const again = new KeyboardEvent('keydown', {
-          key: e.key, code: e.code, location: e.location, repeat: e.repeat, bubbles: true, cancelable: true, composed: true,
-          altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey,
-        })
-        ours.add(again)
-        target.dispatchEvent(again)
-      })
-    }
-    document.addEventListener('keydown', keys, true)
-    return () => document.removeEventListener('keydown', keys, true)
-  }, [ready, isPlayer])
-
-  useViewTarget(module, viewName, opened.params, control, leave)
+  useViewKeys(control, () => ready && !openDialogs().length)
+  useViewTarget(module, viewName, opened.params, control, leave, actions)
   const close = (result: unknown) => {
     giveResult(opener, result)
     leave()
@@ -178,7 +172,7 @@ export default function ViewRoute() {
         <h1 className="view-title" tabIndex={-1}>{title}</h1>
         <span className="view-from muted">{module.name || module.module}</span>
       </div>
-      <ViewFrame key={key} module={module} view={view} params={opened.params} fill onClose={close} control={control} />
+      <ViewFrame key={key} module={module} view={view} params={opened.params} fill onClose={close} control={control} onControls={setActions} />
     </div>
   )
 }

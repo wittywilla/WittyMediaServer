@@ -12,13 +12,15 @@ import { Field, Input } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  editTitle, getTitleEditor, grabTitleFrame, listTitleArtwork, makeTitlePoster, revertTitleField, stageTitleArt,
+  editTitle, getItem, getItemFrame, getTitleEditor, grabTitleFrame, listTitleArtwork, makeTitlePoster, revertTitleField, stageTitleArt,
   type ArtChoices, type EditorResult, type TitleEditor,
 } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { clock } from '../player/media'
+import { useFrame } from '../player/useFrame'
 import { AdminOnly, picture, undoBatches, useTitleTarget, Waiting, type Title, type TitleProps } from './common'
 import { ART_KINDS, isArtField } from './rules.ts'
 import { Note } from './Note'
@@ -91,6 +93,10 @@ function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; 
     bring((await stageTitleArt(http, title.target, title.id, kind, f, type)).url, t('Your file'))
   })
   const frame = () => run(async () => bring((await grabTitleFrame(http, title.target, title.id)).url, t('A frame from the video')))
+  const frameAt = (at: number) => run(async () => {
+    const picture = await (await getItemFrame(http, title.id, { at, width: 1920 }, { headers: { Accept: 'image/jpeg' } })).blob()
+    bring((await stageTitleArt(http, title.target, title.id, kind, picture, 'image/jpeg')).url, t('A frame from the video'))
+  })
   const make = (e: FormEvent) => {
     e.preventDefault()
     void run(async () => bring((await makeTitlePoster(http, title.target, title.id, { title: words.trim(), line: line.trim(), frame: overFrame })).url, t('Made from its title')))
@@ -140,6 +146,7 @@ function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; 
           {now && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>{t('Remove the picture')}</Button>}
           {field?.canRevert && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void revert()}>{t('Back to the source’s picture')}</Button>}
         </div>
+        {title.target === 'item' && (kind === 'poster' || kind === 'backdrop') && <FramePick itemId={title.id} busy={busy} use={(at) => void frameAt(at)} />}
         <form className="te-row" onSubmit={paste}>
           <Input aria-label={t('A picture’s address')} placeholder={t('Or paste a picture’s address')} value={address} onChange={(e) => setAddress(e.target.value)} />
           <Button size="sm" type="submit" disabled={!address.trim()}>{t('Preview')}</Button>
@@ -159,6 +166,33 @@ function Picker({ title, ed, start, close, onChanged }: Props & { title: Title; 
         <Note kind="webResults" />
       </div>
     </Dialog>
+  )
+}
+
+// A moment of the video chosen by hand, seen before it is taken.
+function FramePick({ itemId, busy, use }: { itemId: string; busy: boolean; use: (at: number) => void }) {
+  const { http } = useSession()
+  const [open, setOpen] = useState(false)
+  const [length, setLength] = useState(0)
+  const [at, setAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (!open || length) return
+    let on = true
+    getItem(http, itemId).then((i) => { const s = Math.floor((i.runtimeMs ?? 0) / 1000); if (on && s > 0) { setLength(s); setAt(Math.round(s / 10)) } }, () => {})
+    return () => { on = false }
+  }, [http, itemId, open, length])
+  const frame = useFrame(http, open ? itemId : null, at, 640)
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{t('Choose a frame yourself')}</summary>
+      {frame.missing ? <p className="muted" role="status">{t('No picture can be taken from this video.')}</p> : at !== null && (
+        <div className="te-stack">
+          <Field label={t('Moment in the video')} hint={clock(at)}><Input type="range" min={0} max={length} step={1} value={at} aria-valuetext={clock(at)} onChange={(e) => setAt(Number(e.target.value))} /></Field>
+          {frame.url ? <img src={frame.url} alt={t('The picture at {time}', { time: clock(at) })} style={{ maxInlineSize: '100%', maxBlockSize: '14rem' }} /> : <Spinner />}
+          <div className="te-row"><Button size="sm" disabled={busy || !frame.url} onClick={() => use(at)}>{t('Use this frame')}</Button></div>
+        </div>
+      )}
+    </details>
   )
 }
 

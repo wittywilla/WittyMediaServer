@@ -16,11 +16,12 @@ import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, outsideTicket, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
+import { clock, isHls, outsideTicket, playedElsewhere, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
-import { asked, deviceChoice, deviceStreaming, holds, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
+import { asked, deviceChoice, deviceStreaming, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
-import { qualityOptions, streamingSoon } from './streaming'
+import { ladderOptions, streamingSoon, trackWords } from './streaming'
+import { useFrame } from './useFrame'
 import { isBackKey } from '../../ui/spatial'
 import { IconDevices } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
@@ -150,7 +151,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     try {
       // Where the choices can't be read, or not soon, it plays as if there were none.
       const mine = itemId ? await streamingSoon(http) : null
-      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, deviceChoice(mine.away ? 'away' : 'home')) : undefined), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
+      const own = mine ? deviceChoice(mine.away ? 'away' : 'home') : 'auto'
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, own) : undefined), ...qualityAsked(own), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
       const page = playedElsewhere(p)
       if (page !== undefined && joined.current) { setFailed(new Error(t('A watch party can’t play this kind of title.'))); return }
       if (page !== undefined) {
@@ -166,7 +168,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       if (was?.id) void stopPlayback(http, was.id).catch(() => {})
       current.current = p
       setPlayback(p)
-      setShownSub(p.subtitleTrack ?? p.subtitleTracks.find((s) => s.default && s.url)?.index ?? null)
+      setShownSub(p.subtitleTrack ?? plainSubtitle(p.subtitleTracks) ?? null)
       const v = video.current
       if (!v) return
       hls.current?.destroy()
@@ -273,7 +275,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     setShownSub(null)
     void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: index })
   }
-  const chooseQuality = (entry: string) => { if (!quality) return; setDeviceChoice(quality.where, entry); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
+  const chooseQuality = (entry: string) => { if (!quality) return; setDeviceChoice(quality.where, entry); setQuality({ ...quality, chosen: entry }); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   const chooseStreaming = (x: DeviceStreaming) => { setDeviceStreaming(x); setStreaming(x); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   const chooseSpeed = (x: number) => { if (joined.current) { joined.current.send({ type: 'rate', rate: x }); return } const m = v(); if (m) { m.defaultPlaybackRate = x; m.playbackRate = x } setSpeed(x) }
 
@@ -348,9 +350,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
 
   const title = (itemId ? item?.title : stream?.title) || t('Playing')
   const sound = soundOnly(item?.kind)
-  const words = { track: (n: number) => t('Track {n}', { n }), forced: t('forced') }
+  const words = trackWords()
   const left = Math.max(0, time.duration - time.now)
-  const audio = playback?.audioTracks.map((a, n) => ({ id: a.index, label: trackName(a, n, words), on: a.index === (playback.audioTrack ?? playback.audioTracks.find((x) => x.default)?.index ?? playback.audioTracks[0].index) })) ?? []
+  const audio = playback?.audioTracks.map((a, n) => ({ id: a.index, label: trackName(a, n, words), on: a.index === (playback.audioTrack ?? plainAudio(playback.audioTracks)) })) ?? []
   const subtitles = playback ? [{ id: -1, label: t('Off'), on: shownSub === null && playback.subtitleTrack === undefined },
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speedNow = party?.rate ?? speed
@@ -389,7 +391,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       else if (m && steer(m, c, length())) { if (c.type === 'rate') chooseSpeed(m.playbackRate) }
     },
   } : null, v, [playback, shownSub, failed, sound])
-  const sizes = quality && !sound ? qualityOptions(t('Follow my account')) : []
+  const sizes = quality && !sound ? ladderOptions(t('Follow my account'), playback?.ladder, quality.chosen) : []
+  // A picture of the moment under the mouse on the seek bar, or held in a party, to the nearest five seconds.
+  const [peek, setPeek] = useState<number | null>(null)
+  const peekAt = view.docked || !shown || !view_.seekBar ? null : scrub ?? peek
+  const peekFrame = useFrame(http, playback?.hasVideo ? itemId : null, peekAt === null ? null : Math.floor(peekAt / 5) * 5, 320)
   // Where the picture is drawn, for 3D: the canvas lies over it in the element's place.
   const [stereo, setStereo] = useState<Rect | null>(null)
   const wants3d = view_.stereo !== 'off' && !view.docked && !sound
@@ -448,11 +454,26 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
             {view_.seekBar && view_.chapterMarks && (playback?.chapters.length ?? 0) > 1 && time.duration > 0 && (
               <div className="ap-marks" aria-hidden="true">{playback!.chapters.slice(1).map((c) => <span key={c.startMs} style={{ insetInlineStart: `${Math.min(100, c.startMs / 10 / time.duration)}%` }} />)}</div>
             )}
+            {peekAt !== null && peekFrame.url && time.duration > 0 && (
+              <div aria-hidden="true" style={{ position: 'relative', blockSize: 0 }}>
+                <figure style={{ position: 'absolute', insetBlockEnd: 0, insetInlineStart: `clamp(0px, calc(${(peekAt / time.duration) * 100}% - 5rem), calc(100% - 10rem))`, inlineSize: '10rem', margin: 0, pointerEvents: 'none', textAlign: 'center', background: 'var(--scrim)', color: 'var(--on-image)', borderRadius: 'var(--r-sm)' }}>
+                  <img src={peekFrame.url} alt="" style={{ display: 'block', inlineSize: '100%', borderRadius: 'var(--r-sm)' }} />
+                  <figcaption>{clock(peekAt)}</figcaption>
+                </figure>
+              </div>
+            )}
             {view_.seekBar && <input type="range" className="ap-seek" min={0} max={Math.max(1, Math.round(time.duration))} step={1} value={Math.round(scrub ?? time.now)} disabled={party && !party.canControl}
               aria-label={party ? t('Seek for everyone') : t('Seek')} aria-valuetext={t('{now} of {total}', { now: clock(time.now), total: clock(time.duration) })}
               style={{ '--done': `${time.duration > 0 ? (time.now / time.duration) * 100 : 0}%` } as CSSProperties}
               onChange={(e) => { if (party) { setScrub(Number(e.target.value)); return } const m = v(); if (m) m.currentTime = Number(e.target.value) }}
-              onPointerUp={release} onKeyUp={release} onBlur={release} />}
+              onPointerUp={release} onKeyUp={release} onBlur={release}
+              onPointerLeave={() => setPeek(null)}
+              onPointerMove={(e) => {
+                if (isFinger(e.pointerType)) return
+                const box = e.currentTarget.getBoundingClientRect()
+                const x = (e.clientX - box.left) / Math.max(1, box.width)
+                setPeek(Math.max(0, Math.min(1, document.dir === 'rtl' ? 1 - x : x)) * time.duration)
+              }} />}
             <div className="ap-row">
               <button type="button" className="ap-pill ap-accent ap-play" onClick={toggle}>{time.paused ? t('Play') : t('Pause')}</button>
               {!simple && <><button type="button" className="ap-pill ap-step" onClick={() => seekBy(-BACK_S)} aria-label={t('Back {n} seconds', { n: BACK_S })}>−{BACK_S} s</button>
@@ -467,7 +488,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {sheet && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
           streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined}
-          lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.value === quality?.chosen })), (id) => chooseQuality(sizes[id].value)] }} />
+          lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }} />
       )}
     </div>
   )

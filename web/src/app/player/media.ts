@@ -27,11 +27,19 @@ export function playedElsewhere(p: Pick<Playback, 'url'> & { route?: string; pos
  * kinds the server adds later for sound (audiobooks, podcasts, radio) are matched by name until it says so itself. */
 export const soundOnly = (kind: ItemKind | undefined) => !!kind && (kind === 'track' || /audio|song|podcast|radio/i.test(kind))
 
-/** A track's name for a person: its title, else its language, else its number. */
-export function trackName(t: Track, n: number, words: { track: (n: number) => string; forced: string }): string {
+export type TrackWords = { track: (n: number) => string; forced: string; sdh?: string; commentary?: string }
+/** A track's name for a person: its title, else its language, else its number, with what sort of track it is. */
+export function trackName(t: Track, n: number, words: TrackWords): string {
   const name = t.title || (t.language ? languageName(t.language) : '') || words.track(n + 1)
-  return t.forced ? `${name} (${words.forced})` : name
+  const tags = [t.forced && words.forced, t.sdh && words.sdh, t.commentary && words.commentary].filter(Boolean)
+  return tags.length ? `${name} (${tags.join(', ')})` : name
 }
+
+/** The sound to show as playing where the server names none: never a commentary while there is another. */
+export const plainAudio = (tracks: Track[]): number | undefined =>
+  (tracks.find((x) => x.default && !x.commentary) ?? tracks.find((x) => !x.commentary) ?? tracks[0])?.index
+/** The subtitles to show by themselves where the server chose none: the file's default, unless it is a commentary. */
+export const plainSubtitle = (tracks: Track[]): number | undefined => tracks.find((s) => s.default && s.url && !s.commentary)?.index
 function languageName(tag: string): string {
   try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(tag) || tag } catch { return tag }
 }

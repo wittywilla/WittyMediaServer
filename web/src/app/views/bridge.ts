@@ -11,6 +11,7 @@
 // get a failure with the problem in `data`.
 
 import type { ModuleViews, ViewList, ViewOperation } from '../api/client.generated'
+import { actionsOf, type Action } from '../modules/controls.ts'
 
 export const BRIDGE_VERSION = 7
 
@@ -68,7 +69,7 @@ export const CODES = {
 
 export const METHODS = [
   'hello', 'call', 'navigate', 'play', 'cast', 'notify', 'theme', 'resize', 'image', 'pickImage', 'close', 'save', 'socket', 'media',
-  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images',
+  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images', 'controls',
   'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.progress', 'reader.report',
 ] as const
 export type Method = (typeof METHODS)[number]
@@ -139,10 +140,13 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 export type Incoming =
   | { kind: 'request'; request: Request }
   | { kind: 'answer'; id: number; result?: unknown; error?: unknown }
+  /** `controls` sent without an id: nothing is answered. */
+  | { kind: 'notice'; method: 'controls'; params?: Record<string, unknown> }
 
 /** Sorts a message from the view: a request of its own, or its answer to one of the host's (back, control). */
 export function parseMessage(m: unknown): Incoming | null {
   if (!isObject(m) || m.jsonrpc !== '2.0') return null
+  if (m.method === 'controls' && m.id === undefined) return m.params === undefined || isObject(m.params) ? { kind: 'notice', method: 'controls', params: m.params as Record<string, unknown> | undefined } : null
   if (!isInt(m.id) || m.id < 1) return null
   if (typeof m.method === 'string') {
     if (m.params !== undefined && !isObject(m.params)) return null
@@ -269,6 +273,11 @@ export function checkParams(method: string, params: Record<string, unknown> | un
       only(p, ['text', 'tone'], 'notify')
       text(p.text, 'text', 0, LIMITS.notify)
       if (p.tone !== undefined && !TONES.includes(p.tone as string)) throw misfit('tone is info, success, warning or error')
+      return
+    case 'controls':
+      if (!params) throw misfit('controls takes params')
+      only(p, ['actions'], 'controls')
+      if (!Array.isArray(p.actions)) throw misfit('actions is a list')
       return
     case 'key':
       if (!params) throw misfit('key takes params')
@@ -406,6 +415,8 @@ export interface Handlers {
   resize(p: { height: number }): void
   /** A key the view didn't use, handed back to the app. */
   key(name: HandedKey): void
+  /** What the view takes from a remote and the media keys, from now on. */
+  controls(actions: Action[]): void
   close(p: { result?: unknown }): void | Promise<void>
   save(p: SaveParams): Promise<{ saved: boolean }>
   storageGet(key: string): Promise<unknown>
@@ -461,6 +472,7 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
     case 'pickImage': return null
     case 'notify': h.notify(p); return {}
     case 'resize': h.resize(p); return {}
+    case 'controls': h.controls(actionsOf((p as { actions: unknown }).actions)); return {}
     case 'key': h.key((p as { key: HandedKey }).key); return {}
     case 'close': await h.close(p); return {}
     case 'save': return h.save(p)
@@ -499,7 +511,7 @@ export async function answer(req: Request, h: Handlers): Promise<Outgoing> {
 }
 
 /** A view's answer to the app: done or not its own, and for control also that it can't now (the view stays). */
-export type ViewAnswer = boolean | 'refused'
+export type ViewAnswer = boolean | 'refused' | 'silent'
 
 /**
  * The host's side of one port: answers the view's requests, tells it things, and asks it (back, control) with a second
@@ -513,6 +525,11 @@ export function createBridge(h: Handlers, post: (out: Outgoing) => void, askMs: 
     async receive(data: unknown): Promise<void> {
       const m = parseMessage(data)
       if (!m) return
+      if (m.kind === 'notice') {
+        // One that doesn't fit is dropped, as any notification is.
+        try { checkParams(m.method, m.params); h.controls(actionsOf(m.params?.actions)) } catch { /* dropped */ }
+        return
+      }
       if (m.kind === 'answer') {
         const done = waiting.get(m.id)
         if (done) { waiting.delete(m.id); done(m.result) }
@@ -525,13 +542,13 @@ export function createBridge(h: Handlers, post: (out: Outgoing) => void, askMs: 
     },
     /**
      * True when the view says it handled it, 'refused' when it can't now; false when it says otherwise or nothing in
-     * time. No answer to stop is 'refused': a view that may still be saving isn't closed.
+     * time. No answer to stop is 'silent': a view that may still be saving isn't closed without the person.
      */
     ask(method: HostAsk, params?: Record<string, unknown>): Promise<ViewAnswer> {
       return new Promise((resolve) => {
         const id = ++last
         const stop = method === 'control' && params?.action === 'stop'
-        const late = setTimeout(() => { waiting.delete(id); resolve(stop ? 'refused' : false) }, stop ? stopMs : askMs)
+        const late = setTimeout(() => { waiting.delete(id); resolve(stop ? 'silent' : false) }, stop ? stopMs : askMs)
         waiting.set(id, (answer) => { clearTimeout(late); resolve(answer === 'refused' ? 'refused' : answer === true) })
         post({ message: { jsonrpc: '2.0', id, method, ...(params && { params }) }, transfer: [] })
       })
@@ -791,7 +808,7 @@ export function sizeFromRange(contentRange: string | null): number | null {
 
 // ---------------------------------------------------------------- the player's keys
 
-export type ControlParams = { action: 'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'; value?: number }
+export type ControlParams = { action: Action; value?: number }
 
 /** How far Rewind and FastForward skip, in seconds: as far as the app's own player does. */
 export const SKIP_SECONDS = 10

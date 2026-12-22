@@ -452,6 +452,22 @@ impl Library {
         Ok(found.into_iter().map(|(kind, name)| (kind, wms_pictures::logos::brand_key(&name))).collect())
     }
 
+    /// How many titles the viewer finds in each library, counted as [`Library::items`] lists them: a series once, and
+    /// what is attached to a title not at all. A library with none isn't there.
+    pub async fn title_counts(&self, viewer: &Viewer) -> Result<std::collections::HashMap<i64, i64>, Error> {
+        let (limits_sql, args) = limits(viewer);
+        let read = self.db.read(move |c| {
+            let sql = format!(
+                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                 AND i.parent_id IS NULL AND i.kind != 'extra' AND i.id NOT IN (SELECT item_id FROM item_links)
+                 GROUP BY i.library_id"
+            );
+            let mut query = c.prepare_cached(&sql)?;
+            Ok(query.query_map(params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        });
+        read.await
+    }
+
     /// A page of titles the viewer may see.
     pub async fn items(&self, viewer: &Viewer, query: Query) -> Result<Page, Error> {
         let viewer = viewer.clone();

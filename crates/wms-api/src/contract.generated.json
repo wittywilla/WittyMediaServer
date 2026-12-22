@@ -25966,6 +25966,7 @@
           "id",
           "name",
           "kind",
+          "titles",
           "createdAt"
         ],
         "properties": {
@@ -25984,6 +25985,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "How many titles this account finds in it. A series counts once."
           },
           "createdAt": {
             "type": "string",
@@ -26024,8 +26031,7 @@
           },
           "folders": {
             "type": "array",
-            "description": "Full paths of folders on the server's computer.",
-            "minItems": 1,
+            "description": "Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one.",
             "maxItems": 100,
             "items": {
               "type": "string",

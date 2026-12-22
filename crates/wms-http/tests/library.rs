@@ -153,6 +153,13 @@ async fn a_child_sees_only_what_their_limits_allow() {
     let all = kid.list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), ..Default::default() }).await.unwrap();
     assert_eq!(all.total, 5, "the two for adults are not counted");
     assert!(!titles(&all).contains(&"Lantern D"));
+    // Each library says how many of them this person finds in it, with a series counted once.
+    let count = async |c: &Client<Wire>| {
+        let all = c.list_libraries().await.unwrap().libraries;
+        assert_eq!(c.get_library(&all[0].id).await.unwrap().titles, all[0].titles);
+        all[0].titles
+    };
+    assert_eq!((count(&owner).await, count(&kid).await), (8, 6));
     // Paging still fills pages and ends at the true total.
     let first = kid
         .list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), limit: Some(4), ..Default::default() })

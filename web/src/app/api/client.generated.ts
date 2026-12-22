@@ -2359,6 +2359,8 @@ export interface Library {
   kind: LibraryKind
   /** Only for administrators. */
   folders?: string[]
+  /** How many titles this account finds in it. A series counts once. */
+  titles: number
   createdAt: string
 }
 
@@ -2369,7 +2371,7 @@ export interface LibraryList {
 export interface LibraryInput {
   name: string
   kind: LibraryKind
-  /** Full paths of folders on the server's computer. */
+  /** Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one. */
   folders: string[]
 }
 
@@ -7183,9 +7185,12 @@ export const LIMITS = {
   LyricLine: {
     startMs: { minimum: 0 },
   },
+  Library: {
+    titles: { minimum: 0 },
+  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
-    folders: { minItems: 1, maxItems: 100 },
+    folders: { maxItems: 100 },
   },
   ConversionVideo: {
     accept: { maxItems: 32 },

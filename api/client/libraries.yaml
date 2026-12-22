@@ -85,7 +85,7 @@ components:
       enum: [movies, discs, shows, anime, videos, commercials, music, audiobooks, podcasts, books, photos, shorts, channels, musicvideos, radio, games]
     Library:
       type: object
-      required: [id, name, kind, createdAt]
+      required: [id, name, kind, titles, createdAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -94,6 +94,11 @@ components:
           type: array
           description: Only for administrators.
           items: { type: string }
+        titles:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many titles this account finds in it. A series counts once.
         createdAt: { type: string, format: date-time }
     LibraryList:
       type: object
@@ -109,7 +114,8 @@ components:
         kind: { $ref: '#/components/schemas/LibraryKind' }
         folders:
           type: array
-          description: Full paths of folders on the server's computer.
-          minItems: 1
+          description: >-
+            Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and
+            every other kind has at least one.
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 4096 }

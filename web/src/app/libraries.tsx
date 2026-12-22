@@ -12,6 +12,9 @@ import { why } from './words'
 
 // What setup and Settings both do with a library: a form to describe one, and how one is listed.
 
+// Kinds that can do without a folder of their own: the server says so too (crates/wms-core/src/libraries.rs).
+const noFolder: LibraryKind[] = ['anime', 'podcasts', 'radio']
+
 type Problems = { name?: string; kind?: string; folders?: string }
 
 // Whether the browser runs on the server's own computer, where the system's folder window can open. The server says so
@@ -57,7 +60,7 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
     const list = foldersOf(folders)
     const found: Problems = {}
     if (!name.trim()) found.name = t('Type a name for this library.')
-    if (!list.length) found.folders = t('Type the full path of at least one folder.')
+    if (!list.length && !noFolder.includes(kind)) found.folders = t('Type the full path of at least one folder.')
     else if (list.length > LIMITS.LibraryInput.folders.maxItems) found.folders = tn('A library can have up to {count} folder.', 'A library can have up to {count} folders.', LIMITS.LibraryInput.folders.maxItems)
     else if (!list.every(isFullPath)) found.folders = t('Each folder needs its full path, starting from the top of a drive or of the computer.')
     setProblems(found)
@@ -82,7 +85,7 @@ export function LibraryForm({ library, onSave, onCancel }: { library?: Library; 
       <Field label={t('Kind')} hint={library ? t('A library’s kind can’t be changed.') : undefined} error={problems.kind}>
         <Select value={kind} disabled={!!library} onChange={(e) => setKind(e.target.value)} options={LIBRARY_KINDS.map((k) => ({ value: k, label: kindName(k) }))} />
       </Field>
-      <Field label={t('Folders')} required hint={t('The full path of each folder on the server’s computer, one on each line.')} error={problems.folders}>
+      <Field label={t('Folders')} required={!noFolder.includes(kind)} hint={t('The full path of each folder on the server’s computer, one on each line.')} error={problems.folders}>
         <Textarea value={folders} onChange={(e) => setFolders(e.target.value)} rows={4} spellCheck={false} autoCapitalize="off" autoComplete="off" />
       </Field>
       {atTheServer() && <Button busy={picking} onClick={() => void pick()}>{picking ? t('Waiting for the folder window…') : t('Choose folder…')}</Button>}

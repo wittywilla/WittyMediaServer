@@ -225,6 +225,12 @@ async fn libraries() {
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
+    // Podcasts can come from feeds alone. Films can't, now or later.
+    let none = LibraryInput { folders: vec![], ..input.clone() };
+    assert_eq!(code(owner.create_library(&none).await), "invalid");
+    let feeds = owner.create_library(&LibraryInput { kind: LibraryKind::Podcasts, ..none.clone() }).await.unwrap();
+    assert_eq!((feeds.folders, feeds.titles), (None, 0));
+    owner.delete_library(&feeds.id).await.unwrap();
     // Every kind 0.9 had, modules' included, can be made and reads back the same.
     for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
         let made =

@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The entries installed modules declare for the menus (`extends.menus` in their manifests). Which modules there are and
-// what their pages are called comes only from here: the app names none. The contract has no route that tells them yet;
-// when it does, set readModuleMenus to the generated function.
+// What installed modules add to the menus, titles and libraries (`extends.menus` and `extends.actions` in their
+// manifests). Which modules there are and what their entries are called comes only from the server: the app names none.
 
 import type { Http } from '../api/http'
+import { listModuleActions, listModuleMenus, type ModuleAction, type ModuleMenu } from '../api/client.generated'
 
-export type ModuleMenu = {
-  module: string
-  menu: 'admin' | 'account' | (string & {})
-  id: string
-  label: string
-  /** For administrators only. */
-  admin?: boolean
-  run: { page?: string; view?: string }
-}
+export type { ModuleMenu }
 
-export const readModuleMenus: ((http: Http) => Promise<ModuleMenu[]>) | undefined = undefined as ((http: Http) => Promise<ModuleMenu[]>) | undefined
+export const readModuleMenus = (http: Http): Promise<ModuleMenu[]> => listModuleMenus(http).then((l) => l.menus)
+export const readModuleActions = (http: Http): Promise<ModuleAction[]> => listModuleActions(http).then((l) => l.actions)

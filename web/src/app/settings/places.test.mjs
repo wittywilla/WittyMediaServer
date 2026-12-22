@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { extraModuleRows, moduleAddress, offFor, redirect } from './places.ts'
 
-const all = { games: true, sharing: true, watchParties: true, remoteControl: true }
+const all = { games: true, sharing: true, watchParties: true, remoteControl: true, activity: true }
 
 test('a module’s row is there only while an installed module declares it', () => {
   const entry = { module: 'games-module', menu: 'admin', id: 'gaming', label: 'Games', admin: true, run: { page: 'games-module-store' } }
@@ -15,6 +15,12 @@ test('a module’s row is there only while an installed module declares it', () 
   assert.equal(moduleAddress('liveTv', here), '')
   assert.equal(extraModuleRows(here, 'admin').length, 1)
   assert.equal(extraModuleRows(here, 'adult').length, 0, 'an administrator’s entry is nobody else’s')
+})
+
+test('a command entry is a row without an address, and an add entry is no row', () => {
+  const entry = { module: 'sample', menu: 'account', id: 'tidy', label: 'Tidy up', admin: false, run: { command: 'sample:tidy' } }
+  const rows = extraModuleRows([{ id: 'sample', pages: [], menus: [entry, { ...entry, id: 'new', menu: 'add' }] }], 'adult')
+  assert.deepEqual(rows.map((r) => [r.id, r.to]), [['sample.tidy', '']])
 })
 
 test('a feature turned off for someone hides its rows', () => {

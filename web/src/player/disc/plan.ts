@@ -95,3 +95,19 @@ export function subWindow(t: number): { w: number; prefetch: boolean } {
 
 /** The film a disc's Play movie plays: its main title, which on a Blu-ray may be playlist 0. */
 export const filmTitle = (main: number | undefined): number => (main != null && main >= 0 ? main : 1)
+
+/** The two views of a 3D picture of W by H, side by side or one over the other: where each is, the left eye's first. */
+export function eyeRects(mode: 'sbs' | 'ou', W: number, H: number): [Rect, Rect] {
+  const width = mode === 'sbs' ? W / 2 : W, height = mode === 'sbs' ? H : H / 2
+  return [{ left: 0, top: 0, width, height }, { left: W - width, top: H - height, width, height }]
+}
+
+/**
+ * Whether where `ttn` got to is the person's place in this disc: only the main title's is, so menus, trailers and extras
+ * save nothing. A series disc whose episodes are titles of their own has one place for all of them, so none is kept:
+ * one episode's end would mark the whole disc watched. Episodes that are parts of one title (play all) keep theirs.
+ */
+export function savesProgress(main: number | undefined, ttn: number, episodes: readonly number[]): boolean {
+  if (main == null || ttn !== main) return false
+  return !(episodes.includes(main) && new Set(episodes).size > 1)
+}

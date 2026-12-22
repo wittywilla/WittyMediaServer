@@ -19,11 +19,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: The 0.10.0 release gate
+      # Every build of the Rust server passes it: the dated testing and nightly builds that come first
+      # (v2026.12.22-testing.1), and 0.10.0-alpha and all after it. Only a 0.9 tag, which is the Go server, doesn't.
+      - name: The gate before any build of the Rust server is published
         run: |
-          if python3 -c 'import re,sys; m=re.match(r"v(\d+)\.(\d+)", sys.argv[1]); sys.exit(0 if m and (int(m[1]), int(m[2])) >= (0, 10) else 1)' "$GITHUB_REF_NAME"; then
-            python3 scripts/rust/go-left.py --release
-          fi
+          case "$GITHUB_REF_NAME" in
+            v0.[0-9].*) echo "a 0.9 or older tag: the Go server, no gate" ;;
+            *) python3 scripts/rust/go-left.py --release ;;
+          esac
 
   # FreeBSD has no prebuilt static FFmpeg; build one in a FreeBSD VM so the
   # FreeBSD archive is as self-contained as the others. If this job fails the

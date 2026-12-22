@@ -8,7 +8,8 @@ use crate::Inner;
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use witty_api::{
     Problem,
-    host::{Library, ServerInfo, User},
+    host::{ActivityPut, Library, ServerInfo, User},
+    module::Person,
 };
 
 /// An answer of the server, once it has it.
@@ -24,6 +25,16 @@ pub trait Server: Send + Sync + 'static {
 
     /// The server's address, name and version.
     fn info(&self) -> Answer<'_, ServerInfo>;
+
+    /// Someone with an account, as a module is told of them; not there (404) when nobody has it.
+    fn person(&self, id: i64) -> Answer<'_, Person>;
+
+    /// How many play something now.
+    fn playing(&self) -> usize;
+
+    /// Shows what a module is doing on the Tasks page, by a key of the module's own, or takes it away. It must not
+    /// wait.
+    fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>);
 }
 
 /// How long a call waits for a server that is still starting: modules start before the server is all there.

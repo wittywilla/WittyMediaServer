@@ -24,6 +24,8 @@ mod settings;
 mod tasks;
 mod update;
 
+pub use modules::person as module_person;
+
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
     let words = error.to_string();

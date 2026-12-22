@@ -6,11 +6,11 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use wms_config::Config;
-use wms_core::{Core, Happened, Limits};
+use wms_core::{Core, Happened, Limits, Showing};
 use wms_diag::pace::{MachineClass, Pace};
 use wms_modules::{
-    Answer, ModuleProblem, Modules, Server, Transcoding,
-    host_api::{Library, ServerInfo, User},
+    Answer, ModuleProblem, Modules, Person, Server, Transcoding,
+    host_api::{ActivityPut, Library, ServerInfo, User},
 };
 use wms_play::hls;
 
@@ -75,6 +75,28 @@ impl Server for ForModules {
             Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into() })
         })
     }
+
+    fn person(&self, id: i64) -> Answer<'_, Person> {
+        Box::pin(async move {
+            let (account, limits) = self.core.account_for_server(id).await.map_err(problem)?;
+            Ok(wms_http::module_person(&account, &limits))
+        })
+    }
+
+    fn playing(&self) -> usize {
+        self.core.playing_now()
+    }
+
+    fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>) {
+        self.core.show_task(&format!("module.{module}.{key}"), now.map(showing));
+    }
+}
+
+/// What a module shows on the Tasks page, as the core shows it.
+fn showing(a: ActivityPut) -> Showing {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "it's held to 0 to 100")]
+    let percent = |p: f64| (p * 100.0).round().clamp(0.0, 100.0) as u8;
+    Showing { title: a.title, percent: a.progress.map(percent), detail: a.detail }
 }
 
 /// Tells the modules what happens in the core, as Module API 7's events; and ends what they stream for a sign-in that
@@ -144,7 +166,7 @@ mod tests {
         web::{Json, Router, get},
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
-    use wms_modules::{Person, Watcher, host_api::TranscodeRequest};
+    use wms_modules::{Watcher, host_api::TranscodeRequest};
 
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]

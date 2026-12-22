@@ -11,8 +11,11 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path, time::Duration};
+#[path = "support/run.rs"]
+mod run;
 mod support;
 
+use run::{House, code, count, open, until};
 use support::{manifest, package};
 use witty::{
     Cx, Module, Problem,
@@ -109,27 +112,6 @@ async fn disc_media(cx: Cx, q: Value) -> Result<Value, Problem> {
         "segments": [{"bytes": size, "startSec": 0.0, "durationSec": 12.0}], "durationSec": 12.0}}))
 }
 
-/// Modules that run this test program.
-async fn open(dir: &Path) -> (wms_db::Db, Modules) {
-    let data = dir.join("data");
-    let db = wms_db::Db::open(&data).unwrap();
-    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
-    (db, m)
-}
-
-/// Waits until `f` answers something, for up to 30 seconds.
-async fn until<T, F: Future<Output = Option<T>>>(what: &str, f: impl Fn() -> F) -> T {
-    for _ in 0..600 {
-        if let Some(t) = f().await {
-            return t;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("{what} never happened");
-}
-
 async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) -> (u16, Value) {
     let r = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
     match m.request("echo", person.cloned(), Some(1), r).await {
@@ -182,11 +164,6 @@ async fn a_module_is_installed_turned_on_and_called() {
     m.stop().await;
 }
 
-/// The code of what went wrong.
-fn code<T: std::fmt::Debug>(r: Result<T, witty_api::Problem>) -> String {
-    r.unwrap_err().code
-}
-
 fn values(v: Value) -> BTreeMap<String, Value> {
     serde_json::from_value(v).unwrap()
 }
@@ -195,11 +172,6 @@ fn values(v: Value) -> BTreeMap<String, Value> {
 async fn heard(h: &HostClient, kind: &str) -> Vec<Value> {
     let q = ListStoreParams { prefix: Some(format!("got/{kind}/")), cursor: None };
     h.list_store(&q).await.unwrap().entries.into_iter().map(|e| e.value).collect()
-}
-
-fn count(data: &Path, sql: &str) -> i64 {
-    let c = rusqlite::Connection::open(data.join("data").join(wms_db::FILE)).unwrap();
-    c.query_row(sql, [], |r| r.get(0)).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -733,27 +705,6 @@ fn redacted(args: &[std::ffi::OsString]) -> String {
     args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
 }
 
-/// A server with two libraries, of which account 2 may open the first, and two people.
-struct House;
-
-impl wms_modules::Server for House {
-    fn libraries(&self, person: Option<i64>) -> wms_modules::Answer<'_, Vec<witty_api::host::Library>> {
-        let one = |id: &str| witty_api::host::Library { id: id.into(), name: id.into(), kind: "videos".into() };
-        let all = if person == Some(2) { vec![one("1")] } else { vec![one("1"), one("2")] };
-        Box::pin(async move { Ok(all) })
-    }
-
-    fn users(&self) -> wms_modules::Answer<'_, Vec<witty_api::host::User>> {
-        let one = |id, name: &str| witty_api::host::User { id, name: name.into(), admin: id == 1, avatar: None };
-        Box::pin(async move { Ok(vec![one(1, "ada"), one(2, "sam")]) })
-    }
-
-    fn info(&self) -> wms_modules::Answer<'_, witty_api::host::ServerInfo> {
-        let (address, name) = ("http://192.168.1.20:9797".into(), "Home".into());
-        Box::pin(async move { Ok(witty_api::host::ServerInfo { address, name, version: "0.10.0".into() }) })
-    }
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     let dir = tempfile::tempdir().unwrap();
@@ -773,7 +724,7 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
         async move { ear.get_server().await }
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    m.set_server(std::sync::Arc::new(House)).unwrap();
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
     assert_eq!(early.await.unwrap().unwrap().name, "Home");
 
     assert_eq!(ear.list_libraries().await.unwrap().libraries.len(), 2);

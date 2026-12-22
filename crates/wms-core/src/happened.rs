@@ -52,6 +52,11 @@ impl Core {
         self.inner.listeners.all.write().unwrap_or_else(PoisonError::into_inner).push(Arc::new(f));
     }
 
+    /// How many are playing something now.
+    pub fn playing_now(&self) -> usize {
+        self.inner.listeners.playing.load(Ordering::Acquire)
+    }
+
     pub(crate) fn happened(&self, h: Happened) {
         let all = self.inner.listeners.all.read().unwrap_or_else(PoisonError::into_inner).clone();
         all.iter().for_each(|f| f(&h));

@@ -587,8 +587,9 @@ impl Modules {
                     if !matches!(state, State::Starting | State::Running)
                         && let Some(inner) = inner.upgrade()
                     {
-                        inner.end_activities(&module2, &process2);
                         inner.end_plays(&module2, &process2);
+                        let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
+                        inner.end_activities(&module2, &process2, crashed);
                     }
                 }),
             };

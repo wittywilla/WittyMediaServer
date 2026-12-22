@@ -38,7 +38,11 @@ use wms_modules::Modules;
 #[tokio::test]
 async fn child() {
     let Ok(me) = std::env::var(witty_api::wire::env::PROCESS) else { return };
+    /// Says who asks; a person called crash ends the process.
     async fn hello(cx: Cx) -> Json<Value> {
+        if cx.person().is_some_and(|p| p.name == "crash") {
+            std::process::exit(3);
+        }
         let native = std::env::var(witty_api::wire::env::NATIVE).ok();
         Json(json!({ "person": cx.person().map(|p| p.name.clone()), "native": native,
             "process": std::env::var(witty_api::wire::env::PROCESS).ok() }))
@@ -205,8 +209,19 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
     h.delete_activity("a-1").await.unwrap();
     h.delete_activity("a-1").await.unwrap();
     assert_eq!(house.shown.lock().unwrap().len(), 15);
+
+    // What it was doing when it crashed is kept as failed; what ends with a process that was stopped isn't.
+    let crash = Person { name: "crash".into(), ..sam() };
+    m.request("tv", Some(crash.clone()), None, hello(crash)).await.unwrap_err();
+    until("the crash", || async { house.shown.lock().unwrap().is_empty().then_some(()) }).await;
+    let failed = std::mem::take(&mut *house.failed.lock().unwrap());
+    assert_eq!(failed.len(), 15);
+    assert!(failed.iter().any(|(at, why)| at == "tv/a-0" && !why.is_empty()), "{failed:?}");
+    until("it runs again", || async { m.request("tv", Some(sam()), None, hello(sam())).await.ok() }).await;
+    h.put_activity("rec", &doing("Recording")).await.unwrap();
     m.set("tv", false, vec!["jobs".into()]).await.unwrap();
     assert!(house.shown.lock().unwrap().is_empty(), "gone with the process");
+    assert!(house.failed.lock().unwrap().is_empty());
     m.stop().await;
 }
 

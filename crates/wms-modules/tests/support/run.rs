@@ -56,6 +56,8 @@ pub struct House {
     pub time_up: Arc<tokio::sync::Notify>,
     /// Whether people who aren't administrators may see statistics.
     pub open_stats: Mutex<bool>,
+    /// What broke off there, and why.
+    pub failed: Mutex<Vec<(String, String)>>,
 }
 
 impl wms_modules::Server for House {
@@ -137,6 +139,11 @@ impl wms_modules::Server for House {
 
     fn playing(&self) -> usize {
         3
+    }
+
+    fn activity_failed(&self, module: &str, key: &str, why: &str) {
+        self.activity(module, key, None);
+        self.failed.lock().unwrap().push((format!("{module}/{key}"), why.to_owned()));
     }
 
     fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>) {

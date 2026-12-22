@@ -125,7 +125,7 @@ The name on each row is what `--only` takes.
 
 | Check | Finds | Its fix |
 |---|---|---|
-| `module-state` | A damaged list of what's installed | Moves it aside. Updates install as usual afterwards |
+| `module-state` | A list of what's installed that the database can't give | You follow its steps: the database checks, then a backup |
 | `module-versions` | A version with a failed signature, missing files, or not for this server | [Takes it out of use](#a-module-is-broken) |
 | `module-updates` | An update that stopped partway, or installed files nothing uses | Moves them to the safety copy |
 | `module-helpers` | Helpers still running with no server | Ends them. Only programs running from this data folder's modules |

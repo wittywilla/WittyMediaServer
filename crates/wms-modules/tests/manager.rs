@@ -928,15 +928,19 @@ async fn with_no_server_running_modules_are_updated_and_nothing_is_started() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_module_is_installed_again_with_no_server_running() {
-    let s = Server::with(&[made("one", "1.0.0")]).await;
+    let s = Server::with(&[made("one", "1.0.0").file("LICENSE", "Do as you like.")]).await;
     s.install_on("one").await;
     s.m.stop().await;
     let manifest = s.data.path().join("modules/one/1.0.0/witty.json");
     std::fs::remove_file(&manifest).unwrap();
+    let changed = s.data.path().join("modules/one/1.0.0/LICENSE");
+    std::fs::write(&changed, "damaged").unwrap();
     let m = Modules::open_still(s.db.clone(), s.data.path(), SERVER).await.unwrap();
     let got = m.renew("one", &by()).await.unwrap();
     assert_eq!((got.version.as_str(), got.off), ("1.0.0", false));
-    assert!(manifest.is_file() && m.get("one").await.unwrap().enabled, "it's whole, and on as it was");
+    let now = m.get("one").await.unwrap();
+    assert!(manifest.is_file() && now.enabled && now.state.is_none(), "it's whole, on as it was, and nothing runs");
+    assert_eq!(std::fs::read_to_string(&changed).unwrap(), "Do as you like.");
     assert!(matches!(m.renew("nothing-here", &by()).await, Err(Error::Invalid(_))));
 }
 

@@ -234,6 +234,8 @@ pub struct Config {
     pub machine: Option<MachineClass>,
     /// How this run was started.
     pub started: Started,
+    /// The folders whoever started the server named for WittyTuner to read (`WMS_TUNER_FILES`), as named.
+    pub tuner_files: Vec<PathBuf>,
     /// Everything is beside the program: a config file there, or `portable = true`.
     pub portable: bool,
     /// The config file: the one that was asked for or found, else config.toml in the data folder, whether it's there
@@ -499,6 +501,7 @@ impl Config {
             memory_limit,
             machine: env.var("WITTY_MACHINE").and_then(|m| MachineClass::parse(&m)),
             started: Started::read(env).service(options.windows_service),
+            tuner_files: started::tuner_files(env),
             portable,
             file: path,
             file_exists,

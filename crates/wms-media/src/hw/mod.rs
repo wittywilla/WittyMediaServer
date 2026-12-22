@@ -12,6 +12,7 @@ pub mod decoders;
 pub mod devices;
 pub mod encoders;
 pub mod graphics;
+pub mod list;
 pub mod machine;
 pub mod probe;
 pub mod vainfo;
@@ -24,6 +25,7 @@ pub use encoders::{
     valid_preset, valid_rate, video_toolbox_quality, with_cap,
 };
 pub use graphics::{Graphics, GraphicsCheck, graphics_status};
+pub use list::{EncoderApi, EncoderInfo, usable_encoders};
 pub use machine::{Class, Kind, Machine, classify};
 pub use probe::{HwStatus, Probe, ProbeOptions, probe_hardware};
 pub use vainfo::{VaInfo, parse_va_info};

@@ -39,7 +39,7 @@ pub use error::{Error, Result};
 pub use fetch::{Fetch, FetchError, FixtureFetch, Request, Response};
 pub use http::HttpFetch;
 pub use model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, LibType, Source};
-pub use sources::{SearchQuery, SearchResult, Sources};
+pub use sources::{Kept, SearchQuery, SearchResult, Sources};
 
 #[cfg(test)]
 mod tests;

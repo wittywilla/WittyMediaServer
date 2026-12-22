@@ -8,20 +8,21 @@ which owns the architecture; this plan only adds to it.
 
 **Branch:** `rust-library`, off `rust-server-0.10`, merged back by pull request.
 
-## Resume here (2026-12-17, at the weekly usage limit)
+## Resume here (2026-12-18)
 
-**Open PRs**
-- #1117 `rust-library` → `rust-server-0.10`: core has approved it (both swap must-fixes are in db4cc5db) and merges it when CI is green. The last push is up to date with the base and has fixes for the licence headers, the Linux "text file busy" stand-in FFmpeg and the Windows folder date in a test. If CI still fails, read the failing job's log (`gh api repos/wittywilla/WittyMediaServer/actions/jobs/<id>/logs`), fix it, merge the base again, and check `cargo tree --locked` before pushing.
-- #1126 `lib/child-shim` → `rust-library`: once #1117 merges, retarget it to `rust-server-0.10` (`gh pr edit 1126 --base rust-server-0.10`) and tell core. Its diff is one line plus the dependency.
+**Where:** the clone is /Volumes/WittyDev2/Github/rust-library/wms, on branch rust-library, which was recreated from rust-server-0.10 after #1117 and #1126 merged. The worker worktrees sit beside it, and the briefs are in /Volumes/WittyDev2/Github/rust-library/. /Volumes/WittyDev is gone, so use nothing there.
 
-**In flight:** nothing. No workers are running, and every branch is merged and pushed.
+**In flight:** round 2, with four Sonnet workers on pushed branches:
+- lib/scanjob (A): the scan job, LIB-001..031, 052, 053, 074..081, 089..096, 098..105 and 149..152.
+- lib/describe (B): identify, describe and match, the metadata folder, credits, pictures and health. LIB-032..066, 106..128 and 133.
+- lib/routes (C): the contract and handlers for items, progress, search and logos; App wiring; raw request bodies in the contract generator (WittyModule gen/raw-body, which core reviews).
+- lib/disc (D): disc playback on the host. The wms-guard extent reader checks every pack; the FFmpeg stdin pipe; tone mapping from the probed head.
+- **Builds:** heavy builds go to the Windows PC (/Volumes/WittyDev2/shared/WINDOWS-PC.md).
 
-**Next three**
-1. The library scan job: walk, probe, identify, describe, pictures. It must be pausable, yield to playback, keep missing items, store `min_age` through `ratings::age_for`, send `Change::Items`, call `Logos::after_scan`, call `Engine::recover` per root at start, and call `set_identified_by` when a module's scan hook identified an item.
-2. Routes and contract: `api/items.rs`, `api/playback.rs`, the logo routes (listed in the shared notes, rust-library-state.md) and `library-scan.yaml`, with the owed playback.yaml fields. Then rerun wms-contract and update this branch's rows in parity/library.md and playing.md.
-3. Disc media transcode on the host: bounds-check the extents, with offset -1 as zero fill. The guarded reader checks every pack for scrambling, and FFmpeg reads a pipe only.
-
-The other gaps are in the shared notes: the screen-time hooks, LIB-142..146, the brands for logo credits, the Tdarr and logo HTTP transports, and the untested parts of LIB2-110/111/113/115.
+**Next, after round 2:**
+1. Merge all four into rust-library and wire `ScanHooks` to `describe_items`, logos and conversion in the server.
+2. Round 3: scan operation routes, playback routes (HLS sessions, direct play, subtitles, audio tracks), screen-time hooks, and LIB-142..146.
+3. Update this branch's rows in parity/library.md and playing.md, then open the PR into rust-server-0.10.
 
 ## Crates
 

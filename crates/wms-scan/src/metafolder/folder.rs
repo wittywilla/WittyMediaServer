@@ -83,7 +83,11 @@ fn rel_or_dot(rel: &str) -> &str {
 
 /// Goes through a folder without following anything that leads elsewhere: links, junctions and other reparse points are
 /// reported, and never entered. The folder itself may be reached through a link, since that's the owner's own setup.
-pub fn walk(root: &Path, mut each: impl FnMut(Entry)) -> Vec<Problem> {
+pub fn walk(root: &Path, each: impl FnMut(Entry)) -> Vec<Problem> {
+    walk_at_most(root, MAX_FILES, each)
+}
+
+fn walk_at_most(root: &Path, most: usize, mut each: impl FnMut(Entry)) -> Vec<Problem> {
     let mut ps = Vec::new();
     match std::fs::metadata(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ps,
@@ -93,7 +97,7 @@ pub fn walk(root: &Path, mut each: impl FnMut(Entry)) -> Vec<Problem> {
         Ok(_) => {}
     }
     let mut count = 0usize;
-    walk_dir(root, "", 0, &mut count, &mut ps, &mut each);
+    walk_dir(root, "", 0, (&mut count, most), &mut ps, &mut each);
     ps
 }
 
@@ -101,7 +105,7 @@ fn walk_dir(
     abs: &Path,
     rel: &str,
     depth: usize,
-    count: &mut usize,
+    files: (&mut usize, usize),
     ps: &mut Vec<Problem>,
     each: &mut dyn FnMut(Entry),
 ) -> bool {
@@ -139,7 +143,7 @@ fn walk_dir(
                 ps.push(Problem::warning(&child_rel, 0, "", "This folder is nested too deeply, so it was left out"));
                 continue;
             }
-            if !walk_dir(&e.path(), &child_rel, depth + 1, count, ps, each) {
+            if !walk_dir(&e.path(), &child_rel, depth + 1, (&mut *files.0, files.1), ps, each) {
                 return false;
             }
         } else if !ft.is_file() {
@@ -170,13 +174,13 @@ fn walk_dir(
                     continue;
                 }
             };
-            *count += 1;
-            if *count > MAX_FILES {
+            *files.0 += 1;
+            if *files.0 > files.1 {
                 ps.push(Problem::error(
                     rel_or_dot(rel),
                     0,
                     "",
-                    format!("This folder has more than {MAX_FILES} files, and the rest weren't looked at"),
+                    format!("This folder has more than {} files, and the rest weren't looked at", files.1),
                 ));
                 return false;
             }
@@ -598,6 +602,19 @@ mod tests {
         assert_eq!(dropped_picture(d.path(), "My Film [item-1].json", "poster"), "My Film [item-1]-poster.png");
         assert_eq!(dropped_picture(d.path(), "show.json", "poster"), "poster.jpg");
         assert_eq!(dropped_picture(d.path(), "show.json", "backdrop"), "");
+    }
+
+    #[test]
+    fn the_walk_stops_at_its_number_of_files() {
+        assert_eq!(MAX_FILES, 500_000);
+        let d = tempfile::tempdir().unwrap();
+        for n in 1..=3 {
+            write(d.path(), &format!("a/f [item-{n}].json"), "{}");
+        }
+        let mut seen = 0;
+        let ps = walk_at_most(d.path(), 2, |_| seen += 1);
+        assert_eq!(seen, 2);
+        assert!(ps.iter().any(|p| p.msg.contains("more than 2 files")), "{ps:?}");
     }
 
     #[test]

@@ -772,3 +772,92 @@ async fn where_to_watch_has_a_row_for_each_way_with_a_link_when_there_is_one() {
     // Without a way to ask, it is empty.
     assert!(ask_source(&w, &w.ask, json!({"type": "watchOptions", "item": id})).await.items.is_empty());
 }
+
+/// Every built-in page, opened through the API as an app opens it, in a server with a library of each kind.
+#[tokio::test]
+async fn every_built_in_page_opens_with_what_its_library_has() {
+    let w = world().await;
+    let kinds = [
+        (5, "Drawn", "anime"),
+        (6, "Spoken", "audiobooks"),
+        (7, "Talks", "podcasts"),
+        (8, "Albums of pictures", "photos"),
+        (9, "Play room", "games"),
+    ];
+    w.server
+        .db
+        .write(move |tx| {
+            for (id, name, kind) in kinds {
+                tx.execute(
+                    "INSERT INTO libraries (id, name, kind, created_at) VALUES (?1, ?2, ?3, 0)",
+                    wms_db::rusqlite::params![id, name, kind],
+                )?;
+            }
+            for (library, kind, title) in [(5, "show", "Ink Garden"), (8, "photo", "Harbour at dusk")] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, added_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?3, lower(?3), 0, 80, 0)",
+                    wms_db::rusqlite::params![library, kind, title],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let token = format!("Bearer {}", w.server.token("owner").await.expose());
+    let auth = [("authorization", token.as_str())];
+    let open = async |page: &str, params: Value| {
+        let device = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+            "locale": "en-GB", "params": params});
+        w.server.json(&format!("/api/v2/screens/{page}"), &auth, &device.to_string()).await
+    };
+    let (lantern, show, album) = (w.ids.lantern.to_string(), w.ids.show.to_string(), w.ids.album.to_string());
+    let (episode, person, list) = (w.ids.episodes[1].to_string(), w.ids.person.to_string(), w.ids.list.to_string());
+    // The page asked for, what it is opened with, the built-in page that answers, and words that have to be on it.
+    let table: Vec<(&str, Value, &str, Vec<&str>)> = vec![
+        ("home", json!({}), "home", vec!["Paper Lantern", "Second Light"]),
+        ("libraries", json!({}), "libraries", vec!["Films", "Series", "Music", "Books", "Play room"]),
+        ("library", json!({"library": "1"}), "library-movies", vec!["Films", "Kite Flyers"]),
+        ("library", json!({"library": "2"}), "library-shows", vec!["Series", "Moon Garden"]),
+        ("library", json!({"library": "3"}), "library-music", vec!["Quiet Rooms", "Paper Birds"]),
+        ("library", json!({"library": "4"}), "library-books", vec!["River Notes", "Kite Squad", "A. Writer"]),
+        ("library", json!({"library": "5"}), "library-anime", vec!["Ink Garden"]),
+        ("library", json!({"library": "6"}), "library-audiobooks", vec!["Spoken"]),
+        ("library", json!({"library": "7"}), "library-podcasts", vec!["Talks"]),
+        ("library", json!({"library": "8"}), "library-photos", vec!["Harbour at dusk"]),
+        ("library", json!({"library": "9"}), "library-games", vec!["Play room"]),
+        ("detail", json!({"item": lantern}), "detail", vec!["Paper Lantern", "Mira Vale"]),
+        ("detail", json!({"show": show}), "detail-show", vec!["Moon Garden", "Second Light"]),
+        ("detail", json!({"item": episode}), "detail-episode", vec!["Second Light"]),
+        ("detail", json!({"item": album}), "detail-album", vec!["Quiet Rooms", "Soft Lamps"]),
+        (
+            "detail",
+            json!({"artist": "Paper Birds", "library": "3"}),
+            "detail-artist",
+            vec!["Paper Birds", "Loud Rooms"],
+        ),
+        ("detail", json!({"collection": list}), "detail-collection", vec!["Cosy nights", "Night Heron"]),
+        ("detail", json!({"person": person}), "detail-person", vec!["Mira Vale", "Acting", "Night Heron"]),
+        // What it finds is checked where the page takes the query (the areas of the pages).
+        ("search", json!({"q": "rooms"}), "search", vec![]),
+        ("music", json!({}), "music", vec!["Quiet Rooms", "Paper Birds"]),
+        ("photos", json!({}), "photos", vec!["Harbour at dusk"]),
+        ("books", json!({}), "books", vec!["River Notes", "Kite Squad"]),
+        ("games", json!({}), "games", vec![]),
+        ("collections", json!({}), "collections", vec!["Cosy nights", "Kite Flyers"]),
+        ("category", json!({"name": "Comedy"}), "category", vec!["Moon Pie"]),
+    ];
+    let mut wrong = Vec::new();
+    for (page, params, built_in, words) in table {
+        let (status, _, body) = open(page, params.clone()).await;
+        let doc: Value = serde_json::from_str(&body).unwrap_or_default();
+        let missing: Vec<_> = words.into_iter().filter(|t| !body.contains(t)).collect();
+        if status != http::StatusCode::OK || doc["page"]["id"] != built_in || !missing.is_empty() {
+            wrong.push(format!("{page} {params}: {status}, not {built_in} or without {missing:?}: {doc:#}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // A library that isn't there, and a page that isn't there.
+    assert_eq!(open("library", json!({"library": "99"})).await.0, http::StatusCode::NOT_FOUND);
+    assert_eq!(open("no-such-page", json!({})).await.0, http::StatusCode::NOT_FOUND);
+}

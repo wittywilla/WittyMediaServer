@@ -18,7 +18,7 @@
  */
 :where(
   /* cards, rows and lists */
-  .card .title, .card .sub, .sdui-person-text b, .sdui-person-text > span, .mus-quick-tile b, .list-item .title, .list-item .sub, .list-item b, .sdui-synopsis, .sdui-next,
+  .card .title, .card .sub, .sdui-chip .sdui-clamp, .sdui-tile-txt b, .sdui-person-text b, .sdui-person-text > span, .mus-quick-tile b, .list-item .title, .list-item .sub, .list-item b, .sdui-synopsis, .sdui-next,
   .game-title-sub, .sdui-detail-title, .sdui-detail-line, .ep-title, .episode .title, .episode .sub,
   /* a title's page */
   .detail h1, .detail .tagline, .meta > *, .info > h1, .sdui-detail h1, .hero h1,

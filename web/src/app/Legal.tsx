@@ -36,17 +36,18 @@ function Inline({ text }: { text: string }) {
 }
 
 function Body({ lines }: { lines: string[] }) {
-  // Lines starting with "- " are bullets; neighbours make one list.
+  // Lines starting with "- " are bullets; neighbours make one list. Each runs the way its own words do: they are in
+  // English until someone has translated them, whatever the page is in.
   const out: ReactNode[] = []
   let bullets: string[] = []
   const flush = () => {
-    if (bullets.length) out.push(<ul key={out.length}>{bullets.map((b) => <li key={b}><Inline text={b} /></li>)}</ul>)
+    if (bullets.length) out.push(<ul key={out.length}>{bullets.map((b) => <li key={b} dir="auto"><Inline text={b} /></li>)}</ul>)
     bullets = []
   }
   for (const l of lines) {
     if (l.startsWith('- ')) { bullets.push(l.slice(2)); continue }
     flush()
-    out.push(<p key={out.length}><Inline text={l} /></p>)
+    out.push(<p key={out.length} dir="auto"><Inline text={l} /></p>)
   }
   flush()
   return <>{out}</>

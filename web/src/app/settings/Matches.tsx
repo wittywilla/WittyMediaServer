@@ -11,8 +11,8 @@ import { Tabs } from '../../ui/Choice'
 import { Field, Input, Select } from '../../ui/Field'
 import { getMatchQueue, listLibraries } from '../api/client.generated'
 import { useReload } from '../forms'
-import { useSession } from '../session'
-import { LoadFailed, PageHead, Spinner } from '../ui/parts'
+import { useMe, useSession } from '../session'
+import { LoadFailed, PageHead, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { History, Removed } from './matches/Past'
 import { Review } from './matches/Review'
@@ -36,6 +36,12 @@ export const tabName = (tab: Tab): string => {
 }
 
 export function Matches() {
+  // The menu keeps others out; the page holds on its own too, and asks the server nothing for them.
+  if (useMe().role !== 'admin') return <><PageHead title={t('Fix matches')} /><Section><p className="set-prose">{t('This page is for administrators.')}</p></Section></>
+  return <AdminMatches />
+}
+
+function AdminMatches() {
   const { http } = useSession()
   const [params, setParams] = useSearchParams()
   const tab = tabOf(params.get('tab'))

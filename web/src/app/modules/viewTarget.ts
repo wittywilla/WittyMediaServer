@@ -17,15 +17,16 @@ export function useViewTarget(
 ) {
   const kinds = module?.players.find((p) => p.view === view)?.mediaKinds ?? []
   const game = kinds.includes('game')
-  const item = (game || kinds.includes('livetv')) && typeof params?.item === 'string' && params.item ? params.item : null
+  // A reader view turns its pages for a remote, as the built-in readers do.
+  const book = !!module?.readers.some((r) => r.view === view)
+  const item = (game || book || kinds.includes('livetv')) && typeof params?.item === 'string' && params.item ? params.item : null
   const [playing, setPlaying] = useState(true)
   const ask = (action: ControlParams['action']) => control.current?.control({ action }) ?? Promise.resolve(false)
-  usePageTarget(game ? 'game' : 'tv', item, {
+  usePageTarget(game ? 'game' : book ? 'book' : 'tv', item, {
     stop: () => { void ask('stop'); leave() },
     // A game has the keys and the controller to itself: a remote only stops it.
-    ...(game ? {} : {
-      next: () => void ask('next'),
-      previous: () => void ask('previous'),
+    ...(game ? {} : { next: () => void ask('next'), previous: () => void ask('previous') }),
+    ...(game || book ? {} : {
       playing,
       setPlaying: (on: boolean) => void ask(on ? 'play' : 'pause').then((did) => { if (did) setPlaying(on) }),
     }),

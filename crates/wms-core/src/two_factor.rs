@@ -72,6 +72,11 @@ pub(crate) fn code_now(secret: &[u8], now: i64) -> String {
     code_at(secret, now / STEP)
 }
 
+/// When the code for now is followed by the next one.
+pub(crate) fn code_ends(now: i64) -> i64 {
+    (now / STEP + 1) * STEP
+}
+
 /// Whether this is the code for about now.
 pub(crate) fn is_now(secret: &[u8], code: &str, now: i64) -> bool {
     step_of(secret, &tidy(code), now).is_some()

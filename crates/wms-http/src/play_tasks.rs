@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! A playback's conversion in the list of tasks: what plays, whose it is, how far it is converted and how fast, for
-//! administrators and the viewer it belongs to. It is there while the playback is, and leaves no history. Everything it
+//! administrators and, where the owner lets people see tasks, the viewer it belongs to. It is there while the playback is, and leaves no history. Everything it
 //! says comes from what the conversion itself tells, so a stream that rests costs nothing.
 
 use std::{future::poll_fn, pin::pin, task::Poll, time::Duration};
@@ -78,7 +78,6 @@ impl App {
             key: Some(id.clone()),
             admin_only: false,
             private: true,
-            passing: true,
             by: Some(entry.account),
             ..TaskSpec::new("transcode", format!("Converting {plays}"))
         };

@@ -2694,6 +2694,10 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     }
     let (admin, viewer, other) =
         (server.token("owner").await, server.token("viewer").await, server.token("other").await);
+    // Without this only administrators see tasks.
+    let (status, ..) = server.raw("GET", "/api/v2/tasks", Some(viewer.expose()), None).await;
+    assert_eq!(status, 403);
+    server.set_setting("activityViewers", "adults").await;
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("made film.mp4");
     make_film(&ffmpeg_path().await, &file, "320x180", "20", &[]);
@@ -2709,8 +2713,8 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     let listed = conversions_when(&server, viewer.expose(), |t| t.len() == 1).await;
     let id = listed[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(
-        (&listed[0]["title"], &listed[0]["private"], &listed[0]["canRetry"], &listed[0]["state"]),
-        (&json!("Converting Made Film"), &json!(true), &json!(false), &json!("running"))
+        (&listed[0]["title"], &listed[0]["adminOnly"], &listed[0]["canRetry"], &listed[0]["state"]),
+        (&json!("Converting Made Film"), &json!(false), &json!(false), &json!("running"))
     );
     // It goes as far as the pieces are made, and says what makes them.
     let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
@@ -2726,26 +2730,25 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     let me = server.raw("GET", "/api/v2/me", Some(viewer.expose()), None).await.2;
     assert_eq!(ready[0]["by"], serde_json::from_str::<Value>(&me).unwrap()["id"], "whose it is");
 
-    // Someone else sees nothing of it and can't stop it.
+    // Someone else sees nothing of it. Only administrators stop tasks: a viewer stops their playback.
     assert!(conversions(&server, other.expose()).await.is_empty());
     let cancel = format!("/api/v2/tasks/{id}/cancel");
     assert_eq!(server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(other.expose()), None).await.0, 404);
-    assert_eq!(server.raw("POST", &cancel, Some(other.expose()), None).await.0, 404);
+    for token in [&viewer, &other] {
+        assert_eq!(server.raw("POST", &cancel, Some(token.expose()), None).await.0, 403);
+    }
 
-    // The viewer stops it: the playback is over, and so is the task, which leaves no history.
+    // An administrator stops it: the playback is over, and so is the task, which leaves no history.
     logged();
-    assert_eq!(server.raw("POST", &cancel, Some(viewer.expose()), None).await.0, 204);
-    let line = format!("a task was asked to stop task={id} by={}", ready[0]["by"].as_str().unwrap());
-    assert!(logged().contains(&line), "who stopped it is in the log");
+    assert_eq!(server.raw("POST", &cancel, Some(admin.expose()), None).await.0, 204);
+    assert!(logged().contains(&format!("a task was asked to stop task={id} by=")), "who stopped it is in the log");
     conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
     assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
 
-    // An administrator stops anyone's, and a playback that is stopped takes its task along.
-    let base = converted(&server, film, viewer.expose(), json!({})).await;
-    let id = conversions_when(&server, admin.expose(), |t| t.len() == 1).await[0]["id"].as_str().unwrap().to_owned();
-    assert_eq!(server.raw("POST", &format!("/api/v2/tasks/{id}/cancel"), Some(admin.expose()), None).await.0, 204);
-    conversions_when(&server, viewer.expose(), <[Value]>::is_empty).await;
-    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
+    let (_, _, history) = server.raw("GET", "/api/v2/tasks/history?kind=transcode", Some(admin.expose()), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&history).unwrap()["tasks"], json!([]), "{history}");
+
+    // A playback that is stopped takes its task along.
     let base = converted(&server, film, viewer.expose(), json!({})).await;
     conversions_when(&server, admin.expose(), |t| t.len() == 1).await;
     let playback = base.trim_end_matches('/').to_owned();

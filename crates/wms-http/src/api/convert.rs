@@ -103,6 +103,7 @@ impl App {
     }
 
     pub(super) async fn convert_start(&self, by: i64, body: api::ConvertStart) -> Result<api::ConvertStarted, Problem> {
+        let again = serde_json::to_string(&body).ok();
         let spread = match body.direction.as_str() {
             "gather" => false,
             "spread" => true,
@@ -153,34 +154,37 @@ impl App {
         };
         let task = self
             .core
-            .start_task(TaskSpec { by: Some(by), ..TaskSpec::new("convert", title) }, move |progress| async move {
-                let told = |done: usize, total: usize, _what: &str| {
-                    if progress.check().is_err() {
-                        stop.stop();
-                    }
-                    progress.report_count(
-                        i64::try_from(done).unwrap_or(i64::MAX),
-                        i64::try_from(total).unwrap_or(i64::MAX),
-                        "titles",
-                    );
-                };
-                let r = if spread {
-                    me.spread_info(&run_ids, &options, &sources, &stop, &told).await
-                } else {
-                    me.gather_info(&run_ids, &options, &stop, &told).await
-                };
-                match r {
-                    Ok(report) => {
-                        let said = format!(
-                            "{} converted, {} unchanged, {} failed",
-                            report.converted, report.unchanged, report.failed
+            .start_task(
+                TaskSpec { by: Some(by), can_pause: true, again, ..TaskSpec::new("convert", title) },
+                move |progress| async move {
+                    let told = |done: usize, total: usize, _what: &str| {
+                        if progress.check().is_err() {
+                            stop.stop();
+                        }
+                        progress.report_count(
+                            i64::try_from(done).unwrap_or(i64::MAX),
+                            i64::try_from(total).unwrap_or(i64::MAX),
+                            "titles",
                         );
-                        let _ = send.send(report);
-                        if progress.check().is_err() { Err(Unfinished::Cancelled) } else { Ok(said) }
+                    };
+                    let r = if spread {
+                        me.spread_info(&run_ids, &options, &sources, &stop, &told).await
+                    } else {
+                        me.gather_info(&run_ids, &options, &stop, &told).await
+                    };
+                    match r {
+                        Ok(report) => {
+                            let said = format!(
+                                "{} converted, {} unchanged, {} failed",
+                                report.converted, report.unchanged, report.failed
+                            );
+                            let _ = send.send(report);
+                            if progress.check().is_err() { Err(Unfinished::Cancelled) } else { Ok(said) }
+                        }
+                        Err(e) => Err(Unfinished::Failed(e.to_string())),
                     }
-                    Err(e) => Err(Unfinished::Failed(e.to_string())),
-                }
-            })
+                },
+            )
             .await
             .map_err(problem)?;
         let id = task.id;

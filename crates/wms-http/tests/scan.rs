@@ -834,10 +834,12 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(owner.get_task(&scan.id).await.unwrap().detail.as_deref(), Some("Waiting for its turn"));
-    // Someone who may open the library sees that it is scanned, not who asked for it, and may not touch it.
+    // Where the owner lets everyone see tasks, someone who may open the library sees that it is scanned, not who asked
+    // for it, and may not touch it.
+    server.set_setting("activityViewers", "everyone").await;
     let seen = running_scan(&kid).await.expect("the library is theirs to see");
-    assert_eq!((seen.id.as_str(), seen.by), (scan.id.as_str(), None));
-    assert_eq!(code(kid.cancel_task(&scan.id).await), "not_allowed");
+    assert_eq!((seen.id.as_str(), seen.by, seen.detail), (scan.id.as_str(), None, None));
+    assert_eq!(code(kid.cancel_task(&scan.id).await), "forbidden");
     assert_eq!(code(kid.retry_task(&scan.id).await), "forbidden");
     assert_eq!(code(owner.retry_task(&scan.id).await), "conflict", "it is still running");
 
@@ -875,10 +877,6 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     assert!(kid.list_tasks().await.unwrap().tasks.is_empty());
     assert_eq!(code(kid.get_task(&scan.id).await), "not_found");
 
-    // Housekeeping is no kind that can be started again.
-    let job = owner.start_task(&TaskStart { job: Job::Housekeeping }).await.unwrap();
-    assert!(!task_ended(&owner, &job.id).await.can_retry);
-    assert_eq!(code(owner.retry_task(&job.id).await), "conflict");
     assert_eq!(code(owner.retry_task("9999").await), "not_found");
     assert_eq!(code(owner.cancel_task("9999").await), "not_found");
 }

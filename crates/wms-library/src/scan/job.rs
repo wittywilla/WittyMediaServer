@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
-use wms_core::{Change, Core, Retry, TaskSpec, Unfinished};
+use wms_core::{Change, Core, TaskSpec, Unfinished};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
@@ -307,7 +307,7 @@ impl Scanner {
             admin_only: false,
             by,
             library: Some((library, lib.name.clone())),
-            retry: Some(Retry::Scan { library, full }),
+            again: serde_json::to_string(&(library, full)).ok(),
             ..TaskSpec::new("scan", format!("{} {}", if full { "Full rescan of" } else { "Scanning" }, lib.name))
         };
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);

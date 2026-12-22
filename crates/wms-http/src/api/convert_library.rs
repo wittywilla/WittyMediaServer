@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use witty_client_api::types as api;
 use wms_api::{Outcome, Problem, server::ConversionsApi};
-use wms_core::{Retry, TaskSpec, Unfinished, Viewer};
+use wms_core::{TaskSpec, Unfinished, Viewer};
 use wms_library::{ConvertBlock, ConvertHooks, ConvertedFile, RunAsk};
 use wms_media::hw::hardware_family;
 use wms_play::convert::engine::Engine;
@@ -291,7 +291,7 @@ impl App {
             key: Some(id.to_string()),
             by: Some(viewer.account.id),
             library: Some((found.id, found.name)),
-            retry: Some(Retry::Conversion { run: id }),
+            again: Some(id.to_string()),
             ..TaskSpec::new("convert-library", title)
         };
         let store = self.library.clone();

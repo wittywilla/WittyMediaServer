@@ -238,6 +238,7 @@ impl Shared {
             let runner = Arc::clone(&this);
             let spec = wms_core::TaskSpec {
                 quiet: true,
+                can_pause: true,
                 ..wms_core::TaskSpec::new("credits", "Finding credits after a scan")
             };
             let started = this

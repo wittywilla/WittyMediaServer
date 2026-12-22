@@ -17,7 +17,10 @@ use std::{
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use wms_api::Problem;
 use wms_core::Viewer;
-use wms_media::proc::Child;
+use wms_media::{
+    mpegts::{self, Tuned},
+    proc::Child,
+};
 use wms_play::hls::Input;
 
 use crate::live::{self, LiveOptions, LiveSpec, ToneMap};
@@ -25,7 +28,7 @@ use crate::live::{self, LiveOptions, LiveSpec, ToneMap};
 use crate::{
     App,
     api::{address, problem, protected},
-    play::{Entry, How, LiveRun, Stopper, new_id},
+    play::{Breaks, Engine, Entry, How, LiveRun, Stopper, new_id},
 };
 
 /// What a module's route answers, read as a stream.
@@ -158,7 +161,11 @@ pub struct StartedStream {
     pub hdr_left: bool,
 }
 
+/// How much of a stream is read before it is looked at.
 const HEAD: usize = 188 * 64;
+
+/// How much of a stream is read to find its tables. They come ten times a second, so a fast one sends this much first.
+const MOST_HEAD: usize = 188 * 16 * 1024;
 
 /// Tells that a folder has a new file in it.
 // TODO: send `Change::Written { path }` here when core adds it.
@@ -217,18 +224,19 @@ impl Reopen {
                     "The module's stream can't be read right now",
                 ),
             })?;
-        let mut head = vec![0u8; HEAD];
-        let mut have = 0;
+        let mut head = Vec::with_capacity(HEAD);
         let read = async {
-            while have < head.len() {
-                match body.read(&mut head[have..]).await {
+            let mut enough = HEAD;
+            loop {
+                match (&mut body).take((enough - head.len()) as u64).read_to_end(&mut head).await {
+                    Ok(n) if n > 0 && head.len() < enough => break,
                     Ok(0) | Err(_) => break,
-                    Ok(n) => have += n,
+                    Ok(_) if mpegts::has_picture(&head).is_some() || enough >= MOST_HEAD => break,
+                    Ok(_) => enough *= 2,
                 }
             }
         };
         let _ = tokio::time::timeout(Duration::from_secs(10), read).await;
-        head.truncate(have);
         if head.is_empty() {
             return Err(Problem::new(
                 http::StatusCode::BAD_GATEWAY,
@@ -255,7 +263,8 @@ impl Reopen {
     }
 }
 
-/// Sends the start and the rest of a stream to FFmpeg, until either ends. The read is let go when this returns.
+/// Sends the start and the rest of a stream to FFmpeg as it is, until either ends. The read is let go when this
+/// returns.
 async fn pump(feed: Feed, mut stdin: tokio::process::ChildStdin) {
     let Feed { head, mut body } = feed;
     if stdin.write_all(&head).await.is_ok() {
@@ -263,6 +272,165 @@ async fn pump(feed: Feed, mut stdin: tokio::process::ChildStdin) {
     }
     drop(body);
     let _ = stdin.shutdown().await;
+}
+
+/// The same for a stream that is watched: it starts at a picture that can be decoded, and its breaks come on the
+/// programme's own streams.
+async fn pump_tuned(feed: Feed, mut stdin: tokio::process::ChildStdin) {
+    let Feed { head: mut buffer, mut body } = feed;
+    let (mut tuned, mut out, mut have) = (Tuned::default(), Vec::new(), buffer.len());
+    buffer.resize(have.max(64 * 1024), 0);
+    while have > 0 {
+        out.clear();
+        tuned.push(&buffer[..have], &mut out);
+        if stdin.write_all(&out).await.is_err() {
+            break;
+        }
+        have = body.read(&mut buffer).await.unwrap_or(0);
+    }
+    drop(body);
+    let _ = stdin.shutdown().await;
+}
+
+/// One title of a playout, checked.
+struct Title {
+    input: Input,
+    /// Where in it to begin, seconds.
+    from: f64,
+}
+
+/// What a live stream is made from, opened.
+enum Opened {
+    Titles(Vec<Title>),
+    Module(Box<(Input, Feed, Reopen)>),
+}
+
+/// What converts a live stream, whatever feeds it.
+struct Conversion {
+    engine: Arc<Engine>,
+    dir: PathBuf,
+    spec: LiveSpec,
+    /// The tallest picture wanted, as it changes.
+    height: tokio::sync::watch::Receiver<Option<u32>>,
+    breaks: Breaks,
+}
+
+impl Conversion {
+    /// The spec of the next run, with the height wanted now.
+    fn next(&mut self) -> LiveSpec {
+        LiveSpec { max_height: *self.height.borrow_and_update(), ..self.spec.clone() }
+    }
+
+    /// The number of the next piece, and how many seconds there are from piece `from` on.
+    async fn made(&self, from: u32) -> (u32, f64) {
+        let text = tokio::fs::read_to_string(live::playlist_path(&self.dir)).await.unwrap_or_default();
+        live::made_since(&text, from, self.spec.segment())
+    }
+
+    /// Notes that a run which begins with this piece follows another. One that made nothing is no break.
+    fn mark(&self, piece: u32) {
+        let mut breaks = self.breaks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if piece > 0 && breaks.last() != Some(&piece) {
+            breaks.push(piece);
+        }
+    }
+
+    fn spawn(&self, args: &[std::ffi::OsString], stdin: Stdio) -> Option<Child> {
+        let ffmpeg = &self.engine.tools.ffmpeg;
+        Child::spawn_with_stdin(ffmpeg, args, false, stdin, Stdio::null(), Stdio::null()).ok()
+    }
+
+    /// Waits for a run to end by itself, or ends it when the height changes, which this tells.
+    async fn changed(&mut self, mut child: Child, feeding: impl Future<Output = ()>) -> bool {
+        let running = async {
+            tokio::join!(feeding, async {
+                let _ = child.wait().await;
+            });
+        };
+        let changed = tokio::select! {
+            () = running => false,
+            r = self.height.changed() => r.is_ok(),
+        };
+        if changed {
+            let _ = child.kill().await;
+        }
+        changed
+    }
+
+    /// Plays titles one after another. Each has a run of its own, made for what the title is, so titles of any kind may
+    /// follow each other, and the playlist marks each join. It is over when the last one has run through.
+    async fn play_out(mut self, titles: Vec<Title>) {
+        let began = std::time::Instant::now();
+        let (mut made, mut pieces) = (0.0, 0);
+        for title in titles {
+            let info = self.engine.tools.probe(title.input.path()).await.ok();
+            self.spec.look(info.as_ref());
+            let mut at = title.from;
+            loop {
+                let spec = self.next();
+                let mut input = if at > 0.0 { vec!["-ss".into(), format!("{at:.3}").into()] } else { Vec::new() };
+                input.extend(title.input.args());
+                let burst = live::burst(&spec.options, made, began.elapsed().as_secs_f64());
+                let args = live::live_args(&spec, input, &self.dir, pieces > 0, burst);
+                self.mark(pieces);
+                let Some(child) = self.spawn(&args, Stdio::null()) else { return };
+                let changed = self.changed(child, async {}).await;
+                let (next, secs) = self.made(pieces).await;
+                (pieces, made, at) = (next, made + secs, at + secs);
+                if !changed {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Plays a module's stream, and opens it again when it is cut, until it is refused or fails too often.
+    async fn follow(mut self, input: Input, mut feed: Feed, again: Reopen) {
+        let mut restart = false;
+        let mut failures = 0u32;
+        let options = self.spec.options.clone();
+        loop {
+            let spec = self.next();
+            self.mark(self.made(0).await.0);
+            let args = live::live_args(&spec, input.args(), &self.dir, restart, 0);
+            let Some(mut child) = self.spawn(&args, Stdio::piped()) else { return };
+            let stdin = child.inner_mut().stdin.take();
+            let started = std::time::Instant::now();
+            let feeding = async {
+                if let Some(stdin) = stdin {
+                    pump_tuned(feed, stdin).await;
+                }
+            };
+            // A change of the picture's height starts FFmpeg again where the stream is.
+            if !self.changed(child, feeding).await {
+                if started.elapsed() >= options.ran_well {
+                    failures = 0;
+                } else {
+                    failures += 1;
+                    match live::retry_wait(&options, failures) {
+                        Some(wait) => tokio::time::sleep(wait).await,
+                        None => return,
+                    }
+                }
+            }
+            // While the source is away a stand-in picture is shown, if there is one.
+            if options.slate.is_some() {
+                self.mark(self.made(0).await.0);
+            }
+            let stand_in = options
+                .slate
+                .as_ref()
+                .and_then(|slate| self.spawn(&live::slate_args(&spec, slate, &self.dir), Stdio::null()));
+            let first = options.retry.first.min(Duration::from_secs(1));
+            let reopened = again.again(Backoff { first, max: options.retry.max }).await;
+            drop(stand_in);
+            match reopened {
+                Ok(next) => feed = next,
+                Err(_) => return,
+            }
+            restart = true;
+        }
+    }
 }
 
 fn base_args() -> Vec<std::ffi::OsString> {
@@ -317,132 +485,60 @@ impl App {
         let id = new_id()?;
         let dir = engine.dir.join(format!("live-{}", id.trim_start_matches("v-")));
         tokio::fs::create_dir_all(&dir).await.map_err(|e| Problem::internal(&e))?;
-        let (input, first, again, has_video, hdr) = match source {
+        let mut spec = LiveSpec::new(options.clone());
+        let from = match source {
             LiveSource::Playout { items } => {
-                let list = dir.join("playout.ffconcat");
-                let mut text = String::from("ffconcat version 1.0\n");
-                for (n, item) in items.iter().enumerate() {
-                    let ok = wms_guard::check(&item.path, None).map_err(protected)?;
-                    let name = ok.as_path().to_string_lossy().to_string();
-                    if name.contains(['\n', '\r']) {
-                        return Err(Problem::new(
-                            http::StatusCode::UNPROCESSABLE_ENTITY,
-                            "unreadable_file",
-                            "That name can't be played",
-                        ));
-                    }
-                    text.push_str(&format!("file '{}'\n", name.replace('\\', "/").replace('\'', "'\\''")));
-                    if n == 0 && item.start_sec > 0.0 {
-                        text.push_str(&format!("inpoint {:.3}\n", item.start_sec));
-                    }
+                let titles = items.iter().map(|item| {
+                    let input = Input::file(wms_guard::check(&item.path, None).map_err(protected)?);
+                    Ok(Title { input, from: item.start_sec })
+                });
+                let titles = titles.collect::<Result<Vec<_>, Problem>>()?;
+                if let Some(title) = titles.first() {
+                    spec.look(engine.tools.probe(title.input.path()).await.ok().as_ref());
                 }
-                tokio::fs::write(&list, text).await.map_err(|e| Problem::internal(&e))?;
-                let info = match items.first() {
-                    Some(item) => engine.tools.probe(&item.path).await.ok(),
-                    None => None,
-                };
-                let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
-                let hdr = info.as_ref().and_then(|i| i.video()?.video.as_ref()).is_some_and(|f| !f.hdr.is_empty());
-                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None, None, has_video, hdr)
+                Opened::Titles(titles)
             }
             LiveSource::Feature { name, route } => {
                 let again = self.reopen(viewer, name, route)?;
                 let feed = again.open().await?;
-                let info = engine.tools.probe_bytes(&feed.head, Some("mpegts")).await.ok();
-                let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
-                let hdr = info.as_ref().and_then(|i| i.video()?.video.as_ref()).is_some_and(|f| !f.hdr.is_empty());
+                spec.look(engine.tools.probe_bytes(&feed.head, Some("mpegts")).await.ok().as_ref());
+                // A picture that a probe can read may be seconds away, but the tables name it.
+                if let Some(picture) = mpegts::has_picture(&feed.head) {
+                    spec.has_video = picture;
+                }
+                // The start of a stream may hold no sound yet, so what it shows of that decides nothing.
+                (spec.feed, spec.has_sound) = (true, true);
                 let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
-                (Input::file(checked), Some(feed), Some(again), has_video, hdr)
+                Opened::Module(Box::new((Input::file(checked), feed, again)))
             }
         };
-        let spec = LiveSpec {
-            options: options.clone(),
-            max_height: options.max_height,
-            has_video,
-            hdr,
-            feed: first.is_some(),
-        };
+        let has_video = spec.has_video;
         let hdr_left = spec.tone_map() == ToneMap::Left;
         if hdr_left {
             tracing::info!(target: "transcode", "a high dynamic range picture is left as it is: this machine could not map it fast enough (hdr_left)");
         }
         let playlist = live::playlist_path(&dir);
-        let (height, mut height_changes) = tokio::sync::watch::channel(options.max_height);
-        let (ffmpeg, task_dir) = (engine.tools.ffmpeg.clone(), dir.clone());
-        let (retry, slate) = (options.retry, options.slate.clone());
+        let (height, wanted) = tokio::sync::watch::channel(options.max_height);
         let (hold_back_sec, idle_stop) = (spec.hold_back_sec(), options.idle_stop);
+        let breaks = Breaks::default();
+        let conversion = Conversion { engine, dir: dir.clone(), spec, height: wanted, breaks: breaks.clone() };
         let task = tokio::spawn(async move {
-            let mut feed = first;
-            let mut restart = false;
-            let mut failures = 0u32;
-            loop {
-                let mut now = spec.clone();
-                now.max_height = *height_changes.borrow_and_update();
-                let piped = feed.is_some();
-                let args = live::live_args(&now, input.args(), &task_dir, restart);
-                let spawned = Child::spawn_with_stdin(
-                    &ffmpeg,
-                    &args,
-                    false,
-                    if piped { Stdio::piped() } else { Stdio::null() },
-                    Stdio::null(),
-                    Stdio::null(),
-                );
-                let Ok(mut child) = spawned else { return };
-                let stdin = child.inner_mut().stdin.take();
-                let started = std::time::Instant::now();
-                let feeding = async {
-                    if let (Some(feed), Some(stdin)) = (feed.take(), stdin) {
-                        pump(feed, stdin).await;
-                    }
-                };
-                let waiting = async {
-                    let _ = child.wait().await;
-                };
-                // A change of the picture's height starts FFmpeg again where the stream is.
-                let changed = tokio::select! {
-                    () = async { tokio::join!(feeding, waiting); } => false,
-                    r = height_changes.changed() => r.is_ok(),
-                };
-                if changed {
-                    let _ = child.kill().await;
+            match from {
+                Opened::Titles(titles) => conversion.play_out(titles).await,
+                Opened::Module(module) => {
+                    let (input, feed, again) = *module;
+                    conversion.follow(input, feed, again).await;
                 }
-                let ran_well = started.elapsed() >= spec.options.ran_well;
-                // A playout that has run through is over; a stream of a module that stopped is opened again.
-                let Some(reopen) = &again else {
-                    if changed {
-                        restart = true;
-                        continue;
-                    }
-                    return;
-                };
-                if !changed {
-                    if ran_well {
-                        failures = 0;
-                    } else {
-                        failures += 1;
-                        match live::retry_wait(&spec.options, failures) {
-                            Some(wait) => tokio::time::sleep(wait).await,
-                            None => return,
-                        }
-                    }
-                }
-                // While the source is away a stand-in picture is shown, if there is one.
-                let stand_in = slate.as_ref().and_then(|s| {
-                    Child::spawn(&ffmpeg, &live::slate_args(&now, s, &task_dir), false, Stdio::null(), Stdio::null())
-                        .ok()
-                });
-                let reopened =
-                    reopen.again(Backoff { first: retry.first.min(Duration::from_secs(1)), max: retry.max }).await;
-                drop(stand_in);
-                match reopened {
-                    Ok(next) => feed = Some(next),
-                    Err(_) => return,
-                }
-                restart = true;
             }
         });
-        let run = Arc::new(LiveRun { dir, playlist, hold_back_sec, height, task: tokio::sync::Mutex::new(Some(task)) });
+        let run = Arc::new(LiveRun {
+            dir,
+            playlist,
+            hold_back_sec,
+            breaks,
+            height,
+            task: tokio::sync::Mutex::new(Some(task)),
+        });
         let stopper: Stopper = {
             let run = run.clone();
             Arc::new(move || {
@@ -601,6 +697,7 @@ impl App {
             dir: PathBuf::new(),
             playlist: PathBuf::new(),
             hold_back_sec: 0,
+            breaks: Breaks::default(),
             height: tokio::sync::watch::channel(None).0,
             task: tokio::sync::Mutex::new(Some(task)),
         });

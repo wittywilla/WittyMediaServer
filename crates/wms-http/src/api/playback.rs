@@ -244,7 +244,7 @@ impl App {
                 if let Ok(text) = tokio::fs::read_to_string(&run.playlist).await
                     && text.contains("#EXTINF")
                 {
-                    return Ok(crate::live::player_playlist(&text, run.hold_back_sec));
+                    return Ok(crate::live::player_playlist(&text, run.hold_back_sec, &run.breaks()));
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }

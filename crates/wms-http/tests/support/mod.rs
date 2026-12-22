@@ -492,11 +492,16 @@ pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process:
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
-    let readers = std::thread::spawn(move || {
-        let (mut o, mut e) = (Vec::new(), Vec::new());
-        let _ = out.read_to_end(&mut o);
-        let _ = err.read_to_end(&mut e);
-        (o, e)
+    // Each is read on its own: a program that fills one while the other is waited for would never end.
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = out.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = err.read_to_end(&mut bytes);
+        bytes
     });
     let started = std::time::Instant::now();
     let status = loop {
@@ -510,7 +515,7 @@ pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process:
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let (stdout, stderr) = readers.join().unwrap();
+    let (stdout, stderr) = (out.join().unwrap(), err.join().unwrap());
     std::process::Output { status, stdout, stderr }
 }
 

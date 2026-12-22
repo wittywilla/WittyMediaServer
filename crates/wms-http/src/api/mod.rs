@@ -63,6 +63,7 @@ pub(crate) use playback::{address, protected};
 mod tasks;
 mod transcode_manager;
 mod update;
+mod uploads;
 mod wittyinfo;
 mod you;
 

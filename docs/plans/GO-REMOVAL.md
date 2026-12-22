@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 86 | 0 | 44 | 248 |
-| library | 291 | 77 | 92 | 113 | 2 | 7 |
+| core | 395 | 17 | 89 | 0 | 44 | 245 |
+| library | 291 | 77 | 92 | 112 | 2 | 8 |
 | system | 530 | 256 | 237 | 12 | 18 | 7 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **541** | **415** | **125** | **99** | **319** |
+| **All** | **1499** | **541** | **418** | **124** | **99** | **317** |
 
-By kind: route 159 unmatched of 749, setting 81 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 160 unmatched of 749, setting 78 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,10 +124,10 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 182 | 80 | 379 | 0 | 158 |  |
+| `internal/server` | 164 | core | 157 | 72 | 412 | 0 | 155 |  |
 | `internal/library` | 152 | library | 10 | 5 | 116 | 1 | 1 |  |
 | `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
-| `internal/server` | 56 | library | 143 | 26 | 69 | 0 | 3 |  |
+| `internal/server` | 56 | library | 143 | 23 | 72 | 0 | 4 |  |
 | `internal/server` | 56 | system | 7 | 11 | 161 | 0 | 5 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 110 | 8 | 4 | 0 | 56 |  |

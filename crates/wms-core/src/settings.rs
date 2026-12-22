@@ -58,6 +58,14 @@ const NO_POSTER: &str = "no-poster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
+// Under the names and texts the settings table has always had for them, as above.
+const UPLOADS: &str = "uploads";
+const UPLOAD_MAX_MB: &str = "uploadMaxMb";
+const UPLOAD_ACCOUNT_MB: &str = "uploadAccountMb";
+/// The largest file an upload may be set to take, in megabytes. The contract's own limit is the same.
+const UPLOAD_MOST_MB: u32 = 65_536;
+/// The most one account may be given for its uploads, in megabytes.
+const UPLOAD_ACCOUNT_MOST_MB: u32 = 1 << 30;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
 const TMDB_KEY: &str = "tmdb-key";
@@ -131,6 +139,12 @@ pub struct Settings {
     pub no_poster: &'static str,
     /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
     pub offline_cache_gb: u32,
+    /// Whether adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    pub upload_max_mb: u32,
+    /// What one account's uploads may take in all, in megabytes. 0 for no limit; administrators have none.
+    pub upload_account_mb: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -305,6 +319,15 @@ impl Settings {
                 .and_then(|v| v.parse().ok())
                 .filter(|gb| (1..=100_000).contains(gb))
                 .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
+            uploads: get(c, UPLOADS)?.is_none_or(|v| v != "0"),
+            upload_max_mb: get(c, UPLOAD_MAX_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| (1..=UPLOAD_MOST_MB).contains(mb))
+                .unwrap_or(4096),
+            upload_account_mb: get(c, UPLOAD_ACCOUNT_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| *mb <= UPLOAD_ACCOUNT_MOST_MB)
+                .unwrap_or(102_400),
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,

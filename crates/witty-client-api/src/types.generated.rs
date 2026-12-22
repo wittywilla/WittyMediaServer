@@ -8754,6 +8754,21 @@ impl Validate for SuggestRun {
     }
 }
 
+/// `UploadedFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UploadedFile {
+    /// What the file is called in the library.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: i64,
+}
+
+impl Validate for UploadedFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanMode {
@@ -24630,6 +24645,23 @@ impl Validate for GetWittyinfoFileQuery {
         if let Some(v) = &self.season {
             check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `uploadToLibrary` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadToLibraryQuery {
+    /// What the file is called, with its ending.
+    pub name: String,
+}
+
+impl Validate for UploadToLibraryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(500), &format!("{at}/name"))?;
+
         Ok(())
     }
 }

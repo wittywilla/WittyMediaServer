@@ -148,7 +148,7 @@ pub const TABLE: &[Def] = &[
     def("moduleAutoInstall", Kind::Flag, "0"),
     // Sharing and the home network.
     def("uploads", Kind::Flag, "1"),
-    def("uploadMaxMb", Kind::Whole(1, MAX_MB), "4096"),
+    def("uploadMaxMb", Kind::Whole(1, 65_536), "4096"),
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),
     def("shareLinks", Kind::Flag, "1"),
     def("lanDiscovery", Kind::Flag, "1"),

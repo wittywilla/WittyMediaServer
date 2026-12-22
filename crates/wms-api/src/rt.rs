@@ -53,12 +53,12 @@ pub struct Operation {
     /// Whether it's agreed but not built.
     pub planned: bool,
     /// The largest body it takes, when the contract sets one.
-    pub max_body: Option<usize>,
+    pub max_body: Option<u64>,
 }
 
 impl Operation {
     /// The largest body it takes. Someone who isn't signed in gets little room.
-    pub fn body_limit(&self) -> usize {
+    pub fn body_limit(&self) -> u64 {
         self.max_body.unwrap_or(if self.auth == Auth::Public { 16 << 10 } else { 1 << 20 })
     }
 
@@ -304,7 +304,7 @@ impl Call {
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-        if length.is_some_and(|n| n > limit as u64) {
+        if length.is_some_and(|n| n > limit) {
             return Err(refused(too_large(limit), &mut self.body).await);
         }
         Ok(Upload {
@@ -335,7 +335,7 @@ impl Call {
     #[inline(never)]
     async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
-        let read = Limited::new(self.body, limit).collect();
+        let read = Limited::new(self.body, usize::try_from(limit).unwrap_or(usize::MAX)).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             // What is left of a body that was too big is not read: the connection ends with the answer.
@@ -406,8 +406,8 @@ pub struct Upload {
     /// Its type, from the request's Content-Type, in lower case.
     pub kind: String,
     body: Body,
-    limit: usize,
-    read: usize,
+    limit: u64,
+    read: u64,
     /// What the request said it would send, if it said.
     length: Option<u64>,
     /// How long it may go without sending anything.
@@ -419,14 +419,14 @@ impl Upload {
     /// A file read from a body a router didn't hand over (one served before it), with no limit but the time it may be
     /// silent. [`Upload::at_most`] then sets the limit.
     pub fn of(kind: String, body: Body, length: Option<u64>, wait: Duration) -> Self {
-        Upload { kind, body, limit: usize::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
+        Upload { kind, body, limit: u64::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
     }
 
     /// Takes no more than this, when it's less than the limit it has. A length it was told that is already over is
     /// refused here, before any of the body is read.
     pub fn at_most(&mut self, bytes: usize) -> Result<(), Problem> {
-        self.limit = self.limit.min(bytes);
-        let said = self.length.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        self.limit = self.limit.min(u64::try_from(bytes).unwrap_or(u64::MAX));
+        let said = self.length.unwrap_or(0);
         if self.read.max(said) > self.limit { Err(too_large(self.limit)) } else { Ok(()) }
     }
 
@@ -456,7 +456,7 @@ impl Upload {
                 Ok(Some(Ok(frame))) => frame,
             };
             if let Ok(data) = frame.into_data() {
-                self.read += data.len();
+                self.read += data.len() as u64;
                 if self.read > self.limit {
                     return Err(too_large(self.limit));
                 }
@@ -468,7 +468,7 @@ impl Upload {
 }
 
 #[inline(never)]
-fn too_large(limit: usize) -> Problem {
+fn too_large(limit: u64) -> Problem {
     Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
         .detail(format!("At most {limit} bytes."))
 }

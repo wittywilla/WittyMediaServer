@@ -2526,6 +2526,13 @@ export interface SuggestRun {
   found: number
 }
 
+export interface UploadedFile {
+  /** What the file is called in the library. */
+  name: string
+  /** Its size in bytes. */
+  size: number
+}
+
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -7441,6 +7448,12 @@ export interface GetWittyinfoFileQuery {
   name: string
 }
 
+/** What `uploadToLibrary` can be asked. */
+export interface UploadToLibraryQuery {
+  /** What the file is called, with its ending. */
+  name: string
+}
+
 /** What `getLibraryHealth` can be asked. */
 export interface GetLibraryHealthQuery {
   /** Only this library. */
@@ -8430,6 +8443,9 @@ export const pauseScan = (http: Http, libraryId: string, options?: Options): Pro
 
 /** Carry on a paused scan. */
 export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
+
+/** Send a picture or video into a photo or short library. The body is the file. */
+export const uploadToLibrary = (http: Http, libraryId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query: UploadToLibraryQuery, options?: Options): Promise<UploadedFile> => http.upload('POST', `/libraries/${segment(libraryId)}/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as UploadedFile)
 
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)

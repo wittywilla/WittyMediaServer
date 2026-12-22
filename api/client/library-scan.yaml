@@ -84,6 +84,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScanStatus' }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/uploads:
+    post:
+      operationId: uploadToLibrary
+      tags: [libraries]
+      summary: 'Send a picture or video into a photo or short library. The body is the file.'
+      description: 'It is kept in the library''s first folder, under Uploads, in a folder of the account''s own and of the month. It never takes the place of another file: the answer says what it is called now. A scan finds it a moment later. Short libraries take videos only. Refused with 403 (uploads_off) when uploads are turned off, 409 for a library that can take no files, 413 (too_large, account_full) and 507 (no_room).'
+      x-witty-auth: adult
+      x-witty-max-body: 68719476736
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, description: 'What the file is called, with its ending.', schema: { type: string, minLength: 1, maxLength: 500 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '201':
+          description: Kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadedFile' }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}/nfo:
     put:
       operationId: setLibraryNfo
@@ -378,6 +400,12 @@ components:
         done: { type: integer, format: int64, minimum: 0, description: Titles looked at. }
         total: { type: integer, format: int64, minimum: 0, description: Titles that needed a look when it began. 0 until they are counted. }
         found: { type: integer, format: int64, minimum: 0, description: Titles that got suggestions. }
+    UploadedFile:
+      type: object
+      required: [name, size]
+      properties:
+        name: { type: string, description: 'What the file is called in the library.' }
+        size: { type: integer, format: int64, description: 'Its size in bytes.' }
     ScanMode:
       type: string
       description: 'How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.'

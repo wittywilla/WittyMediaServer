@@ -1149,6 +1149,18 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan", "resume"])?, None::<&()>).await
     }
 
+    /// Send a picture or video into a photo or short library. The body is the file.
+    pub async fn upload_to_library(
+        &self,
+        library_id: &str,
+        query: &UploadToLibraryQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<UploadedFile, Error> {
+        self.upload(Method::POST, with_query(path(&["libraries", library_id, "uploads"])?, query)?, content_type, body)
+            .await
+    }
+
     /// Choose whether NFO files this server did not write are used.
     pub async fn set_library_nfo(&self, library_id: &str, body: &NfoChoice) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await

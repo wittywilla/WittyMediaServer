@@ -12,6 +12,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 
 use common::{Rig, fake_separator, ffmpeg, rig, runs, script, seconds};
+use wms_karaoke::service::Song;
 use wms_karaoke::service::{LibraryStep, Mode};
 use wms_karaoke::{Ask, Error, Found, Origin, Search, Source};
 
@@ -265,4 +266,52 @@ async fn the_configured_command_wins() {
     .await;
     let got = rig.karaoke.separator(false).await.unwrap();
     assert_eq!((got.origin, got.name.as_str()), (Origin::Config, "sep"));
+}
+
+/// A backup brings uploads back under the folder name they had. When the library is somewhere else
+/// by then, they follow a file of the same name and size, and no other.
+#[tokio::test]
+async fn uploads_follow_their_song_to_another_path() {
+    let rig = rig(|_, _| {}).await;
+    let song = rig.song(4, "Harbour.flac", 1);
+    let mut up = rig.karaoke.upload(&song, "bass").await.unwrap();
+    up.write(&std::fs::read(&song.path).unwrap()).await.unwrap();
+    up.finish().await.unwrap();
+
+    let elsewhere = rig.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let other = Song { id: 4, path: elsewhere.join("Harbour.flac") };
+    std::fs::write(&other.path, b"not the same file").unwrap();
+    assert!(rig.karaoke.stems(&other).await.unwrap().is_empty());
+
+    std::fs::copy(&song.path, &other.path).unwrap();
+    let found = rig.karaoke.stems(&other).await.unwrap();
+    assert_eq!(found.iter().map(|s| (s.name, s.source)).collect::<Vec<_>>(), [("bass", Source::Upload)]);
+}
+
+/// Only a song seen in the library and then gone loses its uploads; one that was never there (an
+/// older database brought back) keeps them and loses only what can be made again.
+#[tokio::test]
+async fn uploads_go_only_with_a_song_that_was_deleted() {
+    use std::collections::HashSet;
+    let rig = rig(|_, _| {}).await;
+    let extras = rig.path().join("data/media-extras");
+    for name in [
+        "1-aaa/stems/bass.flac",
+        "1-aaa/approx/full.m4a",
+        "2-bbb/stems/bass.flac",
+        "2-bbb/approx/full.m4a",
+        "3-ccc/separated/vocals.m4a",
+    ] {
+        let path = extras.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"sound").unwrap();
+    }
+    let ids = |list: &[i64]| list.iter().copied().collect::<HashSet<_>>();
+    assert_eq!(rig.karaoke.folder_songs().await.unwrap(), ids(&[1, 2, 3]));
+    rig.karaoke.sweep(ids(&[1, 2, 3]), ids(&[2])).await.unwrap();
+    assert!(extras.join("1-aaa/stems/bass.flac").is_file() && !extras.join("1-aaa/approx").exists());
+    assert!(!extras.join("3-ccc").exists() && extras.join("2-bbb/approx/full.m4a").is_file());
+    rig.karaoke.sweep(ids(&[2]), ids(&[])).await.unwrap();
+    assert!(!extras.join("2-bbb").exists(), "seen, then deleted");
 }

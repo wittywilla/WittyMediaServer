@@ -57,6 +57,11 @@ fn made(dir: PathBuf) -> Made {
     out
 }
 
+/// Removes the note of when a song's karaoke was used.
+pub(crate) fn forget(item_dir: &Path) {
+    let _ = std::fs::remove_file(item_dir.join(USED));
+}
+
 fn all(root: &Path) -> Vec<Made> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
     rd.take(MAX_ITEMS)

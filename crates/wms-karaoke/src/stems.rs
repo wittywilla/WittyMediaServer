@@ -227,7 +227,9 @@ fn remove_part(dir: &Path, name: &str) -> std::io::Result<bool> {
 /// Removes an uploaded part. Only uploads can be removed; what is beside the media is the owner's.
 pub fn remove_upload(item_dir: &Path, name: &str) -> Result<bool> {
     let name = part(name).ok_or(Error::BadName)?;
-    Ok(remove_part(&item_dir.join(UPLOADS), name)?)
+    let removed = remove_part(&item_dir.join(UPLOADS), name)?;
+    crate::keep::tidy(item_dir);
+    Ok(removed)
 }
 
 /// Makes the big WAV and FLAC files a separator wrote into AAC: four parts at 50 MB each are more
@@ -265,6 +267,8 @@ pub struct Upload {
     head: Vec<u8>,
     size: u64,
     kept: bool,
+    /// The song's file, noted beside the upload once it is in place.
+    media: Option<PathBuf>,
 }
 
 impl Upload {
@@ -277,7 +281,13 @@ impl Upload {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let partial = dir.join(format!(".upload-{}-{n}.tmp", std::process::id()));
         let file = tokio::fs::File::create(&partial).await?;
-        Ok(Upload { name, dir, partial, file, head: Vec::new(), size: 0, kept: false })
+        Ok(Upload { name, dir, partial, file, head: Vec::new(), size: 0, kept: false, media: None })
+    }
+
+    /// Notes, once the upload is in place, which file of the song it was made for.
+    pub(crate) fn made_for(mut self, media: &Path) -> Upload {
+        self.media = Some(media.to_owned());
+        self
     }
 
     /// The type the first bytes say it is.
@@ -314,6 +324,9 @@ impl Upload {
         let path = self.dir.join(format!("{}{ext}", self.name));
         tokio::fs::rename(&self.partial, &path).await?;
         self.kept = true;
+        if let (Some(media), Some(item_dir)) = (&self.media, self.dir.parent()) {
+            crate::keep::record(item_dir, media)?;
+        }
         let mime = stem_mime(&path.to_string_lossy());
         Ok(Stem { name: self.name, path, size: self.size, mime, source: Source::Upload })
     }

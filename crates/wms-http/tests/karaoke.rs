@@ -315,3 +315,37 @@ async fn a_separator_makes_real_stems_also_for_the_whole_library() {
     let (_, said) = rig.get("/karaoke/status?look=true").await;
     assert_eq!(said["separator"]["source"], "config", "{said}");
 }
+
+/// An unplugged drive costs nothing; deleting the songs from the library does remove their uploads.
+#[tokio::test]
+async fn uploads_stay_while_a_drive_is_away_and_go_with_a_deleted_library() {
+    let rig = rig(|_| None).await;
+    let reef = rig.reef.clone();
+    let album = rig.music.path().join("Paper Band");
+    let sound = std::fs::read(album.join("Harbour/02 Reef.flac")).unwrap();
+    assert_eq!(rig.upload(&reef, "bass", sound).await.0, StatusCode::OK);
+    let extras = rig.server.data.join("media-extras");
+    let uploads = || {
+        std::fs::read_dir(&extras)
+            .map_or(0, |d| d.filter(|e| e.as_ref().unwrap().path().join("stems/bass.flac").is_file()).count())
+    };
+    assert_eq!(uploads(), 1);
+
+    let away = rig.music.path().with_extension("away");
+    std::fs::rename(&album, &away).unwrap();
+    let owner = rig.server.sign_in("owner").await;
+    let library = owner.list_libraries().await.unwrap().libraries.remove(0).id;
+    owner.start_scan(&library, &ScanRequest::default()).await.unwrap();
+    for _ in 0..600 {
+        if !owner.get_scan(&library).await.unwrap().scanning {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    rig.server.app.karaoke_sweep().await;
+    assert_eq!(uploads(), 1, "the file is missing, the song is not deleted");
+    std::fs::rename(&away, &album).unwrap();
+
+    owner.delete_library(&library).await.unwrap();
+    assert_eq!(uploads(), 0);
+}

@@ -129,6 +129,7 @@ impl HealthApi for App {
                     return Err(Problem::new(StatusCode::CONFLICT, "file_present", "Its file is still there")
                         .detail("A title is forgotten only when its file has gone."));
                 }
+                self.karaoke_sweep().await;
             }
             HealthFixAction::Versions => {
                 let ids = body.ids.as_deref().unwrap_or_default();

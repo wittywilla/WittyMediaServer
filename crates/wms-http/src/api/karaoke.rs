@@ -223,6 +223,7 @@ impl App {
     /// setting is on. It never ends: run it on a task of its own and abort that. Nothing happens without karaoke.
     pub async fn karaoke_work(&self) {
         let Some(held) = self.karaoke.get().cloned() else { return };
+        self.karaoke_sweep().await;
         loop {
             let settings = self.read_karaoke_settings(&held).await.unwrap_or_default();
             if !settings.library_when_idle {
@@ -254,6 +255,21 @@ impl App {
                 kk::service::LibraryStep::Waiting("every song is done") => {}
                 _ => return Ok(()),
             }
+        }
+    }
+
+    /// Clears what was kept for songs that have been deleted. A song whose file is only missing is still a song.
+    #[doc(hidden)]
+    pub async fn karaoke_sweep(&self) {
+        let Some(held) = self.karaoke.get() else { return };
+        let swept = async {
+            let listed = held.service.folder_songs().await.map_err(|e| e.to_string())?;
+            let ids = listed.iter().copied().collect();
+            let alive = self.library.items_exist(ids).await.map_err(|e| e.to_string())?;
+            held.service.sweep(listed, alive).await.map_err(|e| e.to_string())
+        };
+        if let Err(error) = swept.await {
+            tracing::warn!(cat = "extras", %error, "the folders of deleted songs couldn't be cleared");
         }
     }
 

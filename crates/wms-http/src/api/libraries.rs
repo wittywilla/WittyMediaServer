@@ -56,6 +56,7 @@ impl LibrariesApi for App {
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {
         self.core.delete_library(number(&library_id)?).await.map_err(problem)?;
         self.library_gone();
+        self.karaoke_sweep().await;
         Ok(().into())
     }
 

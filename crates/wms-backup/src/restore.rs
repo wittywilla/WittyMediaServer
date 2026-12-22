@@ -544,7 +544,7 @@ fn plan_swaps(f: &Folders, safety: &Path, req: &Request) -> Vec<Swap> {
             continue;
         }
         let (name, root, st) = (s.name(), s.root(f), staged.join(s.name()));
-        if name == "themes" || name == "modules" {
+        if name == "themes" || name == "modules" || name == "media-extras" {
             // These folders hold more than a backup does: only the files it has are swapped.
             let _ = walk_regular(&st, |rel, _| {
                 add(root.join(rel), st.join(rel), Path::new(name).join(rel));

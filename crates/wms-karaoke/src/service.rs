@@ -28,6 +28,7 @@ use crate::download::Downloader;
 use crate::error::{Error, Result};
 use crate::find::{self, Found, Origin, Search};
 use crate::install;
+use crate::keep;
 use crate::pins;
 use crate::queue::{Pushed, Queue};
 use crate::separate::Separation;
@@ -391,6 +392,8 @@ struct Notes {
     progress: HashMap<String, u8>,
     install: Progress,
     install_task: Option<AbortHandle>,
+    /// Songs with a folder here that were in the library since the server started.
+    known: HashSet<i64>,
     /// Songs the library work has given up on since the server started.
     skip: HashSet<String>,
 }
@@ -515,6 +518,32 @@ impl Karaoke {
 
     fn item_dir(&self, song: &Song) -> PathBuf {
         self.0.config.extras_dir.join(stems::item_key(song.id, &song.path))
+    }
+
+    /// Finds uploads made for this song's file when it was at another path.
+    async fn adopt(&self, song: &Song) -> Result<()> {
+        let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());
+        blocking(move || keep::adopt(&root, id, &media)).await
+    }
+
+    /// The numbers of the songs that have a folder here: ask the library which are still there and
+    /// give both to [`Karaoke::sweep`].
+    pub async fn folder_songs(&self) -> Result<HashSet<i64>> {
+        let root = self.0.config.extras_dir.clone();
+        blocking(move || keep::folders(&root).into_iter().map(|(id, _)| id).collect()).await
+    }
+
+    /// Clears what belongs to songs that are gone; see [`keep::sweep`].
+    pub async fn sweep(&self, listed: HashSet<i64>, alive: HashSet<i64>) -> Result<()> {
+        let root = self.0.config.extras_dir.clone();
+        let mut known = self.notes().known.clone();
+        let known = blocking(move || {
+            keep::sweep(&root, &listed, &alive, &mut known);
+            known
+        })
+        .await?;
+        self.notes().known.extend(known);
+        Ok(())
     }
 
     /// The separator that would be used now: the configured command, else the installed Demucs, else
@@ -707,6 +736,7 @@ impl Karaoke {
     /// value is whether the quick version is wanted: an app that makes its own as the song plays
     /// asks for the real one only.
     pub async fn state(&self, song: &Song, ask: Ask, prepare: Option<bool>) -> Result<State> {
+        self.adopt(song).await?;
         let settings = self.settings();
         let mut out = State::default();
         let found = self.separator(false).await;
@@ -821,6 +851,7 @@ impl Karaoke {
 
     /// The parts a song has.
     pub async fn stems(&self, song: &Song) -> Result<Vec<Stem>> {
+        self.adopt(song).await?;
         let (dir, media) = (self.item_dir(song), song.path.clone());
         blocking(move || stems::list(&dir, &media)).await
     }
@@ -844,7 +875,10 @@ impl Karaoke {
 
     /// Starts an upload of one part.
     pub async fn upload(&self, song: &Song, name: &str) -> Result<Upload> {
-        Upload::begin(&self.item_dir(song), name).await
+        self.adopt(song).await?;
+        let upload = Upload::begin(&self.item_dir(song), name).await?.made_for(&song.path);
+        self.notes().known.insert(song.id);
+        Ok(upload)
     }
 
     /// Removes an uploaded part. False when none was uploaded.

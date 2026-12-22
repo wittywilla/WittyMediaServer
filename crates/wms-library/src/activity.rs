@@ -332,7 +332,9 @@ fn continue_watching(c: &Connection, viewer: &Viewer, limit: u32) -> Result<Vec<
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM} JOIN progress pr ON pr.item_id = i.id
          WHERE pr.account_id = ? AND pr.watched = 0 AND i.missing = 0 AND i.hidden = 0
-           AND (pr.position_ms > 60000 OR (i.kind = 'book' AND pr.position_ms > 0)) AND ({limits_sql})
+           AND (pr.position_ms > 60000 OR (i.kind = 'book' AND pr.position_ms > 0)
+             OR EXISTS (SELECT 1 FROM disc_titles d WHERE d.account_id = pr.account_id AND d.item_id = i.id
+               AND d.episode > 0 AND (d.seen = 1 OR d.position_ms > 60000))) AND ({limits_sql})
          ORDER BY pr.updated_at DESC, i.id LIMIT ?"
     );
     Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), items::item)?.collect::<Result<_, _>>()?)

@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -207,6 +207,16 @@ impl Server {
         Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
+    /// Looking for FFmpeg there, to say what it plays.
+    pub async fn start_looking(locate: wms_media::Locate) -> Server {
+        Server::start_opts(Opts { locate: Some(locate), ..Opts::default() }).await
+    }
+
+    /// Checking the keys of metadata providers through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_opts(Opts { providers: Some((fetch, urls)), ..Opts::default() }).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         let Opts {
             setup_from_home,
@@ -224,6 +234,8 @@ impl Server {
             small,
             roomy,
             module_command,
+            locate,
+            providers,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -267,6 +279,13 @@ impl Server {
                 .setup_from_home(setup_from_home)
                 .backup(backups)
                 .modules(modules.clone());
+        // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+        let (fetch, urls) = providers
+            .unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        app = app.metadata(fetch, urls);
+        if let Some(locate) = locate {
+            app = app.ffmpeg(locate);
+        }
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -589,4 +608,8 @@ struct Opts {
     offline_look: Option<std::time::Duration>,
     manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,
+    /// Where FFmpeg is looked for when the server says what it plays.
+    locate: Option<wms_media::Locate>,
+    /// What checks the keys of metadata providers, and where they are.
+    providers: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
 }

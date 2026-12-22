@@ -276,6 +276,9 @@ async fn start(
         }
     };
     let counted = core.clone();
+    // One place says where FFmpeg is, for what it plays and for converting.
+    let mut find = ffmpeg(config.ffmpeg.as_deref());
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
@@ -283,15 +286,13 @@ async fn start(
     let happens = library.events();
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
-        .backup(backups);
+        .backup(backups)
+        .ffmpeg(find.clone());
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
-    let mut find = wms_media::Locate::from_env();
-    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
-    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let converting = tokio::spawn({
         let app = app.clone();
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
@@ -346,6 +347,18 @@ async fn start(
     }
     tracing::info!("the server has stopped");
     Ok(Ended::Stopped)
+}
+
+/// Where FFmpeg is looked for. A program named without a folder is found on the `PATH`.
+fn ffmpeg(named: Option<&std::path::Path>) -> wms_media::Locate {
+    let mut locate = wms_media::Locate::from_env();
+    if let Some(named) = named {
+        let bare = named.parent().is_some_and(|p| p.as_os_str().is_empty());
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = bare.then(|| std::env::split_paths(&path).map(|d| d.join(named)).find(|p| p.is_file()));
+        locate.ffmpeg = Some(found.flatten().unwrap_or_else(|| named.to_path_buf()));
+    }
+    locate
 }
 
 /// Done when Windows' service manager asks the server to stop; never anywhere else.

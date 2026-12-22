@@ -15,6 +15,7 @@ use crate::{
     },
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
+    prefs::{self, AwayLimits},
 };
 
 const SERVER_NAME: &str = "server-name";
@@ -311,7 +312,15 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
-            playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+            playback: {
+                let away = prefs::away_limits(c)?;
+                let kept = get(c, PLAYBACK)?.and_then(|v| serde_json::from_str::<PlaybackSettings>(&v).ok());
+                PlaybackSettings {
+                    remote_max_height: away.max_height,
+                    remote_max_kbps: away.max_kbps,
+                    ..kept.unwrap_or_default()
+                }
+            },
             metadata: MetadataSettings {
                 tvmaze: get(c, TVMAZE)?.is_none_or(|v| v != "0"),
                 wikidata: get(c, WIKIDATA)?.is_none_or(|v| v != "0"),
@@ -534,7 +543,12 @@ impl Core {
                 set(tx, SYNCPLAY_CREATE, who)?;
             }
             if let Some(change) = change.playback {
+                let away_changes = change.remote_max_height.is_some() || change.remote_max_kbps.is_some();
                 let now = was.playback.changed(change)?;
+                if away_changes {
+                    let away = AwayLimits { max_height: now.remote_max_height, max_kbps: now.remote_max_kbps };
+                    prefs::set_away_limits(tx, away)?;
+                }
                 set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(change) = change.metadata {

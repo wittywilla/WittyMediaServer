@@ -6,6 +6,7 @@
 mod accounts;
 mod address;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
@@ -16,6 +17,7 @@ mod name;
 mod pairing;
 mod password;
 mod play_settings;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -31,6 +33,7 @@ use std::{
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
@@ -43,6 +46,7 @@ pub use pairing::{Asking, Pairing};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{

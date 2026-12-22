@@ -97,9 +97,11 @@ pub struct PlaybackSettings {
     pub max_height: u32,
     /// The most kbit/s anyone is sent, picture and sound together. 0 is no limit.
     pub max_kbps: u32,
-    /// The most lines a viewer away from home is sent. 0 is no limit.
+    /// The most lines a viewer away from home is sent. 0 is no limit. Kept with the remote access choices, not here.
+    #[serde(skip)]
     pub remote_max_height: u32,
-    /// The most kbit/s a viewer away from home is sent, picture and sound together. 0 is no limit.
+    /// The most kbit/s a viewer away from home is sent, picture and sound together. 0 is no limit. Kept there too.
+    #[serde(skip)]
     pub remote_max_kbps: u32,
     /// Which of the settings below count.
     pub quality_mode: QualityMode,

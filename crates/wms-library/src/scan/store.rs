@@ -81,6 +81,13 @@ pub(crate) fn mark_queued(c: &Connection, library: i64) -> Result<(), Error> {
     Ok(())
 }
 
+/// When each library was last scanned, in seconds; those that never were aren't in it.
+pub(crate) fn last_scans(c: &Connection) -> Result<HashMap<i64, i64>, Error> {
+    let mut query = c.prepare_cached("SELECT library_id, last_scan_at FROM library_options WHERE last_scan_at > 0")?;
+    let rows = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// Notes when a library was last scanned.
 pub(crate) fn touch_last_scan(c: &Connection, library: i64, now: i64) -> Result<(), Error> {
     c.execute(

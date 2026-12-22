@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetPictureQuery, GetSectionItemsQuery,
     GetTopShelfQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery,
@@ -119,6 +119,7 @@ impl ScreensApi for App {
             artist,
             name,
             q,
+            query: rest,
             platform,
             form_factor: device,
             width,
@@ -126,7 +127,12 @@ impl ScreensApi for App {
             scale_percent,
             locale,
         } = query;
-        let params = params(ScreenParams { item, show, library, collection, person, album, artist, name, q });
+        let query = rest.map(|rest| {
+            url::form_urlencoded::parse(rest.as_bytes())
+                .map(|(k, v)| (k.into_owned(), Value::from(v.into_owned())))
+                .collect()
+        });
+        let params = params(ScreenParams { item, show, library, collection, person, album, artist, name, q, query });
         // A device that doesn't say what it is gets a web browser's items.
         let ask = Ask {
             viewer,
@@ -499,26 +505,6 @@ impl App {
         Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
     }
 
-    /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
-        let viewer = caller.viewer()?;
-        match op {
-            "refresh" => Ok(json!({"refresh": true})),
-            "session.end" => {
-                self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
-                Ok(json!({"go": "/"}))
-            }
-            wms_library_screens::transcode::SAVE => self.transcode_manager_form(viewer, body.params.as_ref()).await,
-            wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
-            wms_library_screens::transcode::SEND => {
-                self.transcode_manager_send_item(viewer, body.item.as_deref()).await
-            }
-            // Commands the catalogue lists that this server doesn't run yet.
-            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
-            _ => Err(no_such_command()),
-        }
-    }
-
     /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
     async fn module_command(&self, module: &str, op: &str) -> Result<Value, Problem> {
         let on = match self.modules.as_ref() {
@@ -529,7 +515,7 @@ impl App {
     }
 }
 
-fn no_such_command() -> Problem {
+pub(super) fn no_such_command() -> Problem {
     Problem::not_found().detail("There's no such command.")
 }
 
@@ -577,10 +563,24 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
     })
 }
 
-/// What a page is about, by the routes table's names.
+/// The longest value a page's address gives (`ScreenParams.query`), and the most of them that are read.
+const QUERY_VALUE: usize = 300;
+const QUERY_VALUES: usize = 40;
+
+/// What a page is about, by the routes table's names, and the rest of its address (tab, sort, a filter), which never
+/// replaces those. A value that isn't a text, or is too long, is left out.
 pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
-    [
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q, query } = p;
+    let mut all: BTreeMap<String, String> = query
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| match v {
+            Value::String(v) if v.chars().count() <= QUERY_VALUE => Some((k, v)),
+            _ => None,
+        })
+        .take(QUERY_VALUES)
+        .collect();
+    let named = [
         ("item", item),
         ("show", show),
         ("library", library),
@@ -590,10 +590,9 @@ pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("artist", artist),
         ("name", name),
         ("q", q),
-    ]
-    .into_iter()
-    .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
-    .collect()
+    ];
+    all.extend(named.into_iter().filter_map(|(k, v)| v.map(|v| (k.to_owned(), v))));
+    all
 }
 
 /// JSON as it is, never kept by a shared cache.
@@ -687,8 +686,9 @@ fn page_id(id: &str) -> Result<&str, Problem> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
-    use super::valid_op;
+    use super::{params, valid_op};
 
     #[test]
     fn a_command_is_a_server_name_or_a_module_and_a_name() {
@@ -697,5 +697,17 @@ mod tests {
         for bad in ["", ":x", "x:", "a b", "../x", "a:b:c"] {
             assert!(!valid_op(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_rest_of_a_pages_address_reaches_it() {
+        let long = "x".repeat(301);
+        let asked = serde_json::json!({
+            "library": "7",
+            "query": {"sort": "added", "desc": "1", "genre": "Drama", "library": "8", "season": 2, "search": long},
+        });
+        let got = params(serde_json::from_value(asked).unwrap());
+        let want = [("desc", "1"), ("genre", "Drama"), ("library", "7"), ("sort", "added")];
+        assert_eq!(got.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), want);
     }
 }

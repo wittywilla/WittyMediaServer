@@ -10,6 +10,8 @@ mod sources;
 mod titles;
 pub mod transcode;
 
+pub use shown::kinds_for;
+
 use std::sync::Arc;
 
 use wms_core::Core;

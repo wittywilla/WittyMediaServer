@@ -177,6 +177,25 @@ async fn a_views_filter_is_checked() {
     assert!(names(&server, &token).await.is_empty());
 }
 
+/// Every choice the filter bar has is kept, with the values it sends.
+#[tokio::test]
+async fn a_view_keeps_every_filter_of_the_bar() {
+    let server = Server::start().await;
+    let token = owner(&server).await;
+    let films = library(&server, &token, "Films").await;
+    let filter = json!({
+        "genre": "Drama", "decade": "1980", "year": "1985", "content": "PG", "resolution": "4k", "watched": "no",
+        "studio": "Tin Lamp", "network": "Channel Nine", "tag": "cosy", "audio": "en", "subtitle": "fr",
+        "audioFormat": "AC-3 5.1", "edition": "Long version", "series": "The Lamp Stories", "kind": "movie",
+        "service": "lantern", "reading": "unread", "format": "epub", "minRating": "7", "sort": "added", "desc": "1"
+    });
+    assert_eq!(filter.as_object().unwrap().len(), wms_core::VIEW_KEYS.len());
+    let body = json!({"name": "All of them", "libraryId": films, "filter": filter});
+    let (status, made) = call(&server, "POST", "/saved-views", &token, Some(body)).await;
+    assert!(status.is_success(), "{made}");
+    assert_eq!(made["filter"], filter);
+}
+
 #[test]
 fn a_view_filters_by_what_the_filter_bar_sends() {
     let bar = witty_screens::catalogue::component("FilterBar").unwrap();

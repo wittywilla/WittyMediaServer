@@ -13,6 +13,7 @@ pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod media;
 mod network;
 mod offline;
+mod page_sources;
 mod pages;
 mod play;
 mod scan;
@@ -89,6 +90,8 @@ pub struct App {
     scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
+    /// The same, for the pages' notices.
+    page_updater: Arc<std::sync::OnceLock<wms_update::Updater>>,
     /// Backups, when the server has them.
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
@@ -159,15 +162,26 @@ impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
         let scan = Arc::new(scan);
+        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
+        let playbacks: Arc<play::Playbacks> = Arc::default();
+        let page_updater = Arc::default();
+        let server = page_sources::ServerSources {
+            core: core.clone(),
+            library: library.clone(),
+            scan: Arc::clone(&scan),
+            playbacks: Arc::clone(&playbacks),
+            engine: Arc::clone(&engine),
+            updater: Arc::clone(&page_updater),
+            started: std::time::Instant::now(),
+        };
         let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
             .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
             .with_scanning(Arc::new(scan::Scans(Arc::clone(&scan))))
-            .register(wms_screens::Screens::builder(core.clone()))
+            .register(wms_screens::Screens::builder(core.clone()).source(Arc::new(server)))
             .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
-        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let _ = scan.shared.playing.set(Arc::clone(&engine));
         App {
             core,
@@ -179,13 +193,14 @@ impl App {
             network,
             setup_from_home: false,
             scan,
-            playbacks: Arc::default(),
+            playbacks,
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
             module_reader: Arc::default(),
             modules: None,
             screens,
             updater: None,
+            page_updater,
             backup: None,
             diag: None,
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
@@ -341,6 +356,7 @@ impl App {
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
     pub fn updater(self, updater: wms_update::Updater) -> App {
+        let _ = self.page_updater.set(updater.clone());
         App { updater: Some(updater), ..self }
     }
 
@@ -402,16 +418,7 @@ impl Host for App {
             Some(token) => self.core.viewer(token).await.map_err(api::problem)?,
             None => None,
         };
-        let allowed = match (operation.auth, &viewer) {
-            (Auth::Public, _) => true,
-            (_, None) => return Err(Problem::signed_out()),
-            (Auth::User, Some(_)) => true,
-            (Auth::Adult, Some(v)) => v.account.role.is_adult(),
-            (Auth::Admin, Some(v)) => v.is_admin(),
-        };
-        if !allowed {
-            return Err(Problem::forbidden());
-        }
+        may_use(operation.auth, viewer.as_ref())?;
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let setup_code = header("x-setup-code");
@@ -422,6 +429,18 @@ impl Host for App {
         let home_host = if origin.home && !origin.here { header("host") } else { None };
         Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, home_host })
     }
+}
+
+/// Whether someone may use an operation with this rule.
+fn may_use(auth: Auth, viewer: Option<&wms_core::Viewer>) -> Result<(), Problem> {
+    let allowed = match (auth, viewer) {
+        (Auth::Public, _) => true,
+        (_, None) => return Err(Problem::signed_out()),
+        (Auth::User, Some(_)) => true,
+        (Auth::Adult, Some(v)) => v.account.role.is_adult(),
+        (Auth::Admin, Some(v)) => v.is_admin(),
+    };
+    if allowed { Ok(()) } else { Err(Problem::forbidden()) }
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {

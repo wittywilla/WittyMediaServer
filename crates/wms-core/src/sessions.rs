@@ -310,6 +310,18 @@ impl Core {
         read.await
     }
 
+    /// Signs out every device of this account but the one asking. A child's account that's kept on its device can't.
+    pub async fn sign_out_others(&self, viewer: &Viewer) -> Result<usize, Error> {
+        if self.kept(viewer).await? {
+            return Err(Error::PinNeeded);
+        }
+        let (account, here) = (viewer.account.id, viewer.session);
+        let write = self.inner.db.write(move |tx| {
+            Ok::<_, Error>(tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, here])?)
+        });
+        write.await
+    }
+
     /// Signs out one of this account's devices. Another account's answers "not found". A child's account that's kept
     /// on its device can't sign out: a parent switches it to another account with the PIN.
     pub async fn sign_out(&self, viewer: &Viewer, session: i64) -> Result<(), Error> {

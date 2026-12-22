@@ -49,42 +49,55 @@ type AsRead = (PathBuf, u64, i64);
 /// doesn't have it read again each time.
 static LENGTHS: Mutex<Option<HashMap<AsRead, i64>>> = Mutex::new(None);
 
-impl App {
-    /// Whether a file beside the media is short enough to loop behind a page. One whose length can't be read is taken.
-    async fn short_enough(&self, path: &Path) -> bool {
-        let Ok(meta) = tokio::fs::metadata(path).await else { return false };
-        let key = (path.to_path_buf(), meta.len(), wms_library::mtime_secs(path));
-        let held = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|m| m.get(&key).copied());
-        let length = match held {
-            Some(length) => length,
-            None => {
-                let Some(Ok(probe)) = self.scan.probe(path).await else { return true };
-                let length = probe.duration_ms.unwrap_or(0);
-                let mut lengths = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner);
-                let lengths = lengths.get_or_insert_default();
-                if lengths.len() >= 256 {
-                    lengths.clear();
-                }
-                lengths.insert(key, length);
-                length
+/// Whether a file beside the media is short enough to loop behind a page. One whose length can't be read is taken.
+async fn short_enough(scan: &crate::Scan, path: &Path) -> bool {
+    let Ok(meta) = tokio::fs::metadata(path).await else { return false };
+    let key = (path.to_path_buf(), meta.len(), wms_library::mtime_secs(path));
+    let held = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|m| m.get(&key).copied());
+    let length = match held {
+        Some(length) => length,
+        None => {
+            let Some(Ok(probe)) = scan.probe(path).await else { return true };
+            let length = probe.duration_ms.unwrap_or(0);
+            let mut lengths = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner);
+            let lengths = lengths.get_or_insert_default();
+            if lengths.len() >= 256 {
+                lengths.clear();
             }
-        };
-        length <= LONGEST_BESIDE_MS
-    }
+            lengths.insert(key, length);
+            length
+        }
+    };
+    length <= LONGEST_BESIDE_MS
+}
 
+/// The canvas of a title the viewer may see: the file beside the media, or else the one cut here (LIB-104).
+pub(crate) async fn find_canvas(
+    library: &wms_library::Library,
+    scan: &crate::Scan,
+    engine: Option<&crate::play::Engine>,
+    viewer: &Viewer,
+    item: i64,
+) -> Result<Option<PathBuf>, Problem> {
+    let target = library.item(viewer, item).await.map_err(library_problem)?;
+    if !has_canvas(target.kind) {
+        return Ok(None);
+    }
+    if let Some(beside) = library.canvas_beside(viewer, item).await.map_err(library_problem)?
+        && short_enough(scan, &beside).await
+    {
+        return Ok(Some(beside));
+    }
+    let Some(engine) = engine else { return Ok(None) };
+    let cut = engine.canvas_dir.join(format!("{item}.mp4"));
+    Ok(tokio::fs::try_exists(&cut).await.unwrap_or(false).then_some(cut))
+}
+
+impl App {
     /// The canvas of a title the viewer may see: the file beside the media, or else the one cut here (LIB-104).
     async fn canvas_of(&self, viewer: &Viewer, item: i64) -> Result<Option<PathBuf>, Problem> {
-        let target = self.library.item(viewer, item).await.map_err(library_problem)?;
-        if !has_canvas(target.kind) {
-            return Ok(None);
-        }
-        if let Some(beside) = self.library.canvas_beside(viewer, item).await.map_err(library_problem)?
-            && self.short_enough(&beside).await
-        {
-            return Ok(Some(beside));
-        }
-        let Ok(cut) = self.canvas_file(item) else { return Ok(None) };
-        Ok(tokio::fs::try_exists(&cut).await.unwrap_or(false).then_some(cut))
+        let engine = self.engine().ok().map(std::sync::Arc::as_ref);
+        find_canvas(&self.library, &self.scan, engine, viewer, item).await
     }
 
     /// Where a title's canvas is kept.

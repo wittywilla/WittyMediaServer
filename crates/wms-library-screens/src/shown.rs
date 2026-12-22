@@ -22,7 +22,7 @@ pub(crate) fn encode(text: &str) -> String {
 }
 
 /// What the kinds of library hold at the top of their lists.
-pub(crate) fn kinds_for(kind: LibraryKind) -> Vec<ItemKind> {
+pub fn kinds_for(kind: LibraryKind) -> Vec<ItemKind> {
     match kind {
         LibraryKind::Shows | LibraryKind::Anime => vec![ItemKind::Show],
         LibraryKind::Music | LibraryKind::Audiobooks | LibraryKind::Podcasts => vec![ItemKind::Album],

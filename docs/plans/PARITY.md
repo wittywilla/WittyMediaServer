@@ -55,21 +55,21 @@ This page is the index. The rows are on one page per area, listed under "The are
 |---|---:|---:|---:|---:|---:|---:|
 | [HTTP routes, part 1](parity/routes-1.md) | 186 | 68 | 9 | 109 | 0 | 0 |
 | [HTTP routes, part 2](parity/routes-2.md) | 184 | 84 | 20 | 80 | 0 | 0 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 | 43 | 6 | 155 | 0 | 0 |
+| [HTTP routes, part 3](parity/routes-3.md) | 204 | 50 | 10 | 144 | 0 | 0 |
 | [HTTP routes, part 4](parity/routes-4.md) | 278 | 64 | 23 | 191 | 0 | 0 |
 | [Settings, preferences, flags and environment](parity/settings.md) | 280 | 108 | 26 | 143 | 3 | 0 |
 | [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 | 128 | 39 | 58 | 4 | 0 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 | 129 | 38 | 58 | 4 | 0 |
 | [System](parity/system.md) | 306 | 181 | 21 | 104 | 0 | 1 (0 done) |
 | [Module features built into the server](parity/built-in-modules.md) | 385 | 51 | 1 | 332 | 1 | 0 |
 | [WittyPlay](parity/wittyplay.md) | 677 | 523 | 149 | 5 | 0 | 0 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,192** | **2,403** | **487** | **2,293** | **9** | **3 (1 done)** |
+| **All** | **5,192** | **2,411** | **490** | **2,282** | **9** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

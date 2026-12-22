@@ -935,15 +935,39 @@ impl LibrarySources {
         let query =
             wms_library::CreatorQuery { library: None, search: None, subscribed: req.source.flag("subscribed", false) };
         let list = self.library.creators(&ask.viewer, query).await.map_err(failed)?;
+        let one = number(&req.source, "item");
+        // A guest follows nobody.
+        let follows = ask.viewer.account.role != wms_core::Role::Guest;
         let all = list
             .into_iter()
-            .map(|c| ws::Item {
-                id: c.id.to_string(),
-                kind: "person".into(),
-                subtitle: format!("{} videos", c.videos),
-                route: format!("/item/{}", c.id),
-                title: c.name,
-                ..ws::Item::default()
+            .filter(|c| one.is_none_or(|id| id == c.id))
+            .map(|c| {
+                let mut images = std::collections::BTreeMap::new();
+                if c.has_avatar {
+                    images.insert("square".to_owned(), format!("/api/v2/creators/{}/art/avatar", c.id));
+                }
+                let videos = format!("{} video{}", c.videos, if c.videos == 1 { "" } else { "s" });
+                let subtitle = [videos, c.platform].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>();
+                ws::Item {
+                    id: c.id.to_string(),
+                    kind: "person".into(),
+                    subtitle: subtitle.join(" \u{b7} "),
+                    icon: "user".into(),
+                    overview: c.description,
+                    images,
+                    // Its own page doesn't lead to itself.
+                    route: if one.is_some() { String::new() } else { format!("/creator/{}", c.id) },
+                    trailing: if follows { "Subscribe".into() } else { String::new() },
+                    action: follows
+                        .then(|| ws::Action::command("creator.subscribe", c.id.to_string()).with("on", !c.subscribed)),
+                    control: follows.then(|| ws::Control {
+                        kind: "switch".into(),
+                        value: Some(serde_json::Value::Bool(c.subscribed)),
+                        ..ws::Control::default()
+                    }),
+                    title: c.name,
+                    ..ws::Item::default()
+                }
             })
             .collect();
         Ok(cut(all, &req))
@@ -954,15 +978,27 @@ impl LibrarySources {
         let asked = u32::try_from(want(&req)).unwrap_or(50);
         let offset = u32::try_from(req.offset).unwrap_or(0);
         let (found, total) = self.library.comments(&ask.viewer, id, asked, offset).await.map_err(failed)?;
+        let me = &ask.viewer;
         let items: Vec<ws::Item> = found
             .into_iter()
-            .map(|c| ws::Item {
-                id: c.id.to_string(),
-                kind: "view".into(),
-                title: c.author,
-                subtitle: c.body,
-                icon: "comment".into(),
-                ..ws::Item::default()
+            .map(|c| {
+                // Its writer, or an administrator, may take it away.
+                let mine = me.is_admin() || c.account_id == Some(me.account.id);
+                let action = mine.then(|| {
+                    let mut delete = ws::Action::command("comment.delete", c.id.to_string());
+                    delete.confirm = "Delete this comment?".into();
+                    delete
+                });
+                ws::Item {
+                    id: c.id.to_string(),
+                    kind: "view".into(),
+                    title: c.author,
+                    subtitle: c.body,
+                    icon: "comment".into(),
+                    trailing: if mine { "Delete".into() } else { String::new() },
+                    action,
+                    ..ws::Item::default()
+                }
             })
             .collect();
         let total = usize::try_from(total).unwrap_or(0);
@@ -1234,24 +1270,12 @@ pub(crate) fn collection_card(c: &wms_library::Collection) -> ws::Item {
 
 /// Time watched as the pages write it.
 fn hours(seconds: f64) -> String {
-    if seconds >= 36_000.0 {
-        format!("{:.0} hr", seconds / 3600.0)
-    } else {
-        runtime_words(seconds as i64).unwrap_or_default()
-    }
+    if seconds >= 36_000.0 { format!("{:.0} hr", seconds / 3600.0) } else { ws::format_runtime(seconds) }
 }
 
-/// A length as the pages write it: 1 h 38 min.
+/// A length as every card writes it: 1 hr 38 min.
 pub(crate) fn runtime_words(seconds: i64) -> Option<String> {
-    if seconds <= 0 {
-        return None;
-    }
-    let minutes = (seconds + 30) / 60;
-    Some(match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
-    })
+    Some(ws::format_runtime(seconds as f64)).filter(|w| !w.is_empty())
 }
 
 /// A size in bytes as the pages write it.

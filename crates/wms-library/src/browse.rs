@@ -840,6 +840,11 @@ impl Library {
         self.db.read(move |c| counts(c, &viewer, &ids)).await
     }
 
+    /// When each library was last scanned, in seconds; one that never was isn't in it.
+    pub async fn last_scans(&self) -> Result<HashMap<i64, i64>, Error> {
+        self.db.read(crate::scan::store::last_scans).await
+    }
+
     /// Which of these titles are on the viewer's Watch later list.
     pub async fn on_watch_later(&self, viewer: &Viewer, ids: &[i64]) -> Result<HashSet<i64>, Error> {
         if ids.is_empty() {

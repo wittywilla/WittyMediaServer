@@ -4222,6 +4222,17 @@ export interface ViewFilter {
   studio?: string
   network?: string
   tag?: string
+  /** A language spoken, by its code. */
+  audio?: string
+  /** A language of subtitles, by its code. */
+  subtitle?: string
+  /** Such as AC-3 5.1. */
+  audioFormat?: string
+  edition?: string
+  /** The film series it belongs to. */
+  series?: string
+  /** The kind of title, such as movie. */
+  kind?: string
   service?: string
   /** reading, finished or unread. */
   reading?: string
@@ -4297,6 +4308,8 @@ export interface ScreenParams {
   name?: string
   /** What is searched for. */
   q?: string
+  /** The rest of the page's address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module's own page reads, each a text of at most 300 characters. One a page doesn't know is left out. */
+  query?: Record<string, unknown>
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})
@@ -5347,6 +5360,12 @@ export const LIMITS = {
     studio: { maxLength: 100 },
     network: { maxLength: 100 },
     tag: { maxLength: 100 },
+    audio: { maxLength: 100 },
+    subtitle: { maxLength: 100 },
+    audioFormat: { maxLength: 100 },
+    edition: { maxLength: 100 },
+    series: { maxLength: 100 },
+    kind: { maxLength: 100 },
     service: { maxLength: 100 },
     reading: { maxLength: 8 },
     format: { maxLength: 4 },
@@ -6225,6 +6244,8 @@ export interface GetSectionItemsQuery {
   artist?: string
   name?: string
   q?: string
+  /** The rest of the page's address, as an address writes it: sort=added&genre=Drama. */
+  query?: string
   platform?: string
   formFactor?: FormFactor
   width?: number

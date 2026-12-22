@@ -9,6 +9,7 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+pub(crate) use canvas::find_canvas;
 pub(crate) use metafolder::Meta;
 
 mod about;
@@ -18,6 +19,7 @@ pub(crate) mod backup;
 mod browse;
 mod canvas;
 mod collections;
+mod commands;
 mod comments;
 mod convert;
 mod convert_library;

@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the buttons of the server's pages do. Each command goes through the same operation the API has for it, so what a
+//! person may do is decided in one place, and each is held to that operation's own rule about who may use it.
+
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value, json};
+use witty_client_api::types::{
+    AddToQueueQuery, CollectionInput, CollectionKind, CollectionRule, CollectionTitles, CommandRequest, CommentInput,
+    ForgetRecentSearchesQuery, ForgetRequest, LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest,
+    SubscribeInput,
+};
+use witty_client_api::{Invalid, Validate};
+use witty_screens as ws;
+use wms_api::{
+    Operation, Problem,
+    server::{ActivityApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MetaApi, QueueApi},
+};
+
+use super::{number, problem};
+use crate::{App, Caller};
+
+/// A command's words, with what a form sent.
+struct Said<'a> {
+    item: &'a str,
+    params: &'a Map<String, Value>,
+}
+
+impl Said<'_> {
+    /// A parameter as text; a number is one too.
+    fn text(&self, key: &str) -> String {
+        match self.params.get(key) {
+            Some(Value::String(s)) => s.trim().to_owned(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// The title it is about. A show may be named `show-12`.
+    fn title(&self) -> Result<String, Problem> {
+        let id = self.item.strip_prefix("show-").unwrap_or(self.item);
+        Ok(number(id)?.to_string())
+    }
+
+    /// The title as the lists take it.
+    fn titles(&self) -> Result<CollectionTitles, Problem> {
+        Ok(CollectionTitles { items: Some(vec![self.title()?]), shows: None })
+    }
+}
+
+/// The page again, and a short note.
+fn done(message: &str) -> Value {
+    json!({"refresh": true, "message": message, "tone": "success"})
+}
+
+/// What the router checks of a request's body before the operation sees it.
+fn checked<T: Validate>(body: T) -> Result<T, Problem> {
+    body.validate("").map_err(Problem::from)?;
+    Ok(body)
+}
+
+/// A form's answer: what is wrong with one of its fields is shown at that field's control.
+fn at_control<T>(
+    result: Result<T, Problem>,
+    controls: &[(&str, &str)],
+    then: impl FnOnce(T) -> Value,
+) -> Result<Value, Problem> {
+    match result {
+        Ok(value) => Ok(then(value)),
+        Err(p) => {
+            let control = p.wrong_field().and_then(|(field, why)| {
+                let field = field.trim_start_matches('/');
+                let (_, control) = controls.iter().find(|(name, _)| field.starts_with(name))?;
+                // A whole rule's field keeps its own name.
+                let control = control.strip_suffix('*').map_or_else(
+                    || (*control).to_owned(),
+                    |start| format!("{start}{}", field.rsplit('/').next().unwrap_or_default()),
+                );
+                Some((control, said_plainly(why)))
+            });
+            match control {
+                Some((control, why)) => Ok(json!({"errors": {control: why}})),
+                None => Err(p),
+            }
+        }
+    }
+}
+
+/// The contract's words name the field ("`name` must not be empty"), which its control does already.
+fn said_plainly(why: &str) -> String {
+    let rest = why.strip_prefix('`').and_then(|w| w.split_once("` ")).map_or(why, |(_, rest)| rest);
+    let mut letters = rest.trim_end_matches('.').chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    format!("{first}{}.", letters.as_str())
+}
+
+/// A smart playlist's rule as a form sends it: a field left empty asks nothing, and a number may come as text.
+fn rule(sent: Option<&Value>) -> Result<CollectionRule, Problem> {
+    const NUMBERS: [&str; 5] = ["yearFrom", "yearTo", "ratingMin", "addedWithinDays", "limit"];
+    let mut kept = Map::new();
+    for (key, value) in sent.and_then(Value::as_object).into_iter().flatten() {
+        let value = match value {
+            Value::Null => continue,
+            Value::String(s) if s.trim().is_empty() => continue,
+            Value::Array(list) if list.is_empty() => continue,
+            Value::String(s) if NUMBERS.contains(&key.as_str()) => {
+                let wrong = || Problem::from(Invalid::new(&format!("/rule/{key}"), "Give a number."));
+                match s.trim().parse::<i64>() {
+                    Ok(whole) => whole.into(),
+                    Err(_) => s.trim().parse::<f64>().ok().filter(|n| n.is_finite()).ok_or_else(wrong)?.into(),
+                }
+            }
+            other => other.clone(),
+        };
+        kept.insert(key.clone(), value);
+    }
+    typed(Value::Object(kept), "/rule")
+}
+
+/// A form's value as one of the contract's types.
+fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
+    serde_json::from_value(value).map_err(|_| Problem::from(Invalid::new(at, "That can't be used here.")))
+}
+
+/// The commands that do what an operation of the API does.
+const SAME_AS: [(&str, &str); 23] = [
+    ("watched.set", "setWatched"),
+    ("watched.clear", "clearWatched"),
+    ("watchLater.add", "addToWatchLater"),
+    ("watchLater.remove", "removeFromWatchLater"),
+    ("queue.next", "addToQueue"),
+    ("queue.add", "addToQueue"),
+    ("collection.add", "addToCollection"),
+    ("collection.remove", "removeFromCollection"),
+    ("collection.create", "createCollection"),
+    ("collection.createSmart", "createCollection"),
+    ("creator.subscribe", "subscribeToCreator"),
+    ("comment.add", "addComment"),
+    ("comment.delete", "deleteComment"),
+    ("library.scan", "startScan"),
+    ("library.rescan", "startScan"),
+    ("library.forgetMetadata", "forgetLibraryMetadata"),
+    ("libraries.forgetMetadata", "forgetAllMetadata"),
+    ("library.create", "createLibrary"),
+    ("meta.match", "matchTitle"),
+    ("meta.unmatch", "unmatchTitle"),
+    ("session.end", "deleteSession"),
+    ("search.forgetRecent", "forgetRecentSearches"),
+    ("history.clear", "clearWatchHistory"),
+];
+
+/// The operation a command does the work of.
+fn operation_of(op: &str) -> Option<&'static Operation> {
+    let (_, id) = SAME_AS.iter().find(|(command, _)| *command == op)?;
+    wms_api::server::OPERATIONS.iter().find(|o| o.id == *id)
+}
+
+impl App {
+    /// Runs one of the server's own commands, answering WittyScreens' Answer.
+    pub(super) async fn server_command(
+        &self,
+        caller: &Caller,
+        op: &str,
+        body: &CommandRequest,
+    ) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        let none = Map::new();
+        let said =
+            Said { item: body.item.as_deref().unwrap_or_default(), params: body.params.as_ref().unwrap_or(&none) };
+        let me = caller.clone();
+        if let Some(operation) = operation_of(op) {
+            crate::may_use(operation.auth, Some(viewer))?;
+        }
+        match op {
+            "refresh" => Ok(json!({"refresh": true})),
+            "watched.set" => {
+                self.set_watched(me, said.title()?).await?;
+                Ok(done("Marked as watched"))
+            }
+            "watched.clear" => {
+                self.clear_watched(me, said.title()?).await?;
+                Ok(done("Marked as unwatched"))
+            }
+            "watchLater.add" => {
+                self.add_to_watch_later(me, said.titles()?).await?;
+                Ok(done("Added to Watch later"))
+            }
+            "watchLater.remove" => {
+                self.remove_from_watch_later(me, said.titles()?).await?;
+                Ok(done("Removed from Watch later"))
+            }
+            "queue.next" | "queue.add" => {
+                let at = if op == "queue.next" { QueuePlace::Next } else { QueuePlace::End };
+                let body = QueueAdd { items: vec![said.title()?], at };
+                self.add_to_queue(me, AddToQueueQuery::default(), body).await?;
+                let message = if op == "queue.next" { "Plays next" } else { "Added to the queue" };
+                Ok(json!({"message": message, "tone": "success"}))
+            }
+            "collection.add" => {
+                self.add_to_collection(me, said.text("collection"), said.titles()?).await?;
+                Ok(done("Added to the list"))
+            }
+            "collection.remove" => {
+                self.remove_from_collection(me, said.text("collection"), said.titles()?).await?;
+                Ok(done("Taken off the list"))
+            }
+            "collection.create" => {
+                let made = self.make_list(me, said.text("name"), None).await;
+                at_control(made, &[("name", "name")], |()| done("The list is made"))
+            }
+            "collection.createSmart" => {
+                let made = match rule(said.params.get("rule")) {
+                    Ok(rule) => self.make_list(me, said.text("name"), Some(rule)).await,
+                    Err(wrong) => Err(wrong),
+                };
+                at_control(made, &[("name", "name"), ("rule/", "rule.*")], |()| done("The playlist is made"))
+            }
+            "creator.subscribe" => {
+                let on = said.params.get("on").and_then(Value::as_bool).unwrap_or(true);
+                self.subscribe_to_creator(me, said.item.to_owned(), SubscribeInput { on }).await?;
+                Ok(done(if on { "Subscribed" } else { "No longer subscribed" }))
+            }
+            "comment.add" => {
+                let made = async {
+                    let comment = checked(CommentInput { body: said.text("text"), parent_id: None })?;
+                    self.add_comment(me, said.title()?, comment).await
+                };
+                at_control(made.await, &[("body", "text")], |_| done("Posted"))
+            }
+            "comment.delete" => {
+                self.delete_comment(me, said.item.to_owned()).await?;
+                Ok(done("Deleted"))
+            }
+            "library.scan" | "library.rescan" => {
+                let mode = if op == "library.scan" { ScanMode::Changes } else { ScanMode::Full };
+                self.start_scan(me, said.item.to_owned(), ScanRequest { mode: Some(mode) }).await?;
+                Ok(done("The scan has started"))
+            }
+            "library.forgetMetadata" => {
+                self.forget_library_metadata(me, said.item.to_owned(), forget_all()).await?;
+                Ok(done("The downloaded details are removed, and the library is scanned again"))
+            }
+            "libraries.forgetMetadata" => {
+                self.forget_all_metadata(me, forget_all()).await?;
+                Ok(done("The downloaded details are removed, and every library is scanned again"))
+            }
+            "library.create" => {
+                let made = async {
+                    let library = checked(LibraryInput {
+                        name: said.text("name"),
+                        kind: typed(said.text("type").into(), "/kind")?,
+                        folders: vec![said.text("path")],
+                    })?;
+                    self.create_library(me, library).await
+                };
+                let controls = [("name", "name"), ("kind", "type"), ("folders", "path")];
+                at_control(made.await, &controls, |_| done("The library is added, and its scan has started"))
+            }
+            "meta.match" => {
+                let choice = checked(MatchChoice { source: said.text("source"), id: said.text("ref"), fields: None })?;
+                self.match_title(me, said.text("target"), said.text("title"), choice).await?;
+                Ok(done("Matched"))
+            }
+            "meta.unmatch" => {
+                self.unmatch_title(me, said.text("target"), said.text("title")).await?;
+                Ok(done("Left unmatched"))
+            }
+            "session.end" => {
+                let session = match said.text("session") {
+                    id if id.is_empty() || id == "current" => viewer.session,
+                    id => number(&id)?,
+                };
+                self.core.sign_out(viewer, session).await.map_err(problem)?;
+                if session == viewer.session {
+                    Ok(json!({"go": ws::Action::navigate("/")}))
+                } else {
+                    Ok(done("Signed out"))
+                }
+            }
+            "sessions.endOthers" => {
+                self.core.sign_out_others(viewer).await.map_err(problem)?;
+                Ok(done("Every other device is signed out"))
+            }
+            "search.forgetRecent" => {
+                self.forget_recent_searches(me, ForgetRecentSearchesQuery::default()).await?;
+                Ok(json!({"refresh": true}))
+            }
+            "history.clear" => {
+                self.clear_watch_history(me).await?;
+                Ok(done("Your history is cleared"))
+            }
+            wms_library_screens::transcode::SAVE => self.transcode_manager_form(viewer, body.params.as_ref()).await,
+            wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
+            wms_library_screens::transcode::SEND => {
+                self.transcode_manager_send_item(viewer, body.item.as_deref()).await
+            }
+            // Commands the catalogue lists that this server doesn't run yet.
+            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
+            _ => Err(super::screens::no_such_command()),
+        }
+    }
+
+    /// Makes a list of the person's own, or with a rule a smart playlist.
+    async fn make_list(&self, me: Caller, name: String, rule: Option<CollectionRule>) -> Result<(), Problem> {
+        let kind = if rule.is_some() { CollectionKind::Smart } else { CollectionKind::Manual };
+        let new = CollectionInput { name, description: None, kind: Some(kind), shared: None, rule };
+        self.create_collection(me, checked(new)?).await.map(|_| ())
+    }
+}
+
+/// Everything that was downloaded, and a scan afterwards.
+fn forget_all() -> ForgetRequest {
+    ForgetRequest { files: Some(true), details: Some(true), rescan: Some(true) }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// A name that is wrong here would leave a command open to everyone.
+    #[test]
+    fn every_command_has_the_rule_of_its_operation() {
+        for (command, id) in SAME_AS {
+            assert!(operation_of(command).is_some(), "{command}: the API has no {id}");
+        }
+        assert_eq!(operation_of("comment.add").unwrap().auth, wms_api::Auth::Adult);
+        assert_eq!(operation_of("library.create").unwrap().auth, wms_api::Auth::Admin);
+    }
+
+    #[test]
+    fn a_forms_rule_leaves_out_what_is_empty_and_reads_numbers() {
+        let sent = json!({"libraryTypes": ["movies"], "genres": [], "search": " ", "yearFrom": "2020", "ratingMin": "7.5", "watched": ""});
+        let r = rule(Some(&sent)).unwrap();
+        assert_eq!((r.library_types, r.genres, r.search), (Some(vec!["movies".to_owned()]), None, None));
+        assert_eq!((r.year_from, r.rating_min, r.watched), (Some(2020), Some(7.5), None));
+        let wrong = rule(Some(&json!({"yearFrom": "soon"}))).map(|_| ());
+        let said = at_control(wrong, &[("rule/", "rule.*")], |()| Value::Null).unwrap();
+        assert_eq!(said, json!({"errors": {"rule.yearFrom": "Give a number."}}));
+    }
+}

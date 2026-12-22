@@ -362,7 +362,8 @@ impl Screens {
             ..SourceRequest::default()
         };
         if let Some(src) = self.0.sources.get("continueWatching") {
-            match src.items(&ask, ask_for(json!({"type": "continueWatching"}))).await {
+            match src.items(&ask, ask_for(json!({"type": "continueWatching", "media": "watch"}))).await {
+                Ok(res) if res.items.is_empty() => {}
                 Ok(res) => rows.push(("Continue watching".into(), res.items)),
                 Err(e) => tracing::debug!(error = %e, "the Top Shelf has no continue watching"),
             }

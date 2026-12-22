@@ -16550,6 +16550,25 @@ pub struct ViewFilter {
     /// `tag`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    /// A language spoken, by its code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// A language of subtitles, by its code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// Such as AC-3 5.1.
+    #[serde(rename = "audioFormat")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_format: Option<String>,
+    /// `edition`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
+    /// The film series it belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<String>,
+    /// The kind of title, such as movie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     /// `service`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<String>,
@@ -16599,6 +16618,24 @@ impl Validate for ViewFilter {
         }
         if let Some(v) = &self.tag {
             check::length(v, None, Some(100), &format!("{at}/tag"))?;
+        }
+        if let Some(v) = &self.audio {
+            check::length(v, None, Some(100), &format!("{at}/audio"))?;
+        }
+        if let Some(v) = &self.subtitle {
+            check::length(v, None, Some(100), &format!("{at}/subtitle"))?;
+        }
+        if let Some(v) = &self.audio_format {
+            check::length(v, None, Some(100), &format!("{at}/audioFormat"))?;
+        }
+        if let Some(v) = &self.edition {
+            check::length(v, None, Some(100), &format!("{at}/edition"))?;
+        }
+        if let Some(v) = &self.series {
+            check::length(v, None, Some(100), &format!("{at}/series"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(100), &format!("{at}/kind"))?;
         }
         if let Some(v) = &self.service {
             check::length(v, None, Some(100), &format!("{at}/service"))?;
@@ -16814,6 +16851,9 @@ pub struct ScreenParams {
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
+    /// The rest of the page's address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module's own page reads, each a text of at most 300 characters. One a page doesn't know is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Validate for ScreenParams {
@@ -21471,6 +21511,9 @@ pub struct GetSectionItemsQuery {
     /// `q`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
+    /// The rest of the page's address, as an address writes it: sort=added&genre=Drama.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
     /// `platform`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
@@ -21527,6 +21570,9 @@ impl Validate for GetSectionItemsQuery {
         }
         if let Some(v) = &self.q {
             check::length(v, None, Some(300), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.query {
+            check::length(v, None, Some(8000), &format!("{at}/query"))?;
         }
         if let Some(v) = &self.platform {
             check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;

@@ -11,7 +11,7 @@ import { focusControls, onTv, stepFocus, toggleFullscreen, useIdle, useSheetLayo
 import { useSource } from './hls'
 import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
-import { planMusic, type MusicSource } from './music'
+import { musicLoops, planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
@@ -100,6 +100,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const audio = useRef<HTMLAudioElement | null>(null)
   const [music, setMusic] = useState<MusicSource | null>(null)
   const musicRef = useRef<MusicSource | null>(null)
+  const [musicLoop, setMusicLoop] = useState(false)
   const musicHeld = useRef(false) // paused by the viewer or the disc
   const [err, setErr] = useState('')
   const [said, setSaid] = useState('')
@@ -196,6 +197,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     // The music plays on while its address is the same, and stops when an answer leaves it out.
     const plan = planMusic(musicRef.current, a.music ? { url: streamUrl(a.music.url), token: a.music.token } : null)
     if (plan.changed) { musicRef.current = plan.next; setMusic(plan.next) }
+    setMusicLoop((was) => musicLoops(was, a.presentation.music, !!a.music))
     // The names belong to the title playing: kept while it stays the same, replaced when an answer brings others.
     if (a.chapterNames) setNames({ ttn: p.title?.ttn, names: a.chapterNames })
     else if (p.kind !== 'title') setNames(null)
@@ -770,7 +772,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
             : rect && !fill ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height, maxWidth: 'none', maxHeight: 'none', objectFit: 'fill' } : { inset: 0 }),
         }} />
         {prefs.stereo !== 'off' && rect && <StereoLayer video={video} rect={rect} mode={prefs.stereo} out={prefs.stereoOut} />}
-        <audio ref={audio} hidden preload="auto" />
+        <audio ref={audio} loop={musicLoop} hidden preload="auto" />
         {frozen && source && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
         {menu && sid && rect && scale && (pres?.kind !== 'title' || (hasPopup && popupOpen)) && (
           <div className="dp-layer" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>

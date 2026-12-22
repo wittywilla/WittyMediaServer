@@ -243,3 +243,30 @@ async fn a_modules_stream_is_among_what_is_watched_until_it_ends() {
     let left = watched(&server, "owner").await.unwrap();
     assert!(left.iter().all(|s| s.account_id != kid.id), "{left:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disc_is_listed_once_and_leaves_with_its_person() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let (kid, token) = child_with(&server, "kid", minutes(60)).await;
+    let rows = async || watched(&server, "owner").await.unwrap().iter().filter(|s| s.account_id == kid.id).count();
+
+    // A disc's menu: however many pieces, one row.
+    let menu = stream(&server, &token, TranscodeRequest::default()).await;
+    for name in ["seg0.m4s", "seg1.m4s", "seg0.m4s"] {
+        assert_eq!(file(&server, &menu, name, &token).await.0, 200, "{name}");
+    }
+    assert_eq!(rows().await, 1);
+
+    // On to its film: the module makes another stream and ends the one before, and it is still one row.
+    let film = stream(&server, &token, TranscodeRequest::default()).await;
+    assert_eq!(file(&server, &film, "seg0.m4s", &token).await.0, 200);
+    let before = menu.trim_end_matches('/').rsplit('/').next().unwrap().to_owned();
+    server.modules.host_client("tv", None).unwrap().end_transcode(&before).await.unwrap();
+    assert_eq!(rows().await, 1);
+
+    // They go: nothing more is asked for, and the row goes too.
+    server.core.turn_screen_clock(Duration::from_secs(100));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(rows().await, 0);
+}

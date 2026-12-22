@@ -30,8 +30,8 @@ use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat, TranscodeRequest,
-        TranscodeRequestProfile, TranscodeStream,
+        DiscMedia, PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat,
+        TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
     },
 };
 use wms_live::{
@@ -93,6 +93,9 @@ impl Inner {
             return Err(mismatch(
                 "still is one picture of an item or a disc: not with live, playout, stream or feature",
             ));
+        }
+        if b.media.is_some() && (b.item.is_none() || b.title.is_some()) {
+            return Err(mismatch("media goes with item, and not with title"));
         }
         if let Some(l) = &b.live
             && !(1.0..=MOST_WINDOW).contains(&l.window)
@@ -169,13 +172,15 @@ impl Inner {
     /// The playout of a request: its list, or its one item.
     async fn pieces(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
         let mut whole = None;
+        let mut lists = None;
         let list = if let Some(input) = &b.input {
             whole = Some(self.own_file(c, input, b).await?);
             vec![PlayoutEntry::default()]
+        } else if let Some(media) = &b.media {
+            let (piece, dir) = self.disc_piece(c, b, media).await?;
+            (whole, lists) = (Some(piece), dir);
+            vec![PlayoutEntry::default()]
         } else if b.playout.is_empty() {
-            if b.media.is_some() {
-                return Err(later("a disc's media with a live window"));
-            }
             let start = b.start.unwrap_or(0.0);
             vec![PlayoutEntry {
                 item: b.item.clone(),
@@ -202,7 +207,7 @@ impl Inner {
             call: keep(c),
             list,
             dir: root.join(format!("{}-lists", session_id())),
-            made: Mutex::default(),
+            made: Mutex::new(lists.into_iter().collect()),
             first: Mutex::default(),
             deinterlace: b.deinterlace == Some(true),
             title: title.clone(),
@@ -218,6 +223,29 @@ impl Inner {
             Err(_) => {}
         }
         Ok(Origin::Playout(Arc::new(playing)))
+    }
+
+    /// A disc stream the module described, played from `start` for the length asked for, or to its end, and the folder
+    /// of its lists.
+    async fn disc_piece(
+        &self,
+        c: &Call,
+        b: &TranscodeRequest,
+        media: &DiscMedia,
+    ) -> Result<(Piece, Option<PathBuf>), Problem> {
+        if b.audio.is_some() || b.subtitle.is_some() || b.aspect.is_some() || b.angle.is_some() {
+            return Err(later("a disc's other audio, subtitle, aspect or angle"));
+        }
+        let start = b.start.or(media.start_sec).unwrap_or(0.0);
+        let length = b.length.unwrap_or(0.0);
+        if !(start >= 0.0 && start.is_finite()) || b.length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
+            return Err(mismatch("start is 0 or more, and length more than 0"));
+        }
+        let found = self.found(c, b.item.as_deref().unwrap_or_default()).await?;
+        let s = self.disc_source(&found, media, start, length)?;
+        let what =
+            What::File { input: s.input, start: s.start, deinterlace: s.deinterlace || b.deinterlace == Some(true) };
+        Ok((Piece { what, length: s.length, squeeze: None }, s.lists))
     }
 
     /// A file of the module's data folder, played from `start` for the length asked for, or to its end.
@@ -371,14 +399,6 @@ impl Inner {
         Ok(Route { inner: self.me.clone(), of: Of::Module(c.module.clone()), path })
     }
 
-    /// Whom a stream started by this call is for.
-    fn bound(c: &Call) -> Result<Bound, Problem> {
-        Ok(match &c.person {
-            Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
-            None => Bound::Module,
-        })
-    }
-
     /// Starts a stream apps can play.
     fn show(
         &self,
@@ -393,7 +413,8 @@ impl Inner {
         let engine = self.engine()?;
         let id = session_id();
         let bound = vec![Self::bound(c)?];
-        let owned = Owned { module: c.module.clone(), bound, lists: None, kind: Kind::Live, channel, title };
+        let owned =
+            Owned { module: c.module.clone(), bound, lists: None, feed: None, kind: Kind::Live, channel, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -494,7 +515,8 @@ impl Inner {
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
         let title = Title::default();
-        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None, title };
+        let owned =
+            Owned { module: c.module.clone(), bound: Vec::new(), lists: None, feed: None, kind, channel: None, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");
@@ -530,18 +552,45 @@ impl Inner {
             ..Limits::default()
         };
         let gone = || none(&format!("the session {id}"));
-        {
+        let film = {
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
             let o = all.get_mut(id).filter(|o| o.module == c.module).ok_or_else(gone)?;
-            if !matches!(o.kind, Kind::Live) {
-                return Err(later("other limits for a stream that isn't live"));
+            let film = match o.kind {
+                Kind::Film => true,
+                Kind::Live => false,
+                Kind::Still { .. } | Kind::Recording { .. } => {
+                    return Err(mismatch("a recording or a still has no picture size or bitrate to change"));
+                }
+            };
+            if film {
+                self.change_film(id, b)?;
             }
             let who = Self::bound(c)?;
             if matches!(who, Bound::Person { session: Some(_), .. }) && !o.bound.contains(&who) {
                 o.bound.push(who);
             }
+            film
+        };
+        if film || self.engine()?.change(id, limits) { Ok(()) } else { Err(gone()) }
+    }
+
+    /// New limits for a film's stream: it is made anew from here on, under the same addresses.
+    fn change_film(&self, id: &str, b: &TranscodeLimits) -> Result<(), Problem> {
+        let sessions = &self.transcoding()?.sessions;
+        let gone = || none(&format!("the session {id}"));
+        let mut spec = sessions.get(id).ok_or_else(gone)?.spec().clone();
+        if spec.no_video {
+            return Err(mismatch("a stream of sound has no picture size or bitrate to change"));
         }
-        if self.engine()?.change(id, limits) { Ok(()) } else { Err(gone()) }
+        if let Some(h) = b.max_height {
+            spec.max_height = u32::try_from(h).ok().filter(|h| *h < 4320);
+        }
+        if let Some(kbps) = b.max_kbps {
+            spec.video_bitrate = Some(format!("{kbps}k"));
+            spec.quality.capped = true;
+        }
+        sessions.cap_for_machine(&mut spec);
+        sessions.replace(spec).map_err(|_| gone())
     }
 
     /// Forgets the streams that have been watched to their end.
@@ -1012,7 +1061,7 @@ mod tests {
             (TranscodeRequest { length: Some(f64::INFINITY), ..own("a.mkv") }, "WM3002"),
             (TranscodeRequest { live: Some(Default::default()), ..own("a.mkv") }, "WM3002"),
             (TranscodeRequest { profile: TranscodeRequestProfile::AudioFile, ..own("a.mkv") }, "WM3002"),
-            (TranscodeRequest { media: Some(Default::default()), ..of(Value::Null) }, "WM3001"),
+            (TranscodeRequest { media: Some(Default::default()), title: Some(1), ..of(Value::Null) }, "WM3002"),
             (of(json!("../a.mkv")), "WM4010"),
             (of(json!(1.5)), "WM3002"),
             (of(json!([1])), "WM3002"),

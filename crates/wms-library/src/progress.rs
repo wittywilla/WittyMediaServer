@@ -12,7 +12,7 @@ use crate::{Error, Library, items, items::ItemKind};
 pub const WATCHED_SHARE: f64 = 0.92;
 
 /// The most that playing on between two saves counts as time watched: devices save every 10 seconds.
-const MOST_BETWEEN_MS: i64 = 120_000;
+pub(crate) const MOST_BETWEEN_MS: i64 = 120_000;
 
 /// A start less than this far in begins from the start instead (LIB2-017).
 pub const RESUME_FLOOR_MS: i64 = 60_000;
@@ -95,6 +95,13 @@ fn write(
         }
         return Ok(Progress { position_ms: 0, watched, play_count: 0, updated_at: now });
     }
+    // A mark made by hand holds for each of a disc's titles too.
+    if let Some(mark) = input.watched {
+        tx.execute(
+            "UPDATE disc_titles SET seen = ?3, position_ms = 0 WHERE account_id = ?1 AND item_id = ?2",
+            params![viewer.account.id, item.id, mark],
+        )?;
+    }
     let before = read(tx, viewer.account.id, item.id)?;
     let position = input.position_ms.max(0).min(item.runtime_ms.unwrap_or(i64::MAX));
     let watched = input.watched.unwrap_or_else(|| counts_as_watched(position, item.runtime_ms));
@@ -127,6 +134,27 @@ fn write(
         core.note_watched(tx, viewer, Watching { item: item.id, title: &item.title, show: show.as_deref(), ms })?;
     }
     Ok(Progress { position_ms: position, watched, play_count, updated_at: now })
+}
+
+/// Marks a disc watched because each of its titles is. Their own places and marks are left as they are.
+pub(crate) fn set_watched_from_titles(
+    tx: &Connection,
+    account: i64,
+    item: i64,
+    runtime_ms: Option<i64>,
+    now: i64,
+) -> Result<(), Error> {
+    if read(tx, account, item)?.is_some_and(|p| p.watched) {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO progress (account_id, item_id, position_ms, runtime_ms, watched, play_count, updated_at)
+         VALUES (?1, ?2, 0, ?3, 1, 1, ?4)
+         ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = 0, watched = 1,
+           play_count = play_count + 1, updated_at = excluded.updated_at",
+        params![account, item, runtime_ms, now],
+    )?;
+    Ok(())
 }
 
 impl Library {

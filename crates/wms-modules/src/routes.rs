@@ -64,6 +64,16 @@ impl Inner {
         (under && !climbs(path)).then_some(c.person)
     }
 
+    /// Whoever a call acts for, as the server tells of them now, to go on to another module or another process: what the
+    /// calling module was told leaves out the other modules' switches, and may be from before a change. When the server
+    /// can't tell, neither is the other one asked.
+    pub(crate) async fn person_now(&self, c: &Call) -> Result<Option<Person>, Problem> {
+        match &c.person {
+            Some(p) => Ok(Some(self.server().await?.person(account(&p.id)?).await?)),
+            None => Ok(None),
+        }
+    }
+
     /// The person a call is made for: the one it acts for, or, when it acts for nobody, anyone with an account.
     pub(crate) async fn acting_for(&self, c: &Call, person: &str) -> Result<Person, Problem> {
         match &c.person {
@@ -107,9 +117,10 @@ impl Inner {
         };
         let w = Wanted { view: String::new(), operation: op.id.clone(), path: target.path, query: target.query };
         Sockets::address(op, &w)?;
+        let person = self.person_now(c).await?;
         let slot = m.sockets.slot()?;
         let lease = m.processes.get(name).ok_or_else(|| gone(name))?.acquire().await?;
-        let mut asked = crate::asked(self, &c.module, &m, c.person.clone(), c.session, name, ROUTE_TIME);
+        let mut asked = crate::asked(self, &c.module, &m, person, c.session, name, ROUTE_TIME);
         // It lasts for as long as the module keeps it open.
         asked.context.deadline = None;
         let opened = open(lease, slot, &asked, op, &w, m.sockets.limits()).await?;

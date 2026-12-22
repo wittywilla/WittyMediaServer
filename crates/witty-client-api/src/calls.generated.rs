@@ -211,6 +211,20 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["accounts", account_id, "limits"])?, Some(body)).await
     }
 
+    /// The parental switches the installed modules bring, as they are for an account you look after.
+    pub async fn get_module_switches(&self, account_id: &str) -> Result<ModuleSwitches, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "module-switches"])?, None::<&()>).await
+    }
+
+    /// Turn modules' parental switches off or on for an account you look after.
+    pub async fn set_module_switches(
+        &self,
+        account_id: &str,
+        body: &ModuleSwitchesChange,
+    ) -> Result<ModuleSwitches, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "module-switches"])?, Some(body)).await
+    }
+
     /// An account's screen time today, as its time rules count it. Anyone may see their own.
     pub async fn get_screen_time(&self, account_id: &str) -> Result<ScreenTime, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "screen-time"])?, None::<&()>).await
@@ -1007,6 +1021,16 @@ impl<T: Transport> Client<T> {
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
+    }
+
+    /// Where this account got to in each title of a disc that holds several episodes.
+    pub async fn get_disc_titles(&self, item_id: &str) -> Result<DiscTitles, Error> {
+        self.send(Method::GET, path(&["items", item_id, "disc-titles"])?, None::<&()>).await
+    }
+
+    /// Keep where this account got to in one title of a disc. Send it as saveProgress is sent.
+    pub async fn save_disc_title(&self, item_id: &str, title: &str, body: &DiscTitleInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "disc-titles", title])?, Some(body)).await
     }
 
     /// The sound of a song, as the file holds it, for a player that asks for pieces.

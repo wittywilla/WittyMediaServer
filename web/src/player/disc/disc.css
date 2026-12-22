@@ -296,3 +296,28 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 [dir="rtl"] .dp-settings .switch.on i { transform: translateX(-20px); }
 @media (prefers-reduced-motion: reduce) { .dp-settings .switch, .dp-settings .switch i { transition: none; } }
 @media (pointer: coarse) { .dp-settings .seg button { min-block-size: 44px; } .dp-settings .ibtn { inline-size: 44px; block-size: 44px; } }
+
+/* A double tap's skip, said over the side it was on. */
+.dp-skip { position: absolute; z-index: 7; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--dp-c7); color: var(--on); font-weight: 600; pointer-events: none; }
+.dp-skip-left { inset-inline-start: 12%; }
+.dp-skip-right { inset-inline-end: 12%; }
+.dp { touch-action: manipulation; }
+.dp-msg .box h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
+.dp-msg .box p { margin: 0 0 var(--sp-3); color: var(--fg-2); }
+
+@media (prefers-reduced-motion: reduce) { .dp-top, .dp-bottom, .dp-remote-bar, .dp-mini-bar, .dp-sub-layer { transition: none; } }
+
+/* More contrast asked for: solid bars in place of fades, and no dimmed words. */
+@media (prefers-contrast: more) {
+  .dp, .dp-remote { --fg-2: var(--fg); --fg-3: var(--fg); --line: var(--on); --line-strong: var(--on); }
+  .dp-top, .dp-bottom, .dp-mini-bar, .dp-msg { background: var(--dp-c1); }
+}
+/* The system's own colours: every button keeps an edge, and what is chosen is marked. */
+@media (forced-colors: active) {
+  .dp-ibtn, .dp-remote .rk, .dp-remote-bar .rb, .dp-bigplay button { border: 1px solid ButtonText; }
+  .dp-seek::before, .dp-seek-pos, .dp-seek-buf, .dp-mark { forced-color-adjust: none; }
+  .dp-seek::before { background: GrayText; }
+  .dp-seek-pos { background: Highlight; }
+  .dp-ibtn.on, .dp-tile.active, .dp-layer .hit.fallback.selected, .dp-layer .hit:focus-visible { outline: 3px solid Highlight; }
+  .dp-top, .dp-bottom, .dp-mini-bar { background: Canvas; }
+}

@@ -646,6 +646,42 @@ export interface Limits {
   keptOnDevice?: boolean
 }
 
+export interface ModuleSwitches {
+  /** The installed modules that have switches, on or off. */
+  modules: ModuleSwitchGroup[]
+  /** Switches that are off and that no installed module has. They stay off, for when it is installed again. */
+  gone: string[]
+}
+
+export interface ModuleSwitchGroup {
+  /** The module's id. */
+  module: string
+  name: string
+  /** Whether the module is on for this server. */
+  enabled: boolean
+  switches: ModuleSwitch[]
+}
+
+export interface ModuleSwitch {
+  /** The module's id, a dot and the switch's own id, such as example.live. */
+  id: string
+  /** What it is called, in the module's words. Plain text. */
+  label: string
+  /** Whether it is turned off for this account. */
+  off: boolean
+  /** Nobody who looks after this account has decided on it yet. It is on until they do. */
+  new: boolean
+}
+
+export interface ModuleSwitchesChange {
+  switches: ModuleSwitchChoice[]
+}
+
+export interface ModuleSwitchChoice {
+  id: string
+  off: boolean
+}
+
 /** Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own. */
 export interface KindAges {
   film?: AgeLimit
@@ -2657,6 +2693,31 @@ export interface ProgressInput {
   positionMs: number
   /** Set it to mark the title by hand. */
   watched?: boolean
+}
+
+export interface DiscTitle {
+  /** Its number on the disc. */
+  title: number
+  /** Its place among the episodes, from 1. */
+  episode: number
+  positionMs: number
+  runtimeMs?: number
+  watched: boolean
+}
+
+export interface DiscTitles {
+  /** The disc's own page in the app; add ttn= (and t=, seconds) to play one title. */
+  route?: string
+  titles: DiscTitle[]
+}
+
+export interface DiscTitleInput {
+  positionMs: number
+  runtimeMs: number
+  /** Set it to mark the title by hand. */
+  watched?: boolean
+  /** The disc's episode-length titles, in viewing order. */
+  episodes: number[]
 }
 
 export interface Item {
@@ -8648,6 +8709,12 @@ export const LIMITS = {
     blockedTags: { maxItems: 200 },
     off: { maxItems: 20 },
   },
+  ModuleSwitchesChange: {
+    switches: { minItems: 1, maxItems: 500 },
+  },
+  ModuleSwitchChoice: {
+    id: { minLength: 1, maxLength: 129 },
+  },
   LimitTitles: {
     itemIds: { maxItems: 5000 },
     showIds: { maxItems: 5000 },
@@ -8822,6 +8889,14 @@ export const LIMITS = {
   },
   ProgressInput: {
     positionMs: { minimum: 0 },
+  },
+  DiscTitle: {
+    positionMs: { minimum: 0 },
+  },
+  DiscTitleInput: {
+    positionMs: { minimum: 0, maximum: 172800000 },
+    runtimeMs: { minimum: 1, maximum: 172800000 },
+    episodes: { minItems: 1, maxItems: 99 },
   },
   Item: {
     reaction: { minimum: -1, maximum: 1 },
@@ -10740,6 +10815,12 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
 
+/** The parental switches the installed modules bring, as they are for an account you look after. */
+export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)
+
+/** Turn modules' parental switches off or on for an account you look after. */
+export const setModuleSwitches = (http: Http, accountId: string, body: ModuleSwitchesChange, options?: Options): Promise<ModuleSwitches> => http.json('PUT', `/accounts/${segment(accountId)}/module-switches`, body, options)
+
 /** An account's screen time today, as its time rules count it. Anyone may see their own. */
 export const getScreenTime = (http: Http, accountId: string, options?: Options): Promise<ScreenTime> => http.json('GET', `/accounts/${segment(accountId)}/screen-time`, undefined, options)
 
@@ -11278,6 +11359,12 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Where this account got to in each title of a disc that holds several episodes. */
+export const getDiscTitles = (http: Http, itemId: string, options?: Options): Promise<DiscTitles> => http.json('GET', `/items/${segment(itemId)}/disc-titles`, undefined, options)
+
+/** Keep where this account got to in one title of a disc. Send it as saveProgress is sent. */
+export const saveDiscTitle = (http: Http, itemId: string, title: string, body: DiscTitleInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/disc-titles/${segment(title)}`, body, options)
 
 /**
  * The sound of a song, as the file holds it, for a player that asks for pieces.

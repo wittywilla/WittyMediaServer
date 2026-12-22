@@ -2208,6 +2208,117 @@ impl Validate for Limits {
     }
 }
 
+/// `ModuleSwitches`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitches {
+    /// The installed modules that have switches, on or off.
+    pub modules: Vec<ModuleSwitchGroup>,
+    /// Switches that are off and that no installed module has. They stay off, for when it is installed again.
+    pub gone: Vec<String>,
+}
+
+impl Validate for ModuleSwitches {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchGroup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitchGroup {
+    /// The module's id.
+    pub module: String,
+    /// `name`
+    pub name: String,
+    /// Whether the module is on for this server.
+    pub enabled: bool,
+    /// `switches`
+    pub switches: Vec<ModuleSwitch>,
+}
+
+impl Validate for ModuleSwitchGroup {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.switches;
+        {
+            let at = &format!("{at}/switches");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitch {
+    /// The module's id, a dot and the switch's own id, such as example.live.
+    pub id: String,
+    /// What it is called, in the module's words. Plain text.
+    pub label: String,
+    /// Whether it is turned off for this account.
+    pub off: bool,
+    /// Nobody who looks after this account has decided on it yet. It is on until they do.
+    pub new: bool,
+}
+
+impl Validate for ModuleSwitch {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchesChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleSwitchesChange {
+    /// `switches`
+    pub switches: Vec<ModuleSwitchChoice>,
+}
+
+impl Validate for ModuleSwitchesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.switches;
+        check::count(v.len(), Some(1), Some(500), &format!("{at}/switches"))?;
+        {
+            let at = &format!("{at}/switches");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleSwitchChoice {
+    /// `id`
+    pub id: String,
+    /// `off`
+    pub off: bool,
+}
+
+impl Validate for ModuleSwitchChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(129), &format!("{at}/id"))?;
+
+        Ok(())
+    }
+}
+
 /// Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -9376,6 +9487,95 @@ impl Validate for ProgressInput {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.position_ms;
         check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitle {
+    /// Its number on the disc.
+    pub title: i32,
+    /// Its place among the episodes, from 1.
+    pub episode: i32,
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `watched`
+    pub watched: bool,
+}
+
+impl Validate for DiscTitle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscTitles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitles {
+    /// The disc's own page in the app; add ttn= (and t=, seconds) to play one title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+    /// `titles`
+    pub titles: Vec<DiscTitle>,
+}
+
+impl Validate for DiscTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.titles;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiscTitleInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscTitleInput {
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    pub runtime_ms: i64,
+    /// Set it to mark the title by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+    /// The disc's episode-length titles, in viewing order.
+    pub episodes: Vec<i32>,
+}
+
+impl Validate for DiscTitleInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), Some(172800000), &format!("{at}/positionMs"))?;
+
+        let v = &self.runtime_ms;
+        check::range(*v, Some(1), Some(172800000), &format!("{at}/runtimeMs"))?;
+
+        let v = &self.episodes;
+        check::count(v.len(), Some(1), Some(99), &format!("{at}/episodes"))?;
+        {
+            let at = &format!("{at}/episodes");
+            for (i, v) in v.iter().enumerate() {
+                check::range(i64::from(*v), Some(0), Some(99999), &format!("{at}/{i}"))?;
+            }
+        }
 
         Ok(())
     }

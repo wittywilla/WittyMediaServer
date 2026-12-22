@@ -27,6 +27,7 @@ use witty_api::{
         EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
         Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, Slate,
         SlateNext, StorePut, StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
+        TranscodeRequestProfile,
     },
     module::{Event, JobRun, Person},
 };
@@ -94,15 +95,29 @@ async fn child() {
 /// A tuner module's stream of a channel: `<channel>.ts` of its data folder, after which it says nothing more. One it has
 /// no file of is encrypted.
 async fn tune(axum::extract::Path(channel): axum::extract::Path<String>) -> axum::response::Response {
-    let file = Path::new(&std::env::var(witty_api::wire::env::DATA).unwrap()).join(format!("{channel}.ts"));
+    let data = std::env::var(witty_api::wire::env::DATA).unwrap();
+    let file = Path::new(&data).join(format!("{channel}.ts"));
+    // Written when the answer is let go of: the tuner is free again.
+    let held = Released(Path::new(&data).join(format!("{channel}.released")));
     let Ok(bytes) = std::fs::read(file) else {
         return axum::response::IntoResponse::into_response(axum::http::StatusCode::FORBIDDEN);
     };
     let rest = futures_util::StreamExt::chain(
         futures_util::stream::iter([Ok::<_, std::io::Error>(axum::body::Bytes::from(bytes))]),
-        futures_util::stream::pending(),
+        futures_util::StreamExt::map(futures_util::stream::pending(), move |nothing| {
+            let _ = &held;
+            nothing
+        }),
     );
     axum::response::Response::new(Body::from_stream(rest))
+}
+
+struct Released(std::path::PathBuf);
+
+impl Drop for Released {
+    fn drop(&mut self) {
+        let _ = std::fs::write(&self.0, b"released");
+    }
 }
 
 /// Takes roms, never answers about one, stops on another, and has a problem with a third.
@@ -942,6 +957,84 @@ async fn a_live_stream_is_refused_at_the_start_when_screen_time_is_up() {
     tv.end_transcode(&made).await.unwrap();
     *house.no_play.lock().unwrap() = None;
     assert!(ada.transcode(&tuned("/tune/7")).await.is_ok());
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let person = Person { id: "1".into(), name: "Ada".into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person, 7).unwrap();
+    let film = |more: TranscodeRequest| TranscodeRequest { item: Some("film-1".into()), ..more };
+
+    // A still is a picture of its own, for whoever asked, and no session.
+    let ask = film(TranscodeRequest { still: Some(true), start: Some(2.0), ..Default::default() });
+    let still = ada.transcode(&ask).await.unwrap();
+    assert!(still.session.is_none() && still.url.ends_with("/still.jpg"), "{}", still.url);
+    let id = still.url.rsplit('/').nth(1).unwrap();
+    let who = Watcher::Session { account: 1, session: 7 };
+    let Served::File(picture) = m.transcode_file(id, "still.jpg", who).await.unwrap() else { panic!("no picture") };
+    assert_eq!(std::fs::read(picture).unwrap()[..2], [0xff, 0xd8]);
+    let other = Watcher::Session { account: 2, session: 8 };
+    assert!(m.transcode_file(id, "still.jpg", other).await.is_err());
+
+    // A disc stretch the module described plays with a live window too.
+    let size = std::fs::metadata(dir.path().join("media/film.mkv")).unwrap().len();
+    let media = serde_json::from_value(json!({"container": "mpeg", "files": ["film.mkv"],
+        "extents": [[0, 0, size]], "durationSec": 6.0}))
+    .unwrap();
+    let ask = TranscodeRequest {
+        media: Some(media),
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(code(ada.transcode(&ask).await), "WM3002", "media goes with item");
+    let id = ada.transcode(&film(ask)).await.unwrap().session.unwrap();
+    listed(&m, &id, who, "r0-0.m4s").await;
+    ada.end_transcode(&id).await.unwrap();
+
+    // A film's limits change while it plays: the same session, and the next pieces are made to them.
+    let id = ada.transcode(&film(Default::default())).await.unwrap().session.unwrap();
+    let limits = TranscodeLimits { max_height: Some(144), max_kbps: Some(500) };
+    tv.change_transcode(&id, &limits).await.unwrap();
+    let spec = m.transcode_spec(&id).unwrap();
+    assert_eq!((spec.max_height, spec.video_bitrate.as_deref()), (Some(144), Some("500k")));
+    assert!(m.transcode_file(&id, "seg0.m4s", who).await.is_ok());
+    let sound = TranscodeRequest { profile: TranscodeRequestProfile::AudioHls, ..Default::default() };
+    let sound = ada.transcode(&film(sound)).await.unwrap().session.unwrap();
+    assert_eq!(code(tv.change_transcode(&sound, &limits).await), "WM3002");
+    assert_eq!(code(tv.change_transcode("nope", &limits).await), "WM4001");
+    m.stop().await;
+}
+
+/// A module's read is let go of when its stream stops, watched or recorded: the tuner behind it is free again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_read_is_released_when_its_stream_stops() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let released = dir.path().join("module-data/tuner/7.released");
+    let to = TranscodeOutput {
+        format: TranscodeOutputFormat::Mpegts,
+        to: Some("data:recordings/news.ts".into()),
+        ..Default::default()
+    };
+    for ask in [tuned("/tune/7"), TranscodeRequest { output: Some(to), ..tuned("/tune/7") }] {
+        let _ = std::fs::remove_file(&released);
+        let id = tv.transcode(&ask).await.unwrap().session.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(!released.exists(), "held while the stream runs");
+        tv.end_transcode(&id).await.unwrap();
+        until("the read being let go of", || async { released.exists().then_some(()) }).await;
+    }
     m.stop().await;
 }
 

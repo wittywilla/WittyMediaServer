@@ -186,6 +186,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("profile_watched", HISTORY),
     ("profile_refused", HISTORY),
     ("stream_limits", USERS),
+    ("module_switches_seen", USERS),
     // The libraries' titles and what is known about them.
     ("library_options", LIBRARY),
     ("items", LIBRARY),

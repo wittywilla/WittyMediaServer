@@ -324,7 +324,8 @@ async fn start(
         .backup(backups)
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
-        .allow_network_paths(config.allow_network_paths);
+        .allow_network_paths(config.allow_network_paths)
+        .web_folder(config.dev.then(|| "web/dist-app".into()));
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());

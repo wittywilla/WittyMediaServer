@@ -78,6 +78,7 @@ pub struct App {
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
     allow_network_paths: bool,
+    web_folder: Option<std::sync::Arc<std::path::PathBuf>>,
 }
 
 /// The data folder's place, and whether someone chose it since the server started.
@@ -149,6 +150,7 @@ impl App {
             uploads: uploads::Uploads::default(),
             place: None,
             allow_network_paths: false,
+            web_folder: None,
         }
     }
 
@@ -192,6 +194,12 @@ impl App {
     /// Lets administrators on other devices name network shares and device paths, as the config file can say.
     pub fn allow_network_paths(self, on: bool) -> App {
         App { allow_network_paths: on, ..self }
+    }
+
+    /// Serves the web app from a folder instead of the copy inside the program, for working on it.
+    #[must_use]
+    pub fn web_folder(self, folder: Option<std::path::PathBuf>) -> App {
+        App { web_folder: folder.map(std::sync::Arc::new), ..self }
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -240,7 +248,7 @@ impl App {
         let (upload, sent, stream) = (self.clone(), self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
-        let reaching = self.clone();
+        let (reaching, web_folder) = (self.clone(), self.web_folder.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
@@ -259,7 +267,15 @@ impl App {
             });
         let router = Router::new()
             .nest(BASE_PATH, api)
-            .fallback(pages::answer)
+            .fallback(move |request: Request| {
+                let folder = web_folder.clone();
+                async move {
+                    match folder {
+                        Some(folder) => pages::answer_from(folder, request).await,
+                        None => pages::answer(request).await,
+                    }
+                }
+            })
             // Inside the answer headers, so a refusal gets them too. The last one here runs first.
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))

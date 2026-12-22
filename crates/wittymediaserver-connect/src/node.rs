@@ -1024,3 +1024,29 @@ fn seen_port(observed: &Multiaddr, local: bool) -> Option<(bool, u16)> {
     }
     port.map(|p| (udp, p))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How a peer is reached is read off the far end's address, and the best of its connections is the one told.
+    #[test]
+    fn the_best_connection_says_how_a_peer_is_reached() {
+        let (peer, relay) = (PeerId::random(), PeerId::random());
+        let mut now = StatusInner::default();
+        assert_eq!(path_in(&now, &peer), None);
+        let relayed = format!("/ip4/9.9.9.11/tcp/4001/p2p/{relay}/p2p-circuit");
+        let steps = [
+            (relayed.as_str(), "relayed", Some(relay)),
+            ("/ip4/9.9.9.9/udp/4001/quic-v1", "direct", None),
+            ("/ip4/192.168.1.20/tcp/4001", "local", None),
+            ("/ip4/9.9.9.10/tcp/4001", "local", None),
+        ];
+        for (n, (addr, path, through)) in steps.into_iter().enumerate() {
+            let id = libp2p::swarm::ConnectionId::new_unchecked(n);
+            now.conns.insert(id, (peer, addr.parse().expect("an address")));
+            assert_eq!(path_in(&now, &peer), Some((path, through)), "{addr}");
+        }
+        assert_eq!(path_in(&now, &relay), None, "a relay carrying a peer isn't connected itself");
+    }
+}

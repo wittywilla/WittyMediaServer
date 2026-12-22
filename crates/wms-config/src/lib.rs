@@ -122,7 +122,7 @@ pub struct Options {
     /// Let custom game cores be turned on in Settings.
     #[arg(long, env = "WITTY_GAMING_CUSTOM_CORES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub gaming_custom_cores: Option<bool>,
-    /// Serve the web app from web/dist on disk, instead of the copy inside the program.
+    /// Serve the web app from web/dist-app on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
     /// Shut down when standard input closes: how the tray app controls the server.

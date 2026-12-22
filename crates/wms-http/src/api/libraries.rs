@@ -38,6 +38,17 @@ impl App {
         new.try_for_each(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}")))
     }
 
+    /// Refuses a kind of library that only a module can scan while no installed module does. One that is turned off
+    /// counts: a scan says to turn it on.
+    async fn scannable(&self, kind: core::LibraryKind) -> Result<(), Problem> {
+        let Some(modules) = self.modules.as_ref().filter(|_| !lib::own_scan(kind.word())) else { return Ok(()) };
+        if modules.scanned_by(kind.word()).await.map_err(|e| Problem::internal(&e))?.is_some() {
+            return Ok(());
+        }
+        Err(Problem::new(StatusCode::CONFLICT, "no_module", "A module is needed for this kind of library")
+            .detail("Install a module that knows these files first, then add the library."))
+    }
+
     async fn with_titles(&self, viewer: &core::Viewer, l: core::Library) -> Result<Library, Problem> {
         let counts = self.library.title_counts(viewer).await.map_err(library_problem)?;
         let titles = counts.get(&l.id).copied().unwrap_or(0);
@@ -59,6 +70,7 @@ impl LibrariesApi for App {
 
     async fn create_library(&self, caller: Caller, body: LibraryInput) -> Outcome<Library> {
         self.new_folders(&caller, &body.folders, &[])?;
+        self.scannable(kind(body.kind)?).await?;
         let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
         self.scan_after_change(made.id).await;
         Ok(library(made, 0).into())
@@ -66,6 +78,7 @@ impl LibrariesApi for App {
 
     async fn add_library_folders(&self, caller: Caller, body: LibraryFoldersInput) -> Outcome<Library> {
         self.new_folders(&caller, &body.folders, &[])?;
+        self.scannable(kind(body.kind)?).await?;
         let add = core::FoldersDraft {
             kind: kind(body.kind)?,
             folders: body.folders,
@@ -94,8 +107,9 @@ impl LibrariesApi for App {
     }
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {
-        self.core.delete_library(number(&library_id)?).await.map_err(problem)?;
-        self.library_gone();
+        let id = number(&library_id)?;
+        self.core.delete_library(id).await.map_err(problem)?;
+        self.library_gone(id);
         Ok(().into())
     }
 

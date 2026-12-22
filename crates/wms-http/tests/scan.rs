@@ -1058,6 +1058,21 @@ async fn an_administrator_pauses_resumes_and_cancels_a_scan() {
     drop(held);
     assert_eq!(titles(&owner, &library).await, 3);
     assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
+
+    // Taking the library off the server ends its scan, paused or not.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    owner.delete_library(&library).await.unwrap();
+    let id = library.parse().unwrap();
+    for _ in 0..200 {
+        if !server.app.scanner().running(id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!server.app.scanner().running(id));
+    drop(held);
+    assert!(films_folder.join("Glass Orchard (2018).mkv").is_file(), "the files stay");
 }
 
 /// Waits until the search for suggested matches has ended.

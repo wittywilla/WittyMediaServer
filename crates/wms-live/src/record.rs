@@ -191,7 +191,7 @@ async fn playlist(tools: &Tools, address: &str, (home, dash): (bool, bool), out:
 }
 
 async fn playlist_once(tools: &Tools, address: &str, (home, dash): (bool, bool), out: &mut Out) -> End {
-    let Ok((_gate, input, refused)) = gated(address, home, dash).await else { return End::Unreachable };
+    let Ok((_gate, input, refused, _)) = gated(address, home, dash).await else { return End::Unreachable };
     let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     args.extend(input.iter().map(Into::into));
     args.extend(wms_media::proc::args(["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", "pipe:1"]));

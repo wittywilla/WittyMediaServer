@@ -16,7 +16,7 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, failed, fixed, inside, later,
+        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Shown, Title, WORK, busy, failed, fixed, inside, later,
         mismatch, none, relative, session_id,
     },
 };
@@ -138,6 +138,14 @@ impl Inner {
         if !recording && let Some(person) = &c.person {
             self.server().await?.time_left(account(&person.id)?).await?;
         }
+        // What is certain to be converted is refused at once when there is no room; the rest once it turns out to need it.
+        let pieces = b.stream.is_none() && b.feature.is_none() && b.route.is_none();
+        let place = if !recording && !sound && (convert || pieces) {
+            let place = self.transcoding()?.sessions.slot(wms_play::hls::Load::default()).ok_or_else(busy)?;
+            Some(Box::new(place) as wms_live::Slot)
+        } else {
+            None
+        };
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let title = Arc::new(Mutex::new(self.title_of(c, b.item.as_deref()).await));
         let shown = Shown::default();
@@ -149,7 +157,7 @@ impl Inner {
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
                 let made =
-                    self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown), asked)?;
+                    self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown), asked, place)?;
                 if let (Some(broke), Some(id), Some(me)) = (broke, &made.session, self.me.upgrade()) {
                     me.watch_broken(id.clone(), broke);
                 }
@@ -465,6 +473,7 @@ impl Inner {
         channel: Option<ChannelKind>,
         (title, shown): (Title, Shown),
         asked: bool,
+        place: Option<wms_live::Slot>,
     ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
@@ -493,7 +502,7 @@ impl Inner {
                 inner.tell_ended(&module, &ended, why);
             }
         });
-        if !engine.start(Start { id: id.clone(), origin, window, shape, low_power: low, on_end }) {
+        if !engine.start(Start { id: id.clone(), origin, window, shape, low_power: low, place, on_end }) {
             self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
             return Err(Problem::new(
                 503,

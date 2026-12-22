@@ -324,7 +324,8 @@ impl Engine {
     pub(crate) fn start(p: Playback) -> Engine {
         let selector = HardwareSelector::from_tools(&p.tools);
         let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
-        config.max_transcodes = p.max_transcodes.max(1);
+        // 0 is filled in by what the machine can carry.
+        config.max_transcodes = p.max_transcodes;
         config.readrate_burst = p.readrate_burst;
         let machine = p.machine.unwrap_or_else(wms_media::hw::Machine::current);
         wms_play::hw::configure(&mut config, &selector, &machine);

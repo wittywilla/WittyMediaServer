@@ -1142,6 +1142,28 @@ async fn a_modules_read_is_released_when_its_stream_stops() {
     m.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_warm_stream_starts_at_once() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, tv) = live(dir.path(), &tools).await;
+    let film = |more: TranscodeRequest| TranscodeRequest { item: Some("film-1".into()), ..more };
+    let warm = tv.transcode(&film(TranscodeRequest { warm: Some(true), ..Default::default() })).await.unwrap();
+    let id = warm.session.unwrap();
+    // Nothing is asked of the stream: the segment is there all the same.
+    fn made(under: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(under) else { return false };
+        entries.flatten().any(|e| e.file_name() == "seg0.m4s" || made(&e.path()))
+    }
+    assert!(m.transcode_spec(&id).is_some());
+    let root = dir.path().to_owned();
+    until("the first segment, unasked", || async { made(&root).then_some(()) }).await;
+    m.stop().await;
+}
+
 /// The playlist of a live stream, once it holds `text`.
 async fn listed(m: &Modules, id: &str, who: Watcher, text: &str) -> String {
     until(text, || async {
@@ -1300,7 +1322,7 @@ async fn a_route_that_is_off_for_someone_plays_nothing_for_them() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tuners_channel_is_shared_changed_and_ended() {
+async fn a_tuners_channel_is_handed_on_changed_and_ended() {
     let Some(tools) = tools().await else {
         eprintln!("skipped: no FFmpeg here");
         return;

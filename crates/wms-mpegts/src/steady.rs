@@ -87,6 +87,8 @@ struct State {
     cc: [u8; 2],
     /// The continuity counter of each PID going out.
     ccs: Vec<(u16, CcState)>,
+    /// The type of the picture the tables on the air name now.
+    aired: Option<u8>,
     /// The programme's picture PID and type.
     vt: Option<u16>,
     vtype: u8,
@@ -135,6 +137,7 @@ impl Steady {
                 pat_is_programme: false,
                 cc: [0; 2],
                 ccs: Vec::new(),
+                aired: None,
                 vt: None,
                 vtype: 0,
                 off: 0,
@@ -144,6 +147,13 @@ impl Steady {
                 sp: None,
             },
         }
+    }
+
+    /// The stream type of the picture the programme's tables name now, once they have: when it changes, whatever
+    /// reads the stream has to start over.
+    #[must_use]
+    pub const fn picture_type(&self) -> Option<u8> {
+        self.st.aired
     }
 
     /// Wraps `r` so a programme's streams keep their PIDs through a break.
@@ -261,6 +271,9 @@ impl State {
             }
         } else if sec[0] == 0x02 && (Some(pid) == self.pmt_pid || Some(pid) == self.now) {
             let list = pmt_streams(sec, end);
+            if let Some(s) = list.iter().find(|s| video_type(s.typ)) {
+                self.aired = Some(s.typ);
+            }
             if self.pmt.is_none() {
                 if Some(pid) == self.pmt_pid {
                     self.keep(sec, list);

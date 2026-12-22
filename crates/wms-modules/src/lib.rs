@@ -124,7 +124,7 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
 pub use guard::Want;
-pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
@@ -177,7 +177,7 @@ const ROUTE_TIME: Duration = Duration::from_secs(30);
 const MOST_LIVE: usize = 16;
 
 /// How long a live stream goes on once nobody asks for it: longer than a player in the background waits between looks.
-const LIVE_IDLE: Duration = Duration::from_secs(90);
+const LIVE_IDLE: Duration = Duration::from_secs(60);
 
 /// The one module that may run the owner's own programs, and the variable that tells it so.
 const TUNER: &str = "wittytuner";
@@ -1543,6 +1543,10 @@ impl Modules {
             },
             most: MOST_LIVE,
             idle: LIVE_IDLE,
+            room: {
+                let sessions = t.sessions.clone();
+                Arc::new(move |load| sessions.slot(load).map(|s| Box::new(s) as wms_live::Slot))
+            },
         };
         let _ = self.0.live.set(wms_live::Engine::new(live));
         self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))

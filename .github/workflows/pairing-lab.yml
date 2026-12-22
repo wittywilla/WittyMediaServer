@@ -37,7 +37,7 @@ on:
         description: 'fast, full, or a filter such as "net=symmetric-relay way=link"'
         default: full
       relay_ref:
-        description: 'WittyRelay tag or branch (empty means rust-0.10)'
+        description: 'WittyRelay tag or branch (empty means testing)'
       server_ref:
         description: 'Test this WittyMediaServer ref instead (one with the Rust server)'
 
@@ -102,7 +102,7 @@ jobs:
         with:
           persist-credentials: false
           repository: wittywilla/WittyRelay
-          ref: ${{ inputs.relay_ref || 'rust-0.10' }}
+          ref: ${{ inputs.relay_ref || 'testing' }}
           path: relay
       - uses: ./lab/.github/actions/rust-setup
         with:

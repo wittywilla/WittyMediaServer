@@ -479,7 +479,14 @@ impl ServerSources {
         }
         let mut categories = row("categories", "Categories", "Rename, hide, fold together and order them.", "filter");
         categories.route = format!("/manage/categories/{id}");
-        rows.extend([changes, full, categories]);
+        let mut artwork = row(
+            "artwork",
+            "Check local artwork again",
+            "Chooses posters and backgrounds from the files beside each title again.",
+            "folder",
+        );
+        artwork.action = Some(ws::Action::command("library.checkArtwork", id.to_string()));
+        rows.extend([changes, full, artwork, categories]);
         Ok((rows, busy))
     }
 

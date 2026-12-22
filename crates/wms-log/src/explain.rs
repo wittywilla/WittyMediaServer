@@ -61,7 +61,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "p2p-unreachable",
             "Devices away from home can't reach this server over a private connection",
             "Computers outside your network couldn't connect directly, and no relay is carrying the connection.",
-            "Turn on Relays in Settings, Remote Access, Private connections, or let your router map a port (UPnP or NAT-PMP). Repair's Features checks say which layer is stuck.",
+            "Turn on Relays in Settings, Remote Access, Private connections, or let your router map a port (UPnP). Repair's Features checks say which layer is stuck.",
         ),
         rule(
             r#"(?i)with an override|under (a manual )?override|override (set|installed)"#,

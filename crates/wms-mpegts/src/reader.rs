@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! The `Read` adapter that runs a packet processor over a byte source.
 
 use std::io::{self, Read};

@@ -444,9 +444,50 @@ jobs:
       - name: Play a conversion at 2x on one processor
         run: scripts/test/nas-playback.sh wittymediaserver:ci 1 1g
 
+  # GATE-014 and GATE-005: games played in the image, also held to one processor and 1 GB (scripts/test/docker-games.sh).
+  # TODO: by hand only until WittyPlay's Rust version plays games (the module SDK's sockets and native.run); then make
+  # this job's `if` the docker job's.
+  docker-games:
+    needs: [changes]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-setup
+        with:
+          name: docker-games
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - name: WittyPlay's package, built and signed with the SDK's witty CLI
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends musl-tools
+          python3 scripts/e2e/build-modules.py --out "$RUNNER_TEMP/packages" --only wittyplay --no-disc-maker
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: wittymediaserver:ci
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha
+      - name: Games play
+        run: scripts/test/docker-games.sh wittymediaserver:ci "$RUNNER_TEMP/packages/wittyplay.wmod"
+      - name: Games play on one processor and 1 GB
+        env:
+          DOCKER_ARGS: --cpus 1 --memory 1g --memory-swap 1g
+        run: scripts/test/docker-games.sh wittymediaserver:ci "$RUNNER_TEMP/packages/wittyplay.wmod"
+
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
-    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker]
+    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions: {}
@@ -458,6 +499,7 @@ jobs:
       RESULT_MACOS: ${{ needs.macos.result }}
       RESULT_FREEBSD: ${{ needs.freebsd.result }}
       RESULT_DOCKER: ${{ needs.docker.result }}
+      RESULT_DOCKER_GAMES: ${{ needs.docker-games.result }}
     steps:
       - name: Results
         run: |
@@ -467,7 +509,7 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "|---|---|"
-            for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER; do
+            for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER DOCKER_GAMES; do
               eval "result=\$RESULT_$job"
               case "$result" in
                 success) mark="✅" ;;
@@ -478,7 +520,7 @@ jobs:
               echo "$job: $result" >&2
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER; do
+          for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER DOCKER_GAMES; do
             eval "result=\$RESULT_$job"
             [ "$result" = success ] || [ "$result" = skipped ] || failed=1
           done

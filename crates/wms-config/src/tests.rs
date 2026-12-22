@@ -475,3 +475,16 @@ fn is_name(text: &str) -> bool {
         && !text.ends_with('_')
         && text.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
+
+#[test]
+fn a_folder_of_modules_is_named_in_the_file_or_on_the_command_line() {
+    let p = Place::new();
+    assert_eq!(p.load(p.options()).expect("config").local_module_store, None);
+    let text = "local-module-store = \"shelf\"\nlocal-module-store-key = \"ed25519:abc\"\n";
+    let c = p.with(text, |_| {}).expect("from the file");
+    assert_eq!(c.local_module_store, Some(p.dir.path().join("conf/shelf")), "from the file's folder");
+    assert_eq!(c.local_module_store_key.as_deref(), Some("ed25519:abc"));
+    let flag = p.dir.path().join("other");
+    let c = p.with(text, |o| o.local_module_store = Some(flag.clone())).expect("the flag wins");
+    assert_eq!(c.local_module_store, Some(flag));
+}

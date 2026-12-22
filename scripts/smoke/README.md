@@ -26,9 +26,10 @@ FFmpeg is the static Linux build `scripts/ffmpeg.lock` names (the one releases b
 
 ## Running them on your own machine
 
-The script that built the server and the module catalogue for these was part of the Go server and left with it. They need a Rust build and a signed module catalogue before they run again.
+`build.sh` builds the server and its peer to peer helper into `<folder>/bin`. `server.sh`, `web.mjs` and `livewatch.sh` still speak the Go server's API (`docs/plans/GO-REMOVAL.md`, GATE-002 and GATE-007).
 
 ```bash
+scripts/smoke/build.sh /tmp/smoke-build
 scripts/smoke/media.sh /tmp/smoke-media
 SMOKE_OUT=/tmp/smoke-out scripts/smoke/server.sh /tmp/smoke-build /tmp/smoke-media 19780
 set -a; . /tmp/smoke-out/server.env; set +a

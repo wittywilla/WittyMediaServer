@@ -264,7 +264,9 @@ fn check_p2p(env: &DoctorEnv) -> Vec<Issue> {
     }
     why.push(if p.relay_layer { "no relay holds a place for it".into() } else { "relays are turned off".into() });
     let mut all = steps;
-    all.push("Turn on Relays, or let the router map a port (UPnP or NAT-PMP), or forward the private connection port by hand.".into());
+    all.push(
+        "Turn on Relays, or let the router map a port (UPnP), or forward the private connection port by hand.".into(),
+    );
     vec![
         Issue::new(
             "p2p-reach",

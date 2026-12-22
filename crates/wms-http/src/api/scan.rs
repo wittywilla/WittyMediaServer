@@ -608,6 +608,8 @@ impl App {
             library: self.core.library(viewer, library_id).await.ok().map(|l| (l.id, l.name)),
             can_pause: true,
             again,
+            // The show's number, so that its page can show the work.
+            key: Some(show.to_string()),
             ..wms_core::TaskSpec::new("intros", "Finding intros and credits")
         };
         let started = self

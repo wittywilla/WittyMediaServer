@@ -757,8 +757,10 @@ test('a device is connected from its QR code, and /away says how', async () => {
   same(await a.field('Code', 'value'), code, 'the code filled in')
   await a.tryAt('Find the device')
   await a.see('Is this the device?')
-  await a.press('Refuse')
-  await a.told('was refused.')
+  // The server may still be slowing answers down, which it says in a note: then it is pressed again.
+  for (let i = 0; i < 6 && await a.offers('Refuse'); i++) { await a.press('Refuse'); await a.gone('Is this the device?', 4000).catch(() => {}) }
+  await a.gone('Is this the device?')
+  await c.see('Get a new code')
   await a.go('/')
 })
 

@@ -490,9 +490,12 @@ mod tests {
             ("data", false),
             ("sessions", false),
         ];
-        m.install(&package(dir.path(), &manifest("about", &asks, json!({})), &[]), &wms_modules::Actor::default())
-            .await
-            .unwrap();
+        m.install_trusted(
+            &package(dir.path(), &manifest("about", &asks, json!({})), &[]),
+            &wms_modules::Actor::default(),
+        )
+        .await
+        .unwrap();
         m.set("about", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
             .await
             .unwrap();
@@ -611,7 +614,7 @@ mod tests {
         ] {
             let by = wms_modules::Actor::default();
             let asked: Vec<_> = asks.iter().map(|a| (*a, false)).collect();
-            m.install(&package(dir.path(), &manifest(id, &asked, more), &[]), &by).await.unwrap();
+            m.install_trusted(&package(dir.path(), &manifest(id, &asked, more), &[]), &by).await.unwrap();
             m.set(id, true, asks.iter().map(|a| (*a).into()).collect(), &by).await.unwrap();
         }
         let heard = async |id: &str| -> Vec<Value> {
@@ -666,9 +669,12 @@ mod tests {
         let asks = ["library.read", "library.write", "history.read", "history.write", "media.read"];
         for id in ["shelf", "other"] {
             let asks = asks.map(|a| (a, false));
-            m.install(&package(dir.path(), &manifest(id, &asks, json!({})), &[]), &wms_modules::Actor::default())
-                .await
-                .unwrap();
+            m.install_trusted(
+                &package(dir.path(), &manifest(id, &asks, json!({})), &[]),
+                &wms_modules::Actor::default(),
+            )
+            .await
+            .unwrap();
             m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
                 .await
                 .unwrap();

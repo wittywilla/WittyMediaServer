@@ -193,7 +193,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     let sam = Person { id: "2".into(), name: "Sam".into(), ..Default::default() };
 
     let echo = manifest("echo", &[("library.read", false), ("notify", true)], json!({}));
-    let installed = m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
+    let installed = m.install_trusted(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
     assert_eq!((installed.id.as_str(), installed.version.as_str(), installed.enabled), ("echo", "1.0.0", false));
     assert_eq!(
         installed.asks.iter().map(|a| (a.capability.as_str(), a.optional)).collect::<Vec<_>>(),
@@ -247,7 +247,7 @@ async fn a_modules_own_checks_are_asked_while_it_is_on() {
     let check = |id: &str| json!({"id": id, "label": format!("Is {id} well"), "process": "main"});
     // The module answers the first two; the last it only declares.
     let checks = json!({"extends": {"checks": [check("up"), check("tuner"), check("lost")]}});
-    m.install(&package(dir.path(), &manifest("echo", &[], checks), &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir.path(), &manifest("echo", &[], checks), &[]), &Actor::default()).await.unwrap();
     assert!(m.run_checks("echo").await.is_empty(), "it is off");
     assert!(m.run_checks("nobody").await.is_empty());
 
@@ -317,8 +317,8 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         json!({"events":{"subscribe":[{"type":"echo.said","wake":true},{"type":"library.item.added","wake":true}]}}),
     );
     let ear = package(dir.path(), &ear, &[]);
-    m.install(&echo, &Actor::default()).await.unwrap();
-    m.install(&ear, &Actor::default()).await.unwrap();
+    m.install_trusted(&echo, &Actor::default()).await.unwrap();
+    m.install_trusted(&ear, &Actor::default()).await.unwrap();
     m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
     m.set("ear", true, vec!["store".into()], &Actor::default()).await.unwrap();
     let module = m.host_client("echo", None).unwrap();
@@ -570,8 +570,8 @@ async fn discs(dir: &Path, tools: Option<&wms_media::Tools>) -> (Modules, HostCl
     );
     let tv_asks = [("transcode", false), ("library.read", false), ("data", false), ("store", false)];
     let tv = manifest("tv", &tv_asks, json!({"events": {"subscribe": [{"type": "transcode.ended", "wake": true}]}}));
-    m.install(&package(dir, &disc, &[("disc.playback.json", contract)]), &Actor::default()).await.unwrap();
-    m.install(&package(dir, &tv, &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, &disc, &[("disc.playback.json", contract)]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, &tv, &[]), &Actor::default()).await.unwrap();
     m.set("disc", true, vec!["features.provide".into(), "store".into()], &Actor::default()).await.unwrap();
     m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
 
@@ -722,7 +722,7 @@ async fn a_disc_title_plays_its_range_in_one_session() {
 
     // Only the module that started it ends it, and hears that it ended.
     let echo = manifest("echo", &[("transcode", false)], json!({}));
-    m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
     m.set("echo", true, vec!["transcode".into()], &Actor::default()).await.unwrap();
     assert_eq!(code(m.host_client("echo", None).unwrap().end_transcode(&id).await), "WM4001");
     tv.end_transcode(&id).await.unwrap();
@@ -913,7 +913,7 @@ async fn live_in(dir: &Path, tools: &wms_media::Tools, house: std::sync::Arc<Hou
     let provides = json!({"categories": ["games"],
         "provides": [{"name": "example.tuner", "version": "1.0.0", "contract": "tuner.json"}]});
     let tuner = manifest("tuner", &[("features.provide", false), ("data", false)], provides);
-    m.install(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default())
+    m.install_trusted(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default())
         .await
         .unwrap();
     m.set("tuner", true, vec!["features.provide".into(), "data".into()], &Actor::default()).await.unwrap();
@@ -931,7 +931,7 @@ async fn live_in(dir: &Path, tools: &wms_media::Tools, house: std::sync::Arc<Hou
     }
     let settings = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": {
         "dvr": {"type": "string", "title": "Recordings", "format": "folder", "x-witty-access": "write"}}});
-    m.install(&package(dir, &tv, &[("settings.json", settings)]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, &tv, &[("settings.json", settings)]), &Actor::default()).await.unwrap();
     m.set("tv", true, caps.iter().map(|c| (*c).into()).collect(), &Actor::default()).await.unwrap();
 
     make(tools, BROADCAST, &dir.join("data/module-data/tuner/7.ts"));
@@ -1469,13 +1469,15 @@ async fn a_module_that_scans_a_kind_of_library_is_found_and_asked_what_a_file_is
     let (_, m) = open(dir.path()).await;
     let scan = |identify: bool| json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": identify}}});
     assert_eq!(m.scanned_by("games").await.unwrap(), None, "nothing is installed");
-    m.install(&package(dir.path(), &manifest("describes", &[], scan(false)), &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir.path(), &manifest("describes", &[], scan(false)), &[]), &Actor::default())
+        .await
+        .unwrap();
     m.set("describes", true, vec![], &Actor::default()).await.unwrap();
     assert_eq!(m.scanned_by("games").await.unwrap(), None, "it doesn't identify files");
 
     let by = |id: &str, on| Some(ScannedBy { id: id.into(), name: "Echo".into(), on });
     for id in ["play", "sport"] {
-        m.install(&package(dir.path(), &manifest(id, &[], scan(true)), &[]), &Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &manifest(id, &[], scan(true)), &[]), &Actor::default()).await.unwrap();
     }
     assert_eq!(m.scanned_by("games").await.unwrap(), by("play", false), "installed off");
     m.set("sport", true, vec![], &Actor::default()).await.unwrap();
@@ -1517,7 +1519,9 @@ async fn a_module_reads_only_the_files_a_running_scan_asked_it_about_and_those_b
     let (_, m) = open(dir.path()).await;
     let hook = json!({"extends": {"scan": {"libraryKinds": ["movies"], "process": "main", "identify": true}}});
     for (id, asks) in [("reads", &[("media.read", false)][..]), ("other", &[("media.read", false)]), ("without", &[])] {
-        m.install(&package(dir.path(), &manifest(id, asks, hook.clone()), &[]), &Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &manifest(id, asks, hook.clone()), &[]), &Actor::default())
+            .await
+            .unwrap();
         m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
     }
     let films = dir.path().join("films");
@@ -1609,7 +1613,9 @@ async fn a_module_takes_files_in_a_kind_of_library_only_by_the_endings_it_lists(
             "extensions": endings}}})
     };
     for (id, endings) in [("none", json!([])), ("off", json!([".iso"])), ("on", json!([".iso", ".img"]))] {
-        m.install(&package(dir.path(), &manifest(id, &[], hook(endings)), &[]), &Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &manifest(id, &[], hook(endings)), &[]), &Actor::default())
+            .await
+            .unwrap();
         m.set(id, id != "off", vec![], &Actor::default()).await.unwrap();
     }
     let by = ScannedBy { id: "on".into(), name: "Echo".into(), on: true };
@@ -1624,11 +1630,11 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
     let asks = [("library.read", false), ("users.read", false)];
-    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[]), &wms_modules::Actor::default())
+    m.install_trusted(&package(dir.path(), &manifest("ear", &asks, json!({})), &[]), &wms_modules::Actor::default())
         .await
         .unwrap();
     m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default()).await.unwrap();
-    m.install(
+    m.install_trusted(
         &package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[]),
         &wms_modules::Actor::default(),
     )
@@ -1683,13 +1689,13 @@ async fn a_module_hears_of_the_kinds_it_names_and_of_many_changes_together() {
         manifest(id, &asks, json!({"events": {"subscribe": both}}))
     };
     for (id, kinds) in [("films", json!(["movie"])), ("all", Value::Null)] {
-        m.install(&package(dir.path(), &hears(id, kinds), &[]), &Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &hears(id, kinds), &[]), &Actor::default()).await.unwrap();
         m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
     }
     // One that may not read the library hears nothing, gathered or not.
     let mut deaf = hears("deaf", Value::Null);
     deaf["permissions"] = manifest("deaf", &[("store", false)], json!({}))["permissions"].clone();
-    m.install(&package(dir.path(), &deaf, &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir.path(), &deaf, &[]), &Actor::default()).await.unwrap();
     m.set("deaf", true, vec!["store".into()], &Actor::default()).await.unwrap();
 
     m.item_changed("1", "movie", "7", ItemChange::Added);
@@ -1720,7 +1726,9 @@ async fn a_module_reads_an_items_bytes_a_range_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
     let asks = [("media.read", false)];
-    m.install(&package(dir.path(), &manifest("reads", &asks, json!({})), &[]), &Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir.path(), &manifest("reads", &asks, json!({})), &[]), &Actor::default())
+        .await
+        .unwrap();
     m.set("reads", true, vec!["media.read".into()], &Actor::default()).await.unwrap();
     let file = dir.path().join("book.epub");
     let bytes: Vec<u8> = (0..(5u32 << 20)).map(|n| (n % 251) as u8).collect();

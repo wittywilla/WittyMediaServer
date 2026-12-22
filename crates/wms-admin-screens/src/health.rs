@@ -10,7 +10,8 @@ use serde::Deserialize;
 
 use serde_json::json;
 use witty_client_api::types::{
-    BackupView, CrashList, LogSummary, MetricsNow, OwnerNotice, RemoteView, Settings, SystemFacts, UpdateStatus,
+    BackupView, CrashList, LogSummary, MetricsNow, ModuleBox, OwnerNotice, RemoteView, Settings, SystemFacts,
+    UpdateStatus,
 };
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
@@ -405,7 +406,27 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
     {
         out.push(Check::new("encoders", "Hardware encoders", State::Look, p.clone()));
     }
+    if let Ok(b) = get::<ModuleBox>(backend, v, Read::ModuleBox).await {
+        out.push(module_box(&b));
+    }
     Ok(out)
+}
+
+/// How the box modules run in is. What was let go of it stays here for as long as it is.
+fn module_box(b: &ModuleBox) -> Check {
+    let without = |waived: bool| {
+        let parts = b.parts.iter().filter(|p| !p.there && p.waived == waived);
+        parts.map(|p| p.without.as_str()).collect::<Vec<_>>().join("; ")
+    };
+    let (state, words) = if !b.starts {
+        let could = without(false);
+        (State::Bad, format!("Modules don't start here: this system can't keep them from what they could do: {could}"))
+    } else if b.parts.iter().any(|p| !p.there) {
+        (State::Look, format!("An administrator lets modules run although they could: {}", without(true)))
+    } else {
+        (State::Good, "Modules are kept in their box".into())
+    };
+    Check::new("module-box", "The box modules run in", state, words)
 }
 
 /// The rows of one of the health page's lists.
@@ -522,4 +543,33 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
         }
         _ => Vec::<Item>::new().into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use witty_client_api::types::ModuleBoxPart;
+
+    use super::*;
+
+    fn the_box(parts: &[(&str, bool, bool)]) -> ModuleBox {
+        let part = |(name, there, waived): &(&str, bool, bool)| ModuleBoxPart {
+            name: (*name).into(),
+            there: *there,
+            without: format!("get around {name}"),
+            waived: *waived,
+        };
+        let starts = parts.iter().all(|(_, there, waived)| *there || *waived);
+        ModuleBox { parts: parts.iter().map(part).collect(), any: true, starts }
+    }
+
+    #[test]
+    fn what_was_let_go_of_the_box_stays_on_the_page() {
+        let whole = module_box(&the_box(&[("files", true, false), ("sockets", true, true)]));
+        assert!(whole.state == State::Good);
+        let let_go = module_box(&the_box(&[("files", true, false), ("sockets", false, true)]));
+        assert!(let_go.state == State::Look && let_go.detail.contains("get around sockets"));
+        let missing = module_box(&the_box(&[("files", false, false), ("sockets", false, true)]));
+        assert!(missing.state == State::Bad && missing.detail.contains("get around files"));
+        assert!(!missing.detail.contains("sockets"), "only what still keeps modules from starting");
+    }
 }

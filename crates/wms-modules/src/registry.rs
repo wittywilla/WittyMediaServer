@@ -162,7 +162,17 @@ impl Modules {
                 self.launch(row).await?;
                 self.welcome(&row.id, &row.version).await
             };
-            if let Err(error) = started.await {
+            let started = started.await;
+            {
+                let mut refused = self.0.refused.lock().unwrap_or_else(PoisonError::into_inner);
+                match &started {
+                    Err(e @ (Error::Unboxed(_) | Error::Damaged(_))) => {
+                        refused.insert(row.id.clone(), e.told().unwrap_or_default())
+                    }
+                    _ => refused.remove(&row.id),
+                };
+            }
+            if let Err(error) = started {
                 tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
                 failed.insert(row.id.clone(), error);
                 self.halt(&row.id).await;

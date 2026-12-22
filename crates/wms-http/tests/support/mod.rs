@@ -28,6 +28,7 @@ pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
     pub network: wms_http::Network,
+    pub modules: wms_modules::Modules,
     /// The server's data folder.
     pub data: std::path::PathBuf,
     /// The server's database.
@@ -40,6 +41,8 @@ pub struct Server {
 struct Outside {
     media: Option<wms_media::Locate>,
     metadata: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
+    /// What every module process runs in place of its own program.
+    command: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -138,6 +141,11 @@ impl Server {
         Server::start_app(false, None, true, Outside::default()).await
     }
 
+    /// With every module's processes running this in place of their own programs.
+    pub async fn start_running(command: Vec<String>) -> Server {
+        Server::start_app(false, None, false, Outside { command: Some(command), ..Outside::default() }).await
+    }
+
     /// Looking for FFmpeg there.
     pub async fn start_media(locate: wms_media::Locate) -> Server {
         Server::start_app(false, None, false, Outside { media: Some(locate), ..Outside::default() }).await
@@ -156,7 +164,8 @@ impl Server {
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", outside.command);
+        let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
@@ -168,7 +177,7 @@ impl Server {
         let mut app = App::new(core.clone(), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
             .backup(backups)
-            .modules(modules);
+            .modules(modules.clone());
         // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
         let (fetch, urls) = outside
             .metadata
@@ -185,7 +194,7 @@ impl Server {
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, core, network, modules, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

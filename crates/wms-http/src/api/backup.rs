@@ -589,10 +589,15 @@ fn parse_range(text: &str, length: u64) -> Option<(u64, u64)> {
 /// Takes a backup's upload before the router does: the generated routes can only hand a handler a JSON body, and this
 /// one is a ZIP of any size, which is written to a file as it arrives.
 pub(crate) async fn upload_before_router(State(app): State<App>, request: Request, next: Next) -> Response {
-    if request.method() != Method::POST || !request.uri().path().ends_with("/backup/restore/upload") {
+    if request.method() != Method::POST {
         return next.run(request).await;
     }
-    app.upload(request).await.unwrap_or_else(IntoResponse::into_response)
+    let answer = match request.uri().path() {
+        path if path.ends_with("/backup/restore/upload") => app.upload(request).await,
+        path if path.ends_with("/store/uploads") => app.hold_module(request).await,
+        _ => return next.run(request).await,
+    };
+    answer.unwrap_or_else(IntoResponse::into_response)
 }
 
 impl App {

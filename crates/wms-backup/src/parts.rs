@@ -212,11 +212,23 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_subs", USERS),
     // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
     ("modules", MODULES),
+    ("module_stores", MODULES),
+    ("module_audit", MODULES),
+    ("module_failed", MODULES),
+    ("module_kind_labels", MODULES),
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),
+    // The libraries each module made and holds: with the libraries.
+    ("module_libraries", LIBRARY),
+    // When each module asked to be woken, and what it noted down about who did what.
+    ("module_wakes", MODULES),
+    // What each module was told of its own life: with the version it's about.
+    ("module_told", MODULES),
+    ("module_notes", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),
+    ("module_person_store", USERS),
     ("log_settings", SETTINGS),
     // What each account turned off being told.
     ("notify_muted", USERS),
@@ -230,6 +242,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
 /// - notifications: what this machine had to say about itself, then.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
@@ -242,6 +255,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "watch_answers",
     "listing_checks",
     "notifications",
+    "module_last_run",
+    "module_data_format",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {

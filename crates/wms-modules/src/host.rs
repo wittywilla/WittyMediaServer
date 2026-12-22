@@ -8,6 +8,7 @@ use crate::{
     data::{self, Failed, Schema},
     events,
 };
+use axum::{http::HeaderMap, response::Response};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -17,12 +18,20 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
-        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
-        Token, TranscodeRequest, TranscodeStream,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
+        Folder, FolderSpace, FoundLibrary, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
+        HistoryPut, HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds,
+        LibraryNew, LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
+        NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
+        PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
+        ReadItemFileParams, ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
+        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
+        TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
+
+use crate::Changed;
 
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
@@ -56,13 +65,18 @@ impl Api {
     /// The server's modules, and the one that calls.
     fn module(&self, c: &Claims) -> Result<(Arc<Inner>, Arc<Running>), Problem> {
         let inner = self.inner()?;
-        let m = inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
-        let m = m.ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{} is off", c.module)))?;
+        let m = inner.module_of(c)?;
         Ok((inner, m))
     }
 }
 
 impl Inner {
+    /// The module that calls, as it runs.
+    pub(crate) fn module_of(&self, c: &Claims) -> Result<Arc<Running>, Problem> {
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+        m.ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{} is off", c.module)))
+    }
+
     /// Changes a module's settings for the server, and tells it which changed.
     pub(crate) async fn set_settings(
         &self,
@@ -70,18 +84,41 @@ impl Inner {
         schema: Option<Arc<Schema>>,
         changed: BTreeMap<String, Value>,
     ) -> Result<(), Failed> {
+        self.check_write_folders(schema.as_deref().map(|s| &s.0), &changed).await?;
         let keys: Vec<String> = changed.keys().cloned().collect();
         let module = id.to_owned();
         self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed)).await?;
         if !keys.is_empty() {
             self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: None });
+        }
+        Ok(())
+    }
+
+    /// Changes what a person set for themselves, and tells the module which changed.
+    pub(crate) async fn set_person_settings(
+        &self,
+        id: &str,
+        schema: Option<Arc<Schema>>,
+        account: i64,
+        changed: BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let keys: Vec<String> = changed.keys().cloned().collect();
+        let module = id.to_owned();
+        let write = move |tx: &rusqlite::Transaction<'_>| {
+            data::set_person_settings(tx, &module, schema.as_deref(), account, &changed)
+        };
+        self.db.write(write).await?;
+        if !keys.is_empty() {
+            self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: Some(account) });
         }
         Ok(())
     }
 }
 
 /// Reads a JSON file of the module's package.
-fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
+pub(crate) fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
     let text = std::fs::read_to_string(dir.join(name)).map_err(|e| Problem::mismatch(format!("{name}: {e}")))?;
     serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{name}: {e}")))
 }
@@ -135,6 +172,19 @@ impl HostApi for Api {
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
     }
 
+    async fn list_libraries(&self, c: Call) -> Result<Libraries, Problem> {
+        let server = self.inner()?.server().await?;
+        Ok(Libraries { libraries: server.libraries(c.person.as_ref().map(|p| p.id)).await? })
+    }
+
+    async fn list_users(&self, _: Call) -> Result<Users, Problem> {
+        Ok(Users { users: self.inner()?.server().await?.users().await? })
+    }
+
+    async fn get_server(&self, _: Call) -> Result<ServerInfo, Problem> {
+        self.inner()?.server().await?.info().await
+    }
+
     async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {
         let (inner, m) = self.module(&c)?;
         let (module, person) = (c.module, c.person.map(|p| p.id));
@@ -161,16 +211,7 @@ impl HostApi for Api {
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
         let (inner, m) = self.module(&c)?;
-        let keys: Vec<String> = b.values.keys().cloned().collect();
-        let (module, schema) = (c.module.clone(), m.settings.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), person, &b.values)
-        };
-        inner.db.write(write).await?;
-        if !keys.is_empty() {
-            inner.tell(&c.module, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
-        }
-        Ok(())
+        Ok(inner.set_person_settings(&c.module, m.settings.clone(), person, b.values).await?)
     }
 
     async fn get_secret(&self, Call { claims: c, .. }: Call, name: String) -> Result<Secret, Problem> {
@@ -287,10 +328,7 @@ impl HostApi for Api {
     }
 
     async fn get_item(&self, c: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
-        if q.watched_by.is_some() {
-            return Err(Problem::not_answered("getItem with watchedBy"));
-        }
-        self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
+        self.inner()?.get_item_watched(&c, &id, q.detail == Some(true), q.watched_by.as_deref()).await
     }
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
@@ -299,5 +337,201 @@ impl HostApi for Api {
 
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
         self.inner()?.end_transcode(&c, &session).await
+    }
+
+    async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {
+        self.inner()?.get_feature(&c, name)
+    }
+
+    async fn call_feature(
+        &self,
+        c: Call,
+        name: String,
+        call: String,
+        b: FeatureCall,
+    ) -> Result<FeatureAnswer, Problem> {
+        self.inner()?.call_feature(&c, &name, &call, &b).await
+    }
+
+    async fn list_tools(&self, c: Call) -> Result<Tools, Problem> {
+        self.inner()?.list_tools(&c).await
+    }
+
+    async fn verify_native(&self, c: Call, b: NativeFile) -> Result<NativePath, Problem> {
+        Ok(NativePath { path: self.inner()?.verify_native(&c, b.file).await? })
+    }
+
+    async fn remove_native(&self, c: Call, name: String) -> Result<(), Problem> {
+        self.inner()?.remove_native(&c, name).await
+    }
+
+    async fn create_ticket(&self, c: Call, b: TicketRequest) -> Result<RouteTicket, Problem> {
+        self.inner()?.create_ticket(&c, b).await
+    }
+
+    async fn open_socket(
+        &self,
+        c: Call,
+        operation: String,
+        q: OpenSocketParams,
+        upgrade: axum::extract::ws::WebSocketUpgrade,
+    ) -> Result<Response, Problem> {
+        self.inner()?.open_socket(&c, &operation, q.witty_socket.as_deref(), upgrade).await
+    }
+
+    async fn put_wake(&self, c: Call, key: String, b: WakePut) -> Result<(), Problem> {
+        self.inner()?.put_wake(&c, key, b).await
+    }
+
+    async fn delete_wake(&self, c: Call, key: String) -> Result<(), Problem> {
+        self.inner()?.delete_wake(&c, key).await
+    }
+
+    async fn get_activity(&self, _: Call) -> Result<PlayingNow, Problem> {
+        let playing = self.inner()?.server().await?.playing();
+        Ok(PlayingNow { playing: i64::try_from(playing).unwrap_or(i64::MAX) })
+    }
+
+    async fn put_activity(&self, c: Call, key: String, b: ActivityPut) -> Result<(), Problem> {
+        self.inner()?.put_activity(&c, key, b).await
+    }
+
+    async fn delete_activity(&self, c: Call, key: String) -> Result<(), Problem> {
+        self.inner()?.delete_activity(&c, key);
+        Ok(())
+    }
+
+    async fn add_audit(&self, c: Call, b: AuditEntry) -> Result<(), Problem> {
+        self.inner()?.add_audit(&c, b).await
+    }
+
+    async fn list_audit(&self, c: Call, q: ListAuditParams) -> Result<AuditPage, Problem> {
+        self.inner()?.list_audit(&c, q).await
+    }
+
+    async fn find_library(&self, c: Call, name: String) -> Result<FoundLibrary, Problem> {
+        self.inner()?.find_library(&c, name).await
+    }
+
+    async fn items_allowed(&self, c: Call, b: AllowedRequest) -> Result<Allowed, Problem> {
+        self.inner()?.items_allowed(&c, b).await
+    }
+
+    async fn ratings_allowed(&self, c: Call, b: RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        self.inner()?.ratings_allowed(&c, b).await
+    }
+
+    async fn list_places(&self, c: Call) -> Result<Places, Problem> {
+        self.inner()?.list_places(&c).await
+    }
+
+    async fn list_folder(&self, c: Call, q: ListFolderParams) -> Result<Folder, Problem> {
+        self.inner()?.list_folder(&c, q).await
+    }
+
+    async fn get_folder_space(&self, c: Call, setting: String) -> Result<FolderSpace, Problem> {
+        self.inner()?.folder_space(&c, setting).await
+    }
+
+    async fn start_session(&self, c: Call, b: PlayStart) -> Result<PlaySession, Problem> {
+        self.inner()?.start_session(&c, b).await
+    }
+
+    async fn change_session(&self, c: Call, id: String, b: PlayChange) -> Result<(), Problem> {
+        self.inner()?.change_session(&c, &id, &b)
+    }
+
+    async fn end_session(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.end_session(&c, &id)
+    }
+
+    async fn get_stats_catalog(&self, c: Call) -> Result<StatsCatalog, Problem> {
+        self.inner()?.stats_catalog(&c).await
+    }
+
+    async fn get_stats_now(&self, c: Call, q: GetStatsNowParams) -> Result<StatsNow, Problem> {
+        self.inner()?.stats_now(&c, q.sections).await
+    }
+
+    async fn get_stats_history(&self, c: Call, q: GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        self.inner()?.stats_history(&c, q.range, q.series).await
+    }
+
+    async fn get_stats_drives(&self, c: Call) -> Result<StatsDrives, Problem> {
+        self.inner()?.stats_drives(&c).await
+    }
+
+    async fn get_stats_report(&self, c: Call) -> Result<StatsReport, Problem> {
+        self.inner()?.stats_report(&c).await
+    }
+
+    async fn list_items(&self, c: Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
+        self.inner()?.list_items(&c, q).await
+    }
+
+    async fn update_item(&self, c: Call, id: String, b: ItemPatch) -> Result<Item, Problem> {
+        self.inner()?.update_item(&c, &id, b).await
+    }
+
+    async fn delete_item(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.delete_item(&c, &id).await
+    }
+
+    async fn set_play_route(&self, c: Call, id: String, b: PlayRoute) -> Result<(), Problem> {
+        self.inner()?.set_play_route(&c, &id, b.route).await
+    }
+
+    async fn put_history(&self, c: Call, item: String, b: HistoryPut) -> Result<(), Problem> {
+        self.inner()?.put_history(&c, item, b).await
+    }
+
+    async fn create_library(&self, c: Call, b: LibraryNew) -> Result<Library, Problem> {
+        self.inner()?.create_library(&c, b).await
+    }
+
+    async fn rename_library(&self, c: Call, id: String, b: LibraryRename) -> Result<Library, Problem> {
+        self.inner()?.rename_library(&c, id, &b.name).await
+    }
+
+    async fn delete_library(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.delete_library(&c, id).await
+    }
+
+    async fn put_library_items(&self, c: Call, id: String, b: LibraryEntries) -> Result<LibraryItemIds, Problem> {
+        self.inner()?.put_library_items(&c, id, b).await
+    }
+
+    async fn put_item_picture(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        kind: String,
+        data: Vec<u8>,
+    ) -> Result<PictureMade, Problem> {
+        self.inner()?.put_item_picture(&c, &headers, id, kind, data).await
+    }
+
+    async fn delete_item_picture(&self, c: Call, id: String, kind: String) -> Result<(), Problem> {
+        self.inner()?.delete_item_picture(&c, id, kind).await
+    }
+
+    async fn get_picture(&self, c: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        self.inner()?.get_picture(&c, &headers, &id).await
+    }
+
+    async fn read_item_file(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        index: i64,
+        q: ReadItemFileParams,
+    ) -> Result<Response, Problem> {
+        self.inner()?.read_item_file(&c, &headers, &id, index, q.path).await
+    }
+
+    async fn read_scan_file(&self, c: Call, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
+        self.inner()?.read_scan_file(&c, q).await
     }
 }

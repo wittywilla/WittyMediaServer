@@ -24,8 +24,12 @@ mod providers;
 mod screens;
 mod server;
 mod settings;
+mod store;
 mod tasks;
 mod update;
+mod views;
+
+pub use modules::person as module_person;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

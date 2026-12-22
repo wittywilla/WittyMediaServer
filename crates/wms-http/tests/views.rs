@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A module's views, as an app and a view's frame use them: the list, signed addresses, what a person keeps and sets.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::{io::Write, path::Path};
+
+use bytes::Bytes;
+use http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Map, Value, json};
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{BASE_PATH, Client, Error, types::*};
+
+const PAGE: &str = "<!doctype html><script type=module src=./app.js></script>";
+
+/// Not a test: the module's process. Without the variable it does nothing.
+#[tokio::test]
+async fn child() {
+    use axum::routing::get;
+    if std::env::var(witty_api::wire::env::PROCESS).is_err() {
+        return;
+    }
+    let clip = async |cx: witty::Cx, uri: http::Uri| -> Result<String, witty_api::Problem> {
+        let name = cx.person().map(|p| p.name.clone()).unwrap_or_default();
+        Ok(format!("{name} {}", uri.path_and_query().map_or("", |p| p.as_str())))
+    };
+    let m = witty::Module::new().routes(axum::Router::new().route("/clips/{id}", get(clip))).socket(
+        "live",
+        |_, mut s: witty::Socket| async move {
+            let room = s.path("id").unwrap_or_default().to_owned();
+            while let Some(m) = s.recv().await {
+                if let witty::Message::Text(t) = m {
+                    s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
+                }
+            }
+            Ok(())
+        },
+    );
+    let _ = m.run().await;
+}
+
+fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
+    let op = |id: &str, auth: &str, more: &str| {
+        let path = r#""parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#;
+        let path = if id == "admin" { "" } else { path };
+        format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}{path}"responses":{{"200":{{}}}}}}"#)
+    };
+    let routes = format!(
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/clips/{{id}}":{{"get":{}}},"/rooms/{{id}}/live":{{"get":{}}},"/admin":{{"get":{}}}}}}}"#,
+        op("clip", "user", ""),
+        op("live", "user", r#""x-witty-socket":true,"#),
+        op("admin", "admin", ""),
+    );
+    let settings = json!({"type": "object", "additionalProperties": false, "properties": {
+        "folder": {"type": "string", "default": "/x"},
+        "key": {"type": "string", "x-witty-secret": true},
+        "speed": {"type": "number", "default": 1, "maximum": 4, "x-witty-scope": "person", "x-witty-page": "play"},
+    }});
+    let mut manifest = json!({"id": id, "name": "Echo", "version": "1.0.0", "publisher": "someone", "license": "MIT",
+        "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
+        "settings": "settings.json",
+        "settingsPages": [{"id": "main", "title": "Echo"}, {"id": "play", "title": "Playing"}],
+        "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
+        "views": {"player": {"root": "web", "title": "Player", "fallback": false, "features": ["fullscreen"],
+            "images": ["https://tiles.example.org"]}},
+        "extends": {"players": [{"mediaKinds": ["clip"], "view": "player"}]}});
+    manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
+    vec![
+        ("api.json".into(), routes.into_bytes()),
+        (program, b"started from the test's own program".to_vec()),
+        ("settings.json".into(), settings.to_string().into_bytes()),
+        ("web/app.js".into(), b"export {}".to_vec()),
+        ("web/index.html".into(), PAGE.into()),
+        ("witty.json".into(), manifest.to_string().into_bytes()),
+    ]
+}
+
+fn pack(to: &Path, files: &[(String, Vec<u8>)]) {
+    let list: String = files.iter().map(|(n, b)| format!("{}  {n}\n", wms_update::verify::sha256_hex(b))).collect();
+    let mut z = zip::ZipWriter::new(std::fs::File::create(to).unwrap());
+    let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+    for (name, bytes) in files.iter().chain([&("META-INF/DIGESTS".to_owned(), list.into_bytes())]) {
+        z.start_file(name.as_str(), options).unwrap();
+        z.write_all(bytes).unwrap();
+    }
+    z.finish().unwrap();
+    let key = to.with_extension("key");
+    std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    witty_engine::pack::sign(to, &key).unwrap();
+}
+
+/// A server with the module on, its owner, and a person who isn't an administrator.
+async fn start() -> (Server, Client<Wire>, Client<Wire>) {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let server = Server::start_running([&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec()).await;
+    let owner = server.owner().await;
+    let file = server.data.join("echo.wmod");
+    pack(&file, &module("echo", json!({})));
+    let by = wms_modules::Actor::default();
+    server.modules.install(&file, &by).await.unwrap();
+    owner.set_module("echo", &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
+    let ada =
+        NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&ada).await.unwrap();
+    let ada = server.sign_in("ada").await;
+    (server, owner, ada)
+}
+
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result.unwrap_err() {
+        Error::Problem(problem) => problem.code,
+        other => panic!("not a problem: {other:?}"),
+    }
+}
+
+fn ask(kind: ViewSignKind, path: Option<&str>) -> ViewSignRequest {
+    ViewSignRequest { kind, path: path.map(Into::into), item: None, picture: None, width: None }
+}
+
+async fn sign(c: &Client<Wire>, kind: ViewSignKind, path: Option<&str>) -> Result<String, Error> {
+    let made = c.sign_view_address("echo", "player", &ask(kind, path)).await?;
+    Ok(made.url.expose().to_owned())
+}
+
+/// What a frame, which has no session, gets at an address.
+async fn get(server: &Server, url: &str) -> (StatusCode, http::HeaderMap, String) {
+    let host = server.address.to_string();
+    let request = Request::get(url).header(header::ORIGIN, "null").header(header::HOST, host);
+    let answer = server.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap();
+    let (parts, body) = answer.into_parts();
+    let body = body.collect().await.unwrap().to_bytes();
+    (parts.status, parts.headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_is_listed_and_its_files_load_without_a_session() {
+    let (server, owner, ada) = start().await;
+    let ids = |l: &ViewList| l.modules[0].operations.iter().map(|o| o.id.clone()).collect::<Vec<_>>();
+    let all = ada.list_views().await.unwrap();
+    let m = &all.modules[0];
+    assert_eq!((m.module.as_str(), m.api.as_str(), m.views[0].name.as_str()), ("echo", "7", "player"));
+    assert_eq!((m.views[0].fallback.as_deref(), &m.views[0].features[..]), (None, &[ViewFeature::Fullscreen][..]));
+    assert_eq!(m.players[0].media_kinds, ["clip"]);
+    assert!(!ids(&all).contains(&"admin".to_owned()), "an administrator's route isn't for everyone");
+    assert!(ids(&owner.list_views().await.unwrap()).contains(&"admin".to_owned()));
+    assert!(m.operations.iter().any(|o| o.id == "live" && o.socket));
+
+    let url = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    assert!(url.starts_with(&format!("{BASE_PATH}/modules/echo/views/player/")) && url.ends_with('/'), "{url}");
+    let (status, headers, body) = get(&server, &url).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, PAGE));
+    let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(rules.starts_with("sandbox allow-scripts; default-src 'none'"), "{rules}");
+    assert!(rules.contains(&format!("script-src http://{}{url} ", server.address)), "{rules}");
+    assert!(rules.contains("https://tiles.example.org"), "{rules}");
+    let (status, headers, _) = get(&server, &format!("{url}app.js")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "text/javascript");
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "its scripts load in a frame of another origin");
+
+    // Nothing else of the package, and nothing with another signature or for another use.
+    for out in ["../witty.json", "%2e%2e/witty.json", "..%2fwitty.json", "nope.js"] {
+        assert_eq!(get(&server, &format!("{url}{out}")).await.0, StatusCode::NOT_FOUND, "{out}");
+    }
+    let broken = format!("{}x/", url.trim_end_matches('/'));
+    assert_eq!(get(&server, &broken).await.0, StatusCode::FORBIDDEN);
+    let media = sign(&ada, ViewSignKind::Media, Some("/clips/1")).await.unwrap();
+    let ticket = media.rsplit_once("signed=").unwrap().1;
+    let other = format!("{BASE_PATH}/modules/echo/views/player/{ticket}/");
+    assert_eq!(get(&server, &other).await.0, StatusCode::FORBIDDEN);
+
+    // It ends with the sign-in, and with the module.
+    let kept = sign(&owner, ViewSignKind::Files, None).await.unwrap();
+    let mine = ada.list_sessions().await.unwrap().sessions.into_iter().find(|s| s.current).unwrap();
+    ada.delete_session(&mine.id).await.unwrap();
+    assert_eq!(get(&server, &url).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&server, &kept).await.0, StatusCode::OK);
+    owner.set_module("echo", &ModuleChange { enabled: false, grants: vec![] }).await.unwrap();
+    assert_eq!(get(&server, &kept).await.0, StatusCode::NOT_FOUND);
+    assert!(owner.list_views().await.unwrap().modules.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signed_media_and_sockets_reach_the_module_as_the_person() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let (server, owner, ada) = start().await;
+    let url = sign(&ada, ViewSignKind::Media, Some("/clips/a%20b?t=30")).await.unwrap();
+    let (status, _, body) = get(&server, &url).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "ada /clips/a%20b?t=30"));
+    // For that route only, as it was written.
+    assert_eq!(get(&server, &url.replace("t=30", "t=31")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(get(&server, &url.replace("a%20b", "c")).await.0, StatusCode::FORBIDDEN);
+
+    let live = Some("/rooms/4/live");
+    assert_eq!(code(sign(&ada, ViewSignKind::Media, live).await), "WM3002", "a socket isn't media");
+    assert_eq!(code(sign(&ada, ViewSignKind::Socket, Some("/clips/1")).await), "WM3002");
+    assert_eq!(code(sign(&ada, ViewSignKind::Media, Some("/admin")).await), "WM2007");
+    assert_eq!(code(sign(&ada, ViewSignKind::Media, Some("//evil.example/")).await), "WM3002");
+    assert_eq!(code(sign(&ada, ViewSignKind::Media, None).await), "invalid");
+    sign(&owner, ViewSignKind::Media, Some("/admin")).await.unwrap();
+
+    let url = format!("ws://{}{}", server.address, sign(&ada, ViewSignKind::Socket, live).await.unwrap());
+    let (mut socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+    socket.send(Message::text("hi")).await.unwrap();
+    let heard = loop {
+        match socket.next().await.unwrap().unwrap() {
+            Message::Text(t) => break t.to_string(),
+            _ => continue,
+        }
+    };
+    assert_eq!(heard, "4: hi");
+    let again = tokio_tungstenite::connect_async(&url).await.unwrap_err();
+    assert!(again.to_string().contains("403"), "a socket's address works once: {again}");
+    // It closes when the person signs out.
+    let mine = ada.list_sessions().await.unwrap().sessions.into_iter().find(|s| s.current).unwrap();
+    ada.delete_session(&mine.id).await.unwrap();
+    let closed = async { while let Some(Ok(_)) = socket.next().await {} };
+    tokio::time::timeout(std::time::Duration::from_secs(10), closed).await.expect("the socket stayed open");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_person_keeps_their_own_values() {
+    let (_server, owner, ada) = start().await;
+    let value = |json: &str| StorageValue { json: json.into() };
+    ada.put_module_storage("echo", "place", &value(r#"{"page": 4}"#)).await.unwrap();
+    assert_eq!(ada.get_module_storage("echo", "place").await.unwrap().json, r#"{"page":4}"#);
+    assert_eq!(code(owner.get_module_storage("echo", "place").await), "WM4001", "it isn't the owner's");
+    assert_eq!(code(ada.put_module_storage("echo", "place", &value("{nope")).await), "WM3002");
+    assert_eq!(code(ada.put_module_storage("nope", "place", &value("1")).await), "WM5004");
+
+    // 1 MiB for each person: 16 of these fit, and one more changes nothing.
+    let large = value(&format!("\"{}\"", "x".repeat(65_000)));
+    for n in 0..16 {
+        ada.put_module_storage("echo", &format!("n{n:02}"), &large).await.unwrap();
+    }
+    assert_eq!(code(ada.put_module_storage("echo", "n16", &large).await), "WM4021");
+    let kept = ada.list_module_storage("echo").await.unwrap();
+    assert_eq!((kept.keys.len(), kept.keys[0].as_str()), (17, "n00"));
+    assert!((16 * 65_000..=1 << 20).contains(&kept.bytes), "{}", kept.bytes);
+    owner.put_module_storage("echo", "n16", &large).await.unwrap();
+    ada.remove_module_storage("echo", "place").await.unwrap();
+    ada.remove_module_storage("echo", "place").await.unwrap();
+    assert_eq!(code(ada.get_module_storage("echo", "place").await), "WM4001");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
+    let (server, owner, ada) = start().await;
+    let mut events = server.listen(&server.token("ada").await, None).await;
+    assert_eq!(events.kind().await, Some(EventKind::Resync));
+    let person = GetModuleSettingsQuery { scope: ModuleSettingsScope::Person };
+    let everyone = GetModuleSettingsQuery { scope: ModuleSettingsScope::Server };
+    let save = |scope| SaveModuleSettingsQuery { scope };
+    let change = |v: Value| ModuleSettingsChange { values: v.as_object().unwrap().clone() };
+    let map = |v: Value| -> Map<String, Value> { v.as_object().unwrap().clone() };
+
+    let mine = ada.get_module_settings("echo", &person).await.unwrap();
+    assert_eq!((mine.values, mine.set.len()), (map(json!({"speed": 1})), 0));
+    assert_eq!(mine.page["pages"][0]["id"], "play", "only the pages its settings are on");
+    assert_eq!(mine.page["schema"]["properties"].as_object().unwrap().len(), 1);
+    let now = save(ModuleSettingsScope::Person);
+    let mine = ada.save_module_settings("echo", &now, &change(json!({"speed": 2}))).await.unwrap();
+    assert_eq!((mine.values, mine.set), (map(json!({"speed": 2})), vec!["speed".to_owned()]));
+    let (_, told) = events.next().await.unwrap();
+    assert_eq!((told.kind, told.id.as_deref()), (EventKind::ModuleSettings, Some("echo")));
+    assert_eq!(told.scope, Some(ModuleSettingsScope::Person));
+    assert_eq!(owner.get_module_settings("echo", &person).await.unwrap().values, map(json!({"speed": 1})));
+    for bad in [json!({"speed": 9}), json!({"folder": "/y"}), json!({"nope": 1})] {
+        assert_eq!(code(ada.save_module_settings("echo", &now, &change(bad)).await), "WM3002");
+    }
+
+    // The server's are an administrator's, and a secret is never sent back, only that it's set.
+    assert_eq!(code(ada.get_module_settings("echo", &everyone).await), "forbidden");
+    let now = save(ModuleSettingsScope::Server);
+    assert_eq!(code(ada.save_module_settings("echo", &now, &change(json!({"folder": "/y"}))).await), "forbidden");
+    let all = change(json!({"folder": "/y", "key": PASSWORD}));
+    let kept = owner.save_module_settings("echo", &now, &all).await.unwrap();
+    assert_eq!((kept.values, kept.set), (map(json!({"folder": "/y"})), vec!["folder".to_owned(), "key".to_owned()]));
+    let kept = owner.save_module_settings("echo", &now, &change(json!({"key": null, "folder": null}))).await.unwrap();
+    assert_eq!((kept.values, kept.set.len()), (map(json!({"folder": "/x"})), 0));
+}

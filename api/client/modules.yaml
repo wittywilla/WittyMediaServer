@@ -60,7 +60,6 @@ paths:
         were installed: when two players or readers claim the same kind or format, the first in the list is the one to
         open.
       x-witty-auth: user
-      x-witty-status: planned
       responses:
         '200':
           description: The views.
@@ -83,7 +82,6 @@ paths:
         an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the
         module is off, 404 for a view it doesn't have.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: viewName, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
@@ -105,7 +103,6 @@ paths:
       tags: [modules]
       summary: 'The keys this person keeps for a module (a view''s witty.storage.keys), and how much they take.'
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
       responses:
@@ -122,7 +119,6 @@ paths:
       summary: 'One value this person keeps for a module. 404 when there is none.'
       description: Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: key, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
@@ -141,7 +137,6 @@ paths:
         At most 64 KiB a value, and 1 MiB for each module and account, counting every key and value. One that would go
         over is 409 WM4021 and changes nothing. Removed with the account, and with the module when it is removed.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-max-body: 70000
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
@@ -159,7 +154,6 @@ paths:
       tags: [modules]
       summary: Remove a value. Removing one that isn't there is fine.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: key, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
@@ -175,7 +169,6 @@ paths:
         server takes an administrator. Values that aren't set are the defaults; set says which are. A secret's value
         is never sent, only whether it is set. A view's witty.settings.get is scope person.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: scope, in: query, required: true, schema: { $ref: '#/components/schemas/ModuleSettingsScope' } }
@@ -195,7 +188,6 @@ paths:
         that doesn't fit it, is 400 WM3002 and nothing is kept. The module hears settings.changed. A view's
         witty.settings.save is scope person.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-max-body: 131072
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
@@ -216,9 +208,10 @@ components:
   schemas:
     ModuleAsk:
       type: object
-      required: [capability, why, optional]
+      required: [capability, means, why, optional]
       properties:
         capability: { type: string, description: 'Such as library.read.' }
+        means: { type: string, description: 'What it lets the module do, in plain words.' }
         why: { type: string, description: 'Why the module says it needs it.' }
         optional: { type: boolean, description: 'Whether the module works without it.' }
     ModuleState:

@@ -704,13 +704,13 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
-    Operation { id: "listViews", method: "GET", path: "/views", auth: Auth::User, planned: true, max_body: None },
+    Operation { id: "listViews", method: "GET", path: "/views", auth: Auth::User, planned: false, max_body: None },
     Operation {
         id: "signViewAddress",
         method: "POST",
         path: "/modules/{moduleId}/views/{viewName}/sign",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -718,7 +718,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/storage",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -726,7 +726,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -734,7 +734,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(70000),
     },
     Operation {
@@ -742,7 +742,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -750,7 +750,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/settings",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -758,7 +758,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/modules/{moduleId}/settings",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(131072),
     },
     Operation {
@@ -899,6 +899,223 @@ pub static OPERATIONS: &[Operation] = &[
         id: "changeSettings",
         method: "PATCH",
         path: "/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getStore", method: "GET", path: "/store", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "checkStores",
+        method: "POST",
+        path: "/store/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "installFromStore",
+        method: "POST",
+        path: "/store/modules/{moduleId}/install",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "updateAllModules",
+        method: "POST",
+        path: "/store/update-all",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getUpdateRun",
+        method: "GET",
+        path: "/store/run",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "forgetUpdateRun",
+        method: "DELETE",
+        path: "/store/run",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "undoUpdateRun",
+        method: "POST",
+        path: "/store/run/undo",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listModuleStores",
+        method: "GET",
+        path: "/store/stores",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "addModuleStore",
+        method: "POST",
+        path: "/store/stores",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "previewModuleStore",
+        method: "POST",
+        path: "/store/stores/preview",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setModuleStore",
+        method: "PUT",
+        path: "/store/stores/{storeId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeModuleStore",
+        method: "DELETE",
+        path: "/store/stores/{storeId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "checkModuleStore",
+        method: "POST",
+        path: "/store/stores/{storeId}/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeModule",
+        method: "DELETE",
+        path: "/store/installed/{moduleId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setModuleUpdates",
+        method: "PUT",
+        path: "/store/installed/{moduleId}/updates",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "rollBackModule",
+        method: "POST",
+        path: "/store/installed/{moduleId}/rollback",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "agreeToUpdate",
+        method: "POST",
+        path: "/store/installed/{moduleId}/pending",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "declineUpdate",
+        method: "DELETE",
+        path: "/store/installed/{moduleId}/pending",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "takeBackAcceptance",
+        method: "DELETE",
+        path: "/store/installed/{moduleId}/accepted",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "reportModulePage",
+        method: "POST",
+        path: "/store/installed/{moduleId}/reports",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getModuleIcon",
+        method: "GET",
+        path: "/store/installed/{moduleId}/icon",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getModuleNotices",
+        method: "GET",
+        path: "/store/installed/{moduleId}/notices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listModuleEvents",
+        method: "GET",
+        path: "/store/audit",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listModuleKinds",
+        method: "GET",
+        path: "/store/kinds",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "nameModuleKind",
+        method: "PUT",
+        path: "/store/kinds/{kind}/label",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "uploadModule",
+        method: "POST",
+        path: "/store/uploads",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "discardUpload",
+        method: "DELETE",
+        path: "/store/uploads/{token}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "installUpload",
+        method: "POST",
+        path: "/store/uploads/{token}/install",
         auth: Auth::Admin,
         planned: false,
         max_body: None,
@@ -1314,10 +1531,7 @@ pub trait ModulesApi: Host {
         body: ModuleChange,
     ) -> impl Future<Output = Outcome<Module>> + Send;
     /// The views of every module that is on, which of them open items and books, and the routes a view may call.
-    fn list_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ViewList>> + Send {
-        let _ = (ctx,);
-        async { Err(rt::Problem::planned("listViews")) }
-    }
+    fn list_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ViewList>> + Send;
     /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
     fn sign_view_address(
         &self,
@@ -1325,29 +1539,20 @@ pub trait ModulesApi: Host {
         module_id: String,
         view_name: String,
         body: ViewSignRequest,
-    ) -> impl Future<Output = Outcome<SignedAddress>> + Send {
-        let _ = (ctx, module_id, view_name, body);
-        async { Err(rt::Problem::planned("signViewAddress")) }
-    }
+    ) -> impl Future<Output = Outcome<SignedAddress>> + Send;
     /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
     fn list_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
-    ) -> impl Future<Output = Outcome<StorageKeys>> + Send {
-        let _ = (ctx, module_id);
-        async { Err(rt::Problem::planned("listModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<StorageKeys>> + Send;
     /// One value this person keeps for a module. 404 when there is none.
     fn get_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         key: String,
-    ) -> impl Future<Output = Outcome<StorageValue>> + Send {
-        let _ = (ctx, module_id, key);
-        async { Err(rt::Problem::planned("getModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<StorageValue>> + Send;
     /// Keep a value for a module, in place of what was there.
     fn put_module_storage(
         &self,
@@ -1355,30 +1560,21 @@ pub trait ModulesApi: Host {
         module_id: String,
         key: String,
         body: StorageValue,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, module_id, key, body);
-        async { Err(rt::Problem::planned("putModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Remove a value. Removing one that isn't there is fine.
     fn remove_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         key: String,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, module_id, key);
-        async { Err(rt::Problem::planned("removeModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
     fn get_module_settings(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         query: GetModuleSettingsQuery,
-    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
-        let _ = (ctx, module_id, query);
-        async { Err(rt::Problem::planned("getModuleSettings")) }
-    }
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send;
     /// Change the settings given, all or none of them. null puts a default back.
     fn save_module_settings(
         &self,
@@ -1386,10 +1582,7 @@ pub trait ModulesApi: Host {
         module_id: String,
         query: SaveModuleSettingsQuery,
         body: ModuleSettingsChange,
-    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
-        let _ = (ctx, module_id, query, body);
-        async { Err(rt::Problem::planned("saveModuleSettings")) }
-    }
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send;
 }
 
 /// The `playback` operations.
@@ -1523,6 +1716,123 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
+/// The `store` operations.
+pub trait StoreApi: Host {
+    /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.
+    fn get_store(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<StoreOverview>> + Send;
+    /// Look at every store in use now. A look less than a minute old is used again. A version taken back as unsafe is turned off.
+    fn check_stores(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleStoreList>> + Send;
+    /// Install a module from a store, or another version of it, in the background. 409 risky or needs_modules when there is something to agree to first.
+    fn install_from_store(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        body: StoreInstall,
+    ) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Update every module that has a newer version and isn't pinned, in the background.
+    fn update_all_modules(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Task>> + Send;
+    /// How each module did the last time every module was updated, or does now.
+    fn get_update_run(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<UpdateRunAnswer>> + Send;
+    /// Forget the last run. What it did stays.
+    fn forget_update_run(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session.
+    fn undo_update_run(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Where modules come from.
+    fn list_module_stores(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleStoreList>> + Send;
+    /// Add a store, after previewModuleStore. The key has to be the one its catalogue is signed with. Takes a confirmed session.
+    fn add_module_store(
+        &self,
+        ctx: Self::Ctx,
+        body: NewModuleStore,
+    ) -> impl Future<Output = Outcome<ModuleStore>> + Send;
+    /// Look at a store without adding it: what it offers, and the key it's signed with. One on the home network takes a confirmed session.
+    fn preview_module_store(
+        &self,
+        ctx: Self::Ctx,
+        body: ModuleStoreAddress,
+    ) -> impl Future<Output = Outcome<ModuleStorePreview>> + Send;
+    /// Use a store, or not.
+    fn set_module_store(
+        &self,
+        ctx: Self::Ctx,
+        store_id: String,
+        body: ModuleStoreChange,
+    ) -> impl Future<Output = Outcome<ModuleStore>> + Send;
+    /// Remove a store. Modules that came from it stay. This project's own can only be turned off.
+    fn remove_module_store(&self, ctx: Self::Ctx, store_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Look at one store now.
+    fn check_module_store(&self, ctx: Self::Ctx, store_id: String)
+    -> impl Future<Output = Outcome<ModuleStore>> + Send;
+    /// Remove a module. 409 needed when libraries or modules that are on can't do without it.
+    fn remove_module(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        query: RemoveModuleQuery,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Keep a module at its version, or let it update itself.
+    fn set_module_updates(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        body: ModuleUpdatesChange,
+    ) -> impl Future<Output = Outcome<ManagedModule>> + Send;
+    /// Go back to the version before. It stays there until it is unpinned.
+    fn roll_back_module(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<Module>> + Send;
+    /// Agree to what a waiting update asks for, and run it.
+    fn agree_to_update(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        body: UpdateAgreement,
+    ) -> impl Future<Output = Outcome<Module>> + Send;
+    /// Let a waiting update go. The next update offers it again.
+    fn decline_update(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session.
+    fn take_back_acceptance(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<Module>> + Send;
+    /// Say that a module's page failed in this browser. Three from administrators in a day, and the version makes way for the one before.
+    fn report_module_page(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+        body: PageFailure,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// A module's icon.
+    fn get_module_icon(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<Response>> + Send;
+    /// The licences of a module, and of what it is made of.
+    fn get_module_notices(
+        &self,
+        ctx: Self::Ctx,
+        module_id: String,
+    ) -> impl Future<Output = Outcome<ModuleNotices>> + Send;
+    /// What happened to modules and stores, and who did it, the latest first.
+    fn list_module_events(
+        &self,
+        ctx: Self::Ctx,
+        query: ListModuleEventsQuery,
+    ) -> impl Future<Output = Outcome<ModuleEventList>> + Send;
+    /// The kinds of library that installed modules add.
+    fn list_module_kinds(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ModuleKindList>> + Send;
+    /// Call a kind of library something else.
+    fn name_module_kind(
+        &self,
+        ctx: Self::Ctx,
+        kind: String,
+        body: KindName,
+    ) -> impl Future<Output = Outcome<ModuleKindList>> + Send;
+    /// Send a package (.wmod), to be looked at before it's installed.
+    fn upload_module(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Let a package that was sent go.
+    fn discard_upload(&self, ctx: Self::Ctx, token: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Install a package that was sent. 409 risky when there is something to accept first.
+    fn install_upload(
+        &self,
+        ctx: Self::Ctx,
+        token: String,
+        body: UploadInstall,
+    ) -> impl Future<Output = Outcome<Module>> + Send;
+}
+
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first.
@@ -1566,6 +1876,7 @@ pub fn router<
         + ScreensApi
         + ServerApi
         + SettingsApi
+        + StoreApi
         + TasksApi
         + UpdateApi,
 >(
@@ -2511,18 +2822,232 @@ pub fn router<
         rt::on(&OPERATIONS[124], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.list_tasks(ctx).await?;
+                let reply = host.get_store(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[125], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.check_stores(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.install_from_store(ctx, module_id, body).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.update_all_modules(ctx).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_update_run(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.forget_update_run(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.undo_update_run(ctx).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_module_stores(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.add_module_store(ctx, body).await?;
+                Ok(rt::json(201, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[133], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.preview_module_store(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[134], &host, |host, ctx, call| {
+            let store_id = call.path("storeId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_module_store(ctx, store_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[135], &host, |host, ctx, call| {
+            let store_id = call.path("storeId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_module_store(ctx, store_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[136], &host, |host, ctx, call| {
+            let store_id = call.path("storeId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.check_module_store(ctx, store_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[137], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_module(ctx, module_id, query).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[138], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_module_updates(ctx, module_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[139], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.roll_back_module(ctx, module_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[140], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.agree_to_update(ctx, module_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[141], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.decline_update(ctx, module_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[142], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.take_back_acceptance(ctx, module_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[143], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.report_module_page(ctx, module_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[144], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_module_icon(ctx, module_id).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[145], &host, |host, ctx, call| {
+            let module_id = call.path("moduleId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_module_notices(ctx, module_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_module_events(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_module_kinds(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
+            let kind = call.path("kind")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.name_module_kind(ctx, kind, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.upload_module(ctx).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
+            let token = call.path("token")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.discard_upload(ctx, token).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
+            let token = call.path("token")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.install_upload(ctx, token, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_tasks(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2530,7 +3055,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2538,35 +3063,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[156], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[157], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[158], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[159], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[160], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

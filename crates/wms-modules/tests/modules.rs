@@ -10,8 +10,13 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, io::Write, path::Path, time::Duration};
+use std::{collections::BTreeMap, path::Path, time::Duration};
+#[path = "support/run.rs"]
+mod run;
+mod support;
+
+use run::{House, code, count, open, until};
+use support::{manifest, package};
 use witty::{
     Cx, Module, Problem,
     web::{Json, Router, get, post},
@@ -23,7 +28,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -107,79 +112,6 @@ async fn disc_media(cx: Cx, q: Value) -> Result<Value, Problem> {
         "segments": [{"bytes": size, "startSec": 0.0, "durationSec": 12.0}], "durationSec": 12.0}}))
 }
 
-/// A package of a module, signed with a new key: its manifest, its routes and its other files.
-fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::PathBuf {
-    let op = |id: &str, auth: &str| {
-        format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
-    };
-    let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
-        op("hello", "user"),
-        op("admin", "admin")
-    );
-    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
-    let mut files = std::collections::BTreeMap::from([
-        ("api.json".to_owned(), routes.into_bytes()),
-        (program, b"started from the test's own program".to_vec()),
-        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
-    ]);
-    files.extend(more.iter().map(|(n, v)| ((*n).to_owned(), v.to_string().into_bytes())));
-    let digests: String = files
-        .iter()
-        .map(|(n, b)| format!("{}  {n}\n", Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>()))
-        .collect();
-    let file = dir.join(format!("{}.wmod", manifest["id"].as_str().unwrap()));
-    let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
-    let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
-    for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
-        z.start_file(name.as_str(), o).unwrap();
-        z.write_all(bytes).unwrap();
-    }
-    z.finish().unwrap();
-    let (private, _) = witty_engine::pack::keygen();
-    let key = dir.join("key");
-    std::fs::write(&key, private).unwrap();
-    witty_engine::pack::sign(&file, &key).unwrap();
-    file
-}
-
-/// A manifest, with what the module asks for, as the capabilities and whether each is optional.
-fn manifest(id: &str, asks: &[(&str, bool)], more: Value) -> Value {
-    let asks: Vec<Value> = asks
-        .iter()
-        .map(|(c, optional)| json!({"capability": c, "why": "The test needs it.", "optional": optional}))
-        .collect();
-    let mut m = json!({"id":id,"name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
-        "summary":"Says hello.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
-        "permissions": asks});
-    if let (Some(m), Some(more)) = (m.as_object_mut(), more.as_object()) {
-        m.extend(more.clone());
-    }
-    m
-}
-
-/// Modules that run this test program.
-async fn open(dir: &Path) -> (wms_db::Db, Modules) {
-    let data = dir.join("data");
-    let db = wms_db::Db::open(&data).unwrap();
-    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
-    (db, m)
-}
-
-/// Waits until `f` answers something, for up to 30 seconds.
-async fn until<T, F: Future<Output = Option<T>>>(what: &str, f: impl Fn() -> F) -> T {
-    for _ in 0..600 {
-        if let Some(t) = f().await {
-            return t;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("{what} never happened");
-}
-
 async fn call(m: &Modules, person: Option<&Person>, method: &str, path: &str) -> (u16, Value) {
     let r = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
     match m.request("echo", person.cloned(), Some(1), r).await {
@@ -200,7 +132,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     let sam = Person { id: 2, name: "Sam".into(), ..Default::default() };
 
     let echo = manifest("echo", &[("library.read", false), ("notify", true)], json!({}));
-    let installed = m.install(&package(dir.path(), &echo, &[])).await.unwrap();
+    let installed = m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
     assert_eq!((installed.id.as_str(), installed.version.as_str(), installed.enabled), ("echo", "1.0.0", false));
     assert_eq!(
         installed.asks.iter().map(|a| (a.capability.as_str(), a.optional)).collect::<Vec<_>>(),
@@ -208,12 +140,15 @@ async fn a_module_is_installed_turned_on_and_called() {
     );
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await, (404, json!({"code": "WM5004"})), "installed off");
 
-    assert!(matches!(m.set("echo", true, vec![]).await, Err(Error::Invalid(_))), "it can't run without library.read");
     assert!(
-        matches!(m.set("echo", true, vec!["users.read".into()]).await, Err(Error::Invalid(_))),
+        matches!(m.set("echo", true, vec![], &Actor::default()).await, Err(Error::Invalid(_))),
+        "it can't run without library.read"
+    );
+    assert!(
+        matches!(m.set("echo", true, vec!["users.read".into()], &Actor::default()).await, Err(Error::Invalid(_))),
         "it doesn't ask for that"
     );
-    let on = m.set("echo", true, vec!["library.read".into()]).await.unwrap();
+    let on = m.set("echo", true, vec!["library.read".into()], &Actor::default()).await.unwrap();
     assert!(on.enabled);
 
     let (status, hello) = call(&m, Some(&sam), "GET", "/hello").await;
@@ -226,15 +161,10 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert_eq!(call(&m, Some(&admin), "POST", "/admin").await.0, 200);
     assert_eq!(call(&m, Some(&admin), "GET", "/not/there").await.0, 404);
 
-    assert!(!m.set("echo", false, vec!["library.read".into()]).await.unwrap().enabled);
+    assert!(!m.set("echo", false, vec!["library.read".into()], &Actor::default()).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
     m.stop().await;
-}
-
-/// The code of what went wrong.
-fn code<T: std::fmt::Debug>(r: Result<T, witty_api::Problem>) -> String {
-    r.unwrap_err().code
 }
 
 fn values(v: Value) -> BTreeMap<String, Value> {
@@ -245,11 +175,6 @@ fn values(v: Value) -> BTreeMap<String, Value> {
 async fn heard(h: &HostClient, kind: &str) -> Vec<Value> {
     let q = ListStoreParams { prefix: Some(format!("got/{kind}/")), cursor: None };
     h.list_store(&q).await.unwrap().entries.into_iter().map(|e| e.value).collect()
-}
-
-fn count(data: &Path, sql: &str) -> i64 {
-    let c = rusqlite::Connection::open(data.join("data").join(wms_db::FILE)).unwrap();
-    c.query_row(sql, [], |r| r.get(0)).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -297,10 +222,10 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         json!({"events":{"subscribe":[{"type":"echo.said","wake":true},{"type":"library.item.added","wake":true}]}}),
     );
     let ear = package(dir.path(), &ear, &[]);
-    m.install(&echo).await.unwrap();
-    m.install(&ear).await.unwrap();
-    m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
-    m.set("ear", true, vec!["store".into()]).await.unwrap();
+    m.install(&echo, &Actor::default()).await.unwrap();
+    m.install(&ear, &Actor::default()).await.unwrap();
+    m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
+    m.set("ear", true, vec!["store".into()], &Actor::default()).await.unwrap();
     let module = m.host_client("echo", None).unwrap();
     let as_sam = m.host_client("echo", Some(sam.clone())).unwrap();
     let as_ada = m.host_client("echo", Some(ada.clone())).unwrap();
@@ -452,7 +377,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         c.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
     }
     assert_eq!(count(dir.path(), &mine_of(2)), 0);
-    m.remove("echo", false).await.unwrap();
+    m.remove("echo", false, &Actor::default()).await.unwrap();
     for table in ["module_settings", "module_store", "module_person_settings"] {
         assert_eq!(count(dir.path(), &format!("SELECT count(*) FROM {table} WHERE module = 'echo'")), 0, "{table}");
     }
@@ -489,6 +414,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             ..Item::default()
         },
         holder: holder.map(Into::into),
+        identified_by: None,
         places: vec![Place { path: file.to_owned(), offset: 0 }],
     }
 }
@@ -530,10 +456,10 @@ async fn discs(dir: &Path, tools: Option<&wms_media::Tools>) -> (Modules, HostCl
     );
     let tv_asks = [("transcode", false), ("library.read", false), ("data", false), ("store", false)];
     let tv = manifest("tv", &tv_asks, json!({"events": {"subscribe": [{"type": "transcode.ended", "wake": true}]}}));
-    m.install(&package(dir, &disc, &[("disc.playback.json", contract)])).await.unwrap();
-    m.install(&package(dir, &tv, &[])).await.unwrap();
-    m.set("disc", true, vec!["features.provide".into(), "store".into()]).await.unwrap();
-    m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    m.install(&package(dir, &disc, &[("disc.playback.json", contract)]), &Actor::default()).await.unwrap();
+    m.install(&package(dir, &tv, &[]), &Actor::default()).await.unwrap();
+    m.set("disc", true, vec!["features.provide".into(), "store".into()], &Actor::default()).await.unwrap();
+    m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
 
     let media = dir.join("media");
     let vob = media.join("disc").join(VOB);
@@ -670,8 +596,8 @@ async fn a_disc_title_plays_its_range_in_one_session() {
 
     // Only the module that started it ends it, and hears that it ended.
     let echo = manifest("echo", &[("transcode", false)], json!({}));
-    m.install(&package(dir.path(), &echo, &[])).await.unwrap();
-    m.set("echo", true, vec!["transcode".into()]).await.unwrap();
+    m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
+    m.set("echo", true, vec!["transcode".into()], &Actor::default()).await.unwrap();
     assert_eq!(code(m.host_client("echo", None).unwrap().end_transcode(&id).await), "WM4001");
     tv.end_transcode(&id).await.unwrap();
     assert!(m.transcode_spec(&id).is_none() && sessions.get(&id).is_none());
@@ -685,7 +611,7 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     // The other ends with the module.
     let other = other.session.unwrap();
     assert!(sessions.get(&other).is_some());
-    m.set("tv", false, vec![]).await.unwrap();
+    m.set("tv", false, vec![], &Actor::default()).await.unwrap();
     assert!(sessions.get(&other).is_none(), "gone with the module");
     m.stop().await;
 }
@@ -781,4 +707,50 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
 /// A command line as one string.
 fn redacted(args: &[std::ffi::OsString]) -> String {
     args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let asks = [("library.read", false), ("users.read", false)];
+    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[]), &wms_modules::Actor::default())
+        .await
+        .unwrap();
+    m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default()).await.unwrap();
+    m.install(
+        &package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[]),
+        &wms_modules::Actor::default(),
+    )
+    .await
+    .unwrap();
+    m.set("echo", true, vec!["store".into()], &wms_modules::Actor::default()).await.unwrap();
+
+    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let ear = m.host_client("ear", None).unwrap();
+    // A module that asks while the server is still starting waits for it.
+    let early = tokio::spawn({
+        let ear = m.host_client("ear", None).unwrap();
+        async move { ear.get_server().await }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
+    assert_eq!(early.await.unwrap().unwrap().name, "Home");
+
+    assert_eq!(ear.list_libraries().await.unwrap().libraries.len(), 2);
+    assert_eq!(ear.list_users().await.unwrap().users.len(), 2);
+    let as_ada = m.host_client("ear", Some(ada)).unwrap();
+    assert_eq!(as_ada.list_users().await.unwrap().users.len(), 2);
+    let as_sam = m.host_client("ear", Some(sam)).unwrap();
+    let libraries = as_sam.list_libraries().await.unwrap().libraries;
+    assert_eq!(libraries.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["1"], "what sam may open");
+    assert_eq!(code(as_sam.list_users().await), "WM2003", "an administrator's");
+
+    // Without the capabilities: only what the server is, which needs none.
+    let echo = m.host_client("echo", None).unwrap();
+    assert_eq!(echo.get_server().await.unwrap().address, "http://192.168.1.20:9797");
+    assert_eq!(code(echo.list_libraries().await), "WM2003");
+    assert_eq!(code(echo.list_users().await), "WM2003");
+    m.stop().await;
 }

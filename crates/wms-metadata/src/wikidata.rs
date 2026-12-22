@@ -258,7 +258,7 @@ fn wd_url(base: &str, q: &[(&str, &str)]) -> String {
 
 impl Sources {
     pub(crate) async fn wiki_get(&self, url: String) -> Result<Value> {
-        self.gates.wikimedia.pass(self.cfg.pacing.wikimedia).await;
+        self.kept.gates.wikimedia.pass(self.cfg.pacing.wikimedia).await;
         let req = Request::get(url)
             .header("User-Agent", WIKI_UA)
             .limits(crate::limits::WIKIDATA)
@@ -622,7 +622,7 @@ impl Sources {
         }
         let mut out = BTreeMap::new();
         let mut ask = Vec::new();
-        if let Ok(cache) = self.commons_cache.lock() {
+        if let Ok(cache) = self.kept.commons_cache.lock() {
             for (f, addrs) in &by_file {
                 match cache.get(f) {
                     Some((t, p)) if t.elapsed() < COMMONS_CACHE_FOR => {
@@ -641,7 +641,8 @@ impl Sources {
         }
         ask.sort();
         let res = self.commons_pictures(&ask, COMMONS_POSTER_WIDTH).await;
-        if let Ok(mut cache) = self.commons_cache.lock() {
+        if let Ok(mut cache) = self.kept.commons_cache.lock() {
+            cache.retain(|_, (at, _)| at.elapsed() < COMMONS_CACHE_FOR);
             for f in &ask {
                 let p = res.as_ref().ok().and_then(|m| m.get(f)).cloned();
                 // Remembered either way once Commons answered: a file it no longer has as free stays

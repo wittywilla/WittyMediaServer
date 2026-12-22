@@ -800,3 +800,37 @@ async fn why_not_the_graphics_chip() {
     let none_here = HardwareReport { done: true, encoders: vec![] };
     assert_eq!(why_processor(&sp, &sw, Some(&none_here)).unwrap(), "no hardware encoder works here");
 }
+
+/// Port of the waits Go chose (LIB2-033, LIB2-048).
+#[test]
+fn the_waits_are_the_ones_of_the_go_server() {
+    let t = Timings::default();
+    assert_eq!((t.yield_after, t.pause_after), (Duration::from_secs(20), Duration::from_secs(90)));
+    assert_eq!((t.burst_gap, t.burst_settle), (Duration::from_secs(1), Duration::from_millis(250)));
+}
+
+/// A viewer seen a moment ago keeps a stream when another leaves; one not seen for the pause time does not (LIB2-033).
+#[tokio::test(start_paused = true)]
+async fn only_a_recently_seen_viewer_keeps_a_stream() {
+    let rig = Rig::new(4);
+    let s = rig.ensure("v-two", 10.0).await;
+    s.see("phone");
+    s.see("tv");
+    tokio::time::advance(Timings::default().pause_after / 2).await;
+    rig.sessions.leave("v-two", "phone").await;
+    assert!(rig.sessions.get("v-two").is_some(), "the other was seen a moment ago");
+    let s = rig.ensure("v-three", 10.0).await;
+    s.see("phone");
+    s.see("tv");
+    tokio::time::advance(Timings::default().pause_after + Duration::from_secs(1)).await;
+    rig.sessions.leave("v-three", "phone").await;
+    assert!(rig.sessions.get("v-three").is_none(), "the other was not seen for the pause time, so it is no viewer");
+}
+
+/// LIB2-032 and LIB2-045: how long an idle stream is kept, and how long a piece is waited for.
+#[test]
+fn idle_streams_are_cleaned_after_ten_minutes_and_forgotten_after_a_day() {
+    let t = Timings::default();
+    assert_eq!((t.clean_after, t.forget_after), (Duration::from_secs(10 * 60), Duration::from_secs(24 * 3600)));
+    assert_eq!(t.segment_wait, Duration::from_secs(50));
+}

@@ -9,7 +9,7 @@ use wms_play::plan::Choice;
 
 use super::accounts::{screen_time, shown_limits, time_rules};
 use super::*;
-use crate::{App, Caller};
+use crate::{App, Caller, play::PlayRules};
 
 /// What the request carries to show a parent agrees. `None` when it carries nothing.
 fn consent(
@@ -87,6 +87,22 @@ fn kept_choices(kept: Option<&str>) -> (Choice, Choice) {
 }
 
 impl App {
+    /// The account's saved choices, for home and for away.
+    async fn saved_choices(&self, viewer: &core::Viewer) -> Result<(Choice, Choice), Problem> {
+        let kept = self.core.my_choice(viewer, core::STREAMING).await.map_err(problem)?;
+        Ok(kept_choices(kept.as_deref()))
+    }
+
+    /// What a playback is made to: what the device asked for, or else what the account saved for where it is.
+    pub(super) async fn streaming_choice(&self, caller: &Caller, asked: Option<&str>) -> Result<Choice, Problem> {
+        let asked = asked.map(Choice::parse).unwrap_or_default();
+        if asked.set {
+            return Ok(asked);
+        }
+        let (home, away) = self.saved_choices(caller.viewer()?).await?;
+        Ok(if caller.origin.home { home } else { away })
+    }
+
     async fn my_limits(&self, viewer: &core::Viewer) -> Result<MyLimits, Problem> {
         // Read again, so that a change just made is what's shown.
         let limits = self.core.limits(viewer, viewer.account.id).await.map_err(problem)?;
@@ -167,19 +183,13 @@ impl MeApi for App {
     }
 
     async fn get_my_streaming(&self, caller: Caller) -> Outcome<MyStreaming> {
-        let kept = self.core.my_choice(caller.viewer()?, core::STREAMING).await.map_err(problem)?;
-        let (home, away) = kept_choices(kept.as_deref());
-        let limits = self.core.away_limits().await.map_err(problem)?;
+        let (home, away) = self.saved_choices(caller.viewer()?).await?;
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
         let is_away = !caller.origin.home;
-        // Away from home the owner's limits hold whatever was chosen.
-        let choice = if is_away {
-            let limit = wms_play::plan::Limits { max_height: limits.max_height, max_kbps: limits.max_kbps };
-            let mut held = away.clone().within(&[limit]);
-            held.set = held.set || held != Choice::default();
-            held
-        } else {
-            home.clone()
-        };
+        // The owner's limits hold whatever was chosen.
+        let mut choice = if is_away { away.clone() } else { home.clone() }.within(&[rules.limits_for(is_away)]);
+        choice.set = choice.set || choice != Choice::default();
+        let limits = rules.remote_limits;
         let number = |n: u32| (n > 0).then(|| i64::from(n));
         Ok(MyStreaming {
             prefs: StreamingPrefs { home: Some(shown_choice(&home)), away: Some(shown_choice(&away)) },

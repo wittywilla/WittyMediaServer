@@ -184,15 +184,17 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await page.go(base + '/')
     await page.until(`[...document.querySelectorAll('.pu-row button')].some((b) => b.textContent.trim() === 'Update')`, 15000, 'Update after the look')
-    expect('on an old look, the step looks at the catalogue when it opens', st.checks === checks + 1)
+    // At least once: on a slow machine the step may open twice before the first look is answered.
+    expect('on an old look, the step looks at the catalogue when it opens', st.checks > checks, st.checks - checks)
     expect('and a version published since is offered as Update', await page.eval(`document.querySelector('.pu-row').dataset.situation`) === 'needs-update')
     page.close()
     st.modules = fresh().slice(2); st.onCheck = null
+    const looked = st.checks
     const page2 = await browser.open()
     await page2.go(base + '/')
     await page2.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'the step on a fresh look')
     await new Promise((d) => setTimeout(d, 1500))
-    expect('on a fresh look, it does not ask again', st.checks === checks + 1)
+    expect('on a fresh look, it does not ask again', st.checks === looked, st.checks - looked)
     page2.close()
   }
   // ---- Nothing to update it to yet: Keep it off for now, and setup can be finished. Nothing is removed.

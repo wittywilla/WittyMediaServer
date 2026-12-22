@@ -486,3 +486,104 @@ fn lookups_pick_the_source_by_library() {
     assert_eq!(run(s.lookup_film("The Paper Lantern", Some(2011))).expect("film").id, "11");
     assert!(!Kind::Movie.as_str().is_empty());
 }
+
+// LIB-033: a new show is looked up by AniList for anime, else TheTVDB with a key, else TVmaze, else nowhere.
+#[test]
+fn a_new_show_is_looked_up_by_anilist_then_thetvdb_then_tvmaze() {
+    let anime = FixtureFetch::new().json(
+        "graphql",
+        json!({"data": {"Media": {"id": 5, "title": {"english": "Star Tower"}, "startDate": {"year": 2020}}}}),
+    );
+    let (s, f) = sources(cfg(), anime);
+    assert_eq!(run(s.lookup_series(LibType::Anime, "Star Tower", Some(2020))).expect("anime").title, "Star Tower");
+    assert_eq!(f.count("graphql"), 1);
+
+    let mut c = cfg();
+    c.tvdb = Some((Secret::new("tvdbsecret"), Secret::new("")));
+    let (s, f) = sources(c, tvdb_fixture());
+    assert_eq!(
+        run(s.lookup_series(LibType::Shows, "Harbour Nights", Some(2019))).expect("tvdb").title,
+        "Harbour Nights"
+    );
+    assert_eq!(f.count("tvmaze"), 0, "with a TheTVDB key TVmaze is not asked");
+
+    let mut c = cfg();
+    c.tvmaze_on = true;
+    let f = FixtureFetch::new()
+        .json("/search/shows", json!([{"show": {"id": 3, "name": "Harbour Nights", "premiered": "2019-03-01"}}]))
+        .json(
+            "/shows/3",
+            json!({"id": 3, "name": "Harbour Nights", "premiered": "2019-03-01", "summary": "<p>A show.</p>"}),
+        );
+    let (s, _) = sources(c, f);
+    assert_eq!(run(s.lookup_series(LibType::Shows, "Harbour Nights", Some(2019))).expect("tvmaze").overview, "A show.");
+
+    let mut c = cfg();
+    c.tvmaze_on = false;
+    let (s, _) = sources(c, FixtureFetch::new());
+    assert!(run(s.lookup_series(LibType::Shows, "Harbour Nights", None)).is_err(), "no source, no answer");
+}
+
+// LIB-036: a best result under 85 is never taken without asking.
+#[test]
+fn a_weak_search_result_is_not_taken_without_asking() {
+    let f = FixtureFetch::new().json("/search/movie", movie_search()).json("/search/tv", json!({"results": []}));
+    let mut c = cfg();
+    c.tvmaze_on = false;
+    let (s, _) = sources(c, f);
+    let q = SearchQuery::auto(TitleKind::Film, LibType::Movies, "Quite Another Picture", None);
+    let t = crate::merge::TitleState::new(TitleKind::Film, &[("title", "Quite Another Picture")]);
+    let found = run(s.search(&q));
+    assert!(
+        found.results.iter().all(|r| r.score < 85),
+        "{:?}",
+        found.results.iter().map(|r| r.score).collect::<Vec<_>>()
+    );
+    assert!(run(s.refresh_target(&t, &q)).is_err());
+}
+
+// LIB-039: an automatic search tries again without the first words; a typed one does not.
+#[test]
+fn an_automatic_search_retries_without_the_first_words_and_a_typed_one_does_not() {
+    let f = FixtureFetch::new()
+        .reply(None, "/search/movie", |r| {
+            let body = if r.url.contains("Zzyzx") { json!({"results": []}) } else { movie_search() };
+            Ok(Response::ok(body.to_string()))
+        })
+        .json("/search/tv", json!({"results": []}));
+    let mut c = cfg();
+    c.tvmaze_on = false;
+    let (s, f) = sources(c, f);
+    let auto =
+        run(s.search(&SearchQuery::auto(TitleKind::Film, LibType::Movies, "Zzyzx The Paper Lantern", Some(2011))));
+    assert_eq!(auto.results[0].id, "11", "found once the first word was left out");
+    assert!(f.count("/search/movie") >= 2);
+    let before = f.count("/search/movie");
+    let typed = run(s.search(&SearchQuery::typed(TitleKind::Film, LibType::Movies, "Zzyzx The Paper Lantern", None)));
+    assert!(typed.results.is_empty());
+    assert_eq!(f.count("/search/movie"), before + 1, "a typed search asks once");
+}
+
+/// TMDB never answers; everyone else answers from the fixtures.
+struct OneHangs(FixtureFetch);
+
+impl crate::fetch::Fetch for OneHangs {
+    fn fetch(
+        &self,
+        req: crate::fetch::Request,
+    ) -> crate::fetch::BoxFuture<'_, Result<Response, crate::fetch::FetchError>> {
+        if req.url.contains("themoviedb") { Box::pin(std::future::pending()) } else { self.0.fetch(req) }
+    }
+}
+
+// LIB-032: the sources are asked at once, each with a limit, so one that hangs costs only its own answer.
+#[test]
+fn a_source_that_hangs_does_not_hold_the_others_back() {
+    let f = FixtureFetch::new()
+        .json("/search/shows", json!([{"show": {"id": 3, "name": "Harbour Nights", "premiered": "2019-03-01"}}]));
+    let s = Sources::new(cfg(), Arc::new(OneHangs(f)));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().expect("runtime");
+    let res = rt.block_on(s.search(&SearchQuery::auto(TitleKind::Show, LibType::Shows, "Harbour Nights", None)));
+    assert_eq!(res.results.first().map(|c| c.id.as_str()), Some("3"), "{res:?}");
+    assert!(res.warnings.iter().any(|w| w.starts_with("TMDB")), "{res:?}");
+}

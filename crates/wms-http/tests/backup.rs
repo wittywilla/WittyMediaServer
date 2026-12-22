@@ -72,7 +72,7 @@ async fn a_server_without_backups_says_so() {
     let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, server.data.join("config.toml"));
-    let app = wms_http::App::new(server.core.clone(), "bare".into(), network);
+    let app = support::bare_app(server.core.clone(), server.db.clone(), &server.data, "bare", network).await;
     tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
     let token = server.token("owner").await;
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
@@ -368,11 +368,12 @@ async fn an_upload_bigger_than_the_room_is_refused() {
     let core = wms_core::Core::new(db.clone()).await.unwrap();
     // The server keeps more than the drive has.
     let rules = wms_backup::Rules { protect: Vec::new(), free_floor: u64::MAX / 2 };
-    let service = wms_backup::Service::open(db, wms_backup::Folders::new(folder.path()), "test", rules).await.unwrap();
+    let service =
+        wms_backup::Service::open(db.clone(), wms_backup::Folders::new(folder.path()), "test", rules).await.unwrap();
     let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-    let app = wms_http::App::new(core, "full".into(), network).backup(service);
+    let app = support::bare_app(core, db, folder.path(), "full", network).await.backup(service);
     tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
     let url = format!("http://{address}{}/backup/restore/upload", witty_client_api::BASE_PATH);
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
@@ -413,6 +414,7 @@ async fn every_table_of_a_full_server_is_in_a_part_of_a_backup_or_never() {
         q.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
     };
     let derived = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL%'");
+    assert!(!derived.is_empty(), "the library has a search index");
     for table in names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'") {
         if derived.iter().any(|d| table.starts_with(&format!("{d}_"))) {
             continue;

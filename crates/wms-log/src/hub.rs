@@ -483,7 +483,7 @@ impl Logger {
                     "recording everything has finished: logging is back to its usual settings",
                 );
                 r.audit = false;
-                me.shared.handle(r, false);
+                me.shared.handle(r);
             }
         });
         Some(until)
@@ -556,7 +556,7 @@ impl Logger {
 
     /// Whether a record of this area and level would be written, by the levels as they are now.
     pub fn accepts(&self, cat: &str, level: Level) -> bool {
-        level >= self.shared.threshold(cat, None, false)
+        level >= self.shared.threshold(cat, None, None)
     }
 
     /// Moves the log files to another folder, live. The folder must be usable; if it isn't, nothing changes.
@@ -590,7 +590,7 @@ impl Logger {
 
     /// Writes a record straight in, whatever the levels say about its area (it still honours audit and crash).
     pub fn emit(&self, rec: Record) {
-        self.shared.handle(rec, false);
+        self.shared.handle(rec);
     }
 
     /// Writes an audit record, which no level silences. Use it for what an owner may later need to prove happened and
@@ -599,7 +599,7 @@ impl Logger {
         let mut r = Record::new(Level::Info, DEFAULT_CATEGORY, msg);
         r.audit = true;
         r.attrs = attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
-        self.shared.handle(r, false);
+        self.shared.handle(r);
     }
 
     /// Waits until everything said so far is in the file.

@@ -406,7 +406,9 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     module.notify(&Notification { link: Some("discs/7".into()), ..note("done", vec![2]) }).await.unwrap();
     let notes = wms_notify::Notifications::new(db.clone());
     let to_ada = notes.list(1, 0, 0).await.unwrap();
-    assert_eq!((to_ada.len(), to_ada[0].kind, to_ada[0].title.as_str()), (1, wms_notify::Kind::Messages, "Synced"));
+    assert_eq!((to_ada.len(), to_ada[0].kind), (1, wms_notify::Kind::Messages));
+    // The module's words are its own: marked, so that nothing translates them.
+    assert_eq!(to_ada[0].title, wms_words::isolate("Synced"));
     assert_eq!(notes.list(2, 0, 0).await.unwrap()[0].link, "/modules/echo/discs/7");
 
     // A job, as a task of the server's, with what the module says of how far it got.

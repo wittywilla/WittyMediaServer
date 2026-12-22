@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use support::{PASSWORD, Server};
 use witty_client_api::{
     Secret,
-    types::{LibraryInput, LibraryKind, NewAccount, Role, SettingsChange},
+    types::{Confirmation, LibraryInput, LibraryKind, NewAccount, Role, SettingsChange},
 };
 use witty_screens::{Item, SourceError, SourceRequest, SourceResult};
 use wms_notify::{Kind, Note};
@@ -284,18 +284,20 @@ async fn a_command_answers_in_the_language() {
 async fn a_notice_is_read_in_german_and_by_someone_else_in_english() {
     let (server, _) = Server::start_admin(true, true).await;
     let (token, _) = house(&server).await;
-    let me: i64 = server.sign_in("owner").await.get_me().await.unwrap().id.parse().unwrap();
+    let owner = server.sign_in("owner").await;
+    owner.confirm_me(&Confirmation { password: Secret::new(PASSWORD), code: None }).await.unwrap();
+    let me: i64 = owner.get_me().await.unwrap().id.parse().unwrap();
     let ben =
         NewAccount { name: "Ben".into(), password: Some(Secret::new(PASSWORD)), role: Role::Admin, picture: None };
-    let ben: i64 = server.sign_in("owner").await.create_account(&ben).await.unwrap().id.parse().unwrap();
+    let ben: i64 = owner.create_account(&ben).await.unwrap().id.parse().unwrap();
     let bens = format!("Bearer {}", server.token("Ben").await.expose());
-    let mut note = Note::new(Kind::Server, "This server has a new connection ID");
+    let mut note = Note::new(Kind::Server, "Every title is matched.");
     note.body = format!("Update to {}", isolate("Settings"));
     server.notify.as_ref().unwrap().notes().send(&[me, ben], note, "").await.unwrap();
 
     let (german, english) = (
-        ("Dieser Server hat eine neue Verbindungs-ID", "Auf Settings aktualisieren"),
-        ("This server has a new connection ID", "Update to Settings"),
+        ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren"),
+        ("Every title is matched.", "Update to Settings"),
     );
     for (token, language, (title, body)) in [(&token, "de", german), (&bens, "en", english)] {
         let headers = [("authorization", token.as_str()), ("accept-language", language)];

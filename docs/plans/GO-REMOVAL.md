@@ -125,17 +125,17 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/server` | 148 | core | 526 | 50 | 65 | 0 | 194 |  |
+| `internal/server` | 148 | core | 526 | 49 | 66 | 0 | 194 |  |
 | `internal/modules` | 82 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 54 | library | 227 | 7 | 4 | 0 | 242 |  |
-| `internal/server` | 53 | system | 120 | 26 | 33 | 0 | 175 |  |
+| `internal/server` | 53 | system | 120 | 24 | 35 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
 | `internal/server` | 41 | sdui | 113 | 5 | 4 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |
-| `internal/hls` | 28 | library | 37 | 1 | 0 | 0 | 0 |  |
+| `internal/hls` | 28 | library | 30 | 0 | 8 | 0 | 0 |  |
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |

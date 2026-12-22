@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { t } from '../../i18n'
+import { Field, Input, Select, Switch } from '../../ui/Field'
+import { LIMITS, type Limits, type TimeRules } from '../api/client.generated'
+import { Row } from '../ui/parts'
+
+// The parts of an account's limits that are changed in two places: by whoever looks after it, and by a parent on its own
+// device. As they are typed, and as the server takes them.
+
+export type Age = { on: boolean; age: string; unrated: boolean }
+const AGES = Array.from({ length: LIMITS.AgeLimit.age.maximum - LIMITS.AgeLimit.age.minimum + 1 }, (_, i) => String(i + LIMITS.AgeLimit.age.minimum))
+export const ageOf = (limit: Limits['ages'], unrated: boolean): Age => ({ on: !!limit, age: String(limit?.age ?? 12), unrated: limit?.unrated ?? unrated })
+
+// An age limit (`ageOnly` without the last of these): whether there is one, the highest age, and whether titles with no rating pass.
+export function AgeRows({ title, desc, value, set, ageOnly }: { title: string; desc: string; value: Age; set: (a: Age) => void; ageOnly?: boolean }) {
+  return (
+    <>
+      <Row label={title} desc={desc}><Switch label={title} checked={value.on} onChange={(on) => set({ ...value, on })} /></Row>
+      {value.on && (
+        <>
+          <Row label={t('Highest age rating')} desc={t('A rating for a higher age is hidden.')}>
+            <Select value={value.age} onChange={(e) => set({ ...value, age: e.target.value })} options={AGES.map((a) => ({ value: a, label: a }))} />
+          </Row>
+          {!ageOnly && <Row label={t('Allow titles with no rating')} desc={t('Off hides what has no rating, since nobody has said it is fit.')}>
+            <Switch label={t('Allow titles with no rating')} checked={value.unrated} onChange={(unrated) => set({ ...value, unrated })} />
+          </Row>}
+        </>
+      )}
+    </>
+  )
+}
+
+export type Time = { on: boolean; school: string; weekend: string; from: string; schoolNight: string; weekendUntil: string }
+export const timeOf = (rules: Limits['time']): Time => ({
+  on: !!rules, school: String(rules?.schoolDayMinutes ?? 0), weekend: String(rules?.weekendMinutes ?? 0),
+  from: rules?.from ?? '', schoolNight: rules?.schoolNightUntil ?? '', weekendUntil: rules?.weekendUntil ?? '',
+})
+const minutesOf = (text: string): number | undefined => {
+  const n = Number(text.trim() || '0')
+  return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : undefined
+}
+
+/** What was typed, as rules: none when it is off, and undefined when a number of minutes isn't one. */
+export function rulesOf(time: Time): TimeRules | undefined {
+  if (!time.on) return {}
+  const school = minutesOf(time.school), weekend = minutesOf(time.weekend)
+  if (school === undefined || weekend === undefined) return undefined
+  return {
+    ...(school ? { schoolDayMinutes: school } : {}), ...(weekend ? { weekendMinutes: weekend } : {}),
+    ...(time.from ? { from: time.from } : {}), ...(time.schoolNight ? { schoolNightUntil: time.schoolNight } : {}),
+    ...(time.weekendUntil ? { weekendUntil: time.weekendUntil } : {}),
+  }
+}
+
+export function TimeRows({ value, set, problem }: { value: Time; set: (time: Time) => void; problem?: string }) {
+  return (
+    <>
+      <Row label={t('Limit screen time')} desc={t('How long it may play each day, and between which hours. Counted by the server, on every device.')}>
+        <Switch label={t('Limit screen time')} checked={value.on} onChange={(on) => set({ ...value, on })} />
+      </Row>
+      {value.on && <>
+        {problem && <div className="error" role="alert">{problem}</div>}
+        <Field label={t('Minutes on a school day')} hint={t('Monday to Friday. 0 is no daily limit: only the hours apply.')}>
+          <Input inputMode="numeric" value={value.school} onChange={(e) => set({ ...value, school: e.target.value })} />
+        </Field>
+        <Field label={t('Minutes at the weekend')} hint={t('Saturday and Sunday.')}>
+          <Input inputMode="numeric" value={value.weekend} onChange={(e) => set({ ...value, weekend: e.target.value })} />
+        </Field>
+        <Field label={t('Not before')} hint={t('Left empty, the day starts at 6:00 when there is a bedtime.')}>
+          <Input type="time" value={value.from} onChange={(e) => set({ ...value, from: e.target.value })} />
+        </Field>
+        <Field label={t('Bedtime before a school day')} hint={t('Sunday to Thursday evenings.')}>
+          <Input type="time" value={value.schoolNight} onChange={(e) => set({ ...value, schoolNight: e.target.value })} />
+        </Field>
+        <Field label={t('Bedtime at the weekend')} hint={t('Friday and Saturday evenings.')}>
+          <Input type="time" value={value.weekendUntil} onChange={(e) => set({ ...value, weekendUntil: e.target.value })} />
+        </Field>
+      </>}
+    </>
+  )
+}

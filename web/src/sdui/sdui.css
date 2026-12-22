@@ -395,6 +395,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-hero-next:hover { opacity: 1; }
 /* A tile is a card's size and shape, as every other card is: its icon in the middle, its words at the foot. */
 .sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
+/* A phone's grid has narrower places than the card is wide. */
+.sdui .sdui-grid > .sdui-item .sdui-tile { max-inline-size: 100%; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
 .sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }
@@ -435,3 +437,117 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .frame-failed a { color: var(--accent); }
 /* Reduced motion: nothing in the frame moves (Frame lays it out with window.reduceMotion too). */
 @media (prefers-reduced-motion: reduce) { .sdui-frame *, .player.mini.in-frame { transition: none !important; animation: none !important; } }
+
+/* A schedule (TimeGrid): a column of channels, then each one's slots placed by time. Its measures are witty-screens'
+   (stage.rs, time_grid). */
+.sdui-guide { min-width: 0; --g-background: var(--bg); --g-panel: var(--bg-2); --g-second-panel: var(--bg-3); --g-header: var(--bg); --g-channel: var(--bg-2); --g-dimmed: var(--bg-2); --g-line: var(--border-strong); --g-text: var(--fg); --g-soft: var(--fg-2); --g-cell: var(--bg-3); --g-cell-end: var(--bg-3); --g-cell-text: var(--fg); --g-cell-soft: var(--fg-2); --g-live: var(--bg-4); --g-live-end: var(--bg-4); --g-live-text: var(--fg); --g-live-soft: var(--fg-2); --g-highlight: var(--fg); --g-highlight-text: var(--bg); --g-accent: var(--accent-text); --g-progress: var(--accent); --g-family: inherit; --g-numbers: inherit; --g-weight: 600; --g-corner: var(--r-sm); --g-rule: 0px; --g-title: var(--sdui-text-pageTitle); --g-row: 76px; --g-column: 200px; --g-tall: .46; --guide-col: min(40%, calc(var(--g-column) * var(--sdui-pt, 1))); --guide-row: max(calc(var(--g-row) * var(--sdui-pt, 1)), calc(1.5 * var(--sdui-text-body, .875rem) + 2 * var(--sdui-xs))); }
+.sdui-guide-body { color: var(--g-text); font-family: var(--g-family); }
+.sdui-guide-body[data-ground] { margin-inline: calc(-1 * var(--sdui-s)); padding: var(--sdui-s); background: var(--g-background); border-radius: var(--radius); }
+[data-capitals] .sdui-guide-body { text-transform: uppercase; }
+.sdui-guide-grid { position: relative; }
+.sdui-guide-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sdui-s); margin-inline-start: auto; }
+.sdui-guide-nav .select { width: auto; }
+.sdui-guide-times { position: relative; padding-inline-start: var(--guide-col); height: calc(1.5 * var(--sdui-text-caption) + 2 * var(--sdui-s)); overflow: hidden; border-bottom: var(--g-rule) solid var(--g-line); font-family: var(--g-numbers); font-size: var(--sdui-text-caption); color: var(--g-soft); }
+.sdui-guide-lanes { position: relative; height: 100%; }
+[data-look=box] .sdui-guide-times { background: var(--g-header); }
+[data-look=box] .sdui-guide-times, [data-look=receiver] .sdui-guide-times { color: var(--g-accent); }
+.sdui-guide-lanes span { position: absolute; inset-block: 0; padding: var(--sdui-s); overflow: hidden; white-space: nowrap; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.sdui-guide:is([data-edges=bevel], [data-edges=rules]) .sdui-guide-lanes span { border-inline-start: 1px solid var(--g-line); }
+.sdui-guide-row { display: flex; height: var(--guide-row); content-visibility: auto; contain-intrinsic-size: auto var(--guide-row); }
+.sdui-guide-row > .skel { flex: 1; margin: 2px 0; }
+.sdui-guide-row[data-striped] { background: var(--g-panel); }
+.sdui-guide-channel { flex: 0 0 var(--guide-col); min-width: 0; display: flex; align-items: center; gap: var(--sdui-s); padding: var(--sdui-s); color: var(--g-text); }
+[data-edges=space] .sdui-guide-channel { margin: 2px 1px; flex-basis: calc(var(--guide-col) - 2px); border-radius: var(--g-corner); background: var(--g-channel); }
+[data-edges=bevel] .sdui-guide-channel { background: var(--g-channel); }
+.sdui-guide:not([data-edges=outline]) .sdui-guide-row[data-current] .sdui-guide-channel { background: var(--g-second-panel); }
+.sdui-guide[data-row-highlight] .sdui-guide-row[data-current] .sdui-guide-channel { background: var(--g-highlight); color: var(--g-highlight-text); }
+.sdui-guide[data-row-highlight] .sdui-guide-row[data-current] .sdui-guide-number, .sdui-guide[data-row-highlight] .sdui-guide-row.dim[data-current] .sdui-guide-name { color: inherit; }
+.sdui-guide-number { flex: none; max-width: 33%; overflow: hidden; text-overflow: ellipsis; font-family: var(--g-numbers); font-size: var(--sdui-text-caption); font-weight: var(--g-weight); color: var(--g-accent); font-variant-numeric: tabular-nums; }
+.sdui-guide-logo { position: relative; flex: 0 1 calc(var(--guide-row) - 2 * var(--sdui-s)); height: 100%; min-width: 0; border-radius: var(--g-corner); overflow: hidden; }
+.sdui-guide-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sdui-guide-logo:has(img) .sdui-noart { display: none; }
+.sdui-guide-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sdui-text-body); }
+[data-look=compact] .sdui-guide-name { font-size: var(--sdui-text-caption); }
+[data-compact] .sdui-guide-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+[data-compact] .sdui-guide-channel { padding-inline: var(--sdui-xs); gap: var(--sdui-xs); }
+.sdui-guide-row.dim .sdui-guide-name { color: var(--g-soft); }
+.sdui-guide-lane { position: relative; flex: 1; min-width: 0; overflow: clip; overflow-clip-margin: 4px; }
+.sdui-guide-slot { --s-ink: var(--g-cell-text); --s-soft: var(--g-cell-soft); position: absolute; inset-block: 2px; display: flex; gap: 2px; padding: 0 var(--sdui-s); border: 1px solid transparent; background: linear-gradient(var(--g-cell), var(--g-cell-end)) padding-box; border-radius: var(--g-corner); overflow: hidden; color: var(--s-ink); -webkit-touch-callout: none; user-select: none; }
+.sdui-guide-slot[data-kind=on] { --s-ink: var(--g-live-text); --s-soft: var(--g-live-soft); background: linear-gradient(var(--g-live), var(--g-live-end)) padding-box; }
+.sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { --s-ink: var(--g-soft); --s-soft: var(--g-soft); background: var(--g-dimmed) padding-box; }
+[data-look=compact] .sdui-guide-slot:not([data-kind]) { --s-ink: var(--g-text); --s-soft: var(--g-soft); background: none; }
+.sdui-guide:is([data-edges=bevel], [data-edges=rules], [data-edges=none]) .sdui-guide-slot { inset-block: 0; background-clip: border-box; }
+[data-edges=rules] :is(.sdui-guide-slot, .sdui-guide-channel) { border: 0 solid var(--g-second-panel); border-block-end-width: 1px; border-inline-end-width: 1px; }
+[data-look=listings] :is(.sdui-guide-slot, .sdui-guide-channel) { border-color: var(--g-line); }
+[data-edges=bevel] :is(.sdui-guide-slot, .sdui-guide-channel) { border: 0; box-shadow: inset 2px 2px color-mix(in srgb, white 28%, transparent), inset -2px -2px color-mix(in srgb, black 40%, transparent); } /* design-ok: a raised edge is light above and dark below in every theme, as witty-screens draws it */
+[data-edges=outline] .sdui-guide-slot { --s-ink: var(--g-text); --s-soft: var(--g-soft); inset-block: 3px; border-color: var(--g-line); background: none; }
+[data-edges=outline] .sdui-guide-slot:is([data-kind=gap], [data-kind=past]) { --s-ink: var(--g-soft); }
+[data-edges=outline] .sdui-guide-slot[data-kind=on] { border-color: var(--g-accent); }
+[data-edges=outline] .sdui-guide-channel { margin: 3px 2px 3px 1px; flex-basis: calc(var(--guide-col) - 3px); border: 1px solid var(--g-line); border-radius: var(--g-corner); }
+[data-edges=outline] .sdui-guide-row[data-current] .sdui-guide-channel { border-color: var(--g-accent); }
+.sdui-guide-slot[tabindex] { cursor: pointer; }
+.sdui-guide-slot[tabindex]:hover { box-shadow: inset 0 0 0 2px var(--g-highlight); }
+.sdui-guide .sdui-guide-slot:focus-visible, .ff-tv .sdui-guide .sdui-guide-slot:focus { --s-ink: var(--g-highlight-text); --s-soft: var(--g-highlight-text); background: var(--g-highlight); outline: 2px solid var(--g-highlight); outline-offset: 1px; z-index: 2; }
+.sdui-guide-words { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.sdui-guide-words > :not([hidden]) { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.sdui-guide-words b { font-size: var(--sdui-text-body); font-weight: var(--g-weight); }
+[data-look=compact] .sdui-guide-words b { font-size: var(--sdui-text-caption); }
+.ff-tv [data-look=compact] .sdui-guide-words b { font-size: var(--sdui-text-body); }
+.sdui-guide-slot[data-kind=gap] b { font-weight: 400; }
+.sdui-guide-sub { font-size: var(--sdui-text-caption); color: var(--s-soft); }
+.sdui-guide-marks { flex: none; display: flex; margin-top: var(--sdui-s); gap: 2px; color: var(--s-soft); }
+.sdui-guide-marks svg { width: 1em; height: 1em; font-size: var(--sdui-text-caption); }
+.sdui-guide-slot .progress { position: absolute; inset-inline: var(--sdui-s); inset-block-end: 3px; height: 3px; background: color-mix(in srgb, var(--g-progress) 25%, transparent); }
+/* Under the words, however low the row is: with two lines there is hardly room. */
+.sdui-guide-slot:has(.sdui-guide-sub) .progress { inset-block-end: 0; height: 2px; }
+.sdui-guide-slot .progress i { display: block; height: 100%; background: var(--g-progress); }
+.sdui-guide-now { position: absolute; inset-block: 0; inset-inline-start: calc(var(--guide-col) + (100% - var(--guide-col)) * var(--at)); width: 2px; margin-inline-start: -1px; border-radius: var(--r-full); background: var(--g-accent); pointer-events: none; z-index: 1; }
+.sdui-guide-preview { --g-most: min(100%, max(180px, min(60%, 100% - 440px, (var(--g-tall) * 100vh - 44px) * 16 / 9))); position: relative; display: flex; gap: var(--sdui-l); margin-bottom: var(--sdui-m); isolation: isolate; }
+.sdui-guide-preview[data-side=right] { flex-direction: row-reverse; }
+.sdui-guide-preview[data-compact] { --g-most: min(100%, max(180px, (34vh - 44px) * 16 / 9)); flex-direction: column; gap: 0; }
+.sdui-guide:is([data-edges=bevel], [data-look=receiver]) .sdui-guide-preview { background: var(--g-panel); }
+.sdui-guide:is([data-edges=bevel], [data-edges=rules], [data-look=cinema]) .sdui-guide-preview { border-bottom: var(--g-rule) solid var(--g-line); }
+[data-look=receiver] .sdui-guide-preview { border-color: var(--g-accent); }
+.sdui-guide-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.sdui-guide-art > img { width: 100%; height: 100%; object-fit: cover; }
+.sdui-guide-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--g-background) 82%, transparent), var(--g-background)); }
+.sdui-guide-box { position: relative; flex: none; width: clamp(180px, var(--g-wide), var(--g-most)); }
+.sdui-guide-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--g-corner); overflow: hidden; background: var(--g-second-panel); }
+.sdui-guide:is([data-edges=rules], [data-edges=outline]) .sdui-guide-screen { box-shadow: 0 0 0 1px var(--g-line); }
+[data-edges=bevel] .sdui-guide-screen { box-shadow: 0 0 0 3px var(--g-line); }
+.sdui-guide-screen > img, .sdui-guide-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sdui-guide-live { opacity: 0; transition: opacity var(--dur-2); }
+.sdui-guide-live[data-on] { opacity: 1; }
+.sdui-guide-corner { position: fixed; z-index: var(--z-dock); overflow: hidden; }
+.sdui-guide-bar { display: flex; align-items: center; height: 44px; color: var(--g-text); }
+[data-bar=over] .sdui-guide-bar { position: absolute; inset-inline: 0; inset-block-end: 0; opacity: 0; color: var(--on-image); background: linear-gradient(transparent, var(--scrim)); transition: opacity var(--dur-1); }
+[data-bar=over] .sdui-guide-box:is(:hover, :focus-within) .sdui-guide-bar { opacity: 1; }
+@media (hover: none) { [data-bar=over] .sdui-guide-bar { opacity: 1; } }
+.sdui-guide-slate { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--sdui-text-title); color: var(--g-soft); }
+/* As tall as the picture and its strip, however much there is to say. */
+.sdui-guide-about { flex: 1; min-width: 0; contain: size; overflow: hidden; font-size: var(--sdui-text-body); }
+[data-compact] .sdui-guide-about { flex: none; contain: none; height: calc(1.5 * (var(--g-title) + var(--sdui-text-body) + var(--sdui-text-caption)) + var(--sdui-s)); }
+.sdui-guide-about p { margin: 0; color: var(--g-soft); overflow: hidden; text-overflow: ellipsis; }
+.sdui-guide-of { display: flex; gap: var(--sdui-s); white-space: nowrap; }
+.sdui-guide-of .sdui-guide-number { font-size: inherit; }
+.sdui-guide-about b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--g-title); line-height: 1.25; }
+[data-compact] .sdui-guide-about b { -webkit-line-clamp: 1; }
+[data-look=teletext] .sdui-guide-about b { color: var(--g-accent); }
+.sdui-guide-about .sdui-guide-small { font-size: var(--sdui-text-caption); white-space: nowrap; }
+.sdui-guide-about .sdui-guide-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+@media (forced-colors: active) { .sdui-guide-slot { border: 1px solid CanvasText; } .sdui-guide-now { background: Highlight; } }
+
+.sdui-sort-way .up { display: inline-flex; transform: scaleY(-1); }
+.sdui-search .sdui-clear { position: absolute; inset-inline-end: var(--sp-1); }
+.sdui-search:has(.sdui-voice) .sdui-clear { inset-inline-end: var(--sp-10); }
+.sdui-search .sdui-clear svg { position: static; color: currentColor; pointer-events: none; }
+.sdui-search:has(.sdui-clear) input { padding-inline-end: var(--sp-10); }
+.sdui-search:has(.sdui-clear):has(.sdui-voice) input { padding-inline-end: calc(2 * var(--sp-10)); }
+.sdui-search input::-webkit-search-cancel-button { display: none; }
+.sdui-sending { position: fixed; inset-inline: 0; inset-block-end: var(--sp-6); z-index: var(--z-toast); display: flex; align-items: center; gap: var(--sp-3); width: fit-content; max-width: calc(100% - 2 * var(--sp-4)); margin-inline: auto; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg); background: var(--bg-3); color: var(--fg); }
+.sdui-sending span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sdui-control-error { color: var(--danger-text, var(--danger)); }
+.sdui-colour[data-none] { opacity: .4; }
+.sdui-layer .sdui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sdui-page .btn[aria-disabled="true"] { opacity: .5; cursor: default; }

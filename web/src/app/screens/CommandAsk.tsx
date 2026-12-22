@@ -11,7 +11,8 @@ import { Field, Input } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
 import type { Action } from '../../sdui/screens'
 
-export type Given = { confirm?: { password: string; code?: string } }
+/** What goes with a command's own params: what was asked first, and the ID of the file sent for it. */
+export type Given = { confirm?: { password: string; code?: string }; upload?: string }
 
 export function CommandAsk({ action, done }: { action: Action; done: (given: Given | null) => void }) {
   const [password, setPassword] = useState('')

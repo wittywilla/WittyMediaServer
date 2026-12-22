@@ -5,7 +5,7 @@
       "code": [
         "chunk:SduiPage"
       ],
-      "js": 356352,
+      "js": 364544,
       "css": 78848
     },
     "A title's page": {
@@ -13,7 +13,7 @@
         "chunk:SduiPage",
         "src/sdui/extras/DetailExtras.tsx"
       ],
-      "js": 371712,
+      "js": 379904,
       "css": 80896
     },
     "TV guide": {
@@ -22,7 +22,7 @@
         "src/sdui/render/NativeViewHost.tsx",
         "src/pages/tv/GuidePage.tsx"
       ],
-      "js": 410624,
+      "js": 415744,
       "css": 99328
     },
     "Settings": {
@@ -36,14 +36,14 @@
       "code": [
         "src/pages/HelpPage.tsx"
       ],
-      "js": 328704,
+      "js": 330752,
       "css": 70656
     },
     "Sign-in": {
       "code": [
         "src/pages/AuthPage.tsx"
       ],
-      "js": 319488,
+      "js": 322560,
       "css": 69632
     },
     "Playing a video": {
@@ -58,7 +58,7 @@
       "code": [
         "src/pages/Reader.tsx"
       ],
-      "js": 316416,
+      "js": 319488,
       "css": 69632
     }
   },

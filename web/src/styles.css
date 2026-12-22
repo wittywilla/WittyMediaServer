@@ -9,6 +9,10 @@
 /* The one Inter every app measures and draws with (WittyModule crates/witty-screens-assets, copied by scripts/sdui-sdk.mjs):
    its optical size is fixed, so letters are as wide in the browser as the frame measured them. */
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/Inter.woff2") format("woff2"); }
+@font-face { font-family: "Witty Narrow"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/Witty-Narrow.woff2") format("woff2"); }
+@font-face { font-family: "Witty Narrow"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/Witty-Narrow-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Witty Mono"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/Witty-Mono.woff2") format("woff2"); }
+@font-face { font-family: "Witty Serif"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/Witty-Serif.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("/fonts/InterVariable-Italic.woff2") format("woff2"); }
 :root {
   /* ---- colour: set by themes (docs/THEMES.md) ---- */

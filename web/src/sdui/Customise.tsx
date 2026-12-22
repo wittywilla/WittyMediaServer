@@ -16,7 +16,7 @@ import { ArrangeList } from './ArrangeList'
 import { deletePersonal, getPersonal, putPersonal } from './client'
 import { allows, body, draftOf, move, same, setCardSize, setDefaultTab, setDensity, setHidden, setPinned, type Draft } from './personal'
 import type { Document, Node } from './screens'
-import { t, tk, said, tx } from '../i18n'
+import { t, tk, tx } from '../i18n'
 
 const DENSITY: Record<string, string> = { compact: tk('Compact'), comfortable: tk('Comfortable'), spacious: tk('Spacious') }
 const SIZE_NAMES: Record<string, string> = { s: tk('Small cards'), m: tk('Medium cards'), l: tk('Large cards') }
@@ -49,7 +49,7 @@ export default function Customise({ doc, onClose }: { doc: Document; onClose: ()
   const tabSets = useMemo(() => {
     const out: { id: string; tabs: { id: string; label: string }[] }[] = []
     const walk = (n: Node) => {
-      if (n.type === 'Tabs') out.push({ id: n.id, tabs: (n.children || []).filter((x) => x.type === 'Tab').map((x) => ({ id: x.id, label: said(String(x.props?.label || x.id)) })) })
+      if (n.type === 'Tabs') out.push({ id: n.id, tabs: (n.children || []).filter((x) => x.type === 'Tab').map((x) => ({ id: x.id, label: tx(String(x.props?.label || x.id)) })) })
       n.children?.forEach(walk)
     }
     walk(doc.root)
@@ -89,10 +89,10 @@ export default function Customise({ doc, onClose }: { doc: Document; onClose: ()
   }
 
   const canMove = allows(info, 'reorder'), canHide = allows(info, 'hide'), canPin = allows(info, 'pin'), canSize = allows(info, 'cardSize')
-  const rows = draft.rows.map((r) => ({ id: r.id, title: said(r.title), locked: r.locked, hidden: r.hidden, pinned: r.pinned, note: r.empty && !r.hidden ? t('nothing in it now') : undefined }))
+  const rows = draft.rows.map((r) => ({ id: r.id, title: tx(r.title), locked: r.locked, hidden: r.hidden, pinned: r.pinned, note: r.empty && !r.hidden ? t('nothing in it now') : undefined }))
   const pristine = !draft.rows.some((r) => r.hidden || r.pinned) && draft.density === 'comfortable' && !Object.keys(draft.cardSize).length && !Object.keys(draft.defaultTab).length && same({ ...draft, rows: [] }, { ...draftOf(undefined), rows: [] })
   return (
-    <Sheet title={doc.page.title ? t('Customise {page}', { page: said(doc.page.title) }) : t('Customise this page')} onClose={onClose} className="sdui-customise"
+    <Sheet title={doc.page.title ? t('Customise {page}', { page: tx(doc.page.title) }) : t('Customise this page')} onClose={onClose} className="sdui-customise"
       actions={<>
         <Button variant="ghost" onClick={undo} disabled={!history.length || saving}>{t('Undo')}</Button>
         <Button variant="ghost" onClick={reset} disabled={saving || (pristine && !history.length)}>{t('Reset')}</Button>

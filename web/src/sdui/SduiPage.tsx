@@ -19,6 +19,7 @@ import { deviceKey, type Device } from './device'
 import { applyItems, moreOf, type View, type ViewOf } from './model'
 import { hasTools, nativeInstead } from './native'
 import { plan, withQuery } from './routes'
+import { requestOf } from './oldCommands'
 import { changedRows, refreshDelay, sectionRetryDelay } from './refresh'
 import { UpdateScreen } from './render/UpdateScreen'
 import { VersionError, type Older } from './version'
@@ -27,7 +28,7 @@ import { OnAComputer, OnAComputerDialog } from '../tvmode/OnAComputer'
 import type { Action, Document } from './screens'
 import { useDevice } from './useDevice'
 import { ask } from '../ui/Overlay'
-import { date, t, said } from '../i18n'
+import { date, t, tx } from '../i18n'
 import { findNode, PageView, replaceNode, carryOver, type Handlers } from './PageView'
 
 // Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
@@ -207,7 +208,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [audio, libraries, nav, opener])
 
   const actNow = useCallback((a: Action | undefined, from?: View) => {
-    const step = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
+    const asked = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
+    const step = asked.do === 'command' && a ? requestOf(a) : asked
     switch (step.do) {
       case 'go': nav(step.to); break
       case 'layer': setLayer(step.to); break
@@ -236,7 +238,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [nav, play, setQuery])
   // A command with a question asks it first, with Cancel beside, and runs only on a yes.
   const act = useCallback((a: Action | undefined, from?: View) => {
-    if (a?.confirm) { void ask({ title: said(a.confirm), confirm: from?.text.title || from?.label || t('Yes') }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
+    if (a?.confirm) { void ask({ title: tx(a.confirm), confirm: from?.text.title || from?.label || t('Yes') }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
     actNow(a, from)
   }, [actNow])
 
@@ -265,7 +267,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   // A page that says it isn't for a television (its tv level, docs/TV-MODE.md) is the card that says
   // to use a computer there; one that says view is shown with its controls off.
   if (tvMode && (doc.page.tv === 'desktopOnly' || doc.page.tv === 'view')) {
-    return <OnAComputer level={doc.page.tv} title={doc.page.title ? said(doc.page.title) : t('This page')} path={loc.pathname + loc.search}><PageView doc={doc} device={device} handlers={handlers} /></OnAComputer>
+    return <OnAComputer level={doc.page.tv} title={doc.page.title ? tx(doc.page.title) : t('This page')} path={loc.pathname + loc.search}><PageView doc={doc} device={device} handlers={handlers} /></OnAComputer>
   }
   return (
     <>
@@ -274,7 +276,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
         {doc.meta?.source === 'draft' && <div className="ui-notice info sdui-draft" role="status"><div className="ui-notice-text"><strong>{t('This is the draft')}</strong><span>{t('Only you see it. Publish it from Settings, Pages and menu.')}</span></div><Link className="btn sm" to="/settings/pages">{t('Open the editor')}</Link></div>}
         {st && (
           <div className="ui-notice warn sdui-screentime" role="status">
-            <div className="ui-notice-text"><strong>{t('Screen time is over')}</strong><span>{said(st.message) || t('This profile can’t watch any more right now.')}{st.nextAt ? ' ' + t('You can watch again at {time}.', { time: date(st.nextAt * 1000, { hour: 'numeric', minute: '2-digit' }) }) : ''}</span></div>
+            <div className="ui-notice-text"><strong>{t('Screen time is over')}</strong><span>{tx(st.message) || t('This profile can’t watch any more right now.')}{st.nextAt ? ' ' + t('You can watch again at {time}.', { time: date(st.nextAt * 1000, { hour: 'numeric', minute: '2-digit' }) }) : ''}</span></div>
           </div>
         )}
       </PageView>

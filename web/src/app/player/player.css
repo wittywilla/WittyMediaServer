@@ -76,3 +76,10 @@
 
 @media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
 @media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } }
+
+/* A double tap's skip, over the side it was on, for a moment. */
+.ap-skip { position: absolute; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--scrim); color: var(--on-image); font-weight: 600; pointer-events: none; animation: ap-skip 0.7s ease-out forwards; }
+.ap-skip-left { inset-inline-start: 12%; }
+.ap-skip-right { inset-inline-end: 12%; }
+@keyframes ap-skip { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ap-skip { animation: none; } }

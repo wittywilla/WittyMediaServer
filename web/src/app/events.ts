@@ -4,14 +4,19 @@ import { useEffect, useRef } from 'react'
 import { streamEventsPath, type EventKind, type ServerEvent } from './api/client.generated'
 import { BASE } from './api/http'
 
-// One live stream for the whole page, open only while something on it listens. A session may hold just a few.
+// One live stream for the whole page, open only while something on it listens and someone may be looking. A browser has
+// six connections to a server over plain HTTP, for all its tabs together, and a stream keeps one: held by pages that were
+// left or tabs nobody looks at, they would run out, and nothing more would load.
 
 type Listener = (event: ServerEvent) => void
 const listeners = new Set<Listener>()
 let stream: EventSource | null = null
+// Closed because nobody is looking; what changed meanwhile isn't known.
+let away = false
+const HIDDEN_MS = 30_000
 
 function open() {
-  if (stream || !listeners.size) return
+  if (stream || !listeners.size || away) return
   // The browser connects again by itself, and says which event it saw last.
   stream = new EventSource(BASE + streamEventsPath())
   stream.onmessage = (message) => {
@@ -23,6 +28,25 @@ function open() {
 export function stopEvents() {
   stream?.close()
   stream = null
+}
+
+function leave() { away = true; stopEvents() }
+function comeBack() {
+  if (!away) return
+  away = false
+  open()
+  for (const listener of [...listeners]) listener({ kind: 'resync' } as ServerEvent)
+}
+if (typeof window !== 'undefined') {
+  let timer = 0
+  // A browser may keep a page that was left, to go back to, with its connections open.
+  window.addEventListener('pagehide', leave)
+  window.addEventListener('pageshow', (e) => { if (e.persisted) comeBack() })
+  document.addEventListener('visibilitychange', () => {
+    window.clearTimeout(timer)
+    if (document.hidden) timer = window.setTimeout(leave, HIDDEN_MS)
+    else comeBack()
+  })
 }
 
 /**

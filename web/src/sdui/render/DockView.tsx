@@ -12,7 +12,7 @@ import { toast } from '../../ui/Toast'
 import type { Action, Node } from '../screens'
 import { drawn, focusOf, usePage } from './context'
 import { sduiIcon } from './icons'
-import { t, said } from '../../i18n'
+import { t, tx } from '../../i18n'
 
 const find = (n: Node, id: string): Node | undefined => {
   if (n.id === id) return n
@@ -78,7 +78,7 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
   }, [want, grid, busy, page.doc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const targetGrid = view.node.props?.target || ''
-  const choices = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: said(x.label) }))
+  const said = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: tx(x.label) }))
   const first = sortField?.options[0]?.value || ''
   return (
     <>
@@ -97,14 +97,14 @@ export function DockView({ view }: { view: ViewOf<'Dock'> }) {
       ) : <Dock label={view.label} actions={actions} data={drawn(view)} className="sdui-dock" sticky legend={legend ? <ServerKeyLegend {...drawn(legend)} entries={legend.node.props?.entries || []} /> : false} />}
       {open === 'sort' && sortField && (
         <Dialog title={t('Sort')} size="sm" onClose={() => setOpen('')}>
-          <Select aria-label={t('Sort')} value={sortField.value} options={choices(sortField.options)} onChange={(e) => { page.setQuery({ sort: e.target.value === first ? '' : e.target.value }); setOpen('') }} />
+          <Select aria-label={t('Sort')} value={sortField.value} options={said(sortField.options)} onChange={(e) => { page.setQuery({ sort: e.target.value === first ? '' : e.target.value, desc: '' }); setOpen('') }} />
         </Dialog>
       )}
       {open === 'filter' && (
         <Dialog title={t('Filter')} size="sm" onClose={() => setOpen('')}>
           {fields.map((f) => (
-            <label key={f.id} className="sdui-filter"><span>{said(f.label)}</span>
-              <Select aria-label={said(f.label)} value={f.value || ''} options={[{ value: '', label: t('Any') }, ...choices(f.options)]} onChange={(e) => page.setQuery({ [f.id]: e.target.value })} />
+            <label key={f.id} className="sdui-filter"><span>{tx(f.label)}</span>
+              <Select aria-label={tx(f.label)} value={f.value || ''} options={[{ value: '', label: t('Any') }, ...said(f.options)]} onChange={(e) => page.setQuery({ [f.id]: e.target.value })} />
             </label>
           ))}
           {fields.length === 0 && <p className="muted">{t('Nothing to filter by.')}</p>}

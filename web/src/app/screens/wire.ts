@@ -11,7 +11,8 @@ import type { Answer, AskOptions, Wire } from '../../sdui/client'
 import type { ScreenParams, ScreenRequest } from '../api/client.generated'
 import { BASE, Failed, type Http } from '../api/http.ts'
 
-// The page's own words for what it is about: the ones the contract knows (ScreenParams).
+// The words the contract has for what a page is about (ScreenParams). The rest of its address (a tab, an order, a filter,
+// a time, what a module's page asks for) goes as `query`.
 const PARAMS: (keyof ScreenParams)[] = ['item', 'show', 'library', 'collection', 'person', 'album', 'artist', 'name', 'q']
 
 export type WindowSize = { width: number; height: number; scale: number }
@@ -19,7 +20,13 @@ const windowSize = (): WindowSize => ({ width: window.innerWidth, height: window
 
 export function screenRequest(device: Device, params: Record<string, string> = {}, size: WindowSize = windowSize()): ScreenRequest {
   const picked: ScreenParams = {}
-  for (const k of PARAMS) if (params[k]) picked[k] = params[k]
+  const query: Record<string, string> = {}
+  for (const [k, v] of Object.entries(params)) {
+    if (!v) continue
+    if ((PARAMS as string[]).includes(k)) picked[k as 'item'] = v
+    else query[k] = v
+  }
+  if (Object.keys(query).length) picked.query = query
   return {
     platform: device.platform,
     formFactor: device.formFactor,
@@ -56,6 +63,11 @@ export function appWire(http: Http, who: () => string, size: () => WindowSize = 
     who,
     page: (page, device, params) => ({ method: 'POST', path: `/screens/${encodeURIComponent(page)}`, body: screenRequest(device, params, size()) }),
     diff: null,
+    // getSectionItems' own names: it refuses one it doesn't know.
+    items: (device) => {
+      const { platform, formFactor, width, height, scalePercent, locale } = screenRequest(device, {}, size())
+      return Object.fromEntries(Object.entries({ platform, formFactor, width, height, scalePercent, locale }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+    },
     menu: (device) => ({ method: 'POST', path: '/menu', body: screenRequest(device, {}, size()) }),
     menuPersonal: `${BASE}/menu/personal?for=me`,
     personalBody: (p) => ({ personal: p }),

@@ -64,27 +64,15 @@ type Programme struct {
 	Offset int64 `json:"offset,omitempty"`
 	// Trimmed is how many seconds were cut off the end to keep to the timetable.
 	Trimmed int64 `json:"trimmed,omitempty"`
-	// Clip: this plays a scene from a disc, not the whole title.
-	Clip *ClipRef `json:"clip,omitempty"`
 	// For: on a cloned station, the programme this one stands in for.
 	For string `json:"for,omitempty"`
-}
-
-// ClipRef says which part of a disc plays. Times are in the disc's title.
-type ClipRef struct {
-	Title int     `json:"title"`
-	Start float64 `json:"start"`
-	End   float64 `json:"end"`
-	Label string  `json:"label,omitempty"`
 }
 
 // Entry is a title in a pool.
 type Entry struct {
 	ID int64
-	// Item is the library item; 0 means ID. A clip's ID is its own, because a
-	// disc can give a pool many clips, and its Item is the disc.
+	// Item is the library item; 0 means ID.
 	Item    int64
-	Clip    *ClipRef
 	Group   int64 // the show, or 0 for films and other standalone titles
 	Dur     int64 // seconds
 	Title   string
@@ -769,8 +757,8 @@ func (g *generator) poolFor(seg segment) (*pool, error) {
 func (g *generator) place(start, end int64, kind string, e *Entry) *Programme {
 	pr := Programme{Start: start, End: end, Kind: kind}
 	if e != nil {
-		pr.ItemID, pr.ShowID, pr.Title, pr.Sub, pr.Year, pr.Rating, pr.Genre, pr.Season, pr.Episode, pr.Clip =
-			e.itemID(), e.ShowID, e.Title, e.Sub, e.Year, e.Rating, e.Genre, e.Season, e.Episode, e.Clip
+		pr.ItemID, pr.ShowID, pr.Title, pr.Sub, pr.Year, pr.Rating, pr.Genre, pr.Season, pr.Episode =
+			e.itemID(), e.ShowID, e.Title, e.Sub, e.Year, e.Rating, e.Genre, e.Season, e.Episode
 	}
 	g.out = append(g.out, pr)
 	return &g.out[len(g.out)-1]

@@ -79,7 +79,7 @@ func (s *Store) LikedItems(ctx context.Context, userID, libraryID int64, kinds [
 // ItemsInOrder reads these items, brief, in the order given, leaving out any the account
 // may not see.
 func (s *Store) ItemsInOrder(ctx context.Context, ids []int64, access *Access) ([]*Item, error) {
-	list, _, err := s.Items(ctx, ItemQuery{IDs: ids, Access: access, Brief: true, NoTotal: true, Limit: len(ids)})
+	list, _, err := s.Items(ctx, ItemQuery{IDs: ids, Access: access, NoTotal: true, Limit: len(ids)})
 	if err != nil {
 		return nil, err
 	}

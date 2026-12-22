@@ -357,9 +357,6 @@ func (s *Server) handleArtwork(w http.ResponseWriter, r *http.Request) {
 		add(artCandidate{URL: cur, Source: "current"})
 		add(s.infoCandidates(r, library.InfoTarget{Kind: library.InfoItem, ID: it.ID}, backdrop)...)
 		dir := filepath.Dir(it.Path)
-		if it.Kind == "dvd-folder" {
-			dir = it.Path
-		}
 		if it.Kind == "game" {
 			// One folder can hold thousands of games: only this game's pictures. What its
 			// module found is WittyPlay's to offer (its own art routes).
@@ -446,9 +443,6 @@ func (s *Server) handleShowView(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	writeJSON(w, 200, map[string]any{
-		"dvdStart":    s.DB.GetSetting(ctx, "dvdStart", "menu"),
-		"insertFx":    s.DB.GetSetting(ctx, "insertFx", "1") == "1",
-		"insertSound": s.DB.GetSetting(ctx, "insertSound", "1") == "1",
 		"episodeView": s.DB.GetSetting(ctx, "episodeView", "cards"),
 		"tvdb":        s.DB.GetSetting(ctx, "tvdbKey", "") != "",
 		"tmdb":        s.DB.GetSetting(ctx, "tmdbKey", "") != "",
@@ -473,50 +467,6 @@ func maxSpeed(v string) float64 {
 
 func (s *Server) saveMeta(r *http.Request) bool {
 	return s.DB.GetSetting(r.Context(), "saveMetadata", "1") == "1"
-}
-
-// DVD subtitles (client-side rendering).
-
-const maxSubtitleWindow = 600 // seconds
-
-func (s *Server) handleDVDSubs(w http.ResponseWriter, r *http.Request) {
-	sess := s.dvdSession(w, r)
-	if sess == nil {
-		return
-	}
-	q := r.URL.Query()
-	from, err := strconv.ParseFloat(q.Get("from"), 64)
-	if err != nil || math.IsNaN(from) || math.IsInf(from, 0) {
-		from = 0
-	}
-	to, err := strconv.ParseFloat(q.Get("to"), 64)
-	if err != nil || math.IsNaN(to) || to <= from {
-		to = from + 120
-	}
-	// Subtitles are read off the disc: a window the size of a whole film would
-	// keep a drive busy for each request.
-	to = math.Min(to, from+maxSubtitleWindow)
-	evs, err := sess.Subtitles(qInt(r, "ttn", 0), qInt(r, "stream", 0), from, to)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"events": evs, "from": from, "to": to})
-}
-
-func (s *Server) handleDVDSub(w http.ResponseWriter, r *http.Request) {
-	sess := s.dvdSession(w, r)
-	if sess == nil {
-		return
-	}
-	png, ok := sess.SubPNG(r.PathValue("name"))
-	if !ok {
-		writeErr(w, 404, "no subtitle image")
-		return
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	_, _ = w.Write(png)
 }
 
 // infoCandidates are the pictures a title's own .wittyinfo holds for the role being chosen.

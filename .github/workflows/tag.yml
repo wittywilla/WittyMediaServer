@@ -115,8 +115,8 @@ jobs:
           SHA: ${{ steps.what.outputs.sha }}
         run: |
           set -euo pipefail
-          # Waits for the checks a push started (up to 45 minutes); none at all is allowed only
-          # after 5 minutes, for a branch no workflow runs on.
+          # Waits for the checks a push started (up to 45 minutes). None at all after 5 minutes
+          # fails: a commit nothing checked isn't tagged.
           for i in $(seq 1 90); do
             runs=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$SHA" --event push --limit 50 \
               --json name,status,conclusion --jq '[.[] | select(.name != "Release")]')
@@ -125,7 +125,7 @@ jobs:
             failed=$(jq -r '.[] | select(.status == "completed" and (.conclusion | IN("success","skipped","neutral") | not)) | "\(.name): \(.conclusion)"' <<<"$runs")
             [ -z "$failed" ] || { echo "::error::checks on this commit didn't pass:"; echo "$failed"; exit 1; }
             if [ "$n" -gt 0 ] && [ "$pending" = 0 ]; then jq -r '.[] | "\(.name): \(.conclusion)"' <<<"$runs"; exit 0; fi
-            if [ "$n" = 0 ] && [ "$i" -ge 10 ]; then echo "::warning::no checks ran on this commit"; exit 0; fi
+            if [ "$n" = 0 ] && [ "$i" -ge 10 ]; then echo "::error::no checks ran on this commit, so it can't be tagged"; exit 1; fi
             sleep 30
           done
           echo "::error::the checks on this commit didn't finish in 45 minutes"; exit 1

@@ -14,7 +14,7 @@ a `witty` command-line tool and a simple app, Studio, plus an SDK for server-dri
 packaged as an app of its own. 0.10.x is alpha, so it makes no promise to keep older modules working: everything
 moves to the new way together. All of that is **one release, 0.10.0-alpha**: a huge shift that ships at once. It's
 also when everything moves to Rust: the server, every module, both SDKs and WittyMediaClient, which becomes its own
-app on every platform with no Electron. The 0.10.x releases after it bring other features. The plan is in the [roadmap for 0.10.x](plans/ROADMAP.md). The
+app on every platform with no Electron. The 0.10.x releases after it bring other features. The
 [CHANGELOG](../CHANGELOG.md) lists what has landed. Features wait as ideas in
 [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
 

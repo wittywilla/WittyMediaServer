@@ -46,7 +46,7 @@ The owner makes these, as below. A chat never creates a repository.
 | Repository | What it's for |
 |---|---|
 | .github | Issue forms and settings GitHub uses for every repository that has none of its own. Steps are in [#114](https://github.com/wittywilla/WittyMediaServer/issues/114) |
-| WittyBroadcast | Reading MPEG transport streams and XMLTV guides, including the check that refuses scrambled channels. Built with by WittyTuner and the server. **AGPL-3.0-or-later**. A core library from [Modules that stand on their own](plans/module-isolation.md#core-libraries); steps in [#105](https://github.com/wittywilla/WittyMediaServer/issues/105) |
+| WittyBroadcast | Reading MPEG transport streams and XMLTV guides, including the check that refuses scrambled channels. Built with by WittyTuner and the server. **AGPL-3.0-or-later**. A core library; steps in [#105](https://github.com/wittywilla/WittyMediaServer/issues/105) |
 | WittyGameCore | What a game file is, the region order, reading game archives safely, game metadata sources, and the sandbox a game runner puts itself in. Used by WittyPlay; the server has no game code of its own. **AGPL-3.0-or-later**. A core library, as above; steps in [#105](https://github.com/wittywilla/WittyMediaServer/issues/105) |
 
 **A new one on GitHub:** make it under `wittywilla`, as **Public**, with no README, `.gitignore` or licence.

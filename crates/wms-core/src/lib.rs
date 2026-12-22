@@ -69,12 +69,12 @@ pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
-    MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
-    follow_time_zone,
+    ActivityViewers, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen,
+    SyncplayCreate, follow_time_zone,
 };
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
-pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
+pub use tasks::{Again, HISTORY_PAGE, Job, Pauses, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;

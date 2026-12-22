@@ -47,8 +47,6 @@ pub(crate) struct Work {
     music_round: tokio::sync::Mutex<()>,
     /// The server is stopping.
     pub(crate) stop: Arc<AtomicBool>,
-    /// The scans under way, each with who waits for how it ends: the task that shows it.
-    following: Mutex<std::collections::HashMap<i64, tokio::sync::oneshot::Sender<wms_library::Ending>>>,
 }
 
 /// How the search for suggested matches is.
@@ -95,58 +93,6 @@ impl Drop for SuggestTurn {
     }
 }
 
-/// A scan as a task: says how far it is, passes on what the task is told, and ends as the scan does.
-async fn scan_task(
-    scanner: Scanner,
-    library: i64,
-    part: bool,
-    mut ending: tokio::sync::oneshot::Receiver<wms_library::Ending>,
-    mut progress: wms_core::Progress,
-) -> Result<String, wms_core::Unfinished> {
-    use wms_library::{Ending, Phase};
-    let began = std::time::Instant::now();
-    let ended = loop {
-        tokio::select! {
-            biased;
-            ended = &mut ending => break ended,
-            () = progress.told() => {
-                if progress.check().is_err() {
-                    scanner.cancel(library);
-                } else if progress.paused() {
-                    scanner.pause(library);
-                } else {
-                    scanner.resume(library);
-                }
-            }
-            () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {
-                progress.set_paused(scanner.paused(library));
-                // A short look at part of a library stays out of the history.
-                if part && began.elapsed() < std::time::Duration::from_secs(5) {
-                    continue;
-                }
-                let Some(now) = scanner.status(library).progress else { continue };
-                let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
-                progress.report(None, now.phase.words());
-                if now.total > 0 {
-                    let unit = if now.phase == Phase::Describing { "titles" } else { "files" };
-                    progress.report_count(count(now.done), count(now.total), unit);
-                }
-            }
-        }
-    };
-    let last = scanner.status(library);
-    if !part && let Ok(files) = i64::try_from(last.files) {
-        progress.report_count(files, files, "files");
-    }
-    match ended {
-        Ok(Ending::Done) => Ok(last.result.unwrap_or_default()),
-        Ok(Ending::Cancelled) => Err(wms_core::Unfinished::Cancelled),
-        Ok(Ending::Failed(why) | Ending::Stuck(why)) => Err(wms_core::Unfinished::Failed(why)),
-        // The server is stopping. The next start says that it was interrupted, and carries the scan on.
-        Ok(Ending::Stopped) | Err(_) => std::future::pending().await,
-    }
-}
-
 /// What a scan's hooks and the routes both need.
 pub(crate) struct Shared {
     core: Core,
@@ -180,11 +126,13 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// What a listening run is told: stop when the server does, and wait for people being served.
-    pub(crate) fn listening(&self) -> wms_library::Listening {
+    /// What a listening run is told: stop when the server does or the run's own task is cancelled, and wait for people
+    /// being served.
+    pub(crate) fn listening(self: &Arc<Self>, progress: &wms_core::Progress) -> wms_library::Listening {
         let asked = Arc::clone(&self.busy);
+        let (shared, progress) = (Arc::clone(self), progress.clone());
         wms_library::Listening {
-            stop: Arc::clone(&self.work.stop),
+            stop: Arc::new(move || shared.work.stop.load(Ordering::SeqCst) || progress.check().is_err()),
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
         }
     }
@@ -202,16 +150,16 @@ impl Shared {
         }
     }
 
-    /// The engine that converts files, and the hooks it talks to the server through; made on first use, and runs the
-    /// scan cut short by a restart are marked interrupted then.
+    /// The engine that converts files, and the hooks it talks to the server through; made on first use. What a restart cut
+    /// short is put right then, before anything new can start.
     pub(crate) async fn convert_engine(
         self: &Arc<Self>,
     ) -> Option<&(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)> {
         let tools = self.tools.clone()?;
         self.convert
             .get_or_init(|| async {
-                if let Err(error) = self.library.transcode_runs_interrupted().await {
-                    tracing::warn!(%error, "conversion runs cut short couldn't be marked");
+                if let Err(error) = self.library.convert_recover().await {
+                    tracing::warn!(%error, "conversions that were cut short couldn't be put right");
                 }
                 let asked = Arc::clone(&self.busy);
                 let hooks = Arc::new(wms_library::ConvertHooks::new(move || asked.get().is_some_and(|busy| busy())));
@@ -303,32 +251,6 @@ impl Shared {
             notes.send(&to, note, &about).await.map_err(|e| e.to_string())?;
         }
         Ok(())
-    }
-
-    /// Shows a scan that begins among the server's tasks, where it can be followed, paused and stopped.
-    fn follow_scan(&self, scanner: &Scanner, library: i64, mode: wms_library::ScanMode, part: bool) {
-        let (ended, ending) = tokio::sync::oneshot::channel();
-        self.work.following.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(library, ended);
-        let (core, titles, scanner) = (self.core.clone(), self.library.clone(), scanner.clone());
-        tokio::spawn(async move {
-            let name = titles.name_of(library).await.unwrap_or_default();
-            let again = serde_json::json!({ "library": library, "mode": mode.word() });
-            let spec = wms_core::TaskSpec {
-                key: Some(library.to_string()),
-                library: Some((library, name.clone())),
-                admin_only: false,
-                can_pause: true,
-                pauses_itself: true,
-                // What a watched folder set off is over in a moment, and there may be hundreds a day.
-                quiet: part,
-                again: Some(again.to_string()),
-                ..wms_core::TaskSpec::new("scan", format!("Scanning {name}"))
-            };
-            let work = move |progress| scan_task(scanner, library, part, ending, progress);
-            if let Err(error) = core.start_task(spec, work).await {
-                tracing::warn!(library, %error, "a scan couldn't be shown among the tasks");
-            }
-        });
     }
 
     /// Tells the administrators that a scan failed, in the scan's own words.
@@ -429,18 +351,18 @@ impl Shared {
     }
 
     async fn listen_to(
-        &self,
+        self: &Arc<Self>,
         library: i64,
         ffmpeg: &Path,
         progress: &wms_core::Progress,
     ) -> Result<(), wms_library::Error> {
-        let run = self.listening();
+        let run = self.listening(progress);
         let shows = self.library.shows_to_listen(library).await?;
         let total = i64::try_from(shows.len()).unwrap_or(i64::MAX);
         for (n, show) in shows.into_iter().enumerate() {
             // Told only when there is something to listen to, so a task that finds nothing leaves no history.
             progress.report_count(i64::try_from(n).unwrap_or(i64::MAX), total, "shows");
-            if !self.take_listening().await {
+            if (run.stop)() || !self.take_listening().await {
                 return Ok(());
             }
             let done = self.library.find_intros(show, None, ffmpeg.to_path_buf(), &run, &|| {}).await;
@@ -519,7 +441,9 @@ impl ScanHooks for Describing {
     }
 
     async fn finished(&self, library: i64) {
-        self.0.find_credits_after_scan(library);
+        if self.0.core.settings().await.is_ok_and(|s| s.find_credits) {
+            self.0.find_credits_after_scan(library);
+        }
         self.0.match_music_after_scan(library);
         self.0.convert_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
@@ -662,24 +586,9 @@ impl Scan {
             tools,
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
             modules: Some(Arc::new(scanners)),
-            began: Arc::new({
-                let shared = Arc::downgrade(&shared);
-                move |scanner, library, mode, part| {
-                    if let Some(shared) = shared.upgrade() {
-                        shared.follow_scan(scanner, library, mode, part);
-                    }
-                }
-            }),
             ended: Arc::new({
                 let shared = Arc::downgrade(&shared);
                 move |library, ending| {
-                    if let Some(shared) = shared.upgrade() {
-                        let mut following =
-                            shared.work.following.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                        if let Some(task) = following.remove(&library) {
-                            let _ = task.send(ending.clone());
-                        }
-                    }
                     let (wms_library::Ending::Failed(why) | wms_library::Ending::Stuck(why)) = ending else { return };
                     let (Some(shared), why) = (shared.upgrade(), why.clone()) else { return };
                     tokio::spawn(async move {
@@ -823,9 +732,10 @@ impl Scan {
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
         self.start_watching();
-        // Conversions a restart cut short are marked as such before anything new starts.
-        let shared = Arc::clone(&self.shared);
+        // Conversions a restart cut short are put right before anything new starts. Scans wait for that: it moves files.
+        let (shared, scanner) = (Arc::clone(&self.shared), self.scanner.clone());
         tokio::spawn(async move {
+            let _held = scanner.hold().await;
             shared.convert_engine().await;
         });
         self.scanner.keep_going(wms_library::RESCAN_EVERY)

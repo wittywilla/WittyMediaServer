@@ -9,7 +9,7 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
-pub(crate) use canvas::find_canvas;
+pub(crate) use canvas::{Canvases, find_canvas};
 pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
 
@@ -39,6 +39,7 @@ mod health;
 mod items;
 mod libraries;
 mod logos;
+mod markers;
 mod looks;
 mod lyrics;
 mod me;

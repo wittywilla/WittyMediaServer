@@ -449,7 +449,7 @@ components:
     ScanOutcome:
       type: string
       enum: [started, alreadyRunning, nothingToScan, moduleOff]
-      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.'
+      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio. A kind of library a module scans, with no such module installed, is started: the scan makes no titles and its problems say which kind of module is missing. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.'
     ScanModule:
       type: object
       description: The module that scans a kind of library.

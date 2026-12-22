@@ -22,6 +22,7 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
+mod extras;
 mod facets;
 mod figures;
 mod items;
@@ -65,7 +66,7 @@ pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRu
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
-pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertedFile, RunAsk, RunNews};
+pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertStarted, ConvertedFile, RunAsk, RunNews};
 pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
@@ -80,6 +81,7 @@ pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
@@ -258,7 +260,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0015_convert_files.sql"),
     include_str!("../migrations/0016_categories.sql"),
     include_str!("../migrations/0017_videos.sql"),
-    include_str!("../migrations/0018_browse.sql"),
+    include_str!("../migrations/0018_canvas_markers.sql"),
+    include_str!("../migrations/0019_browse.sql"),
 ];
 
 /// Seconds since 1970.

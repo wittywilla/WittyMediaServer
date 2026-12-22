@@ -202,6 +202,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("markers", LIBRARY),
     // What was found online about artists.
     ("artist_facts", LIBRARY),
+    ("canvas_loops", LIBRARY),
     ("logos", LIBRARY),
     ("logo_state", LIBRARY),
     ("playlist_files", LIBRARY),

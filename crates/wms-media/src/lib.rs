@@ -12,6 +12,7 @@ pub mod formats;
 pub mod headers;
 pub mod hw;
 mod info;
+pub mod mpegts;
 mod probe;
 pub mod proc;
 mod redact;

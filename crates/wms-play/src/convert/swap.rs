@@ -8,6 +8,7 @@
 //! or undoes the swap. All of it uses renames inside one folder: the new file is written in a work folder beside the
 //! video, so it is on the same drive.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -230,6 +231,21 @@ fn recover_one(j: &Journal) -> Recovered {
         SwapMode::Beside => !temp && j.final_path.exists(),
     };
     if finished {
+        // It may have been cut short just before the record was written.
+        if j.swap == SwapMode::Keep
+            && !record_path(&j.kept_path).exists()
+            && let Ok(meta) = std::fs::metadata(&j.kept_path)
+        {
+            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let record = Record {
+                made: j.final_path.clone(),
+                moved: j.kept_path.clone(),
+                was: j.path.clone(),
+                size_before: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+                at: i64::try_from(at).unwrap_or(i64::MAX),
+            };
+            let _ = write_json(&record_path(&j.kept_path), &record);
+        }
         return Recovered::Finished(j.clone());
     }
     // The old file is in the originals folder and the name is empty: put it back.
@@ -269,128 +285,208 @@ pub fn recover_folder(work: &Path) -> Vec<Recovered> {
     out
 }
 
-/// Walks a library's folders for work folders and recovers each. Run when the server starts, before conversions do.
-/// Blocking: call it from a blocking task.
-pub fn recover_tree(root: &Path) -> Vec<Recovered> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for e in entries.flatten() {
-            let p = e.path();
-            if !e.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            if p.file_name().is_some_and(|n| n == WORK_FOLDER) {
-                out.extend(recover_folder(&p));
-            } else if p.file_name().is_some_and(|n| n == ORIGINALS_FOLDER) {
-                continue;
-            } else {
-                stack.push(p);
+/// Files that change places together: when one can't, those before it go back.
+fn all_or_none<T>(work: impl FnOnce(&mut Moves) -> Result<T, Error>) -> Result<T, Error> {
+    let mut moves = Moves::default();
+    let done = work(&mut moves);
+    if done.is_err() {
+        for (from, to) in moves.0.into_iter().rev() {
+            if let Err(error) = std::fs::rename(&to, &from) {
+                tracing::warn!(%error, file = %from.display(), "a file couldn't go back to its place");
             }
         }
     }
-    out
+    done
 }
 
-/// What a person can do with a finished conversion, after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum After {
-    /// Put the original back and remove the new file.
-    Undo,
-    /// Delete the original that was kept, for good.
-    DeleteLeftover,
-}
+/// The moves made so far.
+#[derive(Default)]
+struct Moves(Vec<(PathBuf, PathBuf)>);
 
-/// Puts an original back (LIB2-117). Refused while either file is in use.
-///
-/// # Errors
-/// [`Error::InUse`] while someone plays either, [`Error::Failed`] when the original or the new file isn't there.
-pub fn undo(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
-    if in_use(&rec.made) || in_use(&rec.moved) || in_use(&rec.was) {
-        return Err(Error::InUse);
+impl Moves {
+    fn go(&mut self, from: &Path, to: &Path) -> Result<(), Error> {
+        std::fs::rename(from, to)?;
+        self.0.push((from.to_path_buf(), to.to_path_buf()));
+        Ok(())
     }
-    if !rec.moved.exists() {
-        return Err(Error::failed("The original isn't there any more, so there is nothing to put back."));
-    }
-    // Same name: the new file steps into the work folder first, so nothing is lost if this stops half way.
-    if rec.made == rec.was || rec.was.exists() {
-        let work = work_dir(&rec.was);
+
+    /// Moves a file that is about to be deleted into the work folder beside `video`. Deleting can't be taken back, so
+    /// it waits until every file has moved.
+    fn aside(&mut self, file: &Path, video: &Path) -> Result<PathBuf, Error> {
+        let work = work_dir(video);
         std::fs::create_dir_all(&work)?;
-        let aside = work.join(format!(
-            "undo-{}",
-            rec.made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        ));
-        if rec.made.exists() {
-            std::fs::rename(&rec.made, &aside)?;
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let to = work.join(format!("gone-{name}"));
+        self.go(file, &to)?;
+        Ok(to)
+    }
+}
+
+/// Deletes files that stepped aside, and their work folder when nothing else is in it.
+fn delete_aside(files: &[PathBuf]) {
+    for file in files {
+        if let Err(error) = std::fs::remove_file(file) {
+            tracing::warn!(%error, file = %file.display(), "a file that was moved out of the way couldn't be deleted");
         }
-        std::fs::rename(&rec.moved, &rec.was)?;
-        let _ = std::fs::remove_file(&aside);
-        let _ = std::fs::remove_dir(&work);
-    } else {
-        std::fs::rename(&rec.moved, &rec.was)?;
-        if rec.made.exists() && rec.made != rec.was {
-            std::fs::remove_file(&rec.made)?;
+        if let Some(work) = file.parent() {
+            remove_if_empty(work);
         }
     }
-    let _ = std::fs::remove_file(record_path(&rec.moved));
-    remove_if_empty(&originals_dir(&rec.was));
+}
+
+/// Forgets kept originals that aren't kept any more.
+fn forget(recs: &[Record]) {
+    for rec in recs {
+        let _ = std::fs::remove_file(record_path(&rec.moved));
+        remove_if_empty(&originals_dir(&rec.was));
+    }
+}
+
+/// Puts the originals of a title's files back (LIB2-117), all of them or none. Refused while any of the files is in use.
+///
+/// # Errors
+/// [`Error::InUse`] while someone plays one, [`Error::Failed`] when an original isn't there or its place is taken.
+/// Every file is then where it was.
+pub fn undo(recs: &[Record], in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
+    if recs.iter().any(|r| in_use(&r.made) || in_use(&r.moved) || in_use(&r.was)) {
+        return Err(Error::InUse);
+    }
+    for rec in recs {
+        if !rec.moved.exists() {
+            return Err(Error::failed(if recs.len() > 1 {
+                "The original of one part isn't there any more, so all the parts stay as they are."
+            } else {
+                "The original isn't there any more, so there is nothing to put back."
+            }));
+        }
+        if rec.made != rec.was && rec.was.exists() {
+            return Err(Error::failed(format!(
+                "There's another file called {} now, so nothing was put back.",
+                rec.was.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            )));
+        }
+    }
+    let aside = all_or_none(|moves| {
+        let mut aside = Vec::new();
+        for rec in recs {
+            // The original goes back first, so that there is always a film; under the same name it can't.
+            let same = rec.made == rec.was;
+            if !same {
+                moves.go(&rec.moved, &rec.was)?;
+            }
+            if rec.made.exists() {
+                aside.push(moves.aside(&rec.made, &rec.was)?);
+            }
+            if same {
+                moves.go(&rec.moved, &rec.was)?;
+            }
+        }
+        Ok(aside)
+    })?;
+    delete_aside(&aside);
+    forget(recs);
     Ok(())
 }
 
-/// Deletes a kept original (LIB2-117): the new file must be there and not empty, because it's the only copy left.
+/// Deletes what the conversion of a title left over (LIB2-117), all of it or nothing: the kept originals, whose new files
+/// must be there and not empty, because they're the only copies left; and the copies waiting beside their originals.
 ///
 /// # Errors
-/// [`Error::InUse`] while played, [`Error::Failed`] when the new file isn't there.
-pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
-    if in_use(&rec.made) || in_use(&rec.moved) {
+/// [`Error::InUse`] while one is played, [`Error::Failed`] when a new file isn't there. Every file is then where it was.
+pub fn delete_leftovers(recs: &[Record], copies: &[PathBuf], in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
+    if recs.iter().any(|r| in_use(&r.made) || in_use(&r.moved)) || copies.iter().any(|c| in_use(c)) {
         return Err(Error::InUse);
     }
-    match std::fs::metadata(&rec.made) {
-        Ok(m) if m.len() > 0 => {}
-        _ => {
-            return Err(Error::failed(
-                "The new file isn't there, and the original is the only copy left, so it stays.",
-            ));
+    if !recs.iter().all(|r| std::fs::metadata(&r.made).is_ok_and(|m| m.len() > 0)) {
+        return Err(Error::failed("The new file isn't there, and the original is the only copy left, so it stays."));
+    }
+    let aside = all_or_none(|moves| {
+        let mut aside = Vec::new();
+        for rec in recs.iter().filter(|r| r.moved.exists()) {
+            aside.push(moves.aside(&rec.moved, &rec.was)?);
         }
-    }
-    if rec.moved.exists() {
-        std::fs::remove_file(&rec.moved)?;
-    }
-    let _ = std::fs::remove_file(record_path(&rec.moved));
-    remove_if_empty(&originals_dir(&rec.was));
+        for copy in copies.iter().filter(|c| c.exists()) {
+            aside.push(moves.aside(copy, copy)?);
+        }
+        Ok(aside)
+    })?;
+    delete_aside(&aside);
+    forget(recs);
     Ok(())
 }
 
-/// Makes the converted copy beside an original the file the library uses (LIB2-117): the original goes to the originals
-/// folder, the copy takes its place. `copy` is the file that was written beside it.
+/// A converted copy that is to take the place of the original it lies beside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyToUse {
+    /// The original, which the library uses now.
+    pub original: PathBuf,
+    /// The copy.
+    pub copy: PathBuf,
+    /// The original's size in bytes.
+    pub size_before: i64,
+}
+
+/// Makes the converted copies beside a title's originals the files the library uses (LIB2-117), all of them or none: each
+/// original goes to the originals folder, and its copy takes its place.
 ///
 /// # Errors
-/// [`Error::InUse`] while either is played.
-pub fn use_copy(
-    original: &Path,
-    copy: &Path,
-    ext: &str,
-    size_before: i64,
-    now: i64,
-    in_use: impl Fn(&Path) -> bool,
-) -> Result<Record, Error> {
-    if in_use(original) || in_use(copy) {
+/// [`Error::InUse`] while one is played, [`Error::Failed`] when a copy isn't there. Every file is then where it was.
+pub fn use_copies(copies: &[CopyToUse], now: i64, in_use: impl Fn(&Path) -> bool) -> Result<Vec<Record>, Error> {
+    if copies.iter().any(|c| in_use(&c.original) || in_use(&c.copy)) {
         return Err(Error::InUse);
     }
-    if !copy.exists() {
-        return Err(Error::failed("The converted copy isn't there."));
+    if !copies.iter().all(|c| c.copy.exists()) {
+        return Err(Error::failed(if copies.len() > 1 {
+            "The converted copy of one part isn't there, so all the parts stay as they are."
+        } else {
+            "The converted copy isn't there."
+        }));
     }
-    let name = original.file_name().map(|n| n.to_owned()).unwrap_or_default();
-    let j = Journal {
-        swap: SwapMode::Keep,
-        path: original.to_path_buf(),
-        temp_path: copy.to_path_buf(),
-        final_path: final_name(original, ext),
-        kept_path: originals_dir(original).join(name),
-    };
-    std::fs::create_dir_all(work_dir(original))?;
-    swap(&j, size_before, now)?.ok_or_else(|| Error::failed("nothing was recorded"))
+    let mut done: Vec<Record> = Vec::with_capacity(copies.len());
+    for c in copies {
+        let name = c.original.file_name().map(|n| n.to_owned()).unwrap_or_default();
+        let ext = c.copy.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+        let j = Journal {
+            swap: SwapMode::Keep,
+            path: c.original.clone(),
+            temp_path: c.copy.clone(),
+            final_path: final_name(&c.original, &ext),
+            kept_path: originals_dir(&c.original).join(name),
+        };
+        match swap(&j, c.size_before, now).and_then(|r| r.ok_or_else(|| Error::failed("nothing was recorded"))) {
+            Ok(rec) => done.push(rec),
+            Err(e) => {
+                for (rec, c) in done.iter().zip(copies).rev() {
+                    let back = std::fs::rename(&rec.made, &c.copy).and_then(|()| std::fs::rename(&rec.moved, &rec.was));
+                    if let Err(error) = back {
+                        tracing::warn!(%error, file = %rec.was.display(), "a part of a split film couldn't be put back");
+                    }
+                }
+                forget(&done);
+                return Err(e);
+            }
+        }
+    }
+    Ok(done)
+}
+
+/// The originals in these videos' folders that were kept since a moment, by where each was; the newest of each.
+pub fn kept_since<'a>(folders: impl IntoIterator<Item = &'a Path>, since: i64) -> HashMap<PathBuf, Record> {
+    let mut found: HashMap<PathBuf, Record> = HashMap::new();
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder.join(ORIGINALS_FOLDER)) else { continue };
+        for entry in entries.flatten() {
+            if !entry.file_name().to_string_lossy().ends_with(RECORD_SUFFIX) {
+                continue;
+            }
+            let read = std::fs::read(entry.path()).ok().and_then(|b| serde_json::from_slice::<Record>(&b).ok());
+            let Some(rec) = read.filter(|r| r.at >= since && r.moved.exists() && r.made.exists()) else { continue };
+            if found.get(&rec.was).is_none_or(|other| other.at <= rec.at) {
+                found.insert(rec.was.clone(), rec);
+            }
+        }
+    }
+    found
 }
 
 /// Reads what is kept about an original.
@@ -411,6 +507,8 @@ pub fn mode_for(o: Output) -> SwapMode {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::slice::from_ref;
+
     use super::*;
 
     struct Film {
@@ -596,18 +694,6 @@ mod tests {
         assert!(f.path.exists());
     }
 
-    #[test]
-    fn recovering_a_whole_tree() {
-        let f = film();
-        let j = keep_journal(&f);
-        write_json(&journal_path(&f.temp), &j).unwrap();
-        let root = f.path.parent().unwrap();
-        let got = recover_tree(root);
-        assert_eq!(got.len(), 1);
-        assert!(f.path.exists());
-        assert!(recover_tree(root).is_empty());
-    }
-
     /// LIB2-117: undo puts the original back, delete-leftover keeps the new file, use-copy swaps a beside copy in.
     #[test]
     fn undo_delete_leftover_and_use_copy() {
@@ -617,34 +703,113 @@ mod tests {
         let rec = swap(&j, 9, 1).unwrap().unwrap();
         // Refused while played.
         let played = |p: &Path| p == rec.made;
-        assert!(matches!(undo(&rec, played), Err(Error::InUse)));
-        assert!(matches!(delete_leftover(&rec, played), Err(Error::InUse)));
+        assert!(matches!(undo(from_ref(&rec), played), Err(Error::InUse)));
+        assert!(matches!(delete_leftovers(from_ref(&rec), &[], played), Err(Error::InUse)));
         assert!(rec.made.exists() && rec.moved.exists());
         // Undo: the original returns under its own name, and the new file goes.
-        undo(&rec, busy).unwrap();
+        undo(from_ref(&rec), busy).unwrap();
         assert_eq!(std::fs::read(&f.path).unwrap(), b"old bytes");
         assert!(!rec.made.exists() && !rec.moved.exists() && !originals_dir(&f.path).exists());
 
         // Delete the leftover: the new file stays.
         let f = film();
         let rec = swap(&keep_journal(&f), 9, 1).unwrap().unwrap();
-        delete_leftover(&rec, busy).unwrap();
+        delete_leftovers(from_ref(&rec), &[], busy).unwrap();
         assert!(rec.made.exists() && !rec.moved.exists() && !originals_dir(&f.path).exists());
         // With no new file the original is the only copy and stays.
         let f = film();
         let rec = swap(&keep_journal(&f), 9, 1).unwrap().unwrap();
         std::fs::remove_file(&rec.made).unwrap();
-        assert!(delete_leftover(&rec, busy).is_err() && rec.moved.exists());
+        assert!(delete_leftovers(from_ref(&rec), &[], busy).is_err() && rec.moved.exists());
 
         // Use the copy: a beside copy takes the original's place.
         let f = film();
         let copy = beside_name(&f.path, "mkv");
         std::fs::copy(&f.temp, &copy).unwrap();
-        let rec = use_copy(&f.path, &copy, "mkv", 9, 1, busy).unwrap();
+        let one = [CopyToUse { original: f.path.clone(), copy: copy.clone(), size_before: 9 }];
+        let rec = use_copies(&one, 1, busy).unwrap().remove(0);
         assert!(!copy.exists() && rec.made.exists() && rec.moved.exists() && !f.path.exists());
         assert_eq!(rec.made, final_name(&f.path, "mkv"));
-        let rec2 = use_copy(&f.path, &copy, "mkv", 9, 1, busy);
-        assert!(rec2.is_err());
+        assert!(use_copies(&one, 1, busy).is_err());
+    }
+
+    /// The parts of a split film go back, are used and are cleared away together: when one can't, none is.
+    #[test]
+    fn all_parts_of_a_film_or_none() {
+        let never = |_: &Path| false;
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let was = [at("Kite cd1.avi"), at("Kite cd2.avi")];
+        let read = |p: &Path| std::fs::read(p).unwrap();
+        let convert = || -> Vec<Record> {
+            let made = was.iter().map(|path| {
+                std::fs::create_dir_all(work_dir(path)).unwrap();
+                let temp = work_dir(path).join("job.mp4");
+                std::fs::write(&temp, b"new").unwrap();
+                let j = Journal {
+                    swap: SwapMode::Keep,
+                    path: path.clone(),
+                    temp_path: temp,
+                    final_path: final_name(path, "mp4"),
+                    kept_path: originals_dir(path).join(path.file_name().unwrap()),
+                };
+                swap(&j, 3, 50).unwrap().unwrap()
+            });
+            made.collect()
+        };
+        was.iter().for_each(|p| std::fs::write(p, b"old").unwrap());
+        let recs = convert();
+        let converted = || recs.iter().all(|r| read(&r.made) == b"new" && read(&r.moved) == b"old" && !r.was.exists());
+        assert!(converted());
+
+        // The second is played, has lost its original, or its place is taken: the first stays converted too.
+        let second = recs[1].made.clone();
+        assert!(matches!(undo(&recs, |p| p == second), Err(Error::InUse)) && converted());
+        assert!(matches!(delete_leftovers(&recs, &[], |p| p == second), Err(Error::InUse)) && converted());
+        std::fs::rename(&recs[1].moved, at("elsewhere")).unwrap();
+        assert!(undo(&recs, never).unwrap_err().to_string().contains("one part"));
+        std::fs::rename(at("elsewhere"), &recs[1].moved).unwrap();
+        std::fs::write(&was[1], b"another").unwrap();
+        assert!(undo(&recs, never).unwrap_err().to_string().contains("another file"));
+        assert_eq!(read(&was[1]), b"another");
+        std::fs::remove_file(&was[1]).unwrap();
+        assert!(converted());
+        // A move that fails half way, because a folder is where the second would step aside to: the first goes back.
+        let blocked = work_dir(&was[1]).join("gone-Kite cd2.mp4");
+        std::fs::create_dir_all(blocked.join("in the way")).unwrap();
+        assert!(undo(&recs, never).is_err() && converted());
+        std::fs::remove_dir_all(work_dir(&was[1])).unwrap();
+        // One new file is gone: both originals stay.
+        std::fs::rename(&recs[1].made, at("elsewhere")).unwrap();
+        assert!(delete_leftovers(&recs, &[], never).is_err() && recs.iter().all(|r| r.moved.exists()));
+        std::fs::rename(at("elsewhere"), &recs[1].made).unwrap();
+
+        let found = kept_since([dir.path()], 50);
+        assert_eq!((found.len(), found.get(&was[0])), (2, Some(&recs[0])));
+        assert!(kept_since([dir.path()], 51).is_empty(), "an older run's");
+
+        undo(&recs, never).unwrap();
+        assert!(was.iter().all(|p| read(p) == b"old") && recs.iter().all(|r| !r.made.exists() && !r.moved.exists()));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "nothing is left behind");
+        delete_leftovers(&convert(), &[], never).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+
+        // Copies beside: the second one's new name is another file's, so neither is used.
+        std::fs::remove_file(at("Kite cd1.mp4")).unwrap();
+        std::fs::remove_file(at("Kite cd2.mp4")).unwrap();
+        let copies = was.clone().map(|original| {
+            std::fs::write(&original, b"old").unwrap();
+            let copy = beside_name(&original, "mp4");
+            std::fs::write(&copy, b"new").unwrap();
+            CopyToUse { original, copy, size_before: 3 }
+        });
+        std::fs::write(at("Kite cd2.mp4"), b"another").unwrap();
+        assert!(matches!(use_copies(&copies, 1, never), Err(Error::Refused(_))));
+        assert!(copies.iter().all(|c| read(&c.original) == b"old" && read(&c.copy) == b"new"));
+        assert!(!at("Kite cd1.mp4").exists() && !originals_dir(&was[0]).exists());
+        std::fs::remove_file(at("Kite cd2.mp4")).unwrap();
+        assert_eq!(use_copies(&copies, 1, never).unwrap().len(), 2);
+        assert!(was.iter().all(|p| !p.exists() && read(&final_name(p, "mp4")) == b"new"));
     }
 
     /// Undo of a file converted to the same name (an MKV remade as an MKV).
@@ -666,7 +831,7 @@ mod tests {
         };
         let rec = swap(&j, 3, 1).unwrap().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
-        undo(&rec, |_| false).unwrap();
+        undo(from_ref(&rec), |_| false).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"old");
         assert!(!work.exists());
     }

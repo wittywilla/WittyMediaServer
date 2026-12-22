@@ -14,7 +14,7 @@ use std::io::Write;
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{KindAges, Viewer};
+use wms_core::{Feature, KindAges, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -142,6 +142,16 @@ impl App {
         answer.await.into_response()
     }
 
+    /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not.
+    pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
+        if !viewer.limits.can(Feature::Games)
+            && self.running_modules()?.scans(id, "games").await.map_err(trouble)?
+        {
+            return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
+        }
+        Ok(())
+    }
+
     /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in, or for whom the address
     /// was signed; or a file of one of its views.
     pub(crate) async fn module_route(self, Path((id, _)): Path<(String, String)>, request: Request) -> Response {
@@ -162,6 +172,9 @@ impl App {
                 return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
             }
             let caller = self.caller(&parts, Auth::Public).await?;
+            if let Some(viewer) = &caller.viewer {
+                self.may_use_module(viewer, &id).await?;
+            }
             let person = caller.viewer.as_ref().map(person);
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;

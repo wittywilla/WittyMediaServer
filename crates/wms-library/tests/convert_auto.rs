@@ -72,7 +72,7 @@ async fn a_new_file_is_converted_after_the_scan_once_it_has_settled_and_never_ag
     }
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
-    let library = Library::start(db.clone(), core).await.unwrap();
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let folder = media.to_string_lossy().into_owned();
     let path = clip.to_string_lossy().into_owned();
 
@@ -152,6 +152,39 @@ async fn a_new_file_is_converted_after_the_scan_once_it_has_settled_and_never_ag
     // A second scan finds nothing to do: the file was done, and its new self is not looked at again.
     assert!(library.auto_convert(&engine, &hooks, 1, true, &stop).await.unwrap().is_none());
     assert_eq!(library.transcode_runs(1).await.unwrap().len(), 1);
+
+    // A new file there is nothing to do to is looked at, and leaves neither a run nor a task behind.
+    let task = core.latest_task("convert-library").await.unwrap();
+    assert_eq!((task.state, task.by, task.admin_only), (wms_core::TaskState::Done, None, true));
+    let fine = media.join("Tin Boat (2013).mp4");
+    std::fs::copy(&now_path, &fine).unwrap();
+    let p = fine.to_string_lossy().into_owned();
+    db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (1, 'movie', ?1, 'Tin Boat', 'tin boat', ?2, ?2)",
+            wms_db::rusqlite::params![p, since + 1],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+            wms_db::rusqlite::params![id, p],
+        )?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert!(library.auto_convert(&engine, &hooks, 1, true, &stop).await.unwrap().is_none());
+    assert_eq!(library.transcode_runs(1).await.unwrap().len(), 1);
+    let mut left = 0;
+    for _ in 0..200 {
+        let count = "SELECT COUNT(*) FROM tasks WHERE kind = 'convert-library'";
+        left = db.read(|c| Ok::<_, wms_library::Error>(c.query_row(count, [], |r| r.get(0))?)).await.unwrap();
+        if left == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(left, 1, "only the one that did something is in the history");
 }
 
 #[tokio::test]

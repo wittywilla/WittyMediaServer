@@ -101,6 +101,10 @@ pub struct QueueEntry {
     pub picture: Option<String>,
     /// What kind of title it is.
     pub kind: ItemKind,
+    /// The module that said what it is, or described it.
+    pub module: Option<String>,
+    /// That module's own word for what it is.
+    pub module_kind: Option<String>,
     /// Whether it has a picture to play, as against sound alone.
     pub has_video: bool,
     /// How long it plays, in milliseconds; 0 when that isn't known.
@@ -187,6 +191,10 @@ pub struct NextUp {
     pub picture: Option<String>,
     /// What kind of title it is.
     pub kind: ItemKind,
+    /// The module that said what it is, or described it.
+    pub module: Option<String>,
+    /// That module's own word for what it is.
+    pub module_kind: Option<String>,
     /// Why this one.
     pub reason: Reason,
     /// Whether to go on to it without being asked.
@@ -476,7 +484,7 @@ const PICTURES: &str = "(SELECT group_concat(role) FROM item_pictures x WHERE x.
 fn info_columns() -> String {
     format!(
         "i.id, i.title, i.kind, i.runtime_ms, i.number, p.id, p.kind, p.number, p.title, g.kind, g.title, {PICTURES}i.id), \
-         {PICTURES}p.id)"
+         {PICTURES}p.id), i.identified_by, json_extract(i.extra, '$.moduleKind')"
     )
 }
 
@@ -488,6 +496,8 @@ struct Info {
     runtime_ms: i64,
     subtitle: Option<String>,
     picture: Option<String>,
+    module: Option<String>,
+    module_kind: Option<String>,
 }
 
 impl Info {
@@ -558,6 +568,8 @@ fn info(r: &Row<'_>, at: usize) -> wms_db::rusqlite::Result<Info> {
         runtime_ms: r.get::<_, Option<i64>>(at + 3)?.unwrap_or(0),
         subtitle,
         picture,
+        module: r.get(at + 13)?,
+        module_kind: r.get(at + 14)?,
     })
 }
 
@@ -602,6 +614,8 @@ fn visible_entries(c: &Connection, viewer: &Viewer, session: i64) -> Result<Vec<
             subtitle: i.subtitle,
             picture: i.picture,
             kind: i.kind,
+            module: i.module,
+            module_kind: i.module_kind,
             runtime_ms: i.runtime_ms,
             played,
         })
@@ -1018,6 +1032,8 @@ impl Library {
             subtitle: i.subtitle,
             picture: i.picture,
             kind: i.kind,
+            module: i.module,
+            module_kind: i.module_kind,
             reason,
             // Everything goes on by itself unless the profile says no; songs follow one another with no count.
             autoplay: true,

@@ -325,48 +325,6 @@ paths:
       responses:
         '204': { description: Put back. }
         default: { $ref: '#/components/responses/Problem' }
-  /server/logo:
-    get:
-      operationId: getServerLogo
-      tags: [looks]
-      summary: The server's own logo, for the sign-in page and the menu. 404 when it has none.
-      description: Open to anyone, since the sign-in page shows it. ETag and 304.
-      x-witty-auth: public
-      x-witty-raw: true
-      responses:
-        '200':
-          description: The logo.
-          content:
-            image/png: {}
-            image/jpeg: {}
-            image/webp: {}
-            image/svg+xml: {}
-        default: { $ref: '#/components/responses/Problem' }
-    put:
-      operationId: setServerLogo
-      tags: [looks]
-      summary: Set the server's logo, sent as it is. PNG, JPEG, WebP or SVG, at most 2 MiB.
-      description: An SVG is cleaned of anything active (scripts, links, outside references) first. Sends the event server.
-      x-witty-auth: admin
-      x-witty-max-body: 2097152
-      requestBody:
-        required: true
-        content:
-          image/png: {}
-          image/jpeg: {}
-          image/webp: {}
-          image/svg+xml: {}
-      responses:
-        '204': { description: Set. }
-        default: { $ref: '#/components/responses/Problem' }
-    delete:
-      operationId: removeServerLogo
-      tags: [looks]
-      summary: Take the server's logo away.
-      x-witty-auth: admin
-      responses:
-        '204': { description: Taken away. }
-        default: { $ref: '#/components/responses/Problem' }
   /setup/look-preview:
     get:
       operationId: previewLook

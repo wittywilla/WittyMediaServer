@@ -1043,6 +1043,8 @@ pub struct Marker {
     pub end_ms: i64,
     /// What it is called.
     pub label: String,
+    /// What the player does with it: `button`, `auto`, `mark`, or nothing for the way of its kind.
+    pub action: String,
 }
 
 impl Library {
@@ -1053,10 +1055,18 @@ impl Library {
             .read(move |c| {
                 let found = items::get(c, &viewer, item)?;
                 let mut stmt = c.prepare(
-                    "SELECT kind, source, start_ms, end_ms, label FROM markers WHERE item_id = ?1 ORDER BY start_ms, kind",
+                    "SELECT kind, source, start_ms, end_ms, label, action FROM markers WHERE item_id = ?1
+                     ORDER BY start_ms, kind",
                 )?;
                 let rows = stmt.query_map([found.id], |r| {
-                    Ok(Marker { kind: r.get(0)?, source: r.get(1)?, start_ms: r.get(2)?, end_ms: r.get(3)?, label: r.get(4)? })
+                    Ok(Marker {
+                        kind: r.get(0)?,
+                        source: r.get(1)?,
+                        start_ms: r.get(2)?,
+                        end_ms: r.get(3)?,
+                        label: r.get(4)?,
+                        action: r.get(5)?,
+                    })
                 })?;
                 Ok(rows.collect::<Result<_, _>>()?)
             })

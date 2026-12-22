@@ -433,7 +433,15 @@ async fn history_statistics_and_recent_searches() {
     owner.forget_recent_searches(&ForgetRecentSearchesQuery { q: None }).await.unwrap();
     assert!(owner.list_recent_searches().await.unwrap().recent.is_empty());
     // A search made is a search remembered, without a call of its own; a guest keeps nothing.
-    let ask = |q: &str| SearchItemsQuery { q: q.into(), library: None, kind: None, limit: None, cursor: None };
+    let ask = |q: &str| SearchItemsQuery {
+        q: q.into(),
+        library: None,
+        kind: None,
+        module: None,
+        module_kind: None,
+        limit: None,
+        cursor: None,
+    };
     owner.search_items(&ask("lantern")).await.unwrap();
     assert_eq!(owner.list_recent_searches().await.unwrap().recent, vec!["lantern"]);
     guest.search_items(&ask("paper")).await.unwrap();

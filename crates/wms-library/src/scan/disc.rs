@@ -27,6 +27,15 @@ impl DiscKind {
             DiscKind::Cd => "cd",
         }
     }
+
+    /// The disc a module's word for an item names: `dvd`, `bluray` or `cd`, alone or before a dash (`dvd-iso`,
+    /// `cd-image`), in any case. Nothing for any other word.
+    pub fn of_word(word: &str) -> Option<DiscKind> {
+        let word = word.to_ascii_lowercase();
+        [DiscKind::Dvd, DiscKind::Bluray, DiscKind::Cd]
+            .into_iter()
+            .find(|k| word.strip_prefix(k.word()).is_some_and(|rest| rest.is_empty() || rest.starts_with('-')))
+    }
 }
 
 const SECTOR: u64 = 2048;
@@ -184,6 +193,22 @@ mod tests {
         assert_eq!(disc_source_of(p("/m/Film (2004).mkv"), "", 0), None);
         assert_eq!(disc_source_of(p("/m/Film_t01.mkv"), "mpeg2video", 480), Some("dvd"));
         assert_eq!(disc_source_of(p("/m/Film_t01.mkv"), "h264", 1080), Some("bluray"));
+    }
+
+    #[test]
+    fn a_modules_word_names_a_disc_alone_or_before_a_dash() {
+        for (word, kind) in [
+            ("cd", Some(DiscKind::Cd)),
+            ("CD-image", Some(DiscKind::Cd)),
+            ("dvd-iso", Some(DiscKind::Dvd)),
+            ("bluray", Some(DiscKind::Bluray)),
+            ("bluray-iso", Some(DiscKind::Bluray)),
+            ("cdrom", None),
+            ("game", None),
+            ("", None),
+        ] {
+            assert_eq!(DiscKind::of_word(word), kind, "{word}");
+        }
     }
 
     #[test]

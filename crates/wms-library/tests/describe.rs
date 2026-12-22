@@ -1274,3 +1274,38 @@ fn timed(mut command: std::process::Command, secs: u64) -> bool {
         }
     }
 }
+
+// LIB-030: the title, year and lookup a naming rule gives are what the services are asked about.
+#[tokio::test]
+async fn a_naming_rule_says_what_to_look_up_and_where() {
+    for (lookup, asked) in [("auto", true), ("tmdb", true), ("none", false), ("wikidata", false), ("tvmaze", false)] {
+        let w = world().await;
+        let id = add_film(&w, "raw/The Paper Lantern - 2011 - x7.mkv").await;
+        let rule = wms_scan::names::MatchRule {
+            pattern: "raw/{title} - {year} - *".into(),
+            lookup: lookup.into(),
+            enabled: true,
+            ..Default::default()
+        };
+        w.library.set_match_rules(1, vec![rule]).await.unwrap();
+        let (s, f) = sources(&w, lantern_fetch(), config());
+        w.library.describe_items(1, &[id], false, &s).await.unwrap();
+        assert_eq!(f.count("/search/movie") > 0, asked, "{lookup}");
+        assert_eq!(provider(&w, id).await.0.is_some(), asked, "{lookup}");
+    }
+}
+
+// LIB-035: an automatic lookup fills in only a film that lacks a plot or a poster.
+#[tokio::test]
+async fn a_film_that_has_its_plot_and_poster_is_not_looked_up_again() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, f) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let got = fields(&w, id).await;
+    assert_eq!((got["genres"].as_str(), got["studio"].as_str()), ("Drama", "Small Pictures"));
+    assert!(!got["rating"].is_empty() && !got["backdrop"].is_empty());
+    let asked = f.count("/movie/11") + f.count("/search/");
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(f.count("/movie/11") + f.count("/search/"), asked);
+}

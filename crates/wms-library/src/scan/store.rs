@@ -370,9 +370,9 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             },
         )
         .optional()?;
-    let extra_new = |old: &str| -> String {
+    let extra_new = |old: &str, found: &Map<String, Value>| -> String {
         let mut m: Map<String, Value> = serde_json::from_str(old).unwrap_or_default();
-        for (k, v) in &d.extra {
+        for (k, v) in found {
             if v.is_null() {
                 m.remove(k); // null says the scan found nothing of it any more
             } else {
@@ -408,7 +408,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     d.album,
                     d.content_rating,
                     d.min_age,
-                    extra_new("{}"),
+                    extra_new("{}", &d.extra),
                     i64::from(d.hidden),
                     now,
                 ],
@@ -434,8 +434,13 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                 && was_missing == 0
                 && !d.describe
                 && d.files.is_empty();
+            // An edition a person set stays, whatever a naming rule reads from the path.
+            let mut found = d.extra.clone();
+            if locked("edition") {
+                found.remove("edition");
+            }
             // An unchanged item is not saved again (LIB-012): not even its timestamp moves.
-            if same && !extra_differs(c, id, &d.extra)? && !parent_differs(c, id, d.parent)? {
+            if same && !extra_differs(c, id, &found)? && !parent_differs(c, id, d.parent)? {
                 (id, false, false)
             } else {
                 c.execute(
@@ -462,7 +467,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                         d.content_rating,
                         d.min_age,
                         d.genres.as_deref().map(json_list),
-                        extra_new(&extra),
+                        extra_new(&extra, &found),
                         now,
                         d.describe,
                     ],

@@ -15,6 +15,7 @@ use wms_metadata::SearchQuery;
 use wms_metadata::merge::{self, MatchState, TitleKind, TitleState};
 use wms_metadata::model::{Details, Episodes, Source};
 use wms_scan::names;
+use wms_scan::names::rules::RuleSet;
 
 use super::local::{self, Where};
 use super::store::{self, ART_FIELDS, Title};
@@ -55,6 +56,8 @@ pub(crate) struct Inputs {
     pub episodes: Vec<(i64, i32, i32)>,
     /// The id a name carries (`[tmdbid-123]`).
     pub named_id: Option<names::MatchRef>,
+    /// Where the library's naming rule says to look: `auto` (or empty), `none`, or one source (LIB-030).
+    pub rule_lookup: String,
     /// Whether a service's credits are kept for it.
     pub has_credits: bool,
 }
@@ -111,6 +114,7 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
     let mut file_name = String::new();
     let mut file_year = None;
     let mut named_id = None;
+    let mut rule_lookup = String::new();
     let mut episodes = Vec::new();
     match title.state.kind {
         TitleKind::Show => {
@@ -152,8 +156,10 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
                     .cloned()
                     .unwrap_or_else(|| m.parent().unwrap_or(m).to_path_buf());
                 at.disc = m.is_dir();
-                let opts = names::ParseOptions { disc: at.disc, ..names::ParseOptions::default() };
+                let rules = RuleSet::lenient(lib.roots.clone(), crate::rules::rules_of(c, lib.id)?);
+                let opts = names::ParseOptions { disc: at.disc, rules: Some(&rules), ..names::ParseOptions::default() };
                 let p = names::parse_path_with(lib.kind, &root, m, &opts);
+                rule_lookup = p.rule.map(|r| r.lookup).unwrap_or_default();
                 file_name = p.title;
                 file_year = p.year;
                 named_id = p.id;
@@ -182,7 +188,7 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
         [id],
         |r| r.get(0),
     )?;
-    Ok(Inputs { title, lib, at, file_name, file_year, episodes, named_id, has_credits })
+    Ok(Inputs { title, lib, at, file_name, file_year, episodes, named_id, rule_lookup, has_credits })
 }
 
 /// Fields a lookup may fill: empty ones, ones read from the file name, a picture the server made itself.
@@ -213,12 +219,18 @@ pub(crate) fn art_in(set: &BTreeSet<String>) -> BTreeSet<String> {
 async fn lookup(s: &Sources, inp: &Inputs) -> Result<Option<Details>, String> {
     let kind = inp.title.state.kind;
     let lib = inp.lib.lib;
+    let only = inp.rule_lookup.as_str();
     if let Some(r) = &inp.named_id {
         let typed = format!("{}:{}", r.source, r.id);
         let res = Box::pin(s.meta.search(&SearchQuery::typed(kind, lib, &typed, None))).await;
         if let Some(c) = res.results.first() {
             return Box::pin(s.meta.details(&c.source, &c.id)).await.map(Some).map_err(|e| e.to_string());
         }
+    }
+    // A rule that names one source: a film has two automatic ones, TMDB with a key and Wikidata without (LIB-030).
+    let keyed = s.meta.config().tmdb().is_some();
+    if !matches!(only, "" | "auto") && !(only == "tmdb" && keyed) && !(only == "wikidata" && !keyed) {
+        return Ok(None);
     }
     let year = inp.file_year;
     let r = if kind == TitleKind::Show {
@@ -286,7 +298,8 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
             }
         }
     } else {
-        if t.meta.match_state == MatchState::Manual {
+        // A rule that says `none` asks nobody, not even about an id in the name (LIB-030).
+        if t.meta.match_state == MatchState::Manual || inp.rule_lookup == "none" {
             return out;
         }
         out.asked = true;

@@ -6,6 +6,7 @@
   "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
   "cases": "schemas/sdui/9/cases",
   "icons": "schemas/sdui/9/catalogue/icons.json",
+  "settingsMenu": "schemas/sdui/9/catalogue/settingsMenu.json",
   "font": "crates/witty-screens-assets/fonts/Inter.woff2",
   "fontLicence": "crates/witty-screens-assets/fonts/OFL.txt",
   "guideFonts": [

@@ -166,7 +166,7 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Finds the parts a separator wrote under `work`, however deep (Demucs writes
+/// Finds the parts a separator wrote under `work`, however deep (some write
 /// `<model>/<song>/vocals.wav`, Spleeter `<song>/accompaniment.wav`), and moves each into `dst` as
 /// `<part>.<type>`: only files whose first bytes are audio, of at most [`MAX_STEM`], named for a
 /// part. The type in the name is what the bytes say, not what the separator called the file.

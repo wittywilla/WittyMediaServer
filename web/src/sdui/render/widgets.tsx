@@ -2,11 +2,10 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useMedia } from '../../ui/useMedia'
-import { useHost } from '../host'
 import { sduiIcon } from './icons'
 import { drawn } from './context'
 import type { View, ViewOf } from '../model'
-import { date, t } from '../../i18n'
+import { date } from '../../i18n'
 
 // WidgetGrid and Widget (docs/SDUI.md): a grid of tiles, each in its own cell by x, y, w and h, as the Dashboard look draws
 // it. A phone has two columns at most, and a tile wider than that takes the full width; anywhere else a tile keeps its
@@ -17,10 +16,6 @@ const int = (v: number | undefined, d: number, lo: number, hi: number) => (v ===
 
 // What each kind of tile is called by its picture.
 const KIND_ICON: Record<string, string> = { continue: 'play', stats: 'chart', serverStatus: 'devices', clock: 'clock' }
-// Whole sentences, so a language can put the name where it goes.
-const greeting = (h: number, who: string) => (who
-  ? (h < 5 ? t('Good night, {name}', { name: who }) : h < 12 ? t('Good morning, {name}', { name: who }) : h < 18 ? t('Good afternoon, {name}', { name: who }) : t('Good evening, {name}', { name: who }))
-  : (h < 5 ? t('Good night') : h < 12 ? t('Good morning') : h < 18 ? t('Good afternoon') : t('Good evening')))
 
 export function WidgetGridView({ view, draw }: { view: ViewOf<'WidgetGrid'>; draw: (child: View) => ReactNode }) {
   const phone = useMedia('(max-width: 700px)')
@@ -30,10 +25,8 @@ export function WidgetGridView({ view, draw }: { view: ViewOf<'WidgetGrid'>; dra
   // Rows with nothing in them take no room: the rows tiles ask for are counted off in order (a tile hidden for this
   // profile, or one with nothing to show, leaves no gap).
   const rows = [...new Set(tiles.map((c) => int(c.node.props?.y, 0, 0, 40)))].sort((a, b) => a - b)
-  const who = useHost().user?.name || ''
   return (
     <>
-    <p className="sdui-greet">{greeting(new Date().getHours(), who)}</p>
     <div {...drawn(view)} className="sdui-widgets" role="group" aria-label={view.label} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, '--widget-cols': columns } as CSSProperties} data-sdui-section={view.id} data-columns={asked}>
       {tiles.map((c) => <WidgetCell key={c.id} view={c} columns={columns} phone={phone} draw={draw} rows={rows} />)}
     </div>

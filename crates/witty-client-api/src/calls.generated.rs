@@ -909,14 +909,76 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations.
+    pub async fn get_syncplay(&self) -> Result<SyncplayInfo, Error> {
+        self.send(Method::GET, path(&["syncplay"])?, None::<&()>).await
+    }
+
+    /// Start a watch party with the caller as host. It starts paused, so the host can wait for people.
+    pub async fn create_sync_room(&self, body: &SyncRoomDraft) -> Result<SyncRoom, Error> {
+        self.send(Method::POST, path(&["syncplay", "rooms"])?, Some(body)).await
+    }
+
+    /// Take a seat in a watch party, with its code, an invitation link's secret, or its id when invited.
+    pub async fn join_sync_room(&self, body: &SyncJoin) -> Result<SyncRoom, Error> {
+        self.send(Method::POST, path(&["syncplay", "join"])?, Some(body)).await
+    }
+
+    /// The room as one of its members sees it.
+    pub async fn get_sync_room(&self, room_id: &str, query: &GetSyncRoomQuery) -> Result<SyncRoom, Error> {
+        self.send(Method::GET, with_query(path(&["syncplay", "rooms", room_id])?, query)?, None::<&()>).await
+    }
+
+    /// Change a room's name, who may steer it, and whether it waits for everyone. The host only.
+    pub async fn change_sync_room(&self, room_id: &str, body: &SyncRoomChange) -> Result<SyncRoom, Error> {
+        self.send(Method::PATCH, path(&["syncplay", "rooms", room_id])?, Some(body)).await
+    }
+
     /// End a watch party for everyone. The host may, and so may an administrator.
     pub async fn close_sync_room(&self, room_id: &str, query: &CloseSyncRoomQuery) -> Result<(), Error> {
         self.send_empty(Method::DELETE, with_query(path(&["syncplay", "rooms", room_id])?, query)?, None::<&()>).await
     }
 
-    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    /// A seat's stream of the room, as server-sent events. Every member keeps one open while in the room.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_sync_room_path(&self, room_id: &str, query: &StreamSyncRoomQuery) -> Result<String, Error> {
+        with_query(path(&["syncplay", "rooms", room_id, "events"])?, query)
+    }
+
+    /// Leave a watch party and give up the seat. The room goes on without you; the last to leave ends it.
     pub async fn leave_sync_room(&self, room_id: &str, body: &SyncSeat) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "leave"])?, Some(body)).await
+    }
+
+    /// Make another member the host. The host may, and so may an administrator, who needs no seat.
+    pub async fn hand_over_sync_room(&self, room_id: &str, body: &SyncHandOver) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "host"])?, Some(body)).await
+    }
+
+    /// Take a member's seat away. The host may, and so may an administrator, who needs no seat.
+    pub async fn kick_sync_member(&self, room_id: &str, body: &SyncKick) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "kick"])?, Some(body)).await
+    }
+
+    /// Invite people: an invitation link for anyone, and the accounts named, who find the room in their list. The host only.
+    pub async fn invite_to_sync_room(&self, room_id: &str, body: &SyncInviteDraft) -> Result<SyncInvite, Error> {
+        self.send(Method::POST, path(&["syncplay", "rooms", room_id, "invites"])?, Some(body)).await
+    }
+
+    /// Play, pause, seek, move in the queue, change the speed or the queue, for everyone in the room.
+    pub async fn send_sync_command(&self, room_id: &str, body: &SyncCommand) -> Result<SyncRoom, Error> {
+        self.send(Method::POST, path(&["syncplay", "rooms", room_id, "commands"])?, Some(body)).await
+    }
+
+    /// A member's player says it is ready at the room's place, or buffering. Rate-limited per seat.
+    pub async fn report_sync_state(&self, room_id: &str, body: &SyncReport) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "report"])?, Some(body)).await
+    }
+
+    /// A member's heartbeat, and a check of the clocks: the answer's three times and the time it arrives give the offset.
+    pub async fn ping_sync_room(&self, room_id: &str, body: &SyncPing) -> Result<SyncPong, Error> {
+        self.send(Method::POST, path(&["syncplay", "rooms", room_id, "ping"])?, Some(body)).await
     }
 
     /// The work the server is doing and has done lately, the newest first.

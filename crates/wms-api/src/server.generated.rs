@@ -1051,10 +1051,51 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getSyncplay", method: "GET", path: "/syncplay", auth: Auth::User, planned: false, max_body: None },
+    Operation {
+        id: "createSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "joinSyncRoom",
+        method: "POST",
+        path: "/syncplay/join",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
+    },
+    Operation {
+        id: "getSyncRoom",
+        method: "GET",
+        path: "/syncplay/rooms/{roomId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "changeSyncRoom",
+        method: "PATCH",
+        path: "/syncplay/rooms/{roomId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
+    },
     Operation {
         id: "closeSyncRoom",
         method: "DELETE",
         path: "/syncplay/rooms/{roomId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "streamSyncRoom",
+        method: "GET",
+        path: "/syncplay/rooms/{roomId}/events",
         auth: Auth::User,
         planned: false,
         max_body: None,
@@ -1066,6 +1107,54 @@ pub static OPERATIONS: &[Operation] = &[
         auth: Auth::User,
         planned: false,
         max_body: None,
+    },
+    Operation {
+        id: "handOverSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/host",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
+    },
+    Operation {
+        id: "kickSyncMember",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/kick",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
+    },
+    Operation {
+        id: "inviteToSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/invites",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(4096),
+    },
+    Operation {
+        id: "sendSyncCommand",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/commands",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "reportSyncState",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/report",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
+    },
+    Operation {
+        id: "pingSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/ping",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(1024),
     },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
@@ -1764,6 +1853,26 @@ pub trait SettingsApi: Host {
 
 /// The `syncplay` operations.
 pub trait SyncplayApi: Host {
+    /// What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations.
+    fn get_syncplay(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<SyncplayInfo>> + Send;
+    /// Start a watch party with the caller as host. It starts paused, so the host can wait for people.
+    fn create_sync_room(&self, ctx: Self::Ctx, body: SyncRoomDraft) -> impl Future<Output = Outcome<SyncRoom>> + Send;
+    /// Take a seat in a watch party, with its code, an invitation link's secret, or its id when invited.
+    fn join_sync_room(&self, ctx: Self::Ctx, body: SyncJoin) -> impl Future<Output = Outcome<SyncRoom>> + Send;
+    /// The room as one of its members sees it.
+    fn get_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        query: GetSyncRoomQuery,
+    ) -> impl Future<Output = Outcome<SyncRoom>> + Send;
+    /// Change a room's name, who may steer it, and whether it waits for everyone. The host only.
+    fn change_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncRoomChange,
+    ) -> impl Future<Output = Outcome<SyncRoom>> + Send;
     /// End a watch party for everyone. The host may, and so may an administrator.
     fn close_sync_room(
         &self,
@@ -1771,13 +1880,62 @@ pub trait SyncplayApi: Host {
         room_id: String,
         query: CloseSyncRoomQuery,
     ) -> impl Future<Output = Outcome<()>> + Send;
-    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    /// A seat's stream of the room, as server-sent events. Every member keeps one open while in the room.
+    fn stream_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        query: StreamSyncRoomQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// Leave a watch party and give up the seat. The room goes on without you; the last to leave ends it.
     fn leave_sync_room(
         &self,
         ctx: Self::Ctx,
         room_id: String,
         body: SyncSeat,
     ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Make another member the host. The host may, and so may an administrator, who needs no seat.
+    fn hand_over_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncHandOver,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Take a member's seat away. The host may, and so may an administrator, who needs no seat.
+    fn kick_sync_member(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncKick,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Invite people: an invitation link for anyone, and the accounts named, who find the room in their list. The host only.
+    fn invite_to_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncInviteDraft,
+    ) -> impl Future<Output = Outcome<SyncInvite>> + Send;
+    /// Play, pause, seek, move in the queue, change the speed or the queue, for everyone in the room.
+    fn send_sync_command(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncCommand,
+    ) -> impl Future<Output = Outcome<SyncRoom>> + Send;
+    /// A member's player says it is ready at the room's place, or buffering. Rate-limited per seat.
+    fn report_sync_state(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncReport,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// A member's heartbeat, and a check of the clocks: the answer's three times and the time it arrives give the offset.
+    fn ping_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncPing,
+    ) -> impl Future<Output = Outcome<SyncPong>> + Send;
 }
 
 /// The `tasks` operations.
@@ -2920,6 +3078,44 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_syncplay(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.create_sync_room(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.join_sync_room(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_sync_room(ctx, room_id, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.change_sync_room(ctx, room_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
             let room_id = call.path("roomId")?;
             let query = call.query()?;
             drop(call);
@@ -2928,7 +3124,16 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.stream_sync_room(ctx, room_id, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
             let room_id = call.path("roomId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -2936,21 +3141,69 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.hand_over_sync_room(ctx, room_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.kick_sync_member(ctx, room_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[156], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.invite_to_sync_room(ctx, room_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[157], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.send_sync_command(ctx, room_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[158], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.report_sync_state(ctx, room_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[159], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.ping_sync_room(ctx, room_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[160], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[161], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[162], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2958,7 +3211,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[163], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2966,35 +3219,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[164], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[165], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[166], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[167], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[156], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[168], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

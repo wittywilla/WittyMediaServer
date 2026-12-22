@@ -312,7 +312,10 @@ async fn start(
     if let Some(diag) = diag {
         app = app.diag(diag);
     }
-    let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
+    let together = wms_together::Service::new(
+        commands::areas::CoreSwitches { core: counted.clone(), db: db.clone() },
+        wms_together::NoItems,
+    );
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());

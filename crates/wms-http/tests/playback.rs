@@ -1970,7 +1970,8 @@ async fn choose(owner: &witty_client_api::Client<support::Wire>, change: Playbac
 
 /// Starts a playback from away from home: a request that was passed on.
 async fn post_away(server: &Server, path: &str, token: &str, body: &Value) -> Value {
-    let headers = [("x-forwarded-for", "192.0.2.1"), ("content-type", "application/json")];
+    let headers =
+        [("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "https"), ("content-type", "application/json")];
     let (status, _, bytes) = server.bytes("POST", path, Some(token), &headers, body.to_string().into()).await;
     let text = String::from_utf8_lossy(&bytes).into_owned();
     assert_eq!(status, 201, "{text}");
@@ -2061,6 +2062,8 @@ async fn an_accounts_own_limits_hold_only_that_account() {
     assert_eq!(post(&server, &path, token, &body).await.1["method"], "direct");
 
     let low = witty_client_api::types::StreamLimits { max_height: 240, max_kbps: 0 };
+    let sure = witty_client_api::types::Confirmation { password: PASSWORD.into_secret(), code: None };
+    owner.confirm_me(&sure).await.unwrap();
     owner.set_stream_limits(&me, &low).await.unwrap();
     let played = post(&server, &path, token, &body).await.1;
     assert_eq!(played["method"], "transcode", "{played}");

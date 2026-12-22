@@ -18,8 +18,13 @@ use super::store::ART_FIELDS;
 /// Fetches a picture from the web into the image cache and gives its reference (`cache:NAME`). None when the address
 /// isn't a plain web address, the fetch fails, or what came back isn't a picture.
 pub(crate) async fn fetch_ref(s: &Sources, url: &str) -> Option<String> {
-    let url = web_address(url).ok()?;
-    let req = Request::get(url).timeout(Duration::from_secs(20)).max_bytes(MAX_PICTURE_BYTES + 1);
+    fetch_as(s, Request::get(url)).await
+}
+
+/// As [`fetch_ref`], with a request made already.
+pub(crate) async fn fetch_as(s: &Sources, req: Request) -> Option<String> {
+    web_address(&req.url).ok()?;
+    let req = req.timeout(Duration::from_secs(20)).max_bytes(MAX_PICTURE_BYTES + 1);
     let res = s.fetch.fetch(req).await.ok()?;
     if res.status != 200 {
         return None;

@@ -9022,6 +9022,80 @@ impl Validate for LibraryInput {
     }
 }
 
+/// What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LibraryGrouping {
+    /// `combine`
+    #[serde(rename = "combine")]
+    Combine,
+    /// `separate`
+    #[serde(rename = "separate")]
+    Separate,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LibraryGrouping {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Combine => "combine",
+            Self::Separate => "separate",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LibraryGrouping {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of combine, separate")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LibraryFoldersInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryFoldersInput {
+    /// `kind`
+    pub kind: LibraryKind,
+    /// Full paths of folders on the server's computer.
+    pub folders: Vec<String>,
+    /// What a new library is called. Needed when one is made; a library that is there keeps its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `grouping`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<LibraryGrouping>,
+}
+
+impl Validate for LibraryFoldersInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.folders;
+        check::count(v.len(), Some(1), Some(100), &format!("{at}/folders"))?;
+        {
+            let at = &format!("{at}/folders");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(4096), &format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(100), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.grouping {
+            v.validate(&format!("{at}/grouping"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `ConversionCodec`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConversionCodec {

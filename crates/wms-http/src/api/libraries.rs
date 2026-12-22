@@ -21,18 +21,20 @@ fn library(l: core::Library, titles: i64) -> Library {
     Library { id: l.id.to_string(), name: l.name, kind, folders, titles, created_at: when(l.created_at) }
 }
 
-fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
-    let word = serde_json::to_value(l.kind).ok();
+fn kind(kind: LibraryKind) -> Result<core::LibraryKind, Problem> {
+    let word = serde_json::to_value(kind).ok();
     // The contract's checks have refused a word it doesn't know already.
-    let kind =
-        word.as_ref().and_then(|w| w.as_str()).and_then(core::LibraryKind::from_word).ok_or_else(Problem::not_found)?;
-    Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
+    word.as_ref().and_then(|w| w.as_str()).and_then(core::LibraryKind::from_word).ok_or_else(Problem::not_found)
+}
+
+fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
+    Ok(core::LibraryDraft { name: l.name, kind: kind(l.kind)?, folders: l.folders })
 }
 
 impl App {
     /// Refuses folders on another machine, unless the library has them already.
-    fn new_folders(&self, caller: &Caller, body: &LibraryInput, already: &[String]) -> Result<(), Problem> {
-        let mut new = body.folders.iter().enumerate().filter(|(_, f)| !already.contains(f));
+    fn new_folders(&self, caller: &Caller, folders: &[String], already: &[String]) -> Result<(), Problem> {
+        let mut new = folders.iter().enumerate().filter(|(_, f)| !already.contains(f));
         new.try_for_each(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}")))
     }
 
@@ -56,10 +58,23 @@ impl LibrariesApi for App {
     }
 
     async fn create_library(&self, caller: Caller, body: LibraryInput) -> Outcome<Library> {
-        self.new_folders(&caller, &body, &[])?;
+        self.new_folders(&caller, &body.folders, &[])?;
         let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
         self.scan_after_change(made.id).await;
         Ok(library(made, 0).into())
+    }
+
+    async fn add_library_folders(&self, caller: Caller, body: LibraryFoldersInput) -> Outcome<Library> {
+        self.new_folders(&caller, &body.folders, &[])?;
+        let add = core::FoldersDraft {
+            kind: kind(body.kind)?,
+            folders: body.folders,
+            name: body.name,
+            grouping: body.grouping.map(super::settings::grouping),
+        };
+        let library_now = self.core.add_library_folders(add).await.map_err(problem)?;
+        self.scan_after_change(library_now.id).await;
+        Ok(self.counted(caller.viewer()?, library_now).await?.into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
@@ -70,7 +85,7 @@ impl LibrariesApi for App {
 
     async fn update_library(&self, caller: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
         let now = self.core.library(caller.viewer()?, number(&library_id)?).await.map_err(problem)?;
-        self.new_folders(&caller, &body, &now.folders)?;
+        self.new_folders(&caller, &body.folders, &now.folders)?;
         let changed = self.core.update_library(number(&library_id)?, draft(body)?).await;
         let changed = changed.map_err(problem)?;
         // Folders may have been added.

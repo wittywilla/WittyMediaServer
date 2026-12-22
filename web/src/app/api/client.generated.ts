@@ -2495,6 +2495,18 @@ export interface LibraryInput {
   folders: string[]
 }
 
+/** What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own. */
+export type LibraryGrouping = 'combine' | 'separate' | (string & {})
+
+export interface LibraryFoldersInput {
+  kind: LibraryKind
+  /** Full paths of folders on the server's computer. */
+  folders: string[]
+  /** What a new library is called. Needed when one is made; a library that is there keeps its name. */
+  name?: string
+  grouping?: LibraryGrouping
+}
+
 export type ConversionCodec = 'keep' | 'h264' | 'hevc' | 'av1' | (string & {})
 
 export type ConversionSpeed = 'faster' | 'balanced' | 'slower' | (string & {})
@@ -7330,6 +7342,10 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { maxItems: 100 },
   },
+  LibraryFoldersInput: {
+    folders: { minItems: 1, maxItems: 100 },
+    name: { minLength: 1, maxLength: 100 },
+  },
   ConversionVideo: {
     accept: { maxItems: 32 },
     quality: { minimum: 0, maximum: 36 },
@@ -9294,6 +9310,9 @@ export const listLibraries = (http: Http, options?: Options): Promise<LibraryLis
 
 /** Add a library. */
 export const createLibrary = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries', body, options)
+
+/** Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says. */
+export const addLibraryFolders = (http: Http, body: LibraryFoldersInput, options?: Options): Promise<Library> => http.json('POST', '/libraries/folders', body, options)
 
 /** One library. */
 export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)

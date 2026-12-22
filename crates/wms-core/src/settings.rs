@@ -41,6 +41,8 @@ const AGENTS: &str = "agents";
 pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
 pub const MAX_OWNER_CONTACT: usize = 300;
+/// Whether folders join the library of their kind.
+pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
 const SHARE_LINKS: &str = "shareLinks";

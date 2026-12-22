@@ -1491,20 +1491,17 @@
     "by": "SET-081"
   },
   "setting tvmaze": {
-    "planned": "system: the metadata area reads tvmaze (kept and checked in crates/wms-settings)",
-    "by": "SET-125"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.tvmaze + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting wikidata": {
-    "planned": "system: the metadata area reads wikidata (kept and checked in crates/wms-settings)",
-    "by": "SET-126"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.wikidata + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting musicbrainz": {
     "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
     "by": "SET-127"
   },
   "setting animeTitles": {
-    "planned": "system: the metadata area reads animeTitles (kept and checked in crates/wms-settings)",
-    "by": "SET-129"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.animeTitles + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting saveMetadata": {
     "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
@@ -2406,5 +2403,20 @@
   "job task-type:backup": {
     "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
     "differs": "a backup is shown on the Backup page, not among the background tasks"
+  },
+  "route GET /api/agents": {
+    "covered-by": "GET /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; an agent's header shows its name only"
+  },
+  "route POST /api/agents/test": {
+    "covered-by": "tryMetadataAgent POST /api/v2/settings/metadata/agents/try + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried"
+  },
+  "route PUT /api/agents": {
+    "covered-by": "PATCH /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; a kept header never follows an agent to another server"
+  },
+  "setting libraryGrouping": {
+    "covered-by": "GET and PATCH /api/v2/settings libraryGrouping, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "differs": "the server puts the folders where they belong; in Go the web page did"
   }
 }

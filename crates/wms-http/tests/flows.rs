@@ -242,6 +242,60 @@ async fn libraries() {
 }
 
 #[tokio::test]
+async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let places = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let path = places.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let (one, two, three, four) = (folder("one"), folder("two"), folder("three"), folder("four"));
+    let add = |folder: &str, name: Option<&str>, grouping| LibraryFoldersInput {
+        kind: LibraryKind::Movies,
+        folders: vec![folder.to_owned()],
+        name: name.map(Into::into),
+        grouping,
+    };
+    assert_eq!(owner.get_settings().await.unwrap().values["libraryGrouping"], "combine", "unless it is changed");
+
+    // The first of its kind has nothing to join, so it needs a name.
+    assert_eq!(code(owner.add_library_folders(&add(&one, None, None)).await), "invalid");
+    let films = owner.add_library_folders(&add(&one, Some("Films"), None)).await.unwrap();
+    assert_eq!((films.name.as_str(), films.folders.clone()), ("Films", Some(vec![one.clone()])));
+    // The next joins it, whatever it was going to be called. Another kind does not.
+    let joined = owner.add_library_folders(&add(&two, Some("More"), None)).await.unwrap();
+    assert_eq!((joined.id.clone(), joined.name.as_str()), (films.id.clone(), "Films"));
+    assert_eq!(joined.folders, Some(vec![one.clone(), two.clone()]));
+    let songs = LibraryFoldersInput { kind: LibraryKind::Music, ..add(&two, Some("Songs"), None) };
+    assert_ne!(owner.add_library_folders(&songs).await.unwrap().id, films.id);
+    assert_eq!(code(owner.add_library_folders(&add(&two, None, None)).await), "invalid", "it is in there already");
+    assert_eq!(code(owner.add_library_folders(&add("films", None, None)).await), "invalid", "not a full path");
+
+    // The setting changes what happens next, and one request may still choose for itself.
+    let values = [("libraryGrouping".to_owned(), "separate".into())].into_iter().collect();
+    let apart = SettingsChange { values: Some(values), ..Default::default() };
+    assert_eq!(owner.change_settings(&apart).await.unwrap().values["libraryGrouping"], "separate");
+    let kids = owner.add_library_folders(&add(&three, Some("Family films"), None)).await.unwrap();
+    assert_ne!(kids.id, films.id);
+    assert_eq!((kids.name.as_str(), kids.folders), ("Family films", Some(vec![three])));
+    let chosen = owner.add_library_folders(&add(&four, None, Some(LibraryGrouping::Combine))).await.unwrap();
+    assert_eq!((chosen.id, chosen.folders), (films.id, Some(vec![one, two, four])), "the oldest of its kind");
+    assert_eq!(owner.list_libraries().await.unwrap().libraries.len(), 3);
+
+    // Only podcasts, anime and radio may have no folder at all.
+    let none = |kind| LibraryInput { name: "No folder".into(), kind, folders: vec![] };
+    for kind in [LibraryKind::Podcasts, LibraryKind::Anime, LibraryKind::Radio] {
+        assert_eq!(owner.create_library(&none(kind)).await.unwrap().folders, None);
+    }
+    assert_eq!(code(owner.create_library(&none(LibraryKind::Movies)).await), "invalid");
+
+    let adult = adult(&server, &owner).await;
+    assert_eq!(code(adult.add_library_folders(&songs).await), "forbidden");
+}
+
+#[tokio::test]
 async fn who_looks_after_whom() {
     let server = Server::start().await;
     let owner = server.owner().await;

@@ -134,6 +134,14 @@ fn playback_change(body: &PlaybackSettingsChange) -> Result<core::PlaybackSettin
     same(body).ok_or_else(|| Problem::internal(&"the playback settings can't be read"))
 }
 
+/// What happens to a folder of a kind there is a library of already.
+pub(super) fn grouping(g: LibraryGrouping) -> core::LibraryGrouping {
+    match g {
+        LibraryGrouping::Separate => core::LibraryGrouping::Separate,
+        LibraryGrouping::Combine | LibraryGrouping::Unknown => core::LibraryGrouping::Combine,
+    }
+}
+
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
         Ok(view(&self.core).await?.into())

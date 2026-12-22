@@ -9,14 +9,14 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
+  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, updateAccount,
   type Session,
 } from '../api/client.generated'
 import { QrCode } from '../../components/QrCode'
 import { Failed } from '../api/http'
 import { CodeField, codeProblem } from '../code'
 import { useChanges } from '../events'
-import { focusInvalid, useReload, wrongField } from '../forms'
+import { focusInvalid, useFormState, useReload, wrongField } from '../forms'
 import { PicturePicker } from '../profiles'
 import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
@@ -287,7 +287,7 @@ function Invite() {
 }
 
 // Two-factor sign-in: a code from an authenticator app as well as the password. Adults only.
-function TwoStep() {
+export function TwoStep() {
   const { http, refresh } = useSession()
   const state = useReload(() => getTwoFactor(http))
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null)
@@ -375,7 +375,43 @@ function CodesDialog({ codes, close }: { codes: string[]; close: () => void }) {
   )
 }
 
-// Anyone chooses their own picture, kids too. It's kept as soon as it's chosen.
+// Your names: what people see, and what you sign in with. Kids and guests keep the ones they were given.
+function YourNames() {
+  const { http, refresh } = useSession()
+  const me = useMe()
+  const [shown, setShown] = useState(me.displayName ?? '')
+  const [name, setName] = useState(me.name)
+  const f = useFormState<'name' | 'displayName'>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy) return
+    if (!f.check(name.trim() ? {} : { name: t('Type a name to sign in with.') })) return
+    void f.send(['name', 'displayName'], async () => {
+      // All of it goes: what is left out is taken away, the picture too.
+      const now = await updateAccount(http, me.id, { name: name.trim(), ...(shown.trim() ? { displayName: shown.trim() } : {}), picture: me.picture })
+      setName(now.name); setShown(now.displayName ?? '')
+      await refresh()
+      toast(t('Names saved'))
+      // The one thing the server refuses without naming a field: a name somebody else signs in with.
+    }, (e) => (e instanceof Failed && e.status === 409 ? { name: t('Someone else signs in with that name. Choose another.') } : undefined))
+  }
+  return (
+    <Section title={t('Your names')}>
+      <form ref={f.form} className="ui-dialog-form app-pad" noValidate onSubmit={submit}>
+        <Field label={t('Name people see')} hint={t('Optional. Shown instead of the name to sign in with.')} error={f.problems.displayName}>
+          <Input value={shown} onChange={(e) => setShown(e.target.value)} maxLength={LIMITS.AccountInput.displayName.maxLength} autoComplete="nickname" />
+        </Field>
+        <Field label={t('Name to sign in with')} required hint={t('It has to be yours alone.')} error={f.problems.name}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.AccountInput.name.maxLength} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+        </Field>
+        {f.failure && <div className="error" role="alert">{f.failure}</div>}
+        <div><Button type="submit" variant="primary" busy={f.busy}>{t('Save names')}</Button></div>
+      </form>
+    </Section>
+  )
+}
+
+// Your own picture, kept as soon as it's chosen. Not for an account whose limits say that others look after it.
 function YourPicture() {
   const { http, refresh } = useSession()
   const me = useMe()
@@ -385,6 +421,10 @@ function YourPicture() {
     setBusy(true)
     try { await setMyPicture(http, { picture }); await refresh(); toast(t('Picture saved')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
+  const limits = useReload(() => getMyLimits(http))
+  useChanges(['me'], limits.reload)
+  // Not shown until that's known, and shown if it can't be: then the server says what it thinks of it.
+  if (!limits.failed && !limits.value?.features.editProfile) return null
   return (
     <Section title={t('Your picture')} desc={t('Shown on “Who’s watching?” and at the top of every page.')}>
       <PicturePicker own value={me.picture} onChange={(p) => void choose(p)} />
@@ -402,6 +442,7 @@ export function YourAccount() {
   return (
     <>
       <PageHead title={t('Your account')} desc={t('{name}, {role}', { name: me.displayName || me.name, role: roleName(me.role) })} />
+      {adult && <YourNames />}
       <YourPicture />
       {adult
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>

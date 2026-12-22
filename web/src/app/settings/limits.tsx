@@ -10,6 +10,18 @@ import { Row } from '../ui/parts'
 
 export type Age = { on: boolean; age: string; unrated: boolean }
 const AGES = Array.from({ length: LIMITS.AgeLimit.age.maximum - LIMITS.AgeLimit.age.minimum + 1 }, (_, i) => String(i + LIMITS.AgeLimit.age.minimum))
+/** The ages most families choose between, each with a name. */
+export const AGE_LEVELS = [0, 7, 10, 13, 16]
+export const ageName = (age: number): string => {
+  switch (age) {
+    case 0: return t('Little kids')
+    case 7: return t('Kids {age}+', { age })
+    case 10: return t('Older kids {age}+', { age })
+    case 13: return t('Teens {age}+', { age })
+    case 16: return t('Older teens {age}+', { age })
+    default: return String(age)
+  }
+}
 export const ageOf = (limit: Limits['ages'], unrated: boolean): Age => ({ on: !!limit, age: String(limit?.age ?? 12), unrated: limit?.unrated ?? unrated })
 
 // An age limit (`ageOnly` without the last of these): whether there is one, the highest age, and whether titles with no rating pass.
@@ -20,7 +32,7 @@ export function AgeRows({ title, desc, value, set, ageOnly }: { title: string; d
       {value.on && (
         <>
           <Row label={t('Highest age rating')} desc={t('A rating for a higher age is hidden.')}>
-            <Select value={value.age} onChange={(e) => set({ ...value, age: e.target.value })} options={AGES.map((a) => ({ value: a, label: a }))} />
+            <Select value={value.age} onChange={(e) => set({ ...value, age: e.target.value })} options={AGES.map((a) => ({ value: a, label: AGE_LEVELS.includes(Number(a)) ? `${a} (${ageName(Number(a))})` : a }))} />
           </Row>
           {!ageOnly && <Row label={t('Allow titles with no rating')} desc={t('Off hides what has no rating, since nobody has said it is fit.')}>
             <Switch label={t('Allow titles with no rating')} checked={value.unrated} onChange={(unrated) => set({ ...value, unrated })} />

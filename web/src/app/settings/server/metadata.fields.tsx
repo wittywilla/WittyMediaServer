@@ -10,8 +10,8 @@ export const metadataSections: SectionSpec[] = [
     title: () => t('Built-in sources'),
     desc: () => t('Where titles, posters, plots and ratings come from. What is inside your files and NFO files comes first, then your own agents, in order, then these.'),
     fields: [
-      { id: 'metadata-tvmaze', name: 'tvmaze', in: 'metadata', kind: 'switch', title: () => 'TVmaze', desc: () => t('TV shows: episode titles, plots and pictures. No key needed. Used until there is a TheTVDB key.') },
-      { id: 'metadata-wikidata', name: 'wikidata', in: 'metadata', kind: 'switch', title: () => t('Wikidata and Wikipedia'), desc: () => t('Films: facts, ratings and plot summaries, without posters. No key needed. Used until there is a TMDB key.') },
+      { id: 'metadata-tvmaze', name: 'tvmaze', in: 'values', kind: 'switch', title: () => 'TVmaze', desc: () => t('TV shows: episode titles, plots and pictures. No key needed. Used until there is a TheTVDB key.') },
+      { id: 'metadata-wikidata', name: 'wikidata', in: 'values', kind: 'switch', title: () => t('Wikidata and Wikipedia'), desc: () => t('Films: facts, ratings and plot summaries, without posters. No key needed. Used until there is a TMDB key.') },
       { id: 'metadata-musicbrainz', name: 'musicbrainz', in: 'values', kind: 'switch', title: () => t('MusicBrainz and the Cover Art Archive'), desc: () => t('Audio CD images: album and track names and covers. A disc is looked up by its track lengths and nothing else. No key needed.') },
       { id: 'metadata-radio-directory', name: 'radioDirectory', in: 'values', kind: 'switch', title: () => t('Radio station directory'), desc: () => t('A free directory of internet radio stations to search. It is told what you search for, never what anyone listens to.') },
       { id: 'metadata-radio-checks', name: 'radioChecks', in: 'values', kind: 'switch', title: () => t('Check radio stations in the background'), desc: () => t('Tries each station about once a week, which contacts stations while nobody is listening.') },
@@ -37,7 +37,7 @@ export const metadataSections: SectionSpec[] = [
         options: () => [{ value: 'both', label: t('Anime and TV libraries') }, { value: 'anime', label: t('Only the Anime library') }],
       },
       {
-        id: 'metadata-anime-titles', name: 'animeTitles', in: 'metadata', kind: 'choice', title: () => t('Title language'), desc: () => t('How anime titles are written.'),
+        id: 'metadata-anime-titles', name: 'animeTitles', in: 'values', kind: 'choice', title: () => t('Title language'), desc: () => t('How anime titles are written.'),
         options: () => [{ value: 'english', label: t('English') }, { value: 'romaji', label: t('Rōmaji') }, { value: 'native', label: t('Japanese') }],
       },
     ],

@@ -107,7 +107,9 @@ export function unseen(crashes: Crash[]): { newest?: Crash; more: number } {
   return { newest: all[0], more: Math.max(0, all.length - 1) }
 }
 
-export type ModuleRow = LogModule & { name: string; version: string; gone: boolean }
+// A module nothing has been logged for has only its name and version: the rest is left out, not made up.
+type Logged = Pick<LogModule, 'id' | 'level' | 'topics' | 'lines' | 'warnings' | 'errors'> & Partial<Pick<LogModule, 'new' | 'missing' | 'offers'>>
+export type ModuleRow = Logged & { name: string; version: string; gone: boolean }
 /**
  * Every installed module, with how it is logged, and those that are logged but no longer installed. `installed` is null
  * while it isn't known: then nothing is called gone.
@@ -119,7 +121,7 @@ export function moduleRows(logged: LogModule[], installed: Module[] | null): Mod
     left.delete(m.id.toLowerCase())
     return { ...(own ?? { topics: [], lines: 0, warnings: 0, errors: 0 }), id: m.id, name: m.name || m.id, version: m.version, gone: false }
   })
-  for (const m of left.values()) rows.push({ ...m, name: m.id, version: '', gone: installed !== null })
+  for (const m of left.values()) rows.push({ ...m, name: m.name || m.id, version: m.version, gone: m.missing || installed !== null })
   return rows.sort((a, b) => a.name.localeCompare(b.name))
 }
 

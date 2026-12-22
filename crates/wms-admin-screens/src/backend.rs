@@ -45,6 +45,8 @@ pub enum Read {
     System,
     /// What the server is doing now: processor, memory and its own use.
     MetricsNow,
+    /// One title's details, as the metadata editor has them.
+    Title(i64),
     /// Updates.
     Update,
     /// The modules made for an older version of the server.

@@ -95,6 +95,8 @@ pub(crate) const WORDS: &[&str] = &[
     BY_ADDED,
 ];
 
+const NEWEST_VIDEOS: &str = "Newest music videos";
+
 /// The data sources the server's own additions to the built-in pages name, declared as a module's screens file would.
 pub(crate) fn declaration() -> ws::ModuleUi {
     let source = |name: &str, label: &str, gives: &str, card: &str, params: &[&str]| SourceSpec {
@@ -106,7 +108,7 @@ pub(crate) fn declaration() -> ws::ModuleUi {
             .iter()
             .map(|p| PropSpec {
                 name: (*p).into(),
-                kind: if *p == "filterable" { "bool" } else { "string" }.into(),
+                kind: if matches!(*p, "filterable" | "desc") { "bool" } else { "string" }.into(),
                 label: (*p).into(),
                 ..PropSpec::default()
             })
@@ -120,7 +122,8 @@ pub(crate) fn declaration() -> ws::ModuleUi {
         sources: vec![
             source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"]),
             source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
-            source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable"]),
+            source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable", "sort", "desc", "limit"]),
+            source("titleLinks", "Where a title leads", "view", "tile", &["item"]),
         ],
         ..ws::ModuleUi::default()
     }
@@ -314,6 +317,36 @@ fn more_music(page: &mut ws::Page) {
     views.children.push(tab);
 }
 
+/// The buttons of a title that plays. Each is drawn only when the title and the profile may use it.
+const PLAYABLE_ACTIONS: [&str; 8] =
+    ["play", "restart", "watchLater", "watched", "download", "share", "playOn", "watchParty"];
+
+/// Adds, under a title's header, the places it leads: the song of a music video, and for an administrator the editor.
+/// The list shows nothing when there is none.
+fn title_links(page: &mut ws::Page, item: &str) {
+    if page.sections.iter().any(|s| s.id == "links") {
+        return;
+    }
+    let at = page.sections.iter().position(|s| s.component == "DetailHeader").map_or(0, |n| n + 1);
+    let props = json!({"empty": "hide", "headingStyle": "plain"});
+    let source = json!({"type": "server.titleLinks", "item": item});
+    page.sections.insert(at, section("links", "List", props, source));
+}
+
+/// Home ends with the newest music videos, when there are any.
+fn newest_music_videos(page: &mut ws::Page) {
+    if page.sections.iter().any(|s| s.id == "new-music-videos") {
+        return;
+    }
+    let props = json!({"title": NEWEST_VIDEOS, "seeAll": "never", "cardStyle": "landscape"});
+    let source = json!({"type": "server.musicVideos", "sort": "added", "desc": true, "limit": 20});
+    let row = section("new-music-videos", "Shelf", props, source);
+    for variant in &mut page.variants {
+        variant.sections.push(row.clone());
+    }
+    page.sections.push(row);
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -322,9 +355,23 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
 /// A built-in page with this server's additions.
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
-        "home" => greets(&mut page),
+        "detail" | "detail-episode" => title_links(&mut page, "$item"),
+        "detail-show" => title_links(&mut page, "$show"),
+        _ => {}
+    }
+    match page.id.as_str() {
+        "home" => {
+            greets(&mut page);
+            newest_music_videos(&mut page);
+        }
         "library-games" => games_in_order(&mut page),
         "library-music" => more_music(&mut page),
+        // A film, and whatever else plays, can be sent to another device and watched together, as an episode can.
+        "detail" => {
+            for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {
+                header.props.entry("actions").or_insert_with(|| json!(PLAYABLE_ACTIONS));
+            }
+        }
         // A show can be sent to another device, as a film and an episode can: its next episode plays there.
         "detail-show" => {
             for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {

@@ -132,8 +132,31 @@ impl LibrarySources {
             item.subtitle.clone_from(&item.artist);
             // The picture route takes a frame of the video when it has no still of its own.
             item.images.insert("still".into(), format!("/api/v2/pictures/{}-thumbnail", video.id));
+            if let Some(song) = self.song_of(ask, video.id).await? {
+                item.actions.push(ws::ItemAction {
+                    id: "song".into(),
+                    label: "Go to the song".into(),
+                    action: Some(ws::Action::navigate(song.route)),
+                    ..ws::ItemAction::default()
+                });
+            }
         }
         Ok(paged(&found, shown, &req))
+    }
+
+    /// The song a music video is tied to, when the person may see it.
+    pub(crate) async fn song_of(&self, ask: &Ask, video: i64) -> Result<Option<ws::Item>, ws::SourceError> {
+        let links = self.library.music_links_of(video, true).await.map_err(failed)?;
+        for link in links.iter().filter(|l| l.video_id == video) {
+            // A song outside their limits is as if there were none.
+            let Ok(song) = self.library.item(&ask.viewer, link.song_id).await else { continue };
+            let mut shown = self.shown(ask).item(song).await.map_err(failed)?;
+            if shown.route.is_empty() {
+                shown.route = format!("/item/{}", link.song_id);
+            }
+            return Ok(Some(shown));
+        }
+        Ok(None)
     }
 
     /// Where the music videos of what a source names are: nowhere for a library that isn't theirs or holds no music.

@@ -15,7 +15,7 @@ use crate::sources::{cut, size_words, title_id};
 use crate::{Answer, LibrarySources, encode, failed};
 
 /// The source types this answers.
-pub(crate) const TYPES: &[&str] = &["facts", "notes", "scenes", "itemTask"];
+pub(crate) const TYPES: &[&str] = &["facts", "notes", "scenes", "itemTask", "server.titleLinks"];
 
 /// How soon a page that shows work going on asks again.
 const AGAIN_SEC: i64 = 3;
@@ -81,6 +81,7 @@ impl LibrarySources {
                 Ok(cut(self.scenes(ask, item, most).await?, &req))
             }
             "itemTask" => self.item_task(ask, &item, &req).await,
+            "server.titleLinks" => Ok(cut(self.title_links(ask, &item).await?, &req)),
             other => Err(SourceError::Failed(format!("This server doesn't answer {other} yet."))),
         }
     }
@@ -179,6 +180,31 @@ impl LibrarySources {
                 }
             })
             .collect())
+    }
+
+    /// Where a title leads besides its own page: a music video's song, and the editor for who may edit.
+    async fn title_links(&self, ask: &Ask, item: &Item) -> Result<Vec<ws::Item>, SourceError> {
+        let row = |id: &str, title: &str, subtitle: String, route: String| ws::Item {
+            id: id.into(),
+            kind: "view".into(),
+            title: title.into(),
+            subtitle,
+            action: Some(ws::Action::navigate(route.clone())),
+            route,
+            ..ws::Item::default()
+        };
+        let mut rows = Vec::new();
+        if item.kind == ItemKind::Video
+            && let Some(song) = self.song_of(ask, item.id).await?
+        {
+            rows.push(row("song", "Go to the song", song.title, song.route));
+        }
+        // The editor's routes are an administrator's.
+        if ask.viewer.is_admin() && matches!(item.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Episode) {
+            let page = format!("/page/admin%2Ftitle%2F{}", item.id);
+            rows.push(row("edit", "Edit details", String::new(), page));
+        }
+        Ok(rows)
     }
 
     /// For administrators: the task running for a title, with a button that stops it.

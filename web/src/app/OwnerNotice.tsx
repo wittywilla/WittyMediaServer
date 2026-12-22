@@ -92,7 +92,7 @@ export function LegalBanner() {
           <LinkButton size="sm" to={words.page}>{t('Read the legal page')}</LinkButton>
           <Button variant="ghost" size="sm" onClick={() => { putAway(who); setLater(true) }}>{t('Later')}</Button>
         </div>
-      }><span className="legal-banner-words">{words.ack}</span></Notice>
+      }><span className="legal-banner-words" title={words.ack}>{words.ack}</span></Notice>
     </div>
   )
 }

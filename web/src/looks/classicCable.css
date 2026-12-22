@@ -10,7 +10,7 @@
 .app[data-experience="classicCable"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); }
 
 /* The greeting is the guide's info line, not a third heading above the first band. */
-.app[data-experience="classicCable"] .sdui-greet { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.app[data-experience="classicCable"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
 
 /* A page's title is set as the bands are: capitals, tracked. */
 .app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
@@ -50,7 +50,7 @@ html:not(.tv-mode) .app[data-experience="classicCable"] :is(.br-page, .sdui) :is
 /* A television: two columns of listings (three cut every name short), the greeting and a band's name in the TV's
    caption size. */
 html.tv-mode .app[data-experience="classicCable"] .sdui-list-section .sdui-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.tv-mode .app[data-experience="classicCable"] .sdui-greet, html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="classicCable"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle), html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
 

@@ -29,6 +29,13 @@ export function Greeting() {
   return <p className="sdui-greet">{words}</p>
 }
 
+/** Whether the server's home page already says its own heading (a page-title line): the app's greeting then stays away,
+    so a home never greets twice. */
+export function saysTitle(root: Node): boolean {
+  if (root.type === 'Text' && (root.props as { role?: string } | undefined)?.role === 'pageTitle') return true
+  return (root.children || []).some(saysTitle)
+}
+
 /** Before any library exists: an administrator adds one here, everyone else is told who can. */
 export function Welcome({ added }: { added: () => void }) {
   const { http } = useSession()

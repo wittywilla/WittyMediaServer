@@ -306,7 +306,10 @@ async fn start(
             let checks = tokio::spawn({
                 let (updater, core, db, notify) = (updater.clone(), core.clone(), db.clone(), notify.clone());
                 async move {
-                    let found = async |version: String| commands::areas::newer_version(&db, &notify, &version).await;
+                    let found = |version: String| {
+                        let (db, notify) = (db.clone(), notify.clone());
+                        async move { commands::areas::newer_version(&db, &notify, &version).await }
+                    };
                     updater.run(move || core.update_check_enabled(), found).await;
                 }
             });

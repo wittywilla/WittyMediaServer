@@ -523,7 +523,10 @@ async fn the_check_sleeps_until_due_and_follows_the_setting() {
                 Duration::from_millis(80),
                 Duration::ZERO,
                 move || flag.load(Ordering::SeqCst),
-                async |version| told.lock().expect("told").push(version),
+                |version| {
+                    told.lock().expect("told").push(version);
+                    std::future::ready(())
+                },
             )
             .await;
     });

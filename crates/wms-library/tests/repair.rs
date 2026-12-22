@@ -17,14 +17,6 @@ use wms_db::{Db, rusqlite::Connection};
 use wms_diag::doctor::{DoctorEnv, DoctorReport, apply_fixes, run_doctor, selected};
 use wms_library::{Library, Query, Repair};
 
-const ORIGIN: wms_core::Origin = wms_core::Origin {
-    address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-    here: true,
-    home: true,
-    secure: false,
-    proxied: false,
-};
-
 struct World {
     _dir: tempfile::TempDir,
     films: PathBuf,
@@ -39,8 +31,9 @@ async fn world() -> World {
     let data = dir.path().join("data");
     let db = Db::open(&data).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
+    let here = std::net::Ipv4Addr::LOCALHOST.into();
     let signed =
-        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, ORIGIN).await.unwrap();
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, here).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core).await.unwrap();
     let (films, shows) = (dir.path().join("films"), dir.path().join("shows"));

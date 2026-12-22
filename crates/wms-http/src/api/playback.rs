@@ -944,7 +944,6 @@ impl PlaybackApi for App {
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         // Zeros would shrink to nothing, and that would measure nothing.
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
         Ok(response.into())
     }
 }

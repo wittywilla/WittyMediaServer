@@ -307,13 +307,12 @@ impl Runner {
     /// Counts what a save added and changed, and tells those listening in one go.
     pub(crate) fn took_in(&mut self, saved: Vec<Saved>) {
         self.found += saved.len() as u64;
+        // Counted whether anyone listens or not: people are told of new episodes by it.
+        self.counted[0] += saved.iter().filter(|s| s.is_new).count() as u64;
+        self.counted[1] += saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
         let library = self.library;
         if self.inner.library.listened_to() {
             let lib = self.inner.library.clone();
-            let added = saved.iter().filter(|s| s.is_new).count() as u64;
-            let changed = saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
-            self.counted[0] += added;
-            self.counted[1] += changed;
             lib.emit_items(library, ItemChange::Added, saved.iter().filter(|s| s.is_new).map(|s| s.id));
             lib.emit_items(library, ItemChange::Changed, saved.iter().filter(|s| !s.is_new && s.changed).map(|s| s.id));
         }

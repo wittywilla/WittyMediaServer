@@ -1653,9 +1653,11 @@ impl Modules {
         let catalogs = self.catalogs().await?;
         for m in self.list().await?.into_iter().filter(|m| m.enabled) {
             let Some(k) = self.kept(&m.id).await? else { continue };
-            let theirs = listed(&catalogs).into_iter();
-            let mut theirs = theirs.filter(|(_, t)| t.id == m.id && t.publisher == k.signed_by);
-            let bad = theirs.find_map(|(s, t)| withdrawn(&self.withdrawn(&s.id, t)?, &m.version).cloned());
+            let bad = {
+                let theirs = listed(&catalogs).into_iter();
+                let mut theirs = theirs.filter(|(_, t)| t.id == m.id && t.publisher == k.signed_by);
+                theirs.find_map(|(s, t)| withdrawn(&self.withdrawn(&s.id, t)?, &m.version).cloned())
+            };
             let Some(e) = bad.filter(|e| e.severity == Severity::Security) else { continue };
             tracing::warn!(
                 module = m.id,

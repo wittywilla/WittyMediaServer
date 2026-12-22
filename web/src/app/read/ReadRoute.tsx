@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// /read/:item: a book or a comic, over the whole window. The server says what the book has (getReader): chapters are read
-// as text, pages as pictures, and a PDF from its file.
+// /read/:item: a book or a comic. The reading module's view opens it; where the module has no view, the app reads what
+// the server says the book has (getReader): chapters as text, or pages as pictures.
 
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { t } from '../../i18n'
 import { LinkButton, Button } from '../../ui/Button'
-import { getItem, getReader, signViewAddress, type Item, type Reading } from '../api/client.generated'
+import { getItem, getReader, type Item, type Reading } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useMe, useSession } from '../session'
 import { useTitle } from '../ui/a11y'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { loadViews } from '../views/catalog'
-import { readerTarget, wholeAddress } from '../views/bridge'
+import { openBook } from '../views/catalog'
 import { PageBook } from './PageBook'
 import { Shell, useLeave, useReadingKeys } from './shell'
 import { TextBook } from './TextBook'
 
-type Opened = { item: Item; reading: Reading; pdfUrl?: string } | { item: Item; none: true }
+type Opened = { item: Item; reading: Reading } | { item: Item; none: true } | { item: Item; view: string }
 
 export function ReadRoute() {
   const { item: id = '' } = useParams()
@@ -41,12 +40,12 @@ function Book({ id }: { id: string }) {
         if (e instanceof Failed && e.status === 404) return { item, none: true as const }
         throw e
       }
-      if (reading.format !== 'pdf') return reading.spine?.length || reading.pages ? { item, reading } : { item, none: true as const }
-      // A PDF's file has an address only through the reading module's view.
-      const target = readerTarget(await loadViews(http), reading.module, reading.format)
-      if (!target) return { item, none: true as const }
-      const signed = await signViewAddress(http, target.module, target.view, { kind: 'file', item: id })
-      return { item, reading, pdfUrl: wholeAddress(signed.url, window.location.href, false) }
+      // Reading is the module's: its reader view wherever it has one. The pages below are only for one without a view.
+      const to = await openBook(http, id, !item.progress?.watched).catch(() => null)
+      if (to && !to.startsWith('/read/')) return { item, view: to }
+      // A PDF is drawn by its module's view alone.
+      if (reading.format === 'pdf' || !(reading.spine?.length || reading.pages)) return { item, none: true as const }
+      return { item, reading }
     })().then((o) => { if (!gone) setOpened(o) }, (e) => { if (!gone) setFailed(e) })
     return () => { gone = true }
   }, [http, id])
@@ -55,10 +54,11 @@ function Book({ id }: { id: string }) {
 
   if (failed || !opened) return <Waiting leave={leave} failed={failed} retry={load} />
   if ('none' in opened) return <NoReader item={opened.item} leave={leave} />
-  const { item, reading, pdfUrl } = opened
+  if ('view' in opened) return <Navigate replace to={opened.view} />
+  const { item, reading } = opened
   const start = item.progress && !item.progress.watched ? item.progress.positionMs / 1000 : 0
-  if (!pdfUrl && reading.spine?.length) return <TextBook item={id} reading={reading} start={start} />
-  return <PageBook item={id} reading={reading} start={start} pdfUrl={pdfUrl} />
+  if (reading.spine?.length) return <TextBook item={id} reading={reading} start={start} />
+  return <PageBook item={id} reading={reading} start={start} />
 }
 
 function Waiting({ leave, failed, retry }: { leave: () => void; failed: unknown; retry: () => void }) {

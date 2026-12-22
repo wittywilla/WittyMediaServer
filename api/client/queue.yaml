@@ -209,7 +209,7 @@ components:
       additionalProperties: false
       properties:
         items: { type: array, maxItems: 1000, items: { type: string }, description: The titles. }
-        start: { type: integer, format: int32, minimum: 0, description: 'Which of items plays first. Left out, the first.' }
+        start: { type: integer, format: int32, minimum: 0, description: 'Which of items plays first. Left out, the first, or any title of them when shuffled.' }
         shuffle: { type: boolean, description: Play in a shuffled order. }
         from: { type: string, description: The sessionId of another sign-in of this profile whose queue to take. }
     QueueAdd:

@@ -50,6 +50,8 @@ mod scan;
 mod search;
 mod songs;
 mod told;
+mod title_cast;
+mod title_reactions;
 mod upload;
 mod videos;
 mod watch;
@@ -114,19 +116,21 @@ pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle}
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
-    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
-    Reason, Repeat, Start as QueueStart,
+    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue,
+    QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
-    ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY,
-    STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope, Started, State,
-    Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
+    ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, PhotoFacts, Problem, Progress as ScanProgress, Protection,
+    RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope,
+    Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
 pub use told::{DescribedBy, Told as ItemTold};
+pub use title_cast::{CastLine, CastRole, MAX_CAST};
+pub use title_reactions::MAX_REACTIONS;
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
@@ -272,6 +276,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
+    include_str!("../migrations/0021_photos.sql"),
 ];
 
 /// Seconds since 1970.

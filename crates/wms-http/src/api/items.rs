@@ -71,6 +71,7 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         kind: kind(i.kind),
         module: i.module,
         module_kind: i.module_kind,
+        library_kind: same(&i.library_kind),
         title: i.title,
         index: i.number.and_then(|n| i32::try_from(n).ok()),
         year: i.year.and_then(|y| i32::try_from(y).ok()),
@@ -202,6 +203,7 @@ impl ItemsApi for App {
         let path = format!("{API}/items/{id}/motion");
         let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
         let viewer = self.core.address_viewer(&path, &signed).await.map_err(problem)?;
+        viewer.two_factor_met(&caller.origin).map_err(problem)?;
         let clip = self.library.item_motion(&viewer, id).await.map_err(library_problem)?;
         let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
         let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();

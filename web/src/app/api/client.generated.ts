@@ -2210,6 +2210,8 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether adults may make links that share pictures and videos with someone without an account. */
+  shareLinks: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2255,6 +2257,8 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  /** Off stops new links being made. Links already made keep working. */
+  shareLinks?: boolean
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -2288,6 +2292,82 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+/** item: one picture or video. photos: a set of them under a title. */
+export type ShareKind = 'item' | 'photos' | (string & {})
+
+export interface NewShare {
+  kind: ShareKind
+  /** One id for kind item. */
+  itemIds: string[]
+  /** One line. Needed for kind photos, left out for kind item. */
+  title?: string
+  /** How long it lasts. 0 is no end. */
+  days: number
+  /** Whether the original picture files may be downloaded. */
+  allowDownload: boolean
+}
+
+export interface ShareMaker {
+  id: string
+  name: string
+}
+
+export interface Share {
+  id: string
+  kind: ShareKind
+  /** Left out when the one title it shares can no longer be seen. */
+  title?: string
+  /** How many titles it holds. */
+  items: number
+  allowDownload: boolean
+  createdAt: string
+  /** Left out when it has no end. */
+  expiresAt?: string
+  by: ShareMaker
+}
+
+export interface ShareList {
+  shares: Share[]
+}
+
+export interface ShareMade {
+  /** What goes in the link. Shown only now. */
+  secret: string
+  share: Share
+}
+
+export type SharedItemKind = 'picture' | 'video' | (string & {})
+
+export interface SharedItem {
+  id: string
+  kind: SharedItemKind
+  title: string
+  /** Where its picture is, in this API. Takes w. */
+  picture?: string
+  /** Where the original picture file is. Only when downloads are allowed. */
+  original?: string
+  /** For a video: where to ask how it plays. */
+  playback?: string
+}
+
+export interface SharedLink {
+  kind: ShareKind
+  title: string
+  allowDownload: boolean
+  expiresAt?: string
+  items: SharedItem[]
+}
+
+export type SharedPlaybackState = 'file' | 'unavailable' | (string & {})
+
+export interface SharedPlayback {
+  state: SharedPlaybackState
+  /** Where the video is, in this API, when state is file. */
+  url?: string
+  /** Words to show when state is unavailable. */
+  message?: string
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -2736,6 +2816,14 @@ export const LIMITS = {
   NameMark: {
     text: { maxLength: 8 },
   },
+  NewShare: {
+    itemIds: { minItems: 1, maxItems: 2000 },
+    title: { maxLength: 200 },
+    days: { minimum: 0, maximum: 3650 },
+  },
+  Share: {
+    items: { minimum: 0 },
+  },
   Task: {
     percent: { minimum: 0, maximum: 100 },
   },
@@ -3061,6 +3149,18 @@ export interface GetPictureQuery {
   w?: number
   /** The tallest it may be, in real pixels. Clamped to 16..3840. */
   h?: number
+}
+
+/** What `listShares` can be asked. */
+export interface ListSharesQuery {
+  /** Everyone's links. Administrators only. */
+  all?: boolean
+}
+
+/** What `getSharedPicture` can be asked. */
+export interface GetSharedPictureQuery {
+  /** The width wanted, at most 1920. */
+  w?: number
 }
 
 const search = (query: object | undefined): string => {
@@ -3750,6 +3850,51 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** The share links this account has made, newest first. */
+export const listShares = (http: Http, query?: ListSharesQuery, options?: Options): Promise<ShareList> => http.json('GET', `/shares${search(query)}`, undefined, options)
+
+/** Make a link that shows pictures or a video to someone without an account. */
+export const createShare = (http: Http, body: NewShare, options?: Options): Promise<ShareMade> => http.json('POST', '/shares', body, options)
+
+/** End a link. Its maker or an administrator; 404 for anyone else. */
+export const endShare = (http: Http, shareId: string, options?: Options): Promise<void> => http.none('DELETE', `/shares/${segment(shareId)}`, undefined, options)
+
+/** What a share link holds, for whoever has its secret. */
+export const openShare = (http: Http, secret: string, options?: Options): Promise<SharedLink> => http.json('GET', `/shared/${segment(secret)}`, undefined, options)
+
+/**
+ * A shared picture, or a shared video's poster.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedPicturePath = (secret: string, itemId: string, query?: GetSharedPictureQuery): string => `/shared/${segment(secret)}/items/${segment(itemId)}/picture${search(query)}`
+
+/** A shared picture, or a shared video's poster. */
+export const getSharedPicture = (http: Http, secret: string, itemId: string, query?: GetSharedPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getSharedPicturePath(secret, itemId, query), undefined, options)
+
+/**
+ * The original file of a shared picture, when the link allows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedOriginalPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/original`
+
+/** The original file of a shared picture, when the link allows it. */
+export const getSharedOriginal = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedOriginalPath(secret, itemId), undefined, options)
+
+/** How to play a shared video. */
+export const getSharedPlayback = (http: Http, secret: string, itemId: string, options?: Options): Promise<SharedPlayback> => http.json('GET', `/shared/${segment(secret)}/items/${segment(itemId)}/playback`, undefined, options)
+
+/**
+ * A shared video that plays as it is.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedVideoPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/video`
+
+/** A shared video that plays as it is. */
+export const getSharedVideo = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedVideoPath(secret, itemId), undefined, options)
 
 /** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

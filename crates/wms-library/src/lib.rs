@@ -5,6 +5,7 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod among;
 mod convert;
 mod credits;
 mod describe;

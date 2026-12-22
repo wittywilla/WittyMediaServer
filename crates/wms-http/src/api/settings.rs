@@ -40,6 +40,7 @@ fn settings(s: core::Settings) -> Settings {
         update_check: s.update_check,
         hw_encoders: s.hw_encoders,
         remote_control: s.remote_control,
+        share_links: s.share_links,
         remote_streaming: match s.remote_streaming {
             core::RemoteStreaming::Standard => RemoteStreaming::Standard,
             core::RemoteStreaming::Robust => RemoteStreaming::Robust,
@@ -102,6 +103,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            share_links: body.share_links,
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

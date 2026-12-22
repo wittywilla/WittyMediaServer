@@ -27,6 +27,7 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+const SHARE_LINKS: &str = "shareLinks";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -127,6 +128,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether new links that share with someone without an account may be made.
+    pub share_links: bool,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -201,6 +204,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::share_links`].
+    pub share_links: Option<bool>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -261,6 +266,7 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
+            share_links: get(c, SHARE_LINKS)?.is_none_or(|v| v != "0"),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,
@@ -460,6 +466,9 @@ impl Core {
             }
             if let Some(mode) = change.remote_streaming {
                 set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;
+            }
+            if let Some(on) = change.share_links {
+                set(tx, SHARE_LINKS, one(on))?;
             }
             if let Some(who) = change.syncplay_create {
                 let who = match who {

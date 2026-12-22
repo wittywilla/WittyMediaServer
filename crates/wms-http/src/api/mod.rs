@@ -31,6 +31,7 @@ mod scan;
 mod screens;
 mod server;
 mod settings;
+mod share;
 mod tasks;
 mod update;
 mod wittyinfo;

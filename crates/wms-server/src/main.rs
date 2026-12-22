@@ -191,7 +191,11 @@ async fn start(
         }
     };
     let core = Core::new(db.clone()).await?;
-    let library = wms_library::Library::start(db, core.clone()).await?;
+    let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    let images = config.metadata_dir.join("images");
+    let shares = wms_share::Shares::start(db, core.clone(), library.clone(), images)
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -270,7 +274,8 @@ async fn start(
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
-        .backup(backups);
+        .backup(backups)
+        .shares(shares);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }

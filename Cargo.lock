@@ -5461,6 +5461,7 @@ dependencies = [
  "wms-pictures",
  "wms-play",
  "wms-scan",
+ "wms-share",
  "wms-update",
  "wms-web",
 ]
@@ -5730,7 +5731,29 @@ dependencies = [
  "wms-media",
  "wms-modules",
  "wms-notify",
+ "wms-share",
  "wms-update",
+]
+
+[[package]]
+name = "wms-share"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "image",
+ "rusqlite",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wms-core",
+ "wms-db",
+ "wms-library",
+ "wms-media",
+ "wms-pictures",
+ "wms-play",
 ]
 
 [[package]]

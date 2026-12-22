@@ -83,6 +83,14 @@ impl Guessing {
         Ok(())
     }
 
+    /// Refuses an address that has to wait, without counting a try.
+    pub(crate) fn waiting(&self, address: IpAddr) -> Result<(), Error> {
+        let who = Who::Address(one_caller(address));
+        let tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
+        let left = tries.get(&who).map_or(Duration::ZERO, |t| who.wait(t.count).saturating_sub(t.last.elapsed()));
+        if left.is_zero() { Ok(()) } else { Err(Error::TooManyTries { wait: left }) }
+    }
+
     /// Someone got it right: the name's tries are forgotten, and this try no longer counts against the address.
     ///
     /// The address's other tries stay. Forgetting them would let someone with an account of their own sign in to it

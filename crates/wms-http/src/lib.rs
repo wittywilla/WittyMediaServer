@@ -64,6 +64,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Share links, once the server has started them.
+    shares: Option<wms_share::Shares>,
 }
 
 /// What a handler is told about the caller.
@@ -119,6 +121,7 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            shares: None,
         }
     }
 
@@ -176,6 +179,12 @@ impl App {
     /// Answers for logs, crash reports, system facts and statistics.
     pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
         self.diag = Some(service);
+        self
+    }
+
+    /// Serves share links, and what their visitors ask.
+    pub fn shares(mut self, shares: wms_share::Shares) -> App {
+        self.shares = Some(shares);
         self
     }
 

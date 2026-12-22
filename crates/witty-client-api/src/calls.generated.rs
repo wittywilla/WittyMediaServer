@@ -1022,6 +1022,57 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// The share links this account has made, newest first.
+    pub async fn list_shares(&self, query: &ListSharesQuery) -> Result<ShareList, Error> {
+        self.send(Method::GET, with_query(path(&["shares"])?, query)?, None::<&()>).await
+    }
+
+    /// Make a link that shows pictures or a video to someone without an account.
+    pub async fn create_share(&self, body: &NewShare) -> Result<ShareMade, Error> {
+        self.send(Method::POST, path(&["shares"])?, Some(body)).await
+    }
+
+    /// End a link. Its maker or an administrator; 404 for anyone else.
+    pub async fn end_share(&self, share_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["shares", share_id])?, None::<&()>).await
+    }
+
+    /// What a share link holds, for whoever has its secret.
+    pub async fn open_share(&self, secret: &str) -> Result<SharedLink, Error> {
+        self.send(Method::GET, path(&["shared", secret])?, None::<&()>).await
+    }
+
+    /// A shared picture, or a shared video's poster.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_shared_picture_path(
+        &self,
+        secret: &str,
+        item_id: &str,
+        query: &GetSharedPictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["shared", secret, "items", item_id, "picture"])?, query)
+    }
+
+    /// The original file of a shared picture, when the link allows it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_shared_original_path(&self, secret: &str, item_id: &str) -> Result<String, Error> {
+        path(&["shared", secret, "items", item_id, "original"])
+    }
+
+    /// How to play a shared video.
+    pub async fn get_shared_playback(&self, secret: &str, item_id: &str) -> Result<SharedPlayback, Error> {
+        self.send(Method::GET, path(&["shared", secret, "items", item_id, "playback"])?, None::<&()>).await
+    }
+
+    /// A shared video that plays as it is.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_shared_video_path(&self, secret: &str, item_id: &str) -> Result<String, Error> {
+        path(&["shared", secret, "items", item_id, "video"])
+    }
+
     /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await

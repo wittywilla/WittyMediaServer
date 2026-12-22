@@ -62,6 +62,7 @@ wms-together = { path = "crates/wms-together" }
 wms-library = { path = "crates/wms-library" }
 wms-p2p = { path = "crates/wms-p2p" }
 wms-web = { path = "crates/wms-web" }
+wms-words = { path = "crates/wms-words" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
 witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
@@ -88,6 +89,11 @@ http = "1"
 http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
+# How each language counts and writes numbers (Unicode's own data), for the server's texts.
+icu_decimal = "2.4"
+icu_locale_core = "2.4"
+icu_plurals = "2.4"
+icu_provider = { version = "2.4", features = ["sync"] }
 instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server", "server-auto", "server-graceful", "service", "tokio"] }
@@ -114,6 +120,9 @@ sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
+# Read the sources, to find the texts the server shows (crates/wms-words-scan, which isn't shipped).
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
 tar = { version = "0.4", default-features = false }
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network", "component"] }
 tempfile = "3"

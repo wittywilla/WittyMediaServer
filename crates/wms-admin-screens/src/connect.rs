@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::{AccountList, P2pAttemptList, P2pDeviceList, P2pSettingsView, P2pStatus, RemoteView};
 use witty_screens::{Item, Page, Props, Section};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     Fault, Listing,
@@ -205,15 +206,15 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             let r: RemoteView = get(backend, v, Read::Remote).await?;
             let mut rows = Vec::new();
             if !r.public_url.is_empty() {
-                rows.push(fact("public", "Address away from home", &r.public_url));
+                rows.push(fact("public", "Address away from home", &isolate(&r.public_url)));
             }
             rows.push(fact("home", "At home", &r.standing.home));
             rows.push(fact("away", "Away", &r.standing.away));
             for (n, route) in r.routes.iter().enumerate() {
-                let mut it = item(&format!("route-{n}"), &route.label, &route.urls.join(", "));
+                let mut it = item(&format!("route-{n}"), &route.label, &isolate(&route.urls.join(", ")));
                 it.trailing = word(&route.state);
                 if let Some(d) = &route.detail {
-                    it.subtitle = cut(&format!("{} {d}", it.subtitle));
+                    it.subtitle = format!("{} · {d}", it.subtitle);
                 }
                 rows.push(it);
             }
@@ -232,17 +233,20 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                     "certificate",
                     "Certificate",
                     &format!(
-                        "{} · from {} · {} days left{}",
-                        c.names.join(", "),
-                        c.issuer,
-                        c.days_left,
+                        "{} · from {} · {}{}",
+                        isolate(&c.names.join(", ")),
+                        isolate(&c.issuer),
+                        match u64::try_from(c.days_left) {
+                            Ok(days) => counted("{count} day left", "{count} days left", days),
+                            Err(_) => "not valid any more".into(),
+                        },
                         if c.self_signed { " · made by this server" } else { "" }
                     ),
                 ));
             }
             if r.mapping.on {
                 let state = if r.mapping.working {
-                    r.mapping.external_ip.clone().unwrap_or_else(|| "Working".into())
+                    r.mapping.external_ip.as_deref().map_or_else(|| "Working".into(), isolate)
                 } else {
                     r.mapping.error.clone().unwrap_or_else(|| "Not working".into())
                 };
@@ -260,7 +264,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 ));
             }
             for (n, vpn) in r.vpns.iter().enumerate() {
-                rows.push(fact(&format!("vpn-{n}"), &vpn.kind, &vpn.ip));
+                rows.push(fact(&format!("vpn-{n}"), &isolate(&vpn.kind), &isolate(&vpn.ip)));
             }
             for (n, note) in r.notices.iter().enumerate() {
                 rows.push(item(
@@ -387,9 +391,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 field("address", "", "url", &r.public_url),
             )];
             if let Some(t) = &r.test {
-                rows.push(item("link", "A test link is waiting", &t.url));
+                rows.push(item("link", "A test link is waiting", &isolate(&t.url)));
                 if let Some(hit) = &t.hit {
-                    rows.push(fact("hit", "It was opened", &format!("{} from {}", when(&hit.at), hit.ip)));
+                    rows.push(fact("hit", "It was opened", &format!("{} from {}", when(&hit.at), isolate(&hit.ip))));
                 }
             }
             if let Some(p) = &r.last_proof {
@@ -401,10 +405,10 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             let st: P2pStatus = get(backend, v, Read::P2pStatus).await?;
             let mut rows = vec![fact("running", "Running", yes(st.running))];
             if let Some(id) = &st.server_id {
-                rows.push(fact("id", "This server's key", id));
+                rows.push(fact("id", "This server's key", &isolate(id)));
             }
             for (n, a) in st.addrs.iter().enumerate() {
-                rows.push(fact(&format!("addr-{n}"), "Address", a));
+                rows.push(fact(&format!("addr-{n}"), "Address", &isolate(a)));
             }
             if let Some(verdict) = &st.verdict {
                 rows.push(item("verdict", &verdict.title, &verdict.detail));
@@ -423,14 +427,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             d.devices
                 .iter()
                 .map(|d| {
-                    let mut bits = vec![d.platform.clone()];
+                    let mut bits = vec![isolate(&d.platform)];
                     bits.push(if d.connected {
-                        format!("connected{}", d.path.as_deref().map(|p| format!(" ({p})")).unwrap_or_default())
+                        d.path.as_deref().map_or_else(|| "connected".into(), |p| format!("connected ({})", isolate(p)))
                     } else {
                         "not connected".into()
                     });
                     if let Some(a) = &d.account {
-                        bits.push(format!("signs in as {a}"));
+                        bits.push(format!("signs in as {}", isolate(a)));
                     }
                     if let Some(seen) = &d.last_seen {
                         bits.push(format!("seen {}", when(seen)));
@@ -439,7 +443,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                         bits.push("waiting to connect".into());
                     }
                     bits.extend(d.why.clone());
-                    let mut it = item(&d.id, &d.name, &bits.join(" · "));
+                    let mut it = item(&d.id, &isolate(&d.name), &bits.join(" · "));
                     it.trailing = if d.mine { "Yours".into() } else { String::new() };
                     with_actions(
                         it,
@@ -465,7 +469,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                     .accounts
                     .iter()
                     .filter(|a| matches!(word(&a.role).as_str(), "kids" | "guest"))
-                    .map(|a| (a.id.clone(), a.name.clone())),
+                    .map(|a| (a.id.clone(), isolate(&a.name))),
             );
             let options: Vec<(&str, &str)> = options.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
             let mut rows = vec![with_control(
@@ -568,7 +572,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             ];
             if !view.third_parties.is_empty() {
                 for (n, t) in view.third_parties.iter().enumerate() {
-                    rows.push(item(&format!("third-{n}"), &format!("{}: {}", t.layer, t.who), &t.sees));
+                    rows.push(item(&format!("third-{n}"), &format!("{} · {}", t.layer, isolate(&t.who)), &t.sees));
                 }
                 rows.push(setting(
                     "accept",
@@ -585,7 +589,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 .iter()
                 .enumerate()
                 .map(|(n, t)| {
-                    let who = t.name.clone().unwrap_or_else(|| t.short.clone());
+                    let who = isolate(t.name.as_ref().unwrap_or(&t.short));
                     let how = match word(&t.kind).as_str() {
                         "invite" => "an invitation",
                         "code" => "a code",

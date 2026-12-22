@@ -15,7 +15,7 @@ import '../ui/ui.css'
 import '../components/standalone.css'
 import '../pages/settings/parental.css'
 import './app.css'
-import { setLanguage, startingLanguage, useLanguage } from '../i18n'
+import { serverSpeaks, setLanguage, startingLanguage, useLanguage } from '../i18n'
 import { installTVInput } from '../tv'
 import App from './App'
 
@@ -38,6 +38,9 @@ window.addEventListener('vite:preloadError', (e) => {
 function InLanguage({ children }: { children: ReactNode }) {
   return <Fragment key={useLanguage()}>{children}</Fragment>
 }
+
+// This app's server says its pages in the app's language itself.
+serverSpeaks()
 
 // The words come before the first page.
 void setLanguage(startingLanguage()).catch(() => undefined).finally(() => {

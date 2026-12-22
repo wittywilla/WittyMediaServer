@@ -18,6 +18,7 @@ mod reach;
 mod serve;
 mod trust;
 mod uploads;
+mod words;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -118,6 +119,8 @@ pub struct Caller {
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// The languages the device asks for, most wanted first, as `Accept-Language` says them.
+    languages: Option<String>,
     /// Whether the request came over the encrypted port.
     secure: bool,
 }
@@ -127,6 +130,11 @@ impl Caller {
     /// that's open to anyone.
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
+    }
+
+    /// The words of the language the server is set to, or when it is set to none, of the one the device asks for.
+    fn words(&self, core: &Core) -> wms_words::Words {
+        wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
     }
 }
 
@@ -301,6 +309,7 @@ impl App {
         let (upload, sent, stream) = (self.clone(), self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
+        let core = self.core.clone();
         let (reaching, web_folder) = (self.clone(), self.web_folder.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
@@ -332,6 +341,7 @@ impl App {
             // Inside the answer headers, so a refusal gets them too. The last one here runs first.
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
+            .layer(middleware::from_fn_with_state(core, words::problems))
             .layer(middleware::from_fn(every_answer))
             .layer(
                 CompressionLayer::new().compress_when(
@@ -412,8 +422,20 @@ impl Host for App {
             request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
-        let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, setup_code, range, agent, secure })
+        let (agent, languages) = (header("user-agent"), header("accept-language"));
+        Ok(Caller {
+            viewer,
+            origin,
+            token,
+            page,
+            last_event,
+            if_none_match,
+            setup_code,
+            range,
+            agent,
+            languages,
+            secure,
+        })
     }
 }
 

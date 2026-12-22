@@ -27,6 +27,7 @@ use wms_api::server::{
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
 use wms_screens::BoxFuture;
+use wms_words::isolate;
 
 use crate::{App, Caller};
 
@@ -171,6 +172,7 @@ impl App {
             setup_code: None,
             range: None,
             agent: None,
+            languages: None,
             secure: false,
         }
     }
@@ -340,7 +342,7 @@ impl App {
                             [] => done("It was removed. What it saved is kept."),
                             some => done(&format!(
                                 "It was removed. These libraries wait for it to come back: {}.",
-                                some.join(", ")
+                                isolate(&some.join(", "))
                             )),
                         }
                     }
@@ -388,6 +390,8 @@ impl App {
                 put(&mut m, "ratingCountry", form.typed("ratingCountry"));
                 put(&mut m, "updateCheck", form.flag("updateCheck"));
                 put(&mut m, "lanDiscovery", form.flag("lanDiscovery"));
+                // Nothing chosen is a choice too: each device's own language.
+                put(&mut m, "uiLanguage", form.text("uiLanguage"));
             }
             "people" => {
                 put(&mut m, "signInScreen", form.typed("signInScreen"));
@@ -595,11 +599,11 @@ impl App {
             "admin.remote.check" => {
                 let check = self.check_remote(c).await?.into_value();
                 let bad = check.steps.iter().filter(|s| word(&s.state) != "ok").count();
-                let lines: Vec<String> = check.steps.iter().map(|s| format!("{}: {}", s.name, s.detail)).collect();
+                let lines: Vec<String> = check.steps.iter().map(|s| format!("{} · {}", s.name, s.detail)).collect();
                 Ok(if bad == 0 {
-                    noted(format!("Everything checks out. {}", lines.join(" ")), "success")
+                    noted(format!("Everything checks out. · {}", lines.join(" · ")), "success")
                 } else {
-                    noted(lines.join(" "), "warning")
+                    noted(lines.join(" · "), "warning")
                 })
             }
             "admin.remote.router" => {
@@ -663,7 +667,7 @@ impl App {
             "admin.p2p.check" => {
                 let r = self.check_p2p(c).await?.into_value();
                 let (words, good) = match &r.verdict {
-                    Some(v) => (format!("{} {}", v.title, v.detail), word(&v.state) == "ok"),
+                    Some(v) => (format!("{} · {}", v.title, v.detail), word(&v.state) == "ok"),
                     None => ("The check is done.".to_owned(), true),
                 };
                 Ok(noted(words, if good { "success" } else { "warning" }))
@@ -688,7 +692,7 @@ impl App {
                 let words = format!(
                     "The invitation was copied. Open it on the device: it works once, for {} minutes. The server's id ends in {}.",
                     made.expires_in_sec / 60,
-                    made.id_ending
+                    isolate(&made.id_ending)
                 );
                 Ok(Answer::go(Action { kind: "copy".into(), ..Action::default() }.with("text", made.link))
                     .with_message(words, "success"))

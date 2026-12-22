@@ -14,6 +14,7 @@ use witty_client_api::types::{
 };
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     Fault, Listing,
@@ -67,24 +68,29 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     };
     let bad = checks.iter().filter(|c| c.state == State::Bad).count();
     let look = checks.iter().filter(|c| c.state == State::Look).count();
-    let mut s = Vec::new();
-    s.push(match (bad, look) {
-        (0, 0) => notice("verdict", "success", "Everything looks fine", "Nothing needs your attention."),
-        (0, n) => notice("verdict", "warning", "Worth a look", &format!("{n} thing(s) could use a look.")),
-        (n, _) => notice("verdict", "danger", "Needs attention", &format!("{n} thing(s) need attention.")),
-    });
-    s.push(button("refresh", "Check again", "refresh", json!({}), "", "secondary"));
-    s.push(list("checks", "Checks", "server.healthChecks", json!({}), ""));
-    s.push(list("now", "Right now", "server.healthNow", json!({}), ""));
-    s.push(list("drives", "Drives", "server.healthDrives", json!({}), "No drives were found."));
-    s.push(list("system", "This computer", "server.healthSystem", json!({}), ""));
-    s.push(list(
-        "encoders",
-        "Hardware encoders",
-        "server.healthEncoders",
-        json!({}),
-        "No hardware encoders were found.",
-    ));
+    let s = vec![
+        match (bad, look) {
+            (0, 0) => notice("verdict", "success", "Everything looks fine", "Nothing needs your attention."),
+            (0, n) => notice(
+                "verdict",
+                "warning",
+                "Worth a look",
+                &counted("{count} thing could use a look.", "{count} things could use a look.", n as u64),
+            ),
+            (n, _) => notice(
+                "verdict",
+                "danger",
+                "Needs attention",
+                &counted("{count} thing needs attention.", "{count} things need attention.", n as u64),
+            ),
+        },
+        button("refresh", "Check again", "refresh", json!({}), "", "secondary"),
+        list("checks", "Checks", "server.healthChecks", json!({}), ""),
+        list("now", "Right now", "server.healthNow", json!({}), ""),
+        list("drives", "Drives", "server.healthDrives", json!({}), "No drives were found."),
+        list("system", "This computer", "server.healthSystem", json!({}), ""),
+        list("encoders", "Hardware encoders", "server.healthEncoders", json!({}), "No hardware encoders were found."),
+    ];
     let parts = vec![
         ("health", "Health", s),
         ("legal", "Legal", legal(backend, ask).await),
@@ -281,10 +287,10 @@ async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_scr
     }
     let mut out = vec![heading(&format!("{id}-title"), "From this server's owner")];
     if !s.owner_notice.is_empty() {
-        out.push(text(id, "body", &s.owner_notice));
+        out.push(text(id, "body", &isolate(&s.owner_notice)));
     }
     if !s.owner_contact.is_empty() {
-        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", s.owner_contact)));
+        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", isolate(&s.owner_contact))));
     }
     out.push(text(
         &format!("{id}-who"),
@@ -333,14 +339,19 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
             }
             _ => (State::Good, "Can't tell how much room there is".into()),
         };
-        out.push(Check::new("drive", "Room on a drive", state, format!("{}: {detail}", f.role)));
+        out.push(Check::new("drive", "Room on a drive", state, format!("{} · {detail}", f.role)));
     }
     if let Ok(crashes) = get::<CrashList>(backend, v, Read::Crashes).await {
         let new = crashes.crashes.iter().filter(|c| !c.seen).count();
         out.push(if new == 0 {
             Check::new("crashes", "Crashes", State::Good, "No new crash reports")
         } else {
-            Check::new("crashes", "Crashes", State::Bad, format!("{new} new crash report(s)"))
+            Check::new(
+                "crashes",
+                "Crashes",
+                State::Bad,
+                counted("{count} new crash report", "{count} new crash reports", new as u64),
+            )
         });
     }
     if let Ok(b) = get::<BackupView>(backend, v, Read::Backup).await {
@@ -360,10 +371,15 @@ async fn checks(backend: &dyn Backend, ask: &Ask) -> Result<Vec<Check>, Fault> {
                 "update",
                 "Updates",
                 State::Look,
-                format!("Version {} is out; this is {}", l.version, u.current),
+                format!("Version {} is out; this is {}", isolate(&l.version), isolate(&u.current)),
             ),
             (_, Some(e)) => Check::new("update", "Updates", State::Look, format!("Looking for updates failed: {e}")),
-            _ => Check::new("update", "Updates", State::Good, format!("Version {} is the newest known", u.current)),
+            _ => Check::new(
+                "update",
+                "Updates",
+                State::Good,
+                format!("Version {} is the newest known", isolate(&u.current)),
+            ),
         });
     }
     if let Ok(r) = get::<RemoteView>(backend, v, Read::Remote).await {
@@ -414,7 +430,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                         (Some(free), Some(total)) => format!("{} free of {}", bytes(free), bytes(total)),
                         _ => f.error.clone().unwrap_or_else(|| "Can't tell how much room there is".into()),
                     };
-                    item(&format!("drive-{}", f.role), &f.role, &format!("{} · {detail}", f.path))
+                    item(&format!("drive-{}", f.role), &f.role, &format!("{} · {detail}", isolate(&f.path)))
                 })
                 .collect::<Vec<_>>()
                 .into()
@@ -423,27 +439,27 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             let s: LogSummary = get(backend, v, Read::LogSummary).await?;
             let f: SystemFacts = get(backend, v, Read::System).await?;
             let mut rows = vec![
-                fact("os", "System", &format!("{} {} ({})", s.system.os, s.system.release, s.system.arch)),
-                fact("host", "Computer", &f.hostname),
-                fact("version", "Server version", &f.version),
-                fact("data", "Data folder", &f.data_dir),
-                fact("ffmpeg", "Video tools", &f.ffmpeg),
+                fact("os", "System", &isolate(&format!("{} {} ({})", s.system.os, s.system.release, s.system.arch))),
+                fact("host", "Computer", &isolate(&f.hostname)),
+                fact("version", "Server version", &isolate(&f.version)),
+                fact("data", "Data folder", &isolate(&f.data_dir)),
+                fact("ffmpeg", "Video tools", &isolate(&f.ffmpeg)),
                 fact("cores", "Processor cores", &s.system.cores.to_string()),
             ];
             if let Some(cpu) = &s.system.cpu {
-                rows.push(fact("cpu", "Processor", cpu));
+                rows.push(fact("cpu", "Processor", &isolate(cpu)));
             }
             if let (Some(total), Some(free)) = (s.system.memory_m_b, s.system.free_memory_m_b) {
                 rows.push(fact("ram", "Memory", &format!("{} MB, {} MB free", total, free)));
             }
             if !f.graphics.is_empty() {
-                rows.push(fact("graphics", "Graphics", &f.graphics));
+                rows.push(fact("graphics", "Graphics", &isolate(&f.graphics)));
             }
             if f.container {
                 rows.push(fact("container", "Runs in a container", "Yes"));
             }
             for (n, url) in f.lan_urls.iter().enumerate() {
-                rows.push(fact(&format!("lan-{n}"), "Reachable at", url));
+                rows.push(fact(&format!("lan-{n}"), "Reachable at", &isolate(url)));
             }
             rows.into()
         }
@@ -459,7 +475,16 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                         (false, None, None) if !h.tested => ("Not tried", String::new()),
                         _ => ("Doesn't work", String::new()),
                     };
-                    let mut it = item(&format!("enc-{}", h.name), &h.label, &format!("{} {detail}", h.vendor));
+                    let mut it = item(
+                        &format!("enc-{}", h.name),
+                        &isolate(&h.label),
+                        &[isolate(&h.vendor), detail]
+                            .iter()
+                            .filter(|s| !s.is_empty())
+                            .map(String::as_str)
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                    );
                     it.trailing = state.into();
                     it
                 })

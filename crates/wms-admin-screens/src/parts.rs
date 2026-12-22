@@ -5,10 +5,7 @@
 
 use serde_json::{Value, json};
 use witty_screens::{Action, Control, EnumOption, Item, Page, Props, Section};
-
-/// The most characters a row's title or subtitle carries before the renderer shortens it anyway; long texts are cut
-/// here so that a path or an error never makes a row of its own height.
-const SHORT: usize = 160;
+use wms_words::isolate;
 
 /// Properties from a JSON object.
 pub(crate) fn props(v: Value) -> Props {
@@ -158,20 +155,21 @@ pub(crate) fn unavailable(id: &str, title: &str, icon: &str, why: &str) -> Page 
     document(id, title, icon, vec![notice("unavailable", "warning", "Not available on this server", why)])
 }
 
-/// An item for a row: its id is kept short and plain, as the renderer needs.
+/// An item for a row: its id is kept short and plain, as the renderer needs. The renderer cuts long texts too, once
+/// they are in the reader's language.
 pub(crate) fn item(id: &str, title: &str, subtitle: &str) -> Item {
     Item {
         id: id.chars().take(40).collect(),
         kind: "view".into(),
-        title: cut(title),
-        subtitle: cut(subtitle),
+        title: title.into(),
+        subtitle: subtitle.into(),
         ..Item::default()
     }
 }
 
 /// An item that says one thing about the server, with how the thing stands at its end.
 pub(crate) fn fact(id: &str, title: &str, value: &str) -> Item {
-    Item { trailing: cut(value), ..item(id, title, "") }
+    Item { trailing: value.into(), ..item(id, title, "") }
 }
 
 /// A row with a control in it.
@@ -212,16 +210,6 @@ pub(crate) fn command(op: &str, params: Value, confirm: &str) -> Action {
     a.params = props(params);
     a.confirm = confirm.into();
     a
-}
-
-/// Texts are cut so that a long path or error stays one row.
-pub(crate) fn cut(s: &str) -> String {
-    if s.chars().count() <= SHORT {
-        return s.to_owned();
-    }
-    let mut out: String = s.chars().take(SHORT - 1).collect();
-    out.push('…');
-    out
 }
 
 /// An on/off control.
@@ -305,11 +293,12 @@ pub(crate) fn bytes(n: i64) -> String {
     if unit == 0 { format!("{} B", n.max(0)) } else { format!("{size:.1} {}", UNITS[unit]) }
 }
 
-/// A moment, as the contract gives it, in words for the server's own time zone: "18 Dec 2026, 14:05".
+/// A moment, as the contract gives it, in the server's own time zone and written so that it reads the same in every
+/// language: "2026-12-18 14:05".
 pub(crate) fn when(stamp: &str) -> String {
     match stamp.parse::<jiff::Timestamp>() {
-        Ok(t) => t.to_zoned(wms_settings::clock::zone()).strftime("%-d %b %Y, %H:%M").to_string(),
-        Err(_) => stamp.to_owned(),
+        Ok(t) => isolate(&t.to_zoned(wms_settings::clock::zone()).strftime("%Y-%m-%d %H:%M").to_string()),
+        Err(_) => isolate(stamp),
     }
 }
 

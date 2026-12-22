@@ -43,6 +43,8 @@ jobs:
       - run: cargo fmt --all --check
       - name: The generated code is what the contract says
         run: cargo run --locked -p wms-contract -- --check
+      - name: The list of the server's texts is current (docs/TRANSLATION.md)
+        run: cargo run --locked -p wms-words-scan
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh

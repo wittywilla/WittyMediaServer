@@ -18364,7 +18364,8 @@
           "mark",
           "id",
           "api",
-          "setupRequired"
+          "setupRequired",
+          "uiLanguage"
         ],
         "properties": {
           "product": {
@@ -18404,6 +18405,10 @@
           "setupRequired": {
             "type": "boolean",
             "description": "True until the first account exists."
+          },
+          "uiLanguage": {
+            "type": "string",
+            "description": "The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own."
           },
           "afterUpdate": {
             "type": "boolean",
@@ -18547,6 +18552,7 @@
           "remoteStreaming",
           "syncplayCreate",
           "lanDiscovery",
+          "uiLanguage",
           "ownerNotice",
           "ownerContact",
           "values",
@@ -18620,6 +18626,10 @@
           "lanDiscovery": {
             "type": "boolean",
             "description": "Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them."
+          },
+          "uiLanguage": {
+            "type": "string",
+            "description": "The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own."
           },
           "ownerNotice": {
             "type": "string",
@@ -18850,6 +18860,11 @@
           },
           "lanDiscovery": {
             "type": "boolean"
+          },
+          "uiLanguage": {
+            "type": "string",
+            "maxLength": 5,
+            "description": "One of the languages the server speaks, or empty for each device's own."
           },
           "ownerNotice": {
             "type": "string",

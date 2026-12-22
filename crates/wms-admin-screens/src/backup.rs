@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::{BackupFile, BackupJob, BackupView};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     BACKUP_UPLOAD, Fault, Listing,
@@ -65,7 +66,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     if let Some(p) = &view.pending {
         let words = format!(
             "A restore of {} is waiting for the server to start again. Nothing has changed yet.",
-            p.name.as_deref().unwrap_or("a backup")
+            p.name.as_deref().map_or_else(|| "a backup".into(), isolate)
         );
         s.push(notice("pending", "warning", "A restore is waiting", &words));
         s.push(button(
@@ -80,11 +81,9 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     if let Some(last) = &view.last {
         let (tone, title) =
             if last.ok { ("success", "The last restore worked") } else { ("danger", "The last restore failed") };
-        let mut words = format!("{} on {}.", last.name.as_deref().unwrap_or("A backup"), when(&last.at));
-        if let Some(e) = &last.error {
-            words = format!("{words} {e}");
-        }
-        s.push(notice("last-restore", tone, title, &words));
+        let mut words = vec![last.name.as_deref().map_or_else(|| "A backup".into(), isolate), when(&last.at)];
+        words.extend(last.error.clone());
+        s.push(notice("last-restore", tone, title, &words.join(" · ")));
     }
     if let Some(e) = &view.last_error {
         s.push(notice("last-error", "danger", "The last scheduled backup failed", e));
@@ -171,10 +170,10 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
         }
         "server.backupFiles" => v.files.iter().map(file).collect::<Vec<_>>().into(),
         "server.backupCheck" => {
-            let options: Vec<(&str, &str)> = v.files.iter().map(|f| (f.name.as_str(), f.name.as_str())).collect();
+            let options: Vec<(String, String)> = v.files.iter().map(|f| (f.name.clone(), isolate(&f.name))).collect();
             let first = v.files.first().map(|f| f.name.as_str()).unwrap_or("");
             vec![
-                with_control(item("file", "Backup", "Which of your backups to look at"), select("file", first, &options)),
+                with_control(item("file", "Backup", "Which of your backups to look at"), select("file", first, &options.iter().map(|(v, l)| (v.as_str(), l.as_str())).collect::<Vec<_>>())),
                 with_control(item("password", "Password", "Only if the backup has one"), password("password", false, "")),
             ]
             .into()
@@ -194,7 +193,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             .iter()
             .map(|c| {
                 with_actions(
-                    item(&c.name, &c.name, &format!("Made {}", when(&c.at))),
+                    item(&c.name, &isolate(&c.name), &format!("Made {}", when(&c.at))),
                     vec![(
                         "undo",
                         "Go back to this",
@@ -246,7 +245,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 item(
                     "folder",
                     "Folder",
-                    &format!("Now: {}. The default is {}.", v.folder.as_deref().unwrap_or("not chosen"), v.default_folder.as_deref().unwrap_or("not set")),
+                    &format!("Now: {}. The default is {}.", v.folder.as_deref().map_or_else(|| "not chosen".into(), isolate), v.default_folder.as_deref().map_or_else(|| "not set".into(), isolate)),
                 ),
                 field("folder", v.chosen_folder.as_deref().unwrap_or(""), "text", "The server's own folder"),
             )];
@@ -270,7 +269,8 @@ fn job(j: &BackupJob) -> Listing {
     };
     if j.running {
         let percent = if j.total > 0 { format!("{}%", (j.done * 100 / j.total).clamp(0, 100)) } else { String::new() };
-        let mut it = item("job", j.phase.as_deref().unwrap_or(kind), j.item.as_deref().unwrap_or(""));
+        let mut it =
+            item("job", j.phase.as_deref().unwrap_or(kind), &j.item.as_deref().map(isolate).unwrap_or_default());
         it.trailing = percent;
         rows.push(it);
     }
@@ -300,7 +300,7 @@ fn file(f: &BackupFile) -> Item {
     if f.elsewhere {
         bits.push("in another folder".into());
     }
-    let mut it = item(&f.name, &f.name, &bits.join(" · "));
+    let mut it = item(&f.name, &isolate(&f.name), &bits.join(" · "));
     it.trailing = bytes(f.size);
     with_actions(
         it,
@@ -319,10 +319,10 @@ fn file(f: &BackupFile) -> Item {
 fn restore(v: &BackupView) -> Listing {
     let Some(i) = &v.inspection else { return Vec::new().into() };
     let mut rows = vec![
-        fact("name", "Backup", &i.name),
+        fact("name", "Backup", &isolate(&i.name)),
         fact("made", "Made", &when(&i.created_at)),
         fact("size", "Size", &bytes(i.size)),
-        fact("version", "From server version", &i.server_version),
+        fact("version", "From server version", &isolate(&i.server_version)),
         fact("accounts", "Accounts in it", &i.accounts.len().to_string()),
         fact("libraries", "Libraries in it", &i.libraries.len().to_string()),
         fact("needed", "Room it needs", &bytes(i.needed)),
@@ -334,7 +334,8 @@ fn restore(v: &BackupView) -> Listing {
         rows.push(item(&format!("note-{n}"), "Note", line));
     }
     for p in &i.parts {
-        let about = format!("{} · {} files, {}", p.description, p.files, bytes(p.bytes));
+        let files = counted("{count} file", "{count} files", p.files.unsigned_abs());
+        let about = format!("{} · {files} · {}", p.description, bytes(p.bytes));
         rows.push(with_control(
             item(&format!("part-{}", p.id), &p.label, &about),
             switch(&format!("part-{}", p.id), true),

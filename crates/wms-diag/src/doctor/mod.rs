@@ -540,9 +540,14 @@ fn clip(list: &mut Vec<String>, more: &mut usize) {
     }
 }
 
-/// What a check says when it can't look.
+/// A count, for `counted`.
+pub(crate) fn number(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// What a check says when it can't look. The title is whole, not put together here, so that it can be translated.
 pub(crate) fn not_checked(key: &str, title: &str, why: impl Into<String>) -> Vec<Issue> {
-    let mut i = Issue::new(key, Severity::Info, Safety::Manual, format!("Not checked: {title}")).what(why);
+    let mut i = Issue::new(key, Severity::Info, Safety::Manual, title).what(why);
     i.not_checked = true;
     vec![i]
 }

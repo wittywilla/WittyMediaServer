@@ -33,6 +33,7 @@ impl ServerApi for App {
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
             setup_required: self.core.setup_required().await.map_err(problem)?,
+            ui_language: settings.ui_language.into(),
             after_update: self.held_up().await.then_some(true),
         };
         Ok(info.into())

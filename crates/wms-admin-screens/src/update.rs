@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::{AfterUpdate, Settings, UpdateStatus};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
+use wms_words::isolate;
 
 use crate::{
     Fault, Listing,
@@ -28,8 +29,15 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     let newer = u.latest.as_ref().is_some_and(|l| l.version != u.current);
     let mut s = Vec::new();
     s.push(match (&u.latest, newer) {
-        (Some(l), true) => notice("verdict", "info", &format!("Version {} is out", l.version), &l.title),
-        _ => notice("verdict", "success", "You have the newest version", &format!("This is version {}.", u.current)),
+        (Some(l), true) => {
+            notice("verdict", "info", &format!("Version {} is out", isolate(&l.version)), &isolate(&l.title))
+        }
+        _ => notice(
+            "verdict",
+            "success",
+            "You have the newest version",
+            &format!("This is version {}.", isolate(&u.current)),
+        ),
     });
     if let Ok(after) = get::<AfterUpdate>(backend, &ask.viewer, Read::AfterUpdate).await
         && after.left > 0
@@ -65,8 +73,8 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(notice("cannot", "info", "This server can't install it by itself", &why));
     }
     if let Some(l) = u.latest.as_ref().filter(|_| newer && !l_notes(&u).is_empty()) {
-        s.push(heading("notes-heading", &format!("What is new in {}", l.version)));
-        s.push(text("notes", "body", l_notes(&u)));
+        s.push(heading("notes-heading", &format!("What is new in {}", isolate(&l.version))));
+        s.push(text("notes", "body", &isolate(l_notes(&u))));
     }
     s.push(heading("settings-heading", "Checking"));
     s.push(form(
@@ -90,7 +98,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
     Ok(match kind {
         "server.updateStatus" => {
             let u: UpdateStatus = get(backend, &ask.viewer, Read::Update).await?;
-            let mut rows = vec![fact("current", "This server", &u.current)];
+            let mut rows = vec![fact("current", "This server", &isolate(&u.current))];
             if let Some(l) = &u.latest {
                 let mut bits = Vec::new();
                 if let Some(p) = &l.published_at {
@@ -104,7 +112,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                     bits.push("a test release".into());
                 }
                 let mut it = item("latest", "The newest", &bits.join(" · "));
-                it.trailing = l.version.clone();
+                it.trailing = isolate(&l.version);
                 rows.push(it);
             }
             match (&u.checked_at, &u.check_error) {
@@ -129,11 +137,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 rows.push(it);
             }
             if let Some(i) = &u.installer {
-                let mut it = item("installer", &i.name, i.error.as_deref().unwrap_or(""));
+                let mut it = item("installer", &isolate(&i.name), i.error.as_deref().unwrap_or(""));
                 it.trailing = word(&i.phase);
                 rows.push(it);
                 if let Some(c) = &i.command {
-                    rows.push(item("installer-command", "Run this to install it", c));
+                    rows.push(item("installer-command", "Run this to install it", &isolate(c)));
                 }
             }
             // While anything is going on the page asks again every couple of seconds.

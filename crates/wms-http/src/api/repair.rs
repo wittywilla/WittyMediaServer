@@ -9,6 +9,7 @@ use std::path::Path;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::RepairApi};
 use wms_diag::doctor::{self, Doing, FixError, Refused};
+use wms_words::Words;
 
 use super::*;
 use crate::{App, Caller};
@@ -146,6 +147,30 @@ fn page(v: doctor::View) -> RepairView {
     }
 }
 
+/// Says the page in someone's language: what the doctor found, not the files, rows and lines it lists.
+fn say(v: &mut RepairView, words: &Words) {
+    let mut put = |s: &mut String| words.put(s);
+    v.available.iter_mut().for_each(|c| put(&mut c.title));
+    v.running.iter_mut().for_each(|r| put(&mut r.step));
+    if let Some(r) = &mut v.report {
+        r.checks.iter_mut().for_each(|c| put(&mut c.title));
+        for i in &mut r.issues {
+            put(&mut i.title);
+            put(&mut i.what);
+            i.fix.iter_mut().chain(&mut i.steps).for_each(&mut put);
+            for o in &mut i.options {
+                put(&mut o.label);
+                put(&mut o.what);
+            }
+        }
+    }
+    for r in &mut v.results {
+        put(&mut r.title);
+        r.done.iter_mut().chain(&mut r.error).for_each(&mut put);
+    }
+    v.last_repair.iter_mut().flat_map(|r| &mut r.error).for_each(put);
+}
+
 /// The new place of a moved folder is one on this computer, given in full. A network name such as `\\host\share` is
 /// refused before anything looks at it, so that asking can't make the server call another machine.
 fn moved_to(to: &str) -> Result<(), Problem> {
@@ -172,15 +197,18 @@ impl App {
         self.repair.as_ref().ok_or_else(|| unavailable("Repair isn't available on this server."))
     }
 
-    async fn repair_page(&self) -> Result<RepairView, Problem> {
+    async fn repair_page(&self, caller: &Caller) -> Result<RepairView, Problem> {
         let service = self.doctor()?.clone();
-        tokio::task::spawn_blocking(move || page(service.view())).await.map_err(|e| Problem::internal(&e))
+        let page = tokio::task::spawn_blocking(move || page(service.view())).await;
+        let mut page = page.map_err(|e| Problem::internal(&e))?;
+        say(&mut page, &caller.words(&self.core));
+        Ok(page)
     }
 }
 
 impl RepairApi for App {
-    async fn get_repair(&self, _: Caller) -> Outcome<RepairView> {
-        Ok(self.repair_page().await?.into())
+    async fn get_repair(&self, caller: Caller) -> Outcome<RepairView> {
+        Ok(self.repair_page(&caller).await?.into())
     }
 
     async fn run_health_checks(&self, caller: Caller, body: RepairCheckRequest) -> Outcome<RepairView> {
@@ -191,7 +219,7 @@ impl RepairApi for App {
         let slot = self.doctor()?.claim(Doing::Check).map_err(|_| busy())?;
         tracing::info!(by = caller.viewer()?.account.id, "the health checks were asked for");
         tokio::task::spawn_blocking(move || slot.check(&only));
-        Ok(self.repair_page().await?.into())
+        Ok(self.repair_page(&caller).await?.into())
     }
 
     async fn apply_repair_fixes(&self, caller: Caller, body: RepairFixRequest) -> Outcome<RepairView> {
@@ -206,7 +234,7 @@ impl RepairApi for App {
         }
         tracing::warn!(by = caller.viewer()?.account.id, fixes = chosen.len(), "repairs were asked for");
         tokio::task::spawn_blocking(move || slot.fix(&chosen, &option));
-        Ok(self.repair_page().await?.into())
+        Ok(self.repair_page(&caller).await?.into())
     }
 
     async fn remap_folder(&self, caller: Caller, body: RemapRequest) -> Outcome<RemapPlan> {
@@ -239,7 +267,7 @@ impl RepairApi for App {
             sample: plan.sample,
             not_found: plan.not_found,
             can_apply: plan.can_apply,
-            why: filled(plan.why),
+            why: filled(plan.why).map(|why| caller.words(&self.core).say(&why).into_owned()),
             applied: plan.applied,
             copy: filled(plan.copy),
         }
@@ -261,5 +289,40 @@ impl RepairApi for App {
         tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting to finish a repair");
         self.restart_soon(wms_instance::StopReason::RestartSetting, "putting a rebuilt database in place");
         Ok(Restarting { restarting: true }.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_doctor_speaks_the_language_and_leaves_files_alone() {
+        let mut found = doctor::Issue::new("a", doctor::Severity::Warn, doctor::Safety::Manual, "Settings");
+        (found.what, found.names) = ("Settings".into(), vec!["Settings".into()]);
+        let mut v = page(doctor::View {
+            running: None,
+            report: Some(doctor::DoctorReport {
+                version: String::new(),
+                at: 0,
+                took_ms: 0,
+                data: String::new(),
+                server_running: true,
+                checks: Vec::new(),
+                issues: vec![found],
+                problems: 0,
+                warnings: 1,
+                notes: 0,
+                fixable: 0,
+            }),
+            results: Vec::new(),
+            restart_needed: false,
+            last_repair: None,
+            copies: Vec::new(),
+        });
+        say(&mut v, &Words::of("de"));
+        let issue = &v.report.expect("a report").issues[0];
+        assert_eq!((issue.title.as_str(), issue.what.as_str()), ("Einstellungen", "Einstellungen"));
+        assert_eq!(issue.names, ["Settings"]);
     }
 }

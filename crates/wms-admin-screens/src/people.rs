@@ -13,6 +13,7 @@ use serde_json::Value;
 use witty_client_api::types::{Account, AccountList};
 use witty_screens::{ControlCondition, Item, SourceError, SourceRequest, SourceResult};
 use wms_screens::{Ask, BoxFuture, Source};
+use wms_words::isolate;
 
 use crate::{Backend, Fault, Listing, Read, backend::get, parts::*, profiles, you};
 
@@ -57,9 +58,9 @@ pub(crate) fn role_name(role: &str) -> &'static str {
     }
 }
 
-/// What an account is called around the app.
-pub(crate) fn shown_name(a: &Account) -> &str {
-    a.display_name.as_deref().filter(|n| !n.is_empty()).unwrap_or(&a.name)
+/// What an account is called around the app: somebody's name, so it is kept apart from the words around it.
+pub(crate) fn shown_name(a: &Account) -> String {
+    isolate(a.display_name.as_deref().filter(|n| !n.is_empty()).unwrap_or(&a.name))
 }
 
 /// The rows that choose a picture: a shape, or the first letter, and its colour. `initial` names the first choice.
@@ -131,6 +132,10 @@ impl People {
 impl Source for People {
     fn types(&self) -> &[&'static str] {
         &crate::declare::PEOPLE_SOURCE_TYPES
+    }
+
+    fn own_words(&self) -> bool {
+        true
     }
 
     fn items<'a>(&'a self, ask: &'a Ask, req: SourceRequest) -> BoxFuture<'a, Result<SourceResult, SourceError>> {

@@ -42,6 +42,8 @@ export class Failed extends Error {
 
 type Settings = {
   fetch?: typeof fetch
+  /** The language the app is in, for what the server says when a call fails. */
+  language?: () => string
   /** Only for the moment after signing in. */
   token?: string
   /** Told when the server says nobody is signed in. */
@@ -55,6 +57,7 @@ export function connect(settings: Settings = {}): Http {
   const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json', ...options?.headers }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (settings.language) headers['Accept-Language'] = settings.language()
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token
     const request = { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: options?.signal, credentials: 'same-origin' as const }
     let answer: Response

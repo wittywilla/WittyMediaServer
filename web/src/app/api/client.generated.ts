@@ -3124,6 +3124,8 @@ export interface ServerInfo {
   version?: string
   /** True until the first account exists. */
   setupRequired: boolean
+  /** The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own. */
+  uiLanguage: string
   /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
   afterUpdate?: boolean
 }
@@ -3194,6 +3196,8 @@ export interface Settings {
   syncplayCreate: SyncplayCreate
   /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
   lanDiscovery: boolean
+  /** The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own. */
+  uiLanguage: string
   /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
   ownerNotice: string
   /** How to reach whoever runs this server. Empty for none. */
@@ -3272,6 +3276,8 @@ export interface SettingsChange {
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
   lanDiscovery?: boolean
+  /** One of the languages the server speaks, or empty for each device's own. */
+  uiLanguage?: string
   /** Empty takes it away. */
   ownerNotice?: string
   /** Empty takes it away. */
@@ -4285,6 +4291,7 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     hwEncoders: { maxLength: 700 },
+    uiLanguage: { maxLength: 5 },
     ownerNotice: { maxLength: 4000 },
     ownerContact: { maxLength: 300 },
   },

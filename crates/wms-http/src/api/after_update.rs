@@ -68,10 +68,12 @@ impl AfterUpdateApi for App {
     async fn finish_after_update(&self, caller: Caller) -> Outcome<AfterUpdate> {
         let now = standing(self.waiting()?.finish(&actor(&caller)?).await.map_err(trouble)?);
         if now.waiting {
-            let words = match now.left {
-                1 => "A module still needs a choice.".into(),
-                n => format!("{n} modules still need a choice."),
-            };
+            let left = u64::try_from(now.left).unwrap_or_default();
+            let words = wms_words::counted(
+                "{count} module still needs a choice.",
+                "{count} modules still need a choice.",
+                left,
+            );
             return Err(Problem::new(StatusCode::CONFLICT, "modules_left", "It isn't finished").detail(words));
         }
         Ok(now.into())

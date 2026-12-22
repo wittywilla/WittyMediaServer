@@ -1,7 +1,7 @@
 # Translation
 
-The web app's own words follow the language the server is set to: **Settings** or first-time setup's first screen,
-"Language and time zone". It applies to every page, for everyone, including the sign-in page. Until a language is
+The web app's words and the server's follow the language the server is set to, under **Settings**, "Language". It
+applies to every page, for everyone, including the sign-in page. Until a language is
 chosen, each browser shows its own language when the app has it, and English when it doesn't.
 
 There are 26 languages: English, Spanish, French, German, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian,
@@ -35,39 +35,34 @@ num(1234), date(when, { dateStyle: 'medium' })
 - `node scripts/i18n-check.mjs` (from `web/`) counts what each language has; `node scripts/i18n-check.mjs de` lists
   what German is missing.
 - Changing the language draws the whole app again, so components don't need to do anything to follow it.
-- Text the server sends (error messages, labels of server-driven pages, status lines) is shown with `tx()`: translated
+- Text of a page the server made is shown with `said()`: the server has said it in the app's language already.
+- Text an older part of the server sends in English (error messages, status lines) is shown with `tx()`: translated
   when the catalogue knows it, otherwise as it is. Text the server filled in ("Devices away from home can connect
   through your router.") is matched back to its key with `{names}`, and a `{name}` that is itself one of the server's
   messages is translated too.
 
 ### The server's words
 
-The server sends English, and marks each sentence a person reads with `internal/i18n`, so the web app can find it:
+The server writes English and says it in the language of whoever asks (`crates/wms-words`): the language set for the
+whole server, else the one the device asks for. It uses the same catalogues, with the English as the key, so there is
+nothing to mark in the sources. Write the English where it is shown, in a `format!` when something goes in it, and:
 
-```go
-writeErr(w, 400, i18n.T("That invite has expired."))
-s.Home = i18n.F("Devices at home: {where}", "where", where)   // fill-ins by name, as in t()
-it.Subtitle = i18n.N("{count} album", "{count} albums", n)    // a count: the app picks the language's form
-return i18n.Error("Can't open {name}", "name", file)           // an error whose message reaches people
+```rust
+Problem::not_found().detail("That invite has expired.")
+format!("Devices at home: {}", isolate(&place))       // a name, a path or a title: never translated
+counted("{count} album", "{count} albums", n)          // each language's own form for the count
 ```
 
-`writeErr` messages, and fields such as `Label`, `Desc`, `Summary`, `Message`, `Hint` and `Detail`, count as marked
-without `i18n.T`; so does a sentence kept in a `const`.
+- Wrap what people typed and what media is called in `isolate`. What isn't wrapped may be one of the server's own
+  texts too, and is said as well.
+- A line made of parts is put together with ` · `, and each part is said on its own.
 
-`go run ./scripts/i18n-server` (from the repository root) finds them all. CI runs it, and it fails when:
-
-- a sentence of English is written somewhere it can't follow (passed to a function, kept in a variable) without
-  `i18n.T`. Wrap it, or, when no person reads it (a log line, a file format), add it to
-  `scripts/i18n-server/allow.txt` with the reason;
-- `web/src/i18n/server-keys.json` (every key) or `server-plurals.json` (each count's English for one) is out of date:
-  `go run ./scripts/i18n-server -write`.
-
-It also lists how many keys each language has no translation for yet: they show in English until the translation
-pass. `go run ./scripts/i18n-server -missing de` lists German's, with where each is said; `-strict` fails on any,
-for that pass. The translations go in `server.json` beside the language's other catalogues.
-
-Shown by the operating system rather than the web app (the tray menu, the "already running" dialog, the uninstaller,
-the command line), the server's words stay English.
+`cargo run -p wms-words-scan` finds the texts. CI runs it, and it fails when `web/src/i18n/server-keys.json` (every
+text) or `server-plurals.json` (each count's English for one) isn't what the sources say: run it with `-- --write`.
+It also says how many texts each language has no translation for: they show in English until the translation pass.
+`-- --missing de` lists German's, with where each is said; `-- --strict` fails on any, for that pass. The translations
+go in `server.json` beside the language's other catalogues. What stays English, such as the command line and the report
+for a bug, is listed in the scanner with the reason.
 
 ### Right to left
 

@@ -6,12 +6,14 @@
 
 use std::{collections::BTreeSet, fs, path::Path, time::Duration};
 
+use wms_words::counted;
+
 use super::{
-    Area, Check, DoctorEnv, FixContext, FixData, FixError, FixOption, Issue, Safety, Severity, count_of,
+    Area, Check, DoctorEnv, FixContext, FixData, FixError, FixOption, Issue, Safety, Severity,
     data::open_write,
     install::fix_processes,
     installed::{self, Wrong},
-    proc,
+    number, proc,
     safety::older_than,
 };
 
@@ -245,10 +247,7 @@ fn check_work(env: &DoctorEnv) -> Vec<Issue> {
         Issue::new("module-updates", Severity::Warn, Safety::Safe, "A module update stopped partway")
             .count(found.len())
             .names(names)
-            .what(format!(
-                "{} from an install or update that didn't finish. The module itself carries on with the version it had.",
-                count_of(found.len(), "leftover", "leftovers")
-            ))
+            .what(counted("{count} leftover from an install or update that didn't finish. The module itself carries on with the version it had.", "{count} leftovers from an install or update that didn't finish. The module itself carries on with the version it had.", number(found.len())))
             .fix("Moves them to the safety copy. No version in use is touched, and the update can be tried again.")
             .data(FixData::Paths(found)),
     ]
@@ -259,7 +258,11 @@ fn fix_work(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Result<Stri
     for p in paths {
         ctx.remove(env, p)?;
     }
-    Ok(format!("{} moved to the safety copy.", count_of(paths.len(), "leftover was", "leftovers were")))
+    Ok(counted(
+        "{count} leftover was moved to the safety copy.",
+        "{count} leftovers were moved to the safety copy.",
+        number(paths.len()),
+    ))
 }
 
 // --------------------------------------------------------------- helpers with no server
@@ -280,10 +283,7 @@ fn check_helpers(env: &DoctorEnv) -> Vec<Issue> {
         Issue::new("module-helpers", Severity::Warn, Safety::Safe, "Module helpers are running with no server")
             .count(found.len())
             .names(names)
-            .what(format!(
-                "{} left from a server that stopped. They use memory, and can hold files open.",
-                count_of(found.len(), "helper is", "helpers are")
-            ))
+            .what(counted("{count} helper is left from a server that stopped. They use memory, and can hold files open.", "{count} helpers are left from a server that stopped. They use memory, and can hold files open.", number(found.len())))
             .fix("Ends them. Only programs running from this data folder's modules are touched, and each is checked again just before.")
             .data(FixData::Procs(found)),
     ]

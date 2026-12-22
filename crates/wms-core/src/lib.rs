@@ -158,6 +158,8 @@ struct Inner {
     update_check: AtomicBool,
     /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
     pairing_pin: AtomicBool,
+    /// The language the server is set to speak, or empty; kept by the settings.
+    ui_language: std::sync::RwLock<&'static str>,
     listeners: happened::Listeners,
 }
 
@@ -190,6 +192,7 @@ impl Core {
                 identity,
                 update_check: AtomicBool::new(settings.update_check),
                 pairing_pin: AtomicBool::new(settings.pairing_pin),
+                ui_language: std::sync::RwLock::new(settings.ui_language),
                 listeners: happened::Listeners::default(),
             }),
         })

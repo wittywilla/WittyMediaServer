@@ -16,7 +16,8 @@ use witty_client_api::types::{
 use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
 use wms_core::ArrangedFor;
-use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
+use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
+use wms_words::counted;
 
 use crate::api::problem;
 use crate::{App, Caller};
@@ -111,8 +112,12 @@ impl ScreensApi for App {
             Some((module, _)) => self.module_command(module, &op).await?,
             None => self.server_command(&caller, &op, &body, upload.as_ref()).await?,
         };
-        let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
-        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+        let (json, language) = self.said(&caller, answer)?;
+        let headers = [
+            (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
+            (header::CONTENT_LANGUAGE, HeaderValue::from_static(language)),
+        ];
+        Ok((headers, json).into_response().into())
     }
 
     async fn upload_for_command(&self, _: Caller, _: UploadForCommandQuery) -> Outcome<Response> {
@@ -122,6 +127,14 @@ impl ScreensApi for App {
 }
 
 impl App {
+    /// What a command answered, its words in the language of whoever ran it, and that language.
+    fn said(&self, caller: &Caller, answer: Value) -> Result<(Vec<u8>, &'static str), Problem> {
+        let mut answer: witty_screens::Answer = serde_json::from_value(answer).map_err(|e| Problem::internal(&e))?;
+        let words = caller.words(&self.core);
+        answer_texts(&mut answer, &mut |s| words.put(s));
+        Ok((serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?, words.language()))
+    }
+
     /// The arrangement kept for a page or the menu, as JSON: an empty object when nothing is changed.
     async fn arrangement(&self, caller: &Caller, page: &str, whose_: PersonalFor) -> Outcome<Response> {
         let viewer = caller.viewer()?;
@@ -163,8 +176,11 @@ impl App {
                 let ended = self.delete_other_sessions(caller.clone()).await?.into_value().ended;
                 let words = match ended {
                     0 => "You weren't signed in anywhere else.".to_owned(),
-                    1 => "Signed out on 1 other device.".to_owned(),
-                    n => format!("Signed out on {n} other devices."),
+                    n => counted(
+                        "Signed out on {count} other device.",
+                        "Signed out on {count} other devices.",
+                        n.try_into().unwrap_or_default(),
+                    ),
                 };
                 serde_json::to_value(witty_screens::Answer::refresh().with_message(words, "success"))
                     .map_err(|e| Problem::internal(&e))
@@ -301,6 +317,7 @@ fn answer(caller: &Caller, rendered: Rendered) -> Response {
     if let Ok(etag) = HeaderValue::from_str(&rendered.etag) {
         response.headers_mut().insert(header::ETAG, etag);
     }
+    response.headers_mut().insert(header::CONTENT_LANGUAGE, HeaderValue::from_static(rendered.language));
     response
 }
 

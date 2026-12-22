@@ -71,14 +71,22 @@ jobs:
   # The SDK's witty CLI, once, at the commit the server's module host is built against.
   witty:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: witty
-          key: witty-cli-${{ runner.os }}-${{ needs.plan.outputs.sdk }}
+          # Built against the C library of the machine it is for.
+          key: witty-cli-${{ runner.os }}-${{ runner.environment }}-${{ needs.plan.outputs.sdk }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: witty-cli
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           REV: ${{ needs.plan.outputs.sdk }}
@@ -95,7 +103,8 @@ jobs:
       fail-fast: false
       matrix:
         id: ${{ fromJson(needs.plan.outputs.modules) }}
-    runs-on: ubuntu-latest
+    # The packages are static, so they run on GitHub's machines wherever they were built.
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -112,18 +121,33 @@ jobs:
           path: pkg
           key: e2e-package-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json', 'scripts/e2e/build-modules.py') }}
       - if: steps.built.outputs.cache-hit != 'true'
-        run: chmod +x tools/witty && sudo apt-get install -y --no-install-recommends musl-tools
+        run: chmod +x tools/witty
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
+        run: sudo apt-get install -y --no-install-recommends musl-tools
       - if: steps.built.outputs.cache-hit != 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - if: steps.built.outputs.cache-hit != 'true'
+      # On our own machine the build folder and the tools stay there, and its cargo folder is shared with other builds,
+      # so nothing is restored into it.
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: mkdir -p out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: e2e-${{ matrix.id }}
+          workspaces: out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: |
+          tools="$HOME/WittyDev/cache/ci/$RUNNER_NAME/e2e-tools"
+          mkdir -p "$tools" && ln -sfn "$tools" out/.tools
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            out/.target
+            out/target
             out/.tools
           key: e2e-module-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json') }}
           restore-keys: e2e-module-${{ matrix.id }}-
@@ -131,6 +155,7 @@ jobs:
         if: steps.built.outputs.cache-hit != 'true'
         env:
           ID: ${{ matrix.id }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/out/target
         run: python3 scripts/e2e/build-modules.py --out out --witty tools/witty --only "$ID" --no-disc-maker
       - if: steps.built.outputs.cache-hit != 'true'
         env:

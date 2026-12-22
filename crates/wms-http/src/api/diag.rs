@@ -317,6 +317,7 @@ impl App {
             savings: None,
             sent: None,
             peak: None,
+            scans: None,
             database: None,
             caches: None,
             logs: None,
@@ -359,6 +360,9 @@ impl App {
                     })
                     .collect(),
             );
+            let scans = wms_core::TaskQuery { kind: Some("scan".into()), limit: Some(30), ..Default::default() };
+            let (scans, _) = self.core.task_history(viewer, scans).await.map_err(problem)?;
+            report.scans = Some(scans.into_iter().map(super::task).collect());
             let peak = diag.peak().await.map_err(failed)?;
             report.peak = peak.map(|p| ReportPeak { streams: i32::try_from(p.streams).unwrap_or(i32::MAX), at: p.at });
             let upkeep = diag.upkeep(fresh).await;

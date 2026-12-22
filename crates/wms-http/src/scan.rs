@@ -7,6 +7,8 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use wms_core::{Order, TaskSpec, Unfinished};
+use wms_library::{Begun, Ending, ScanMode};
 
 use wms_core::Core;
 use wms_library::{DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources};
@@ -124,6 +126,7 @@ impl Shared {
             let runner = Arc::clone(&this);
             let spec = wms_core::TaskSpec {
                 quiet: true,
+                can_pause: true,
                 ..wms_core::TaskSpec::new("credits", "Finding credits after a scan")
             };
             let started = this
@@ -219,7 +222,77 @@ impl Shared {
 #[derive(Clone)]
 struct Describing(Arc<Shared>);
 
+impl Describing {
+    /// Shows a scan as a task from its start to its end, and passes on what the task is told.
+    async fn follow(core: Core, mut scan: Begun, mut progress: wms_core::Progress) -> Result<String, Unfinished> {
+        let mut look = tokio::time::interval(std::time::Duration::from_secs(1));
+        look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let over = loop {
+            tokio::select! {
+                biased;
+                over = &mut scan.over => break over,
+                order = progress.told() => match order {
+                    Order::Go => { scan.scanner.resume(scan.library); }
+                    Order::Pause => { scan.scanner.pause(scan.library); }
+                    // A server that stops ends its scans itself, so that they carry on at the next start.
+                    Order::Stop if core.is_stopping() => {}
+                    Order::Stop => { scan.scanner.cancel(scan.library); }
+                },
+                _ = look.tick() => {
+                    progress.show_paused(scan.scanner.paused(scan.library));
+                    if let Some(at) = scan.scanner.status(scan.library).progress {
+                        let percent = (at.total > 0).then(|| u8::try_from((at.done * 100 / at.total).min(100)).unwrap_or(100));
+                        let words = match (at.total, at.done) {
+                            (0, 0) => at.phase.words().to_owned(),
+                            (0, done) => format!("{} ({done} so far)", at.phase.words()),
+                            (total, done) => format!("{} ({done} of {total})", at.phase.words()),
+                        };
+                        progress.report(percent, words);
+                    }
+                }
+            }
+        };
+        let over =
+            over.map_err(|_| Unfinished::Failed("The scan broke off. The server's log has the details.".into()))?;
+        match over.ending {
+            Ending::Done => {
+                if scan.part && over.changed == 0 {
+                    progress.nothing_to_tell();
+                } else {
+                    progress.report(Some(100), over.words.clone());
+                }
+                Ok(over.words)
+            }
+            Ending::Cancelled => Err(Unfinished::Cancelled),
+            Ending::Stopped => Err(Unfinished::Interrupted),
+            Ending::Stuck(why) | Ending::Failed(why) => Err(Unfinished::Failed(why)),
+        }
+    }
+}
+
 impl ScanHooks for Describing {
+    async fn begun(&self, scan: Begun) {
+        let core = &self.0.core;
+        let Ok(library) = core.library_for_server(scan.library).await else { return };
+        let full = scan.mode == ScanMode::Full;
+        let spec = TaskSpec {
+            // Its own: a scan can begin while the record of the last one is still being written.
+            key: Some(scan.scan.clone()),
+            admin_only: false,
+            library: Some((library.id, library.name.clone())),
+            quiet: true,
+            can_pause: true,
+            minds_itself: true,
+            again: serde_json::to_string(&(library.id, full)).ok(),
+            ..TaskSpec::new("scan", format!("Scanning {}", library.name))
+        };
+        let following = core.clone();
+        let started = core.start_task(spec, move |progress| Describing::follow(following, scan, progress)).await;
+        if let Err(error) = started {
+            tracing::warn!(library = library.id, %error, "a scan isn't shown as a task");
+        }
+    }
+
     async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
         let Ok(sources) =
             self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))

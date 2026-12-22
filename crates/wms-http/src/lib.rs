@@ -16,8 +16,8 @@ mod pages;
 mod play;
 mod scan;
 mod serve;
-mod watching;
 mod shared_streams;
+mod watching;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -294,6 +294,11 @@ impl App {
         if let Some(diag) = &self.diag {
             diag.save_stats().await;
         }
+    }
+
+    /// What scans the libraries.
+    pub fn scanner(&self) -> &wms_library::Scanner {
+        &self.scan.scanner
     }
 
     /// Serves share links, and what their visitors ask.

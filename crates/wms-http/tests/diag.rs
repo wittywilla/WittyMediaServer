@@ -397,8 +397,22 @@ async fn the_report_adds_up_the_libraries_and_what_was_watched() {
         })
         .await
         .unwrap();
+    server
+        .db
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO tasks (kind, title, state, started_at, ended_at, library_id)
+                 VALUES ('scan', 'Scanning Films', 'done', 10, 20, 1), ('other', 'Something else', 'done', 10, 20, NULL)",
+                [],
+            )
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
     let fresh = GetMetricsReportQuery { fresh: Some(true) };
     let report = owner.get_metrics_report(&fresh).await.unwrap();
+    let scans = report.scans.unwrap();
+    assert_eq!(scans.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Scanning Films"]);
     let films = report.libraries.iter().find(|l| l.name == "Films").unwrap();
     assert_eq!((films.items, films.bytes, films.missing), (2, 8000, 1));
     let amounts = |list: &[ReportAmount]| list.iter().map(|a| (a.name.clone(), a.items, a.bytes)).collect::<Vec<_>>();

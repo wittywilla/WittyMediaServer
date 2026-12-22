@@ -978,6 +978,7 @@ components:
         duplicates: { $ref: '#/components/schemas/ReportDuplicates' }
         savings: { $ref: '#/components/schemas/ReportSavings' }
         sent: { type: array, items: { $ref: '#/components/schemas/ReportSent' } }
+        scans: { type: array, items: { $ref: '#/components/schemas/Task' }, description: 'The latest scans of the libraries, newest first, up to thirty.' }
         peak: { $ref: '#/components/schemas/ReportPeak' }
         database: { $ref: '#/components/schemas/ReportDatabase' }
         caches: { type: array, items: { $ref: '#/components/schemas/ReportCache' } }

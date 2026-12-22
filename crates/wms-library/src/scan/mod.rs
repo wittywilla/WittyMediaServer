@@ -29,7 +29,7 @@ pub use books::{Protection, parse_comic_name, pdf_title, protection};
 pub use disc::{DiscKind, disc_source_of, image_kind};
 pub use hashes::{HashKind, Hashes};
 pub use health::{HealthGuard, OneAtATime};
-pub use hooks::{NoHooks, ScanHooks};
+pub use hooks::{Begun, NoHooks, Over, ScanHooks};
 pub use job::{ScanNow, Scanner};
 pub use modules::{MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo, ModuleItem, ScanModules, own_scan};
 pub use schedule::{RESCAN_EVERY, rescan_due};

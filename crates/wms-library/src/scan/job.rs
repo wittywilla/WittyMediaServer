@@ -19,7 +19,7 @@ use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
 use wms_scan::walk::{FileStamp, WalkItem, WalkOptions, Walker};
 
-use super::hooks::ScanHooks;
+use super::hooks::{Begun, Over, ScanHooks};
 use super::store::{self, Options, Run};
 use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Scope, Started, State, Status};
 use crate::{Error, ItemChange, Library, LibraryEvent, now};
@@ -28,6 +28,7 @@ type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// [`ScanHooks`] with its futures boxed, so a scan can hold any hooks.
 trait DynHooks: Send + Sync {
+    fn begun(&self, scan: Begun) -> Boxed<()>;
     fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()>;
     fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()>;
     fn finished(&self, library: i64) -> Boxed<()>;
@@ -36,6 +37,10 @@ trait DynHooks: Send + Sync {
 struct Adapter<H>(Arc<H>);
 
 impl<H: ScanHooks> DynHooks for Adapter<H> {
+    fn begun(&self, scan: Begun) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.begun(scan).await })
+    }
     fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()> {
         let h = Arc::clone(&self.0);
         Box::pin(async move { h.describe(library, items, full).await })
@@ -262,22 +267,37 @@ impl Scanner {
             }
             runs.insert(library, Arc::clone(&handle));
         }
-        // Unique per run, so what one run saw is never taken for what the next saw.
-        static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-        let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
-        let started = now();
-        let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
-        let run = match run {
-            Ok(r) => r,
-            Err(e) => {
-                lock(&inner.runs).remove(&library);
-                return Err(e);
-            }
-        };
-        let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
-        runner.scope = scope.filter(|_| module.is_none());
-        tokio::spawn(runner.go());
-        Ok(Started::Started)
+        // On a task of its own, so that it isn't left half started when whoever asked goes away.
+        let inner = Arc::clone(inner);
+        let begin = tokio::spawn(async move {
+            // Unique per run, so what one run saw is never taken for what the next saw.
+            static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+            let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
+            let started = now();
+            let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
+            let run = match run {
+                Ok(r) => r,
+                Err(e) => {
+                    lock(&inner.runs).remove(&library);
+                    return Err(e);
+                }
+            };
+            let (over, ended) = tokio::sync::oneshot::channel();
+            let begun = Begun {
+                library,
+                scan: run.token.to_string(),
+                mode: run.mode,
+                part: scope.is_some() && module.is_none(),
+                scanner: Scanner { inner: Arc::clone(&inner) },
+                over: ended,
+            };
+            inner.hooks.begun(begun).await;
+            let mut runner = Runner::new(inner, handle, lib, kind, run);
+            runner.scope = scope.filter(|_| module.is_none());
+            tokio::spawn(runner.go(over));
+            Ok(Started::Started)
+        });
+        begin.await.map_err(|_| Error::invalid("scan", "the scan couldn't be started"))?
     }
 
     fn handle(&self, library: i64) -> Option<Arc<Handle>> {
@@ -299,6 +319,11 @@ impl Scanner {
         h.ctl.paused.store(false, Ordering::SeqCst);
         h.ctl.notify.notify_waiters();
         true
+    }
+
+    /// Whether a scan is held, or was asked to be.
+    pub fn paused(&self, library: i64) -> bool {
+        self.handle(library).is_some_and(|h| h.ctl.paused.load(Ordering::SeqCst))
     }
 
     /// Ends a scan. What it did stays.
@@ -677,7 +702,7 @@ impl Runner {
     // -------------------------------------------------------------------------------------------- the run
 
     /// The scan from beginning to end, and what becomes of it.
-    async fn go(self) {
+    async fn go(self, over: tokio::sync::oneshot::Sender<Over>) {
         let inner = Arc::clone(&self.inner);
         let handle = Arc::clone(&self.handle);
         let (library, run) = (self.library, self.run);
@@ -706,11 +731,11 @@ impl Runner {
         let task = tokio::spawn(async move {
             let mut me = self;
             let r = Box::pin(me.scan()).await;
-            (r, me.problems_count(), me.done)
+            (r, me.problems_count(), me.done, me.counted.iter().sum::<u64>())
         });
-        let (result, problems, files) = match task.await {
+        let (result, problems, files, changed) = match task.await {
             Ok(x) => x,
-            Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0),
+            Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0, 0),
         };
         watching.abort();
         let _ = problems;
@@ -743,8 +768,10 @@ impl Runner {
             }
             Ending::Failed(m) => status.result = Some(m.clone()),
         }
+        let words = status.result.clone().unwrap_or_default();
         lock(&inner.last).insert(library, status);
         lock(&inner.runs).remove(&library);
+        let _ = over.send(Over { ending: ending.clone(), words, changed });
         (inner.cfg.ended)(library, &ending);
         if ending == Ending::Done {
             let _ = run;

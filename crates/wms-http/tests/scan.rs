@@ -726,3 +726,60 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
         .unwrap();
     assert_eq!(first.info.unwrap()["artwork"]["poster"][0], "images/poster-2.png");
 }
+
+/// The scans of the task list, the newest first.
+async fn scans(client: &Client<Wire>) -> Vec<Task> {
+    let all = client.list_tasks().await.unwrap().tasks;
+    all.into_iter().filter(|t| t.kind == "scan").collect()
+}
+
+#[tokio::test]
+async fn a_scan_is_a_task_that_can_be_held_stopped_and_done_again() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    server.set_setting("activityViewers", "everyone").await;
+    // Another library's scan has the disk, so that this one waits its turn for as long as the test wants.
+    let state = async |id: &str, wanted: TaskState| {
+        for _ in 0..200 {
+            let task = scans(&owner).await.into_iter().find(|t| t.id == id).unwrap();
+            if task.state == wanted {
+                return task;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("the task never was {wanted:?}: {:?}", scans(&owner).await);
+    };
+    let first = scans(&owner).await.remove(0);
+    let first = state(&first.id, TaskState::Done).await;
+    assert!(first.title.starts_with("Scanning ") && first.detail.is_some(), "{first:?}");
+    let turn = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    let going = scans(&owner).await.remove(0);
+    assert!(going.can_pause && going.id != first.id && going.state == TaskState::Running, "{going:?}");
+    // Held from the task list, the scan itself is held; let go on from its library, the task shows it.
+    assert_eq!(owner.pause_task(&going.id).await.unwrap().state, TaskState::Paused);
+    for _ in 0..200 {
+        if server.app.scanner().paused(library.parse().unwrap()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(server.app.scanner().paused(library.parse().unwrap()));
+    server.app.scanner().resume(library.parse().unwrap());
+    state(&going.id, TaskState::Running).await;
+    // Whoever may see the library sees that it's being scanned, and can do nothing about it.
+    let seen = scans(&kid).await;
+    assert!(seen.iter().all(|t| !t.can_pause && !t.can_retry && t.detail.is_none()), "{seen:?}");
+    owner.cancel_task(&going.id).await.unwrap();
+    let stopped = state(&going.id, TaskState::Cancelled).await;
+    assert!(stopped.can_retry && !server.app.scanner().running(library.parse().unwrap()));
+    // Done again, it reads as much as it was asked to the first time.
+    let again = owner.retry_task(&going.id).await.unwrap();
+    assert_eq!(owner.get_scan(&library).await.unwrap().progress.unwrap().mode, ScanMode::Full);
+    assert_eq!(code(owner.retry_task(&going.id).await), "scanning");
+    drop(turn);
+    state(&again.id, TaskState::Done).await;
+}

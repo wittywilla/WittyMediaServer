@@ -14,9 +14,11 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { Greeting, ShuffleCard, Welcome } from './Home'
+import { EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
+import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
+import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
@@ -308,7 +310,10 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
       const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
       // Shuffle of an album, artist or playlist: the server makes the shuffled queue, and the music player plays it.
-      if (step.shuffle) { void startQueue(http, { items: [step.item], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
+      if (step.shuffle) {
+        // On an album's or artist's own page the button names its first song: the whole page's title is what is shuffled.
+        const whole = about?.itemId && ['album', 'artist', 'playlist', 'show', 'season'].includes(about.kind ?? '') ? about.itemId : step.item
+        void startQueue(http, { items: [whole], shuffle: true }).then(() => nav('/play/now'), () => play(step.item, step.resume, kind)); return }
       play(step.item, step.resume, kind)
       return
     }
@@ -359,9 +364,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
   }
   if (!doc || photo) return <Spinner />
-  // The server's shuffle has no year, length or another go: the app's own card stands in for it.
+  // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
-  const shown = shuffle ? { ...doc, root: replaceNode(doc.root, 'shuffle', () => null) } : doc
   const personal = home && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
@@ -378,8 +382,14 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
       {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
       {about?.page === 'library' && <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />}
-      <ControlSets.Provider value={sets}><PageView doc={shown} device={device} handlers={handlers} /></ControlSets.Provider>
-      {shuffle && <ShuffleCard play={(item) => play(item, true)} />}
+      <ControlSets.Provider value={sets}>
+        {about?.page === 'library' && SHELVED.includes(about.kind)
+          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search}><PageView doc={doc} device={device} handlers={handlers} /></LibraryShelves>
+          : <><PageView doc={doc} device={device} handlers={handlers} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
+      </ControlSets.Provider>
+      {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
+      {!place && page === 'search' && noResults(doc.root, params.q) && <p className="screen-card" role="status">{t('No results')}</p>}
+      {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <div className="screen-bar"><LinkButton to="/settings/libraries">{t('Check its folders')}</LinkButton></div>}
       {home && (personal || me?.role === 'admin') && <div className="screen-bar">
         {personal && <Customise page="home" info={personal} label={t('Customize home')} changed={reread} />}
         {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}

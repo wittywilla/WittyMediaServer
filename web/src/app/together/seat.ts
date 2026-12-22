@@ -6,7 +6,7 @@ import { Failed } from '../api/http'
 import { why } from '../words'
 import type { SyncRoom } from '../api/client.generated'
 
-const TAB = 'wms.party.tab', ROOM = 'wms.party.room'
+const TAB = 'wms.party.tab', ROOM = 'wms.party.room', CODE = 'wms.party.code'
 const read = (key: string) => { try { return sessionStorage.getItem(key) ?? '' } catch { return '' } }
 const write = (key: string, value: string) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key) } catch { /* for this visit only */ } }
 
@@ -16,13 +16,19 @@ export function windowName(): string {
   return id
 }
 export const keptRoom = () => read(ROOM)
-export const keepRoom = (id: string) => write(ROOM, id)
+export const keptCode = () => read(CODE)
+export const keepRoom = (id: string, code = '') => { write(ROOM, id); write(CODE, code) }
 
-// A room just joined by a press, on its way to the page at its own address.
+// A room just joined, on its way to the page at its own address. `held`: it was joined by itself (a reload), so it waits
+// for a press before it sounds.
 // Only for a moment: coming back to the address later takes a press again, so nothing sounds by itself.
-let handed: { room: SyncRoom; at: number } | null = null
-export const handOn = (room: SyncRoom) => { handed = { room, at: Date.now() } }
-export const taken = (code: string): SyncRoom | null => (handed && handed.room.code === code && Date.now() - handed.at < 2_000 ? handed.room : null)
+let handed: { room: SyncRoom; held: boolean; at: number } | null = null
+export const handOn = (room: SyncRoom, held = false) => { handed = { room, held, at: Date.now() } }
+export const taken = (code: string): { room: SyncRoom; held: boolean } | null => (handed && handed.room.code === code && Date.now() - handed.at < 2_000 ? handed : null)
+
+/** Asks the app-wide invitations to look again now, after something here changed them. */
+export const PARTY_CHANGED = 'wms-party-changed'
+export const partyChanged = () => { window.dispatchEvent(new Event(PARTY_CHANGED)) }
 
 export function partyWhy(e: unknown): string {
   if (e instanceof Failed) {

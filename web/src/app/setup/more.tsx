@@ -5,6 +5,7 @@ import { t, tn } from '../../i18n'
 import { useDevice } from '../../sdui/useDevice'
 import { Button } from '../../ui/Button'
 import { Select, Switch } from '../../ui/Field'
+import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { changeRemote, changeSettings, getRemote, getSettings, listAccounts, listLibraries, listModules } from '../api/client.generated'
 import { useLooks } from '../appearance/data'
@@ -100,31 +101,32 @@ const methodName = (m: string) => {
 }
 
 export function RemoteStep({ head, actions }: StepProps) {
+  return <section className="su-narrow">{head}<Away />{actions}</section>
+}
+
+/** Whether devices away from home can connect, and how. Turning it on asks first: it lets the server be reached. */
+function Away({ short }: { short?: boolean }) {
   const { http } = useSession()
   const remote = useReload(() => getRemote(http))
   const change = async (to: { enabled?: boolean; method?: string }) => {
+    if (to.enabled && !await ask({ title: t('Let this server be reached from away?'), body: t('Devices outside your home network can then reach the sign-in page. Every account that may be used away needs its password.'), confirm: t('Turn it on') })) return
     try { remote.set(await changeRemote(http, to)) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   const s = remote.value?.settings
+  if (!remote.value || !s) return remote.failed ? <LoadFailed what={t('Away from home')} why={why(remote.failed)} retry={remote.reload} /> : <Spinner />
   return (
-    <section className="su-narrow">
-      {head}
-      {!remote.value || !s ? (remote.failed ? <LoadFailed what={t('Away from home')} why={why(remote.failed)} retry={remote.reload} /> : <Spinner />) : (
-        <Section>
-          <Row label={t('Let devices away from home connect')} desc={t('Off, only your home network reaches this server.')}>
-            <Switch label={t('Let devices away from home connect')} checked={s.enabled} disabled={remote.value.forced} onChange={(enabled) => void change({ enabled })} />
-          </Row>
-          {s.enabled && (
-            <Row label={t('How they get in')} desc={t('The details, such as the address and encryption, are in Settings.')}>
-              <Select aria-label={t('How they get in')} value={s.method} disabled={remote.value.forced} onChange={(e) => void change({ method: e.target.value })}
-                options={METHODS.map((m) => ({ value: m, label: methodName(m) }))} />
-            </Row>
-          )}
-          {remote.value.publicUrl && <Row label={t('Address from outside')} desc={<bdi>{remote.value.publicUrl}</bdi>} />}
-        </Section>
+    <Section>
+      <Row label={t('Let devices away from home connect')} desc={t('Off, only your home network reaches this server.')}>
+        <Switch label={t('Let devices away from home connect')} checked={s.enabled} disabled={remote.value.forced} onChange={(enabled) => void change({ enabled })} />
+      </Row>
+      {s.enabled && !short && (
+        <Row label={t('How they get in')} desc={t('The details, such as the address and encryption, are in Settings.')}>
+          <Select aria-label={t('How they get in')} value={s.method} disabled={remote.value.forced} onChange={(e) => void change({ method: e.target.value })}
+            options={METHODS.map((m) => ({ value: m, label: methodName(m) }))} />
+        </Row>
       )}
-      {actions}
-    </section>
+      {remote.value.publicUrl && <Row label={t('Address from outside')} desc={<bdi>{remote.value.publicUrl}</bdi>} />}
+    </Section>
   )
 }
 
@@ -148,6 +150,7 @@ export function ReadyStep({ head, actions }: StepProps) {
         </ul>
       )}
       <Addresses />
+      <Away short />
       {actions}
     </section>
   )

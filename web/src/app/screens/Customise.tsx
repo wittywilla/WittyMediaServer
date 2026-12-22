@@ -3,6 +3,7 @@
 // "Customise": the page's sections put in order (dragged, or with the up and down buttons), hidden and shown again.
 // Each change is saved at once to this person's arrangement, so it follows them to every device.
 
+import { TvPart } from '../tv/OnAComputer'
 import { useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { ArrangeList } from '../../sdui/ArrangeList'
@@ -33,7 +34,7 @@ export function Customise({ page, info, label, changed }: { page: string; info: 
   }
   const done = () => { setRows(null); void queue.current.then(changed) }
   const reset = () => { setRows(null); save(() => resetPagePersonal(http, page, { for: 'me' })); void queue.current.then(changed) }
-  return (<>
+  return (<TvPart id="page.customise">
     <Button size="sm" variant="ghost" data-tv-options="" onClick={() => setRows(info.sections ?? [])}>{label}</Button>
     {rows && (
       <Dialog title={label} onClose={done} description={t('Drag sections, or use the arrows. Hidden sections stay here until you show them again.')}
@@ -45,5 +46,5 @@ export function Customise({ page, info, label, changed }: { page: string; info: 
           onPinned={(id, pinned) => keep(rows.map((s) => (s.id === id ? { ...s, pinned } : s)))} />
       </Dialog>
     )}
-  </>)
+  </TvPart>)
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { btnClass } from '../../ui/Button'
 import { ask, Dialog } from '../../ui/Overlay'
-import { date, t } from '../../i18n'
+import { date, t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
@@ -13,7 +13,7 @@ import {
   type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
-import { mayEditNames, mayEditSelf, passwordMin } from '../people/rules'
+import { mayEditNames, mayEditSelf, passwordMin, pinOf, triesOf } from '../people/rules'
 import { clock } from '../people/time'
 import { useCountdown } from '../people/useCountdown'
 import { copyText } from '../screens/files'
@@ -172,17 +172,24 @@ export function Approve({ code: first = '' }: { code?: string }) {
   })
   const answer = async (approve: boolean) => {
     if (!found || busy) return
-    if (approve && found.pinNeeded && !pin.trim()) { setPinProblem(t('Type the PIN the device is showing.')); focusInvalid(form.current); return }
+    if (approve && found.pinNeeded && !pinOf(pin)) { setPinProblem(t('Type the six digits the device is showing as its PIN.')); focusInvalid(form.current); return }
     setPinProblem('')
     setBusy(approve ? 'approve' : 'refuse')
     try {
-      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pin.trim() } : {}), ...(approve && as ? { accountId: as } : {}) })
+      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pinOf(pin)! } : {}), ...(approve && as ? { accountId: as } : {}) })
       const whom = others.find((a) => a.id === as) ?? me
       setDone(approve ? t('{device} is signed in as {name}.', { device: found.device, name: whom.displayName || whom.name }) : t('{device} was refused.', { device: found.device }))
       setFound(null); setCode('')
       requestAnimationFrame(() => input.current?.focus())
     } catch (e) {
-      if (e instanceof Failed && e.code === 'invalid' && found.pinNeeded) { setPinProblem(t('That isn’t the PIN the device is showing now.')); focusInvalid(form.current) }
+      if (e instanceof Failed && e.code === 'invalid' && found.pinNeeded) {
+        setPinProblem(t('That isn’t the PIN the device is showing now.'))
+        // Asked again only where the server counts the tries, so that the number shown is the one for now.
+        if (triesOf(found) !== undefined) {
+          try { setFound(await findPairing(http, { code: code.trim() })) } catch { setFound(null); setProblem(t('This sign-in has ended. Start again on the other device.')) }
+        }
+        focusInvalid(form.current)
+      }
       else if (e instanceof Failed && e.status === 404) { setFound(null); setProblem(t('This sign-in has ended. Start again on the other device.')) }
       else toast(why(e), { tone: 'danger' })
     } finally {
@@ -215,6 +222,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
                 <Input className="mono" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={LIMITS.PairingAnswer.pin.maxLength} autoComplete="off" />
               </Field>
             )}
+            {found.pinNeeded && triesOf(found) !== undefined && <p className="muted" role="status">{tn('{count} try left', '{count} tries left', triesOf(found)!)}</p>}
             {others.length > 0 && (
               <Field label={t('Sign it in as')}>
                 <Select value={as} onChange={(e) => setAs(e.target.value)} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />

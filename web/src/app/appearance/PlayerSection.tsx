@@ -2,14 +2,16 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Playing and moving on this device, and the choices of this kind that follow a profile everywhere.
 
-import { t } from '../../i18n'
+import { useNavigate } from 'react-router-dom'
+import { num, t } from '../../i18n'
+import type { PlayerLook } from '../../sdui/screens'
 import { setTvMode, useTvMode } from '../../tvmode/mode'
 import { LinkButton } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { DENSITIES, setDensity, useDensity, type Density } from '../../ui/density'
-import { Switch } from '../../ui/Field'
+import { Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeMyInterface, getMyInterface, type InterfaceChange } from '../api/client.generated'
+import { changeMyInterface, getMyInterface, getPlayerSettings, setPlayerSettings, type InterfaceChange } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -22,6 +24,7 @@ export function PlayerSection() {
   useChanges(['me'], reload)
   const density = useDensity()
   const tv = useTvMode()
+  const go = useNavigate()
   const names: Record<Density, string> = { comfortable: t('Comfortable'), compact: t('Compact'), spacious: t('Spacious') }
   const change = async (c: InterfaceChange) => {
     try { set(await changeMyInterface(http, c)) } catch (e) { toast(why(e), { tone: 'danger' }) }
@@ -35,12 +38,15 @@ export function PlayerSection() {
         <Segmented<Density> label={t('Spacing')} value={density} onChange={setDensity} options={DENSITIES.map((v) => ({ value: v, label: names[v] }))} />
       </Row>
       <Row label={t('TV mode')} desc={t('Laid out and driven with a remote or a controller, for a screen across the room. Only on this device.')}>
-        <Switch label={t('TV mode')} checked={tv} onChange={(on) => setTvMode(on)} />
+        <Switch label={t('TV mode')} checked={tv} onChange={(on) => { setTvMode(on); if (on) void go('/') }} />
       </Row>
       {failed && !value ? <LoadFailed what={t('Your choices')} why={why(failed)} retry={reload} /> : !value ? <Spinner /> : (
         <>
           <Row label={t('Moving posters')} desc={t('Posters lean toward the pointer, or settle in as a remote reaches them. Follows you to your other devices.')}>
             <Switch label={t('Moving posters')} checked={value.posterTilt} onChange={(posterTilt) => void change({ posterTilt })} />
+          </Row>
+          <Row label={t('Moving backgrounds')} desc={t('A song, album or title with a canvas plays it behind its page. Off shows the still artwork. Follows you to your other devices.')}>
+            <Switch label={t('Moving backgrounds')} checked={value.canvases} onChange={(canvases) => void change({ canvases })} />
           </Row>
           <Row label={t('Key legend')} desc={t('The keys along the bottom of the screen. Off hides them; the keys still work. Follows you to your other devices.')}>
             <Switch label={t('Key legend')} checked={value.keyLegend} onChange={(keyLegend) => void change({ keyLegend })} />
@@ -51,6 +57,55 @@ export function PlayerSection() {
           </Row>
         </>
       )}
+      <PlayerChoices />
     </Section>
+  )
+}
+
+type Kept = { player?: PlayerLook; music?: Record<string, unknown> }
+
+// How videos look while they play. Kept with the account (PUT replaces the whole, so what is kept is read first).
+function PlayerChoices() {
+  const { http } = useSession()
+  const { value, failed, reload, set } = useReload(async () => (await (await getPlayerSettings(http)).json()) as Kept)
+  useChanges(['me'], reload)
+  if (failed && !value) return <LoadFailed what={t('Your player choices')} why={why(failed)} retry={reload} />
+  if (!value) return <Spinner />
+  const p = value.player ?? {}
+  const change = async (patch: PlayerLook) => {
+    set({ ...value, player: { ...p, ...patch } })
+    try {
+      const now = (await (await getPlayerSettings(http)).json()) as Kept
+      const next = { ...now, player: { ...now.player, ...patch } }
+      await setPlayerSettings(http, next as Parameters<typeof setPlayerSettings>[1])
+      set(next)
+    } catch (e) { toast(why(e), { tone: 'danger' }); reload() }
+  }
+  const pick = <T extends string | number>(label: string, v: T, options: [T, string][], on: (v: T) => void, desc?: string) => (
+    <Row label={label} desc={desc}>
+      <Select aria-label={label} value={String(v)} onChange={(e) => { const next = options.find(([o]) => String(o) === e.target.value); if (next) on(next[0]) }}
+        options={options.map(([value, name]) => ({ value: String(value), label: name }))} />
+    </Row>
+  )
+  const flag = (label: string, on: boolean, set: (v: boolean) => void, desc?: string) => (
+    <Row label={label} desc={desc}><Switch label={label} checked={on} onChange={set} /></Row>
+  )
+  return (
+    <>
+      <h3>{t('While a video plays')}</h3>
+      <p className="muted">{t('Follows you to your other devices. One video or disc can be set on its own from the player.')}</p>
+      {pick(t('Control bar'), p.controls ?? 'auto', [['auto', t('Automatic')], ['detailed', t('Detailed')], ['simple', t('Simple')]], (controls) => void change({ controls }), t('Automatic is simple on a phone or tablet, and detailed on a wide screen.'))}
+      {flag(t('Seek bar'), p.seekBar ?? true, (seekBar) => void change({ seekBar }))}
+      {flag(t('Chapter marks'), p.chapterMarks ?? true, (chapterMarks) => void change({ chapterMarks }))}
+      {pick<0 | 2 | 3.5 | 6>(t('Hide the controls after'), p.hideAfter ?? 3.5, [[2, t('{n} s', { n: num(2) })], [3.5, t('{n} s', { n: num(3.5) })], [6, t('{n} s', { n: num(6) })], [0, t('Never')]], (hideAfter) => void change({ hideAfter }))}
+      {pick(t('Picture'), p.picture ?? 'fit', [['fit', t('Fit')], ['fill', t('Fill screen')]], (picture) => void change({ picture }))}
+      <h3>{t('Discs and remote')}</h3>
+      {pick(t('Disc subtitle size'), p.subtitleSize ?? 1, [[0.8, t('Small')], [1, t('Medium')], [1.25, t('Large')], [1.5, t('Very large')]], (subtitleSize) => void change({ subtitleSize }))}
+      {flag(t('Disc remote'), p.remote ?? false, (remote) => void change({ remote }))}
+      {pick(t('Remote style'), p.remoteStyle ?? 'floating', [['floating', t('Floating')], ['bar', t('Above the timeline')], ['barBelow', t('Below the timeline')]], (remoteStyle) => void change({ remoteStyle }))}
+      {flag(t('Forced captions'), p.forcedSubs ?? true, (forcedSubs) => void change({ forcedSubs }), t('Signs and foreign-language lines a disc shows even with subtitles off.'))}
+      {flag(t('Disc restrictions'), p.discLocks ?? true, (discLocks) => void change({ discLocks }), t('Obey a disc’s bans on seeking and skipping, as a disc player does.'))}
+      {pick(t('Pause the film while the scenes are open'), p.scenesPause ?? 'touch', [['touch', t('Phones and TVs')], ['always', t('Every screen')]], (scenesPause) => void change({ scenesPause }))}
+    </>
   )
 }

@@ -6,12 +6,14 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, 
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { press } from '../../tv'
-import { getRemoteControl } from '../api/client.generated'
+import { getItem, getRemoteControl, type RemoteCommand } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { playPath } from '../player/media'
 import { useSession } from '../session'
+import { playFor } from '../views/catalog'
 import { Device, type Player } from './device'
+import { screenWord, type PlayerKind } from './rules'
 
 const PlayOn = lazy(() => import('./PlayOn'))
 const Invites = lazy(() => import('../together/Invites'))
@@ -26,7 +28,16 @@ export type Handed = {
   stop?: () => void
   /** Where it is and which tracks it has, for a device that takes it over. */
   now?: () => { positionSec?: number; audio?: string; subtitle?: string }
+  /** The queue it plays in here, when whoever hands it over knows it. */
+  queue?: { queue: string[]; queueIndex: number }
 }
+
+// Asked for from anywhere in the app, also from code that doesn't sit under the provider.
+const PLAY_ON = 'wms-play-on', PARTY = 'wms-watch-party'
+/** Opens "Play on" for a title, or the list of the other devices. */
+export const openPlayOn = (handed?: Handed) => { window.dispatchEvent(new CustomEvent(PLAY_ON, { detail: handed })) }
+/** Opens the watch party page, with a title to start one on or add to the one you're in. Nothing sounds without a press there. */
+export const openWatchParty = (item?: string, atSec?: number) => { window.dispatchEvent(new CustomEvent(PARTY, { detail: { item, atSec } })) }
 
 type Remote = {
   device: Device | null
@@ -42,7 +53,7 @@ type Remote = {
 const Context = createContext<Remote>({ device: null, allowed: false, queueItems: 200, open: () => {}, target: false, setTarget: () => {} })
 export const useRemote = () => useContext(Context)
 
-const ID = 'witty.remote.device', OFF = 'witty.remote.off'
+const ID = 'wms.remote.device', OFF = 'wms.remote.target'
 const read = (s: () => Storage, key: string) => { try { return s().getItem(key) ?? '' } catch { return '' } }
 const write = (s: () => Storage, key: string, value: string) => { try { if (value) s().setItem(key, value); else s().removeItem(key) } catch { /* kept for this visit only */ } }
 const tab = () => sessionStorage, browser = () => localStorage
@@ -59,8 +70,15 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
   go.current = navigate
   const [device] = useState(() => new Device({
     http, kind: deviceKind(),
-    // From one title to the next, the player's page is replaced: Back leaves the player, not the queue.
-    open: (item, at) => go.current(playPath(item, at === undefined ? {} : { at }), { replace: window.location.pathname.startsWith('/play/') }),
+    // Whatever opens this kind of title: the player, the reader, the photo viewer or a module's view. From one title to
+    // the next the page is replaced: Back leaves the player, not the queue.
+    open: (item, at) => {
+      const replace = /^\/(play|read|photo|views)\//.test(window.location.pathname)
+      void getItem(http, item).then((i) => playFor(http, item, at === undefined, i.kind)).then((to) => {
+        if (to) void go.current(at !== undefined && to.startsWith('/play/') ? playPath(item, { at }) : to, { replace })
+      }, () => { /* the remote is told it didn't open in time */ })
+    },
+    screen: () => screenWord(window.location.pathname),
     home: () => go.current('/'),
     press: (key) => press(key),
     keep: { get: () => read(tab, ID), set: (id) => write(tab, ID, id) },
@@ -70,7 +88,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       start: t('That is the first one.'), late: t('It didn’t open in time.'),
     },
   }))
-  const [target, setTargetNow] = useState(() => read(browser, OFF) !== '1')
+  const [target, setTargetNow] = useState(() => read(browser, OFF) !== '0')
   const { value: info, reload } = useReload(() => getRemoteControl(http))
   useChanges(['server', 'me'], reload)
   const known = !!info
@@ -93,8 +111,23 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
       setAsked({ handed })
     },
-    setTarget: (yes) => { write(browser, OFF, yes ? '' : '1'); setTargetNow(yes) },
+    setTarget: (yes) => { write(browser, OFF, yes ? '' : '0'); setTargetNow(yes) },
   }), [device, info?.canControl, info?.limits.queueItems, target])
+  const opens = useRef(remote.open)
+  opens.current = remote.open
+  useEffect(() => {
+    const playOn = (e: Event) => opens.current((e as CustomEvent<Handed | undefined>).detail ?? undefined)
+    const party = (e: Event) => {
+      const { item, atSec } = (e as CustomEvent<{ item?: string; atSec?: number }>).detail ?? {}
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+      const query = new URLSearchParams({ ...(item ? { item } : {}), ...(item && atSec && atSec > 0 ? { at: String(Math.floor(atSec)) } : {}) }).toString()
+      void go.current('/party' + (query ? '?' + query : ''))
+    }
+    window.addEventListener(PLAY_ON, playOn)
+    window.addEventListener(PARTY, party)
+    return () => { window.removeEventListener(PLAY_ON, playOn); window.removeEventListener(PARTY, party) }
+  }, [])
+
   return (
     <Context.Provider value={remote}>
       {children}
@@ -135,4 +168,29 @@ export function useSteered(player: Player | null, media: () => HTMLMediaElement 
     if (kind !== 'disc') m.addEventListener('ended', ended)
     return () => { HEARD.forEach((e) => m.removeEventListener(e, heard)); m.removeEventListener('ended', ended) }
   }, [device, item, kind]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** What a page that isn't a media player can be told to do: a book, a picture, a game. */
+export type PageDoes = {
+  stop: () => void
+  next?: () => void
+  previous?: () => void
+  /** A slideshow: whether it runs, and how to start and hold it. */
+  playing?: boolean
+  setPlaying?: (on: boolean) => void
+}
+
+/** Makes an open book, picture or game what a remote steers, for as long as it is mounted. None (null) until it is there. */
+export function usePageTarget(kind: PlayerKind, item: string | null, does: PageDoes) {
+  const run = (c: RemoteCommand) => {
+    const what = c.type === 'stop' ? does.stop : c.type === 'next' ? does.next : c.type === 'previous' ? does.previous
+      : does.setPlaying && (c.type === 'pause' || c.type === 'resume') ? () => does.setPlaying!(c.type === 'resume') : undefined
+    if (!what) throw new Error(t('This device can’t do that.'))
+    what()
+  }
+  useSteered(item ? {
+    kind, item,
+    state: () => ({ status: does.setPlaying && !does.playing ? 'paused' : 'playing' }),
+    command: run,
+  } : null, () => null, [does.playing])
 }

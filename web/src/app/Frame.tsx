@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useLayoutShortcut } from './appearance/shortcut'
 import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
 import { useAppliedTheme } from './appearance/apply'
@@ -44,6 +45,7 @@ const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default
 const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
 const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) => ({ default: m.ModulePageRoute })))
 const LiveTvAddress = lazy(() => import('./livetv/LiveTvAddress').then((m) => ({ default: m.LiveTvAddress })))
+const CanvasStudioPage = lazy(() => import('./canvas/CanvasStudio').then((m) => ({ default: m.CanvasStudioPage })))
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
@@ -93,6 +95,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
@@ -110,7 +113,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={me.id} />
           <AudioKeeper key={me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
@@ -129,6 +132,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
               <Route path="tv/guide" element={<LiveTvAddress />} />
               <Route path="tv/recordings" element={<LiveTvAddress />} />
+              <Route path="review" element={<Navigate to="/settings/year" replace />} />
+              <Route path="canvas/:item" element={<CanvasStudioPage />} />
               <Route path="party" element={<PartyPage />} />
               <Route path="party/:code" element={<PartyPage />} />
               <Route path="design" element={<DesignPage />} />

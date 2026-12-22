@@ -15,17 +15,22 @@ import { Input } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { deleteTheme, getTheme, listThemes, makeTheme, type ThemeSummary } from '../api/client.generated'
+import { chooseLook, deleteTheme, getTheme, listLooks, listThemes, makeTheme, type LookList, type ThemeSummary } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
-import { Brand, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
+import { TvPart } from '../tv/OnAComputer'
+import { Brand, LoadFailed, PageHead, Row, Section, Spinner, styled } from '../ui/parts'
 import { why } from '../words'
 import type { Resolved } from './apply'
-import { blankDraft, draftProblem, faintText, madeOf, MAX_NAME, MAX_RADIUS, mayDelete, paletteOf, previewPalette, SEEDS, WORKED, type MadeDraft, type Palette } from './model.ts'
-import { colorsOf, colourName, radiusOf, saveThemeFile, themeStyle, ThemeScene } from './shared'
+import { blankDraft, draftProblem, faintText, madeOf, MAX_NAME, MAX_RADIUS, effectiveChoice, DEFAULT_LOOK, mayDelete, paletteOf, previewPalette, SEEDS, WORKED, type MadeDraft, type Palette } from './model.ts'
+import { colorsOf, colourName, faintName, radiusOf, saveThemeFile, themeStyle, ThemeScene } from './shared'
 import './appearance.css'
 
 export function ThemeMaker() {
+  return <TvPart id="appearance.colours"><Loading /></TvPart>
+}
+
+function Loading() {
   const { themeId = 'new' } = useParams()
   const { http } = useSession()
   const [search] = useSearchParams()
@@ -33,6 +38,7 @@ export function ThemeMaker() {
   const device = useDevice()
   const { value, failed, reload } = useReload(async () => ({
     themes: (await listThemes(http)).themes,
+    looks: await listLooks(http),
     theme: (await (await getTheme(http, { formFactor: device.formFactor })).json()) as Resolved,
   }))
   useEffect(reload, [themeId, reload])
@@ -41,7 +47,7 @@ export function ThemeMaker() {
   const from = themeId === 'new' ? undefined : value.themes.find((x) => x.id === themeId)
   if (themeId !== 'new' && !from) return <LoadFailed what={t('The theme')} why={t('There is no such theme any more.')} retry={reload} />
   const source = from ?? value.themes.find((x) => x.id === copyOf)
-  return <Maker key={themeId + '/' + (copyOf ?? '')} source={source} copy={!from} themes={value.themes} current={value.theme} />
+  return <Maker key={themeId + '/' + (copyOf ?? '')} source={source} copy={!from} themes={value.themes} current={value.theme} looks={value.looks} formFactor={device.formFactor} />
 }
 
 function start(from: ThemeSummary | undefined, current: Resolved, editing: boolean): MadeDraft {
@@ -53,7 +59,9 @@ function start(from: ThemeSummary | undefined, current: Resolved, editing: boole
   return draft
 }
 
-function Maker({ source: from, copy, themes, current }: { source?: ThemeSummary; copy: boolean; themes: ThemeSummary[]; current: Resolved }) {
+type FormFactor = ReturnType<typeof useDevice>['formFactor']
+
+function Maker({ source: from, copy, themes, current, looks, formFactor }: { source?: ThemeSummary; copy: boolean; themes: ThemeSummary[]; current: Resolved; looks: LookList; formFactor: FormFactor }) {
   const { http, server } = useSession()
   const me = useMe()
   const navigate = useNavigate()
@@ -66,16 +74,20 @@ function Maker({ source: from, copy, themes, current }: { source?: ThemeSummary;
   const palette = previewPalette(d)
   const faint = faintText(palette)
   const problem = draftProblem(d)
+  // The server's own coloured name on these colours: it keeps its colours in every theme, so a theme can hide it.
+  const nameParts = styled(server.nameParts) ?? []
+  const faintParts = faintName(nameParts, palette)
   const changed = JSON.stringify(d) !== JSON.stringify(first)
 
-  const save = async () => {
+  const save = async (use = false) => {
     if (problem) { setFailure(problem === 'name' ? t('Give the theme a name of up to 40 characters.') : t('Every colour is written like #336699.')); return }
     // The server puts a theme in place of one with the same name, so that is asked first.
     const taken = themes.find((x) => x.id !== (editing ? from?.id : undefined) && !x.builtin && x.name.toLowerCase() === d.name.trim().toLowerCase())
     if (taken && !await ask({ title: t('Replace the theme “{name}”?', { name: taken.name }), body: t('There is already a theme with this name.'), confirm: t('Replace'), danger: true })) return
     setBusy(true); setFailure('')
     try {
-      const made = await makeTheme(http, { for: who, theme: madeOf(d) })
+      const made = await makeTheme(http, { for: use ? 'me' : who, theme: madeOf(d) })
+      if (use) await chooseLook(http, { look: looks.requiredLook?.value ?? effectiveChoice(looks.chosen, formFactor)?.look ?? DEFAULT_LOOK, theme: made.id, for: 'me', formFactor })
       toast(t('“{name}” is saved', { name: made.name }), { tone: 'ok' })
       // Under a new name, or one made from an imported file, it is a new theme: the one it came from is still there.
       if (editing && from && made.id !== from.id && await ask({ title: t('Delete the old theme “{name}”?', { name: from.name }), body: t('It was saved as a new theme, so the old one is still there.'), confirm: t('Delete the old one'), cancel: t('Keep both'), danger: true })) await deleteTheme(http, from.id)
@@ -105,6 +117,9 @@ function Maker({ source: from, copy, themes, current }: { source?: ThemeSummary;
             <Row label={t('Name')}><Input value={d.name} maxLength={MAX_NAME} onChange={(e) => setD({ ...d, name: e.target.value })} /></Row>
             <Row label={t('Light or dark')}><Segmented label={t('Light or dark')} value={d.scheme} onChange={(scheme) => setD({ ...d, scheme })} options={[{ value: 'dark', label: t('Dark') }, { value: 'light', label: t('Light') }]} /></Row>
             <Row label={t('Corners')} desc={t('{n} points', { n: d.radius })}>
+              <Segmented label={t('Corner shape')} value={d.radius === 4 ? 'crisp' : d.radius === 10 ? 'soft' : d.radius === 18 ? 'round' : ''}
+                onChange={(v) => setD({ ...d, radius: v === 'crisp' ? 4 : v === 'soft' ? 10 : 18 })}
+                options={[{ value: 'crisp', label: t('Crisp') }, { value: 'soft', label: t('Soft') }, { value: 'round', label: t('Round') }]} />
               <input type="range" aria-label={t('Corner roundness')} min={0} max={MAX_RADIUS} step={1} value={d.radius} onChange={(e) => setD({ ...d, radius: Number(e.target.value) })} />
             </Row>
             {me.role === 'admin' && <Row label={t('Keep it for')}><Segmented label={t('Keep it for')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} /></Row>}
@@ -137,6 +152,11 @@ function Maker({ source: from, copy, themes, current }: { source?: ThemeSummary;
           </div>
           <p className="muted">{t('The colours the server works out may differ a little from this preview.')}</p>
           <div role="status">
+            {faintParts.length > 0 && (
+              <Notice tone="warn" title={t('The server’s name is hard to read in these colours')}>
+                <ul>{faintParts.map((w, i) => <li key={i}>{t('“{text}” is {ratio} to 1 on {surface}.', { text: w.text, ratio: w.ratio, surface: w.surface })} {t('Too faint: words need 4.5 to 1.')}</li>)}</ul>
+              </Notice>
+            )}
             {faint.length > 0
               ? <Notice tone="warn" title={tn('{count} kind of text is hard to read', '{count} kinds of text are hard to read', faint.length)}>
                   <ul>{faint.map((w) => <li key={w.text + w.surface}>{t('{text} on {surface}: {ratio} to 1, needs {need}.', { text: colourName(w.text), surface: colourName(w.surface), ratio: w.ratio, need: 4.5 })}</li>)}</ul>
@@ -147,7 +167,8 @@ function Maker({ source: from, copy, themes, current }: { source?: ThemeSummary;
       </div>
       {failure && <div className="error" role="alert">{failure}</div>}
       <div className="panel-actions">
-        <Button variant="primary" busy={busy} disabled={editing && !changed} onClick={() => void save()}>{faint.length ? t('Save anyway') : t('Save theme')}</Button>
+        <Button variant="primary" busy={busy} disabled={editing && !changed} onClick={() => void save()}>{faint.length || faintParts.length ? t('Save anyway') : who === 'everyone' ? t('Add for everyone') : t('Save theme')}</Button>
+        {!looks.requiredTheme && <Button busy={busy} onClick={() => void save(true)}>{t('Use on this device')}</Button>}
         <Button variant="ghost" disabled={!changed} onClick={() => setD(first)}>{t('Undo changes')}</Button>
         {from && <Button variant="ghost" onClick={() => void saveThemeFile(http, from).catch((e) => setFailure(why(e)))}>{t('Export')}</Button>}
         {from && editing && <LinkButton variant="ghost" to={`/settings/appearance/theme/new?from=${encodeURIComponent(from.id)}`}>{t('Duplicate')}</LinkButton>}

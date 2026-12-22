@@ -28,6 +28,10 @@ export function SoundPanel({ engine, close }: { engine: Engine; close: () => voi
       </header>
       {apple && <p className="mu-none">{t('iPhones and iPads don’t let an app blend songs or change the tone.')}</p>}
       <div className="mu-set"><span>{t('No gap between songs')}</span><Switch label={t('No gap between songs')} checked={s.gapless} onChange={(gapless) => engine.setSound({ gapless })} /></div>
+      {!apple && <label className="mu-set"><span>{t('Even out loudness')}</span>
+        <Select value={s.replayGain} onChange={(e) => engine.setSound({ replayGain: e.target.value as typeof s.replayGain })}
+          options={[{ value: 'off', label: t('Off') }, { value: 'track', label: t('Each song') }, { value: 'album', label: t('By album') }]} />
+      </label>}
       {!apple && <label className="mu-set"><span>{t('Crossfade')}</span>
         <Select value={String(s.crossfade)} onChange={(e) => engine.setSound({ crossfade: Number(e.target.value) })}
           options={CROSSFADES.map((n) => ({ value: String(n), label: n ? t('{n} seconds', { n }) : t('Off') }))} />

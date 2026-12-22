@@ -147,6 +147,8 @@ export { settingsHelp }
 export const settingsPages: Record<string, string> = {
   Libraries: 'libraries',
   'Pages & menu': 'pages',
+  'Pages and menu': 'pages',
+  'Your year': 'year',
   'Module settings': 'module-settings',
   'What this server plays': 'games-support',
   'Metadata agents': 'metadata',

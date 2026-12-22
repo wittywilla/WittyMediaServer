@@ -15,6 +15,7 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { prefixedShow } from './rules.ts'
 import { Note } from './Note'
+import { WhereToWatch } from './WhereToWatch'
 
 export function TitleExtrasDialog({ itemId, close }: { itemId: string; close: () => void }) {
   return (
@@ -57,9 +58,12 @@ export function TitleExtras({ itemId, onGo, whenEmpty }: { itemId: string; onGo?
       <span className="te-grow"><bdi>{a.title}</bdi> <span className="muted">{[about, a.height ? a.height + 'p' : '', a.runtimeMs ? t('{count} min', { count: Math.max(1, Math.round(a.runtimeMs / 60000)) }) : ''].filter(Boolean).join(' · ')}</span></span>
     </li>
   )
-  if (!versions.length && !extras.length && !listed) return whenEmpty ? <p className="muted">{whenEmpty}</p> : null
+  // Where it can be watched says nothing until the server has something to say.
+  const empty = !versions.length && !extras.length && !listed
   return (
     <div className="te-stack">
+      {empty && whenEmpty && <p className="muted">{whenEmpty}</p>}
+      <WhereToWatch itemId={value.item.id} />
       {versions.length > 0 && <section className="te-section" aria-label={t('Other versions')}><h3>{t('Other versions')}</h3><ul className="te-list">{versions.map((v) => row(v, v.label ?? ''))}</ul></section>}
       {extras.length > 0 && <section className="te-section" aria-label={t('Bonus features')}><h3>{t('Bonus features')}</h3><ul className="te-list">{extras.map((x) => row(x, extraName(x.extraType)))}</ul></section>}
       {listed && (

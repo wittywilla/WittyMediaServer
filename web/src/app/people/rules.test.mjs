@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canLimit, canLimitStreaming, canManage, kbpsOf, mayEditNames, mayEditSelf, passwordMin, rolesToAdd } from './rules.ts'
+import { canLimit, canLimitStreaming, canManage, kbpsOf, mayEditNames, mayEditSelf, passwordMin, rolesToAdd, pinOf, triesOf } from './rules.ts'
 
 const who = (id, role) => ({ id, role })
 
@@ -42,4 +42,14 @@ test('a streaming limit', () => {
   assert.equal(kbpsOf('2,5', 1000000), 2500)
   assert.equal(kbpsOf('-1', 1000000), undefined)
   assert.equal(kbpsOf('2000', 1000000), undefined)
+})
+
+test('a pairing PIN is six digits, and nothing else is sent', () => {
+  assert.equal(pinOf(' 123 456 '), '123456')
+  for (const bad of ['', '12345', '1234567', '12345a']) assert.equal(pinOf(bad), null, bad)
+})
+
+test('tries left are said only when the server says them', () => {
+  assert.equal(triesOf({ triesLeft: 2 }), 2)
+  for (const none of [null, {}, { triesLeft: -1 }, { triesLeft: '3' }]) assert.equal(triesOf(none), undefined)
 })

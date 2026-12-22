@@ -48,7 +48,7 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const lock = useLockout()
-  useHeadingFocus(chosen ? 'chosen' : 'grid')
+  useHeadingFocus(askCode ? 'code' : chosen ? 'chosen' : 'grid')
 
   const go = async (p: Profile, typed?: string, typedPin?: string, typedCode?: string) => {
     if (busy) return
@@ -66,13 +66,17 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
       if (code === 'parents_pin' || code === 'wrong_pin') {
         setChosen(p)
         setAskPin(true)
+        setAskCode(false)
         setProblems({ pin: code === 'wrong_pin' ? why(e) : t('Ask a parent to type the PIN.') })
       } else if (codeAsked(e)) {
         setChosen(p)
         setAskCode(true)
-        setProblems({ code: codeProblem(e) })
+        // The first time, it is only asked for: nothing was typed yet.
+        setProblems(typedCode ? { code: codeProblem(e) } : {})
       } else if (code === 'wrong_password' && p.needsPassword) {
         setChosen(p)
+        setAskCode(false)
+        setCode('')
         setProblems({ password: t('That password isn’t right. Try again.') })
       } else {
         if (!lock.refused(e)) setFailure(why(e) || t('Sign-in failed'))
@@ -96,8 +100,8 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
     e.preventDefault()
     if (!chosen || lock.locked) return
     const found: Problems = {}
-    if (chosen.needsPassword && !password) found.password = t('Type your password.')
-    if (askPin && (pin || !chosen.needsPassword) && !/^[0-9]{4,12}$/.test(pin)) found.pin = t('The PIN is four to twelve digits.')
+    if (!askCode && chosen.needsPassword && !password) found.password = t('Type your password.')
+    if (!askCode && askPin && (pin || !chosen.needsPassword) && !/^[0-9]{4,12}$/.test(pin)) found.pin = t('The PIN is four to twelve digits.')
     if (askCode && !code.trim()) found.code = t('Type the code from your authenticator app.')
     setProblems(found)
     if (found.password || found.pin || found.code) { focusInvalid(form.current); return }
@@ -115,7 +119,9 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
       </>
     )
   }
-  const back = () => { lock.clear(); setFailure(''); if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setAskCode(false); setProblems({}); setPassword(''); setPin(''); setCode('') }
+  // From the code step, Back returns to the password step rather than to the tiles.
+  const codeBack = () => { setAskCode(false); setCode(''); setProblems({}); setFailure(''); lock.clear() }
+  const back = () => { if (askCode && (chosen.needsPassword || askPin)) { codeBack(); return } lock.clear(); setFailure(''); if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setAskCode(false); setProblems({}); setPassword(''); setPin(''); setCode('') }
   return (
     <>
       <div className="auth-profile">
@@ -125,12 +131,12 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
       <form ref={form} className="sa-form" noValidate onSubmit={submit}>
         {/* For a password manager, which fills in the name it belongs to. */}
         <input type="text" hidden readOnly autoComplete="username" value={chosen.name} />
-        {chosen.needsPassword && (
+        {!askCode && chosen.needsPassword && (
           <Field label={t('Password')} required error={problems.password}>
             <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.ProfileSwitch.password.maxLength} autoComplete="current-password" autoFocus />
           </Field>
         )}
-        {askPin && (
+        {!askCode && askPin && (
           <Field label={t('Parents’ PIN')} required={!chosen.needsPassword} error={problems.pin} hint={chosen.needsPassword ? t('Or this account’s password is enough.') : undefined}>
             <Input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} maxLength={LIMITS.ProfileSwitch.parentsPin.maxLength} autoComplete="off" autoFocus={!chosen.needsPassword} />
           </Field>
@@ -141,7 +147,7 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
         <Button type="submit" variant="primary" size="big" busy={busy} disabled={lock.locked}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>
       <div className="sa-links">
-        <button type="button" className="sa-text-btn" onClick={back}>{t('Someone else')}</button>
+        <button type="button" className="sa-text-btn" onClick={back}>{askCode && (chosen.needsPassword || askPin) ? t('Back') : t('Someone else')}</button>
         {foot}
       </div>
     </>

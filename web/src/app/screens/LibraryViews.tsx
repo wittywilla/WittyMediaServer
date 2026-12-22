@@ -5,13 +5,13 @@
 
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { t } from '../../i18n'
+import { num, t } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { Chip, Chips } from '../../ui/Choice'
 import { Field, Input, Switch } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { deleteSavedView, listSavedViews, saveView, type SavedView, type ViewFilter } from '../api/client.generated'
+import { deleteSavedView, getMatchQueue, listSavedViews, saveView, type SavedView, type ViewFilter } from '../api/client.generated'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
 import { why } from '../words'
@@ -24,6 +24,9 @@ export function LibraryViews({ library, search, go }: { library: string; search:
   const { http } = useSession()
   const me = useMe()
   const views = useReload(() => listSavedViews(http))
+  const admin = me?.role === 'admin'
+  const queue = useReload(async () => (admin ? (await getMatchQueue(http, { library, limit: 1 })).counts.find((c) => c.state === 'review')?.count ?? 0 : 0))
+  const waiting = queue.value ?? 0
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
   const [pinned, setPinned] = useState(false)
@@ -48,8 +51,8 @@ export function LibraryViews({ library, search, go }: { library: string; search:
     <div className="screen-bar">
       {mine.length > 0 && <Chips label={t('Saved views')}>{mine.map((v) => <Chip key={v.id} onClick={() => open(v.link)} onRemove={() => void remove(v)} removeLabel={t('Delete {name}', { name: v.name })}>{v.name}</Chip>)}</Chips>}
       {filtered && <Button size="sm" onClick={() => { setFailure(''); setSaving(true) }}>{t('Save this view')}</Button>}
-      {filtered && <Link to={'/library/' + encodeURIComponent(library)}>{t('All titles')}</Link>}
-      {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/matches">{t('Fix matches')}</LinkButton>}
+      {filtered && <Link to={'/library/' + encodeURIComponent(library) + '?view=all'}>{t('All titles')}</Link>}
+      {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to={'/settings/matches?library=' + encodeURIComponent(library)}>{t('Fix matches')}{waiting > 0 && <span className="pill">{num(waiting)}</span>}</LinkButton>}
       {saving && (
         <Dialog title={t('Save this view')} size="sm" onClose={() => setSaving(false)} description={t('It’s yours alone.')}
           actions={<><Button variant="ghost" onClick={() => setSaving(false)}>{t('Cancel')}</Button><Button variant="primary" type="submit" form="screen-view">{t('Save')}</Button></>}>

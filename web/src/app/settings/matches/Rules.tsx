@@ -25,6 +25,8 @@ const EXTRAS: [string, () => string][] = [
 ]
 // The contract's own set (library-scan.yaml, MatchRule.lookup): everywhere, nowhere, or one source by its short name.
 const LOOKUPS = ['auto', 'none', 'tmdb', 'tvdb', 'tvmaze', 'wikidata', 'anilist']
+/** The sources as they call themselves. */
+const SOURCES: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB', tvmaze: 'TVmaze', wikidata: 'Wikidata', anilist: 'AniList' }
 
 export function Rules({ library }: { library: string }) {
   if (!library) return <EmptyState title={t('Choose a library first')} text={t('Each library has naming rules of its own. Pick one above.')} />
@@ -65,7 +67,7 @@ function LibraryRules({ library }: { library: string }) {
               </Field>
               <Field label={t('Where to look')}>
                 <Select value={r.lookup || 'auto'} onChange={(e) => change(i, { lookup: e.target.value })}
-                  options={LOOKUPS.map((v) => ({ value: v, label: v === 'auto' ? t('Look everywhere') : v === 'none' ? t('Don’t look it up') : t('Only {source}', { source: v }) }))} />
+                  options={LOOKUPS.map((v) => ({ value: v, label: v === 'auto' ? t('Look everywhere') : v === 'none' ? t('Don’t look it up') : t('Only {source}', { source: SOURCES[v] ?? v }) }))} />
               </Field>
               <Field label={t('Add tags')} hint={t('With commas between.')}>
                 <Input value={(r.tags || []).join(', ')} onChange={(e) => change(i, { tags: e.target.value.split(',').map((x) => x.trimStart()) })} onBlur={(e) => change(i, { tags: tagsOf(e.target.value) })} maxLength={400} />

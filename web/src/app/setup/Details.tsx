@@ -31,7 +31,7 @@ export function DetailsStep({ head, actions }: StepProps) {
             <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
           </Row>
           <Key name={t('TMDB key')} provider="tmdb" set={value.tmdbKeySet} save={(key) => save({ tmdbKey: key })} />
-          <Key name={t('TheTVDB key')} provider="tvdb" set={value.tvdbKeySet} save={(key) => save({ tvdbKey: key })} />
+          <Key name={t('TheTVDB key')} provider="tvdb" set={value.tvdbKeySet} save={(key, pin) => save({ tvdbKey: key, ...(pin ? { tvdbPin: pin } : {}) })} withPin />
         </Section>
       )}
       {actions}
@@ -39,16 +39,17 @@ export function DetailsStep({ head, actions }: StepProps) {
   )
 }
 
-function Key({ name, provider, set, save }: { name: string; provider: string; set: boolean; save: (key: string) => Promise<boolean> }) {
+function Key({ name, provider, set, save, withPin }: { name: string; provider: string; set: boolean; save: (key: string, pin?: string) => Promise<boolean>; withPin?: boolean }) {
   const { http } = useSession()
   const [key, setKey] = useState('')
+  const [pin, setPin] = useState('')
   const [said, setSaid] = useState('')
   const [busy, setBusy] = useState(false)
   const test = async () => {
     setBusy(true)
     setSaid('')
     try {
-      const r = await testMetadataKey(http, { provider, key: key.trim() })
+      const r = await testMetadataKey(http, { provider, key: key.trim(), ...(pin.trim() ? { pin: pin.trim() } : {}) })
       setSaid(r.ok ? t('The key works.') : r.error ?? t('The key didn’t work.'))
     } catch (e) { setSaid(why(e)) }
     setBusy(false)
@@ -56,8 +57,9 @@ function Key({ name, provider, set, save }: { name: string; provider: string; se
   return (
     <Row label={name} desc={<span role="status">{said || (set ? t('A key is saved.') : t('Optional. None is saved.'))}</span>} stack>
       <Input type="password" autoComplete="off" aria-label={name} value={key} onChange={(e) => { setKey(e.target.value); setSaid('') }} />
+      {withPin && <Input type="password" autoComplete="off" aria-label={t('{name}: subscriber PIN, if you were given one', { name })} placeholder={t('PIN, if any')} value={pin} onChange={(e) => { setPin(e.target.value); setSaid('') }} />}
       <Button size="sm" busy={busy} disabled={!key.trim()} aria-label={t('Test {name}', { name })} onClick={() => void test()}>{t('Test')}</Button>
-      <Button size="sm" disabled={!key.trim()} aria-label={t('Save {name}', { name })} onClick={() => void save(key.trim()).then((ok) => { if (ok) { setKey(''); toast(t('Saved')) } })}>{t('Save')}</Button>
+      <Button size="sm" disabled={!key.trim()} aria-label={t('Save {name}', { name })} onClick={() => void save(key.trim(), pin.trim() || undefined).then((ok) => { if (ok) { setKey(''); setPin(''); toast(t('Saved')) } })}>{t('Save')}</Button>
     </Row>
   )
 }

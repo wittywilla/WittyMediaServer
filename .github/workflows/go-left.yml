@@ -1,9 +1,13 @@
-# 0.10.0-alpha replaces every Go file with Rust (docs/plans/PARITY.md). This keeps the count from going up, and says
-# where it stands on every pull request.
+# 0.10.0 leaves no Go in the server (docs/plans/GO-REMOVAL.md). This counts the Go files left by folder and by the
+# session that deletes them, on every pull request and push. It fails when:
+# - a pull request adds a .go file;
+# - the count goes over the ceiling in scripts/rust/go-left.json (it only comes down);
+# - a release or alpha tag of 0.10.0 or later is pushed while any Go is left.
 name: go-left
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [testing, nightly, alpha, rust-server-0.10]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -18,4 +22,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: python3 scripts/rust/go-left.py
+          fetch-depth: 0
+      - name: Go files left, and none added
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          args=()
+          if [ "$EVENT" = pull_request ]; then args+=(--added "$BASE"); fi
+          # A tag of 0.10.0 or later (v0.10.0-alpha, v0.11.2, ...) is a release of the Rust server: no Go may be left.
+          if [ "$REF_TYPE" = tag ] && python3 -c 'import re,sys; m=re.match(r"v(\d+)\.(\d+)", sys.argv[1]); sys.exit(0 if m and (int(m[1]), int(m[2])) >= (0, 10) else 1)' "$TAG"; then
+            args+=(--release)
+          fi
+          python3 scripts/rust/go-left.py "${args[@]}"
+      - name: The ledger, and no Go deleted before its abilities are in Rust (docs/plans/GO-REMOVAL.md)
+        if: github.ref_type != 'tag'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
+        run: python3 scripts/rust/go-removal.py --ci "$BASE"

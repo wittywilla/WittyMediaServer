@@ -148,7 +148,7 @@ func (rv *sduiResolver) searchItems(f *searchFound, group string, limit int) []s
 			}
 		}
 	default:
-		items, _, err := rv.s.Store.Items(rv.ctx, library.ItemQuery{IDs: ids, Access: rv.acc, Limit: len(ids), NoTotal: true, Brief: true})
+		items, _, err := rv.s.Store.Items(rv.ctx, library.ItemQuery{IDs: ids, Access: rv.acc, Limit: len(ids), NoTotal: true})
 		if err != nil {
 			return nil
 		}

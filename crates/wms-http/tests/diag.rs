@@ -49,6 +49,8 @@ async fn without_the_service_the_operations_say_so() {
 async fn log_settings_apply_at_once_and_are_kept() {
     let server = Server::start_diag().await;
     let (owner, bea, ..) = people(&server).await;
+    // The logger is the test program's own, so no other test's server may set its levels while this one reads them.
+    let _alone = support::LOG_LEVELS.write().await;
     let before = owner.get_log_settings().await.unwrap();
     assert!(!before.categories.is_empty());
     let change = LogSettingsChange { level: Some("debug".into()), flight: Some(true), ..Default::default() };

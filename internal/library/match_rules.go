@@ -296,7 +296,7 @@ func (s *Store) TryRules(ctx context.Context, libraryID int64, rules []MatchRule
 		set.rules = append(set.rules, rules[i])
 		set.res = append(set.res, re)
 	}
-	items, _, err := s.Items(ctx, ItemQuery{LibraryID: libraryID, Limit: 200, NoTotal: true, Brief: true, IncludeAttached: true})
+	items, _, err := s.Items(ctx, ItemQuery{LibraryID: libraryID, Limit: 200, NoTotal: true, IncludeAttached: true})
 	if err != nil {
 		return nil, err
 	}

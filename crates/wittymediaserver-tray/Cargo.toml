@@ -41,5 +41,9 @@ winit = { workspace = true, optional = true }
 [target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
 tray-icon = { workspace = true, optional = true, features = ["ksni"] }
 
+# Windows' own question and folder dialogs. The other systems' come from the tools they bring.
+[target.'cfg(windows)'.dependencies]
+rfd.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

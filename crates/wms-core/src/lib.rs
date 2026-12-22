@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod consent;
 mod events;
 mod guessing;
 mod libraries;
@@ -11,6 +12,7 @@ mod limits;
 mod name;
 mod pairing;
 mod password;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -25,11 +27,13 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
+pub use prefs::{Acknowledged, AwayLimits, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};

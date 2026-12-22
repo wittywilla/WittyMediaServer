@@ -93,7 +93,8 @@ impl Core {
     }
 
     /// An account as things are now, with no session of its own: for work done for it later, such as a copy that is
-    /// being made. `None` when the account is gone.
+    /// being made, or for what it left behind, such as a share link. `None` when the account is gone. Never use it to
+    /// answer a request as that account: nobody has signed in.
     pub async fn viewer_for(&self, id: i64) -> Result<Option<Viewer>, Error> {
         let found = self
             .inner

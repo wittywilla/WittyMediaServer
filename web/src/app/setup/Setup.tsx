@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, createLibrary, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
+import { addLibraryFolders, changeSettings, createFirstAccount, deleteLibrary, finishFirstRun, LIMITS, listLibraries, type Library } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
@@ -203,7 +203,7 @@ function Libraries({ next }: { next: () => void }) {
               </ul>
             )}
             {adding || libraries.length === 0
-              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await createLibrary(http, input); setAdding(false); reload() }} />
+              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibraryFolders(http, input); setAdding(false); reload() }} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}
@@ -215,10 +215,15 @@ function Libraries({ next }: { next: () => void }) {
 }
 
 export default function Setup({ onFinish }: { onFinish: (to?: string) => void }) {
-  const { server } = useSession()
+  const { server, http } = useSession()
   const [step, show] = useState<Step>(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
   const setStep = (to: Step) => { if (to !== 'welcome' && to !== 'account') keepStep(to); show(to); window.scrollTo({ top: 0 }) }
-  const finish = (to?: string) => { keepStep(null); onFinish(to) }
+  // Until the server is told, only administrators can sign in and no device can be connected, so it is told first.
+  const finish = async (to?: string) => {
+    try { await finishFirstRun(http) } catch (e) { toast(why(e), { tone: 'danger' }); return }
+    keepStep(null)
+    onFinish(to)
+  }
   const at = STEPS.findIndex((s) => s.id === step)
   const [restoring, setRestoring] = useState(false)
   useHeadingFocus(restoring ? 'restore' : step)
@@ -268,7 +273,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
               )}
               {step === 'ready' && (
                 <ReadyStep head={<StepHead title={t('You’re all set')} />}
-                  actions={<StepActions back={() => setStep('network')}><Button size="big" onClick={() => finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => finish()}>{t('Finish')}</Button></StepActions>} />
+                  actions={<StepActions back={() => setStep('network')}><Button size="big" onClick={() => void finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => void finish()}>{t('Finish')}</Button></StepActions>} />
               )}
             </main>
           </div>

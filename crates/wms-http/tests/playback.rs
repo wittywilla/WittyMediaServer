@@ -1952,6 +1952,14 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     }
     choose(&owner, lines(0)).await;
 
+    // What one account may stream holds for that account alone, whatever its player asks for.
+    let me = owner.get_me().await.unwrap().id;
+    owner.set_stream_limits(&me, &StreamLimits { max_height: 48, max_kbps: 0 }).await.unwrap();
+    let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"video-height".to_owned()), "{played}");
+    owner.set_stream_limits(&me, &StreamLimits { max_height: 0, max_kbps: 0 }).await.unwrap();
+
     // The viewer's own choice, written as the header was (LIB2-018, LIB2-022), and 3D shown flat.
     let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
     assert_eq!(played["method"], "direct", "{played}");

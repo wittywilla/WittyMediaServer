@@ -289,24 +289,30 @@ impl Scanner {
             }
             runs.insert(library, Arc::clone(&handle));
         }
-        // Unique per run, so what one run saw is never taken for what the next saw.
-        static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-        let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
-        let started = now();
-        let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
-        let run = match run {
-            Ok(r) => r,
-            Err(e) => {
-                lock(&inner.runs).remove(&library);
-                return Err(e);
-            }
-        };
-        let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
-        runner.scope = scope.filter(|_| module.is_none());
-        runner.module = module;
-        (inner.cfg.began)(self, library, mode, runner.scope.is_some());
-        tokio::spawn(runner.go());
-        Ok(Started::Started)
+        // On a task of its own, so that it isn't left half started when whoever asked goes away.
+        let scanner = self.clone();
+        let begin = tokio::spawn(async move {
+            let inner = &scanner.inner;
+            // Unique per run, so what one run saw is never taken for what the next saw.
+            static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+            let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
+            let started = now();
+            let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
+            let run = match run {
+                Ok(r) => r,
+                Err(e) => {
+                    lock(&inner.runs).remove(&library);
+                    return Err(e);
+                }
+            };
+            let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+            runner.scope = scope.filter(|_| module.is_none());
+            runner.module = module;
+            (inner.cfg.began)(&scanner, library, mode, runner.scope.is_some());
+            tokio::spawn(runner.go());
+            Ok(Started::Started)
+        });
+        begin.await.map_err(|_| Error::invalid("scan", "the scan couldn't be started"))?
     }
 
     fn handle(&self, library: i64) -> Option<Arc<Handle>> {

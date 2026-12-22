@@ -251,6 +251,12 @@ async fn a_videos_own_details_are_edited_and_a_scan_keeps_them() {
     check(&owner.edit_video(&id, &change).await.unwrap());
     let tagged = ListVideosQuery { tag: Some("sky".into()), ..Default::default() };
     assert_eq!(titles(&owner, tagged).await.len(), 1);
+    // As a scan finds it before anything has described it: that is when it writes a title from its file again.
+    server
+        .db
+        .write(|tx| tx.execute("UPDATE items SET match_state = 'unmatched'", []).map_err(wms_db::Error::from))
+        .await
+        .unwrap();
     scan(&owner, &lib).await;
     check(&owner.get_video(&id).await.unwrap());
     let tagged = ListVideosQuery { tag: Some("sky".into()), ..Default::default() };

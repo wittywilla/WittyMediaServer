@@ -414,6 +414,11 @@ struct Row {
     grants: Vec<String>,
 }
 
+/// Whether a version is in a range of a manifest. A dated build says no line here, so it is in none.
+pub(crate) fn fits(range: &str, version: &str) -> Option<bool> {
+    witty_manifest::release::fits(range, version, None)
+}
+
 fn rows(c: &rusqlite::Connection, id: Option<&str>) -> Result<Vec<Row>, Error> {
     let mut q = c.prepare(
         "SELECT id, version, enabled, grants FROM modules WHERE removed = 0 AND (?1 IS NULL OR id = ?1) ORDER BY id",
@@ -821,6 +826,7 @@ impl Modules {
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy: Policy::of(&manifest, name),
                 helper,
+                sandbox: None,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {

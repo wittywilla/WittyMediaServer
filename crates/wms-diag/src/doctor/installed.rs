@@ -200,7 +200,7 @@ fn check(folder: &Path, key: Option<&str>, server: &str) -> Result<(), Wrong> {
         return Err(Wrong::Missing(format!("{name} has gone")));
     }
     let m = manifest(folder)?;
-    if witty_manifest::fits(&m.server, server) != Some(true) {
+    if witty_manifest::release::fits(&m.server, server, None) != Some(true) {
         return Err(Wrong::Version(format!("It runs on servers {}, and this one is {server}", m.server)));
     }
     Ok(())

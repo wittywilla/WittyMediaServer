@@ -17,7 +17,7 @@ use wms_core::{TaskSpec, Unfinished, Viewer};
 use wms_karaoke as kk;
 
 use super::*;
-use crate::{App, Caller};
+use crate::{App, Caller, watching::Counting};
 
 /// What the server gives karaoke to work with.
 pub struct KaraokeSetup {
@@ -421,7 +421,14 @@ impl KaraokeApi for App {
         let found = service.stem_file(&song, &stem).await.map_err(karaoke_problem)?.ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
-        let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None };
+        // Every stem of a song heard together is one stream in the statistics, and the same one as the song itself.
+        let (stream, new) = self.playbacks.watching.title(viewer.account.id, song.id, &song.path);
+        if new {
+            let runtime = self.library.item(viewer, song.id).await.map_err(library_problem)?.runtime_ms;
+            stream.show(self.stream_facts(&caller, viewer, song.id, runtime).await);
+        }
+        let counting = Some(Counting::new(&stream));
+        let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
         // The whole of a MIDI song is heard as the WAV file made of it.
         let (path, mime) = if wms_midi::is_midi_name(&found.path) {
             (self.midi_wav(&found.path).await?, "audio/wav")

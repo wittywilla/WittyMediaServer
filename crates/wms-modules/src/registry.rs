@@ -30,7 +30,7 @@ fn offers<'a>(m: &'a Manifest, grants: &[String]) -> impl Iterator<Item = &'a Pr
 
 /// Whether a version is in a range. No range is any version.
 pub(crate) fn fits(range: &str, version: &str) -> bool {
-    range.is_empty() || witty_manifest::fits(range, version) == Some(true)
+    range.is_empty() || crate::fits(range, version) == Some(true)
 }
 
 /// A module that is on, and what it was allowed.

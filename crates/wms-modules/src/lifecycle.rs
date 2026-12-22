@@ -37,7 +37,7 @@ enum Step {
 
 /// Whether version `now` is earlier than `before`.
 fn earlier(now: &str, before: &str) -> bool {
-    witty_manifest::fits(&format!("<{before}"), now) == Some(true)
+    crate::fits(&format!("<{before}"), now) == Some(true)
 }
 
 impl Inner {

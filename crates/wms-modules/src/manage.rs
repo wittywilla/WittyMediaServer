@@ -24,12 +24,16 @@ use witty_hostkit::{
     package::{self, SIGNATURE},
     withdrawals::{Severity, withdrawn},
 };
-use witty_manifest::{Manifest, Permission, fits};
+use witty_manifest::{
+    Manifest, Permission,
+    release::{Release, Server},
+};
 use wms_words::{counted, isolate};
 
 use crate::{
     Error, Inner, Installed, Modules, Row,
     fetch::Reach,
+    fits,
     platform, rows, said,
     stores::{Store, cleared, fingerprint, gone, label},
 };
@@ -1027,16 +1031,22 @@ impl Modules {
         let (root, mut version, platform) = (self.0.root.clone(), self.0.version.clone(), platform());
         let another_server = accept.contains(&Risk::Server);
         let work = move || {
+            let brings = package::Package::open(&file).and_then(|mut p| p.manifest()).map_err(said)?;
             if another_server {
-                let range = package::Package::open(&file).and_then(|mut p| p.manifest()).map_err(said)?.server;
-                if fits(&range, &version) != Some(true) {
+                let range = &brings.server;
+                if fits(range, &version) != Some(true) {
                     let bad = || Error::Package(format!("the servers it's for can't be read: {range}"));
-                    version = a_server_in(&range).ok_or_else(bad)?;
+                    version = a_server_in(range).ok_or_else(bad)?;
                 }
             }
             let scratch = tempfile::Builder::new().prefix(".in-").tempdir_in(&root)?;
-            let host = package::Host { version: &version, api: witty_schemas::API, platform: &platform };
-            let done = package::install(&file, key.as_deref(), &host, scratch.path(), withdrawals.as_ref());
+            let server = Server { version: &version, line: None, api: witty_schemas::API };
+            let host = package::Host { server, platform: &platform };
+            // The manager looks after the channel, the version in use and the data's format itself: here it's only
+            // unpacked, into an empty folder.
+            let release: Release = brings.version.parse().map_err(Error::Package)?;
+            let choice = package::Choice { channel: release.channel(), installed: None, data: None };
+            let done = package::install(&file, key.as_deref(), &host, scratch.path(), &choice, withdrawals.as_ref());
             Ok((done.map_err(said)?, scratch))
         };
         blocking(work).await

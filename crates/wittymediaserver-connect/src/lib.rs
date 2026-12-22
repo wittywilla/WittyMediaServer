@@ -13,6 +13,7 @@
 //! - [`node`]: the libp2p node both use.
 
 pub mod client;
+pub mod community;
 pub mod forward;
 pub mod frame;
 pub mod joiner;

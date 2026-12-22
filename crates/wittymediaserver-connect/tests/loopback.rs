@@ -1052,3 +1052,70 @@ async fn client_mode_wants_a_hello_it_can_read() {
         assert_eq!(ended.expect("no error"), 2, "{first:?}");
     }
 }
+
+// ---------------------------------------------------------------- finding a community relay
+
+/// A server in the address book that lends its connection, once it has said it does.
+async fn lender_in_the_book(book: &Multiaddr, byte: u8, kbps: u32) -> Run {
+    let (http, _never) = tiny_http().await;
+    let mut s = settings(&seed_of(byte), http, Vec::new());
+    s.layers = Layers { dht: true, relay: true, ..off() };
+    s.relay_for_others = true;
+    s.share_kbps = kbps;
+    let mut lender = helper_in_the_book(book, s).await;
+    lender.wait_for(20, |e| if let Event::State(s) = e { s.relay_service.then_some(()) } else { None }).await;
+    lender
+}
+
+#[tokio::test]
+async fn a_server_finds_a_community_relay_that_offers_enough_and_passes_over_one_that_does_not() {
+    let book = address_book().await;
+    let _slow = lender_in_the_book(&book, 51, 300).await;
+    let _good = lender_in_the_book(&book, 52, 3000).await;
+    let (http, _seen) = tiny_http().await;
+    let mut s = settings(&seed_of(53), http, Vec::new());
+    s.layers = Layers { dht: true, relay: true, ..off() };
+    let mut helper = helper_in_the_book(&book, s).await;
+    let state =
+        helper.wait_for(60, |e| if let Event::State(s) = e { (!s.relays.is_empty()).then(|| s.clone()) } else { None });
+    let state = state.await;
+    let ids: Vec<&str> = state.relays.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, [seed_of(52).id()], "{state:?}");
+    assert!(state.relays[0].community && state.relays[0].allows.contains("3 Mbit/s"), "{state:?}");
+    // It keeps looking, and still doesn't take the slow one.
+    let slow = seed_of(51).id();
+    let taken = helper
+        .maybe(4, |e| if let Event::State(s) = e { s.relays.iter().any(|r| r.id == slow).then_some(()) } else { None })
+        .await;
+    assert!(taken.is_none());
+}
+
+#[tokio::test]
+async fn community_relays_are_left_alone_while_the_owners_own_relay_works() {
+    let book = address_book().await;
+    let _lender = lender_in_the_book(&book, 54, 3000).await;
+    let answer = RegisterResponse { ok: true, ttl_sec: 900, ..RegisterResponse::default() };
+    let (own, own_id, _registered) = relay_double(answer).await;
+    let (http, _seen) = tiny_http().await;
+    let mut s = settings(&seed_of(55), http, Vec::new());
+    s.layers = Layers { dht: true, relay: true, ..off() };
+    s.own_relays = vec![RelayKey { addr: own.to_string(), key: "k".into() }];
+    let mut helper = helper_in_the_book(&book, s).await;
+    helper
+        .wait_for(30, |e| {
+            if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "ok").then_some(()) } else { None }
+        })
+        .await;
+    // One found in the first moments is let go; after that only the owner's is held.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let mut last = None;
+    while let Ok(event) = helper.events.try_recv() {
+        if let Event::State(s) = event {
+            last = Some(s);
+        }
+    }
+    if let Some(state) = last {
+        let ids: Vec<&str> = state.relays.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, [own_id.to_string()], "{state:?}");
+    }
+}

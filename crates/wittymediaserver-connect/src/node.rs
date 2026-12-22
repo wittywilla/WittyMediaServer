@@ -393,6 +393,7 @@ enum Cmd {
     Dial(Multiaddr, PeerId, oneshot::Sender<Result<(), String>>),
     DialPeer(PeerId, oneshot::Sender<Result<(), String>>),
     Reserve(Multiaddr, PeerId, oneshot::Sender<Result<(), String>>),
+    Release(PeerId),
     Provide(Vec<u8>),
     Unprovide(Vec<u8>),
     Providers(Vec<u8>, oneshot::Sender<Vec<PeerId>>),
@@ -445,6 +446,11 @@ impl Handle {
             Ok(Err(_)) => Err("the node has stopped".into()),
             Err(_) => Err("the relay gave no place in time".into()),
         }
+    }
+
+    /// Lets a place on a relay go. Connections through it that are open stay open.
+    pub fn release(&self, relay: PeerId) {
+        let _ = self.cmd.send(Cmd::Release(relay));
     }
 
     /// Tells the public address book this node can be found under `key`.
@@ -721,6 +727,13 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
             }
         }
         Cmd::Reserve(addr, relay, reply) => reserve_on(swarm, me, addr, relay, Some(reply)),
+        Cmd::Release(relay) => {
+            let places: Vec<_> = me.circuits.iter().filter(|(_, r)| **r == relay).map(|(id, _)| *id).collect();
+            for id in places {
+                // What it held is forgotten when the listener says it has closed.
+                swarm.remove_listener(id);
+            }
+        }
         Cmd::Provide(key) => {
             if let Some(k) = swarm.behaviour_mut().kad.as_mut() {
                 let _ = k.start_providing(kad::RecordKey::new(&key));

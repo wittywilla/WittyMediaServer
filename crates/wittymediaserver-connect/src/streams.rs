@@ -92,7 +92,10 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
     let response = match got {
         Some(a) if a.ok => {
             let addrs = if a.addrs.is_empty() {
-                ctx.handle.status.addrs().iter().map(ToString::to_string).collect()
+                let mut addrs = ctx.handle.status.addrs();
+                let whole = ctx.shared.live(|l| l.community.clone());
+                crate::community::best_first(&mut addrs, |relay| whole.contains(relay));
+                addrs.iter().map(ToString::to_string).collect()
             } else {
                 a.addrs
             };

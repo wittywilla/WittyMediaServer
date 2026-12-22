@@ -22,6 +22,7 @@ use wms_p2p::{
 };
 
 use crate::{
+    community,
     frame::{SMALL, write_message},
     node::{Handle, Node, NodeConfig, RelayLimits},
     pinholes::{PinholeReport, Pinholes},
@@ -191,7 +192,9 @@ impl Server {
                 tasks.push(tokio::spawn(tell_offer(incoming, offer)).abort_handle());
             }
             if s.layers.dht {
-                tasks.push(tokio::spawn(announce_lending(handle.clone())).abort_handle());
+                // A minute to find the network first.
+                let announce = Duration::from_secs(if self.opts.local { 1 } else { 60 });
+                tasks.push(tokio::spawn(announce_lending(handle.clone(), announce)).abort_handle());
             }
         }
         // The router's IPv6 firewall, opened for the port on each of this computer's IPv6 addresses.
@@ -212,7 +215,7 @@ impl Server {
         let task = tokio::spawn(report(ctx.clone()));
         tasks.push(task.abort_handle());
         if s.layers.relay && s.layers.dht {
-            let task = tokio::spawn(find_relays(ctx));
+            let task = tokio::spawn(community::keep(ctx, community::Pace::of(self.opts.local)));
             tasks.push(task.abort_handle());
         }
         self.shared.say(Event::Ready(Ready {
@@ -242,11 +245,24 @@ async fn tell_offer(mut incoming: libp2p_stream::IncomingStreams, offer: Option<
     }
 }
 
-/// Tells the public address book that this server lends its connection, once it has had a minute to find the network.
-/// The address book keeps the record going on its own, renewing it twice a day.
-async fn announce_lending(handle: Handle) {
-    sleep(Duration::from_secs(60)).await;
-    handle.provide(relay_key());
+/// Tells the public address book that this server lends its connection, while other computers can reach it. The address
+/// book keeps the record going on its own, renewing it twice a day.
+async fn announce_lending(handle: Handle, first: Duration) {
+    sleep(first).await;
+    let mut told = false;
+    loop {
+        let lending = handle.status.read(|s| s.lending);
+        if lending != told {
+            if lending {
+                handle.provide(relay_key());
+            } else {
+                handle.unprovide(relay_key());
+            }
+            told = lending;
+        }
+        // Reachability changes rarely, and the answer to "is it still so" costs nothing.
+        sleep(first).await;
+    }
 }
 
 async fn accept_loop(ctx: Ctx, mut incoming: libp2p_stream::IncomingStreams, kind: Kind) {
@@ -393,31 +409,6 @@ async fn report(ctx: Ctx) {
             () = ctx.shared.dirty.notified() => {}
         }
         sleep(Duration::from_secs(2)).await;
-    }
-}
-
-/// Looks for relays that carry whole connections, on the public address book, while fewer than two hold a place.
-async fn find_relays(ctx: Ctx) {
-    sleep(Duration::from_secs(20)).await;
-    loop {
-        let mut held = ctx.handle.status.read(|s| s.reserved.len());
-        if held < 2 {
-            let found = ctx.handle.providers(relay_key(), Duration::from_secs(45)).await;
-            for peer in found {
-                if peer == ctx.handle.peer_id || ctx.handle.status.read(|s| s.reserved.contains(&peer)) {
-                    continue;
-                }
-                let addr = Multiaddr::empty().with(Protocol::P2p(peer));
-                if ctx.handle.reserve(addr, peer, Duration::from_secs(30)).await.is_ok() {
-                    ctx.shared.live(|l| l.community.insert(peer));
-                    held += 1;
-                    if held >= 2 {
-                        break;
-                    }
-                }
-            }
-        }
-        sleep(Duration::from_secs(300)).await;
     }
 }
 

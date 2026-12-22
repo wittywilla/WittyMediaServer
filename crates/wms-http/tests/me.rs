@@ -180,6 +180,8 @@ async fn who_doesnt_manage_the_child_is_refused_and_gets_locked_out() {
 #[tokio::test]
 async fn the_pin_cant_be_guessed_through_consent() {
     let (server, _, child, kid) = family().await;
+    // Signed in before the wrong tries: they slow down signing in from this address too.
+    let token = server.token("kid").await;
     for pin in ["0000", "1111", "2222", "3333", "4444"] {
         assert_eq!(code(child.ask_for_extra_time(&with_pin(30, pin)).await), "wrong_pin");
     }
@@ -188,7 +190,6 @@ async fn the_pin_cant_be_guessed_through_consent() {
     assert_eq!(code(child.change_my_limits(&asked).await), "too_many_tries");
     assert_eq!(child.get_screen_time(&kid.id).await.unwrap().extra_seconds, 0);
     let body = serde_json::to_string(&with_pin(30, PIN)).unwrap();
-    let token = server.token("kid").await;
     let path = "/api/v2/me/screen-time/extra";
     let (status, headers, _) = server.raw("POST", path, Some(token.expose()), Some(("application/json", &body))).await;
     assert_eq!(status, 429);

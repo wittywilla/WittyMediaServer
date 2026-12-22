@@ -423,6 +423,7 @@ pub(super) fn module(m: modules::Installed) -> Module {
         grants: m.grants,
         state,
         why,
+        exports_data: m.exports_data,
     }
 }
 

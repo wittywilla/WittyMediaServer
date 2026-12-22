@@ -351,6 +351,9 @@ pub struct Installed {
     pub grants: Vec<String>,
     /// How its main process is, while it's on, and why.
     pub state: Option<(State, String)>,
+    /// Whether all it keeps can be taken away as a file now: it is on, and its manifest says it can
+    /// ([`Modules::export`]).
+    pub exports_data: bool,
 }
 
 /// The parental switches an installed module, on or off, declares in its manifest.
@@ -815,6 +818,10 @@ impl Modules {
             }
         };
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
+        let exports_data = running.as_ref().is_some_and(|m| {
+            let main = m.manifest.main().unwrap_or("main");
+            m.manifest.data.as_ref().is_some_and(|d| d.export) && m.processes.contains_key(main)
+        });
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
         let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
         Some(Installed {
@@ -826,6 +833,7 @@ impl Modules {
             asks: asks(&manifest),
             grants: r.grants,
             state,
+            exports_data,
         })
     }
 

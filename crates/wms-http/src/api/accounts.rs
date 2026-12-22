@@ -427,7 +427,8 @@ impl AccountsApi for App {
 
 /// 32 bytes in hex, as a field has them.
 fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
-    let wrong = || problem(core::Error::invalid(field, "That isn't 32 bytes in hex."));
+    let wrong =
+        || Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That isn't 32 bytes in hex.").field(field);
     let mut out = [0; 32];
     if text.len() != 64 || !text.is_ascii() {
         return Err(wrong());

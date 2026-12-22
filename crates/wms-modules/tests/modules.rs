@@ -865,8 +865,43 @@ async fn live(dir: &Path, tools: &wms_media::Tools) -> (Modules, HostClient) {
     let mut cfg = wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.join("transcode"));
     cfg.max_transcodes = 2;
     m.set_transcoding(Transcoding { tools: tools.clone(), sessions: wms_play::hls::Sessions::new(cfg) }).unwrap();
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
     let tv = m.host_client("tv", None).unwrap();
     (m, tv)
+}
+
+/// The kind of channel decides, before anything is opened: House allows person 2 the server's own channels alone, and
+/// nobody it doesn't know.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_the_limits_leave_out_is_neither_watched_nor_recorded() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _) = live(dir.path(), &tools).await;
+    let person = |id: &str, name: &str| Person { id: id.into(), name: name.into(), ..Default::default() };
+    let ben = m.host_client_in("tv", person("2", "Ben"), 8).unwrap();
+    let net = StreamSource { url: "https://tv.example.com/a".into() };
+    let to_file =
+        TranscodeOutput { format: TranscodeOutputFormat::Mpegts, to: Some("data:a.ts".into()), ..Default::default() };
+    for ask in [
+        tuned("/tune/7"),
+        TranscodeRequest { stream: Some(net), ..Default::default() },
+        TranscodeRequest { live: None, output: Some(to_file), ..tuned("/tune/7") },
+    ] {
+        assert_eq!(code(ben.transcode(&ask).await), "WM4013");
+    }
+    let own = TranscodeRequest {
+        live: Some(LiveWindow { window: 600.0, ..Default::default() }),
+        ..entry("film-1", None, Some(1.0), Some(3.0))
+    };
+    let made = ben.transcode(&own).await.unwrap().session.unwrap();
+    assert_eq!(m.channel_of(&made), Some(wms_modules::ChannelKind::Library));
+    let ada = m.host_client_in("tv", person("1", "Ada"), 7).unwrap();
+    let made = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    assert_eq!(m.channel_of(&made), Some(wms_modules::ChannelKind::Tuner));
+    m.stop().await;
 }
 
 fn tuned(route: &str) -> TranscodeRequest {

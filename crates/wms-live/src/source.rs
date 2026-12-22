@@ -83,6 +83,15 @@ pub struct Piece {
     pub what: What,
     /// How many seconds it lasts.
     pub length: f64,
+    /// It is the end credits: the picture makes room for what comes next. Of a [`What::File`] alone.
+    pub squeeze: Option<Squeeze>,
+}
+
+/// What end credits make room for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Squeeze {
+    /// The card that says what comes next, a picture of 16:9, drawn beforehand. Its left two thirds go under the film.
+    pub card: PathBuf,
 }
 
 /// The pieces of a playout. Each is asked for shortly before it is due, so a list of a whole day opens nothing early.

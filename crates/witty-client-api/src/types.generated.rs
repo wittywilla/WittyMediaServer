@@ -17933,6 +17933,67 @@ impl Validate for ViewList {
     }
 }
 
+/// `ModuleRoute`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleRoute {
+    /// The path, with {name} for a part that varies, such as /tv/watch/{key}.
+    pub pattern: String,
+    /// The id of the page it opens.
+    pub page: String,
+    /// Texts. What the page is given, by name: {name} takes that part of the path, ?name that part of the query (left out when the query has none), anything else is given as it is.
+    pub params: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for ModuleRoute {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleRoutes`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleRoutes {
+    /// The module's id.
+    pub id: String,
+    /// `routes`
+    pub routes: Vec<ModuleRoute>,
+}
+
+impl Validate for ModuleRoutes {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.routes;
+        {
+            let at = &format!("{at}/routes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleRouteList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleRouteList {
+    /// `modules`
+    pub modules: Vec<ModuleRoutes>,
+}
+
+impl Validate for ModuleRouteList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ViewSignKind {
@@ -33193,6 +33254,31 @@ impl Validate for GetMatchQueueQuery {
         }
         if let Some(v) = &self.offset {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listModuleRoutes` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListModuleRoutesQuery {
+    /// `platform`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+}
+
+impl Validate for ListModuleRoutesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.platform {
+            check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+        }
+        if let Some(v) = &self.form_factor {
+            v.validate(&format!("{at}/formFactor"))?;
         }
         Ok(())
     }

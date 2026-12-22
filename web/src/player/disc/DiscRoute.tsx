@@ -47,7 +47,7 @@ export default function DiscRoute() {
           start={q.start} insert={q.insert} prefs={prefs} memory={memory}
           onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
           onMemory={(m: DiscMemory) => rememberDisc(key, m)}
-          angle={q.angle} audioLanguage={q.audioLanguage} subtitleLanguage={q.subtitleLanguage} audioStream={q.audioStream} subtitleStream={q.subtitleStream}
+          angle={q.angle} parental={q.parental} audioLanguage={q.audioLanguage} subtitleLanguage={q.subtitleLanguage} audioStream={q.audioStream} subtitleStream={q.subtitleStream}
           settings={(closeSettings) => (
             <ViewSettings prefs={view.prefs} scope={view.scope} isDisc show3D onClose={closeSettings}
               onChange={(p) => view.update(p, view.scope)} onScope={view.setScope} />

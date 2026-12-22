@@ -19,6 +19,14 @@ const TALLEST_SMALL: u32 = 720;
 const COPY_KBPS: i64 = 20_000;
 /// How many pictures a second a still has.
 const STILL_RATE: &str = "5";
+/// How long a squeezed picture takes to shrink, seconds.
+const SHRINKS: f64 = 1.5;
+/// How much of the frame's width and height a squeezed picture gives up.
+const GIVES_UP: f64 = 0.4;
+/// Where it comes to stand from the left, of the frame's width.
+const FROM_LEFT: f64 = 0.035;
+/// The frame of a squeezed picture nothing is known of, lines.
+const USUAL: u32 = 720;
 /// How many segments FFmpeg's own list names. They are picked up every half second.
 const LISTED: &str = "40";
 
@@ -31,12 +39,24 @@ pub struct Shape {
     pub max_kbps: Option<u32>,
     /// Convert the picture even when a player could show it as it is.
     pub convert: bool,
+    /// Sound alone: no picture is read, made or sent.
+    pub sound: bool,
 }
 
 impl Shape {
     fn height(self) -> u32 {
         self.max_height.unwrap_or(TALLEST).clamp(144, TALLEST)
     }
+}
+
+/// End credits that make room for what comes next: the picture shrinks to the left, over a card that says it.
+#[derive(Debug, Clone, Copy)]
+pub struct Shrink<'a> {
+    /// The card, a picture of 16:9 drawn beforehand. The picture ends up over its left 63.5%, in the middle of its
+    /// height, so the card's words belong right of that.
+    pub card: &'a Path,
+    /// How long ago the picture began to shrink, seconds: a run that goes on with a piece doesn't begin again.
+    pub since: f64,
 }
 
 /// What one run reads.
@@ -52,6 +72,8 @@ pub enum Work<'a> {
         facts: Facts,
         /// It is interlaced, whatever its header says.
         deinterlace: bool,
+        /// The picture makes room for a card.
+        squeeze: Option<Shrink<'a>>,
     },
     /// A picture.
     Still(&'a Path),
@@ -82,6 +104,7 @@ pub struct Facts {
     audio: bool,
     interlaced: bool,
     range: Option<HdrRange>,
+    width: u32,
     height: u32,
     /// Every player shows it as it is.
     plain: bool,
@@ -90,7 +113,7 @@ pub struct Facts {
 impl Default for Facts {
     /// An input nothing is known of: it is taken to have a picture and sound.
     fn default() -> Facts {
-        Facts { video: Some(0), audio: true, interlaced: false, range: None, height: 0, plain: false }
+        Facts { video: Some(0), audio: true, interlaced: false, range: None, width: 0, height: 0, plain: false }
     }
 }
 
@@ -120,11 +143,34 @@ impl From<&MediaInfo> for Facts {
             && v.rotation == 0
             && !v.interlaced
             && s.bitrate.or(info.bitrate).is_some_and(|b| b / 1000 <= COPY_KBPS);
-        Facts { video: u32::try_from(i).ok(), audio, interlaced: v.interlaced, range, height: v.height, plain }
+        Facts {
+            video: u32::try_from(i).ok(),
+            audio,
+            interlaced: v.interlaced,
+            range,
+            width: v.width,
+            height: v.height,
+            plain,
+        }
     }
 }
 
 impl Work<'_> {
+    /// Whether there is sound alone: it was asked for, or a network stream is radio. A piece of a playout without a
+    /// picture has a dark one instead, as the pieces around it have theirs.
+    pub fn sound_alone(&self, shape: Shape) -> bool {
+        shape.sound || matches!(self, Work::Playlist { facts, .. } if facts.video.is_none())
+    }
+
+    /// Whether it has no sound of its own.
+    fn silent(&self) -> bool {
+        match self {
+            Work::File { facts, .. } | Work::Playlist { facts, .. } => !facts.audio,
+            Work::Still(_) | Work::Nothing => true,
+            Work::Transport { .. } => false,
+        }
+    }
+
     /// Whether the picture goes to the player as it is. A stretch of a file is copied only from the file's start: a
     /// copy can begin at a keyframe alone, which may be seconds before the place asked for.
     pub fn copies(&self, shape: Shape) -> bool {
@@ -132,8 +178,8 @@ impl Work<'_> {
             return false;
         }
         match self {
-            Work::File { start, facts, deinterlace, .. } => {
-                facts.plain && !deinterlace && *start <= 0.0 && facts.height <= shape.height()
+            Work::File { start, facts, deinterlace, squeeze, .. } => {
+                facts.plain && !deinterlace && squeeze.is_none() && *start <= 0.0 && facts.height <= shape.height()
             }
             Work::Playlist { facts, .. } => facts.plain && facts.height <= shape.height(),
             // The coded picture of 1080 lines has 1088.
@@ -180,13 +226,15 @@ impl Args {
 /// FFmpeg's arguments for a run.
 pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut a = Args::default();
-    let copy = r.work.copies(r.shape);
+    let live = matches!(r.work, Work::Transport { .. } | Work::Playlist { .. });
+    let sound = r.work.sound_alone(r.shape);
+    let copy = !sound && r.work.copies(r.shape);
     let enc = &r.hw.encoder;
     a.add(["-hide_banner", "-loglevel", "error", "-y", "-max_error_rate", "1"]);
     if !matches!(r.work, Work::Transport { .. }) {
         a.add(["-nostdin"]);
     }
-    if !copy {
+    if !copy && !sound {
         a.add(&enc.input_args);
     }
     // At the clock's pace: a channel that ran ahead would fill the disk and leave its schedule. A tuner has a pace of
@@ -202,7 +250,13 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut facts = Facts::default();
     let mut deinterlaces = false;
     match &r.work {
-        Work::File { input, start, facts: f, deinterlace } => {
+        // Silence is all there is to hear, so nothing else is read.
+        w if sound && w.silent() => {
+            a.add(&pace);
+            a.add(SILENCE);
+            audio = "0:a:0".into();
+        }
+        Work::File { input, start, facts: f, deinterlace, .. } => {
             facts = *f;
             deinterlaces = *deinterlace || f.interlaced;
             a.add(&pace);
@@ -244,18 +298,40 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         inputs += 1;
     }
     let video = match facts.video {
+        _ if sound => String::new(),
         Some(i) => format!("0:v:{i}"),
         None => {
             dark(&mut a);
-            format!("{inputs}:v:0")
+            inputs += 1;
+            format!("{}:v:0", inputs - 1)
         }
     };
-    a.add(["-map", &video, "-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
+    let squeeze = match &r.work {
+        Work::File { squeeze, .. } if !sound => *squeeze,
+        _ => None,
+    };
+    let video = match squeeze {
+        Some(s) => {
+            // One picture, which stays for as long as it is needed.
+            a.add(wms_media::file_input(s.card));
+            a.add(["-filter_complex".to_owned(), squeezed(r, &facts, deinterlaces, &video, inputs, s.since)]);
+            "[squeezed]".to_owned()
+        }
+        None => video,
+    };
+    if sound {
+        a.add(["-vn"]);
+    } else {
+        a.add(["-map", &video]);
+    }
+    a.add(["-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
 
     if copy {
         a.add(["-c:v", "copy"]);
-    } else {
-        a.add(["-vf".to_owned(), filters(r, &facts, deinterlaces)]);
+    } else if !sound {
+        if squeeze.is_none() {
+            a.add(["-vf".to_owned(), filters(r, &facts, deinterlaces)]);
+        }
         a.add(["-c:v", &enc.codec]);
         a.add(&enc.args);
         if let Some(k) = r.shape.max_kbps {
@@ -269,12 +345,18 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         ]);
         // A broadcast changes its rate from one programme to the next, and may miss pictures: each keeps its own time.
         // FFmpeg would otherwise make up a steady rate for HLS.
-        if matches!(r.work, Work::Transport { .. } | Work::Playlist { .. }) {
-            a.add(["-fps_mode", "vfr"]);
+        // They are counted finely, or a rate that doesn't fit the first one's would land between its steps.
+        if live {
+            a.add(["-fps_mode", "vfr", "-enc_time_base:v", "1:90000"]);
         }
     }
-    // The same sound on every run, so a join never changes it.
-    let mut af = "aresample=async=1:min_hard_comp=0.01:first_pts=0".to_owned();
+    // The same sound on every run, so a join never changes it. A broadcast's keeps its own times: when its channels
+    // change (5.1 in the film, stereo in the break) FFmpeg builds the filter again, and first_pts would start the
+    // sound's clock over, behind the picture's.
+    let mut af = "aresample=async=1:min_hard_comp=0.01".to_owned();
+    if !live {
+        af.push_str(":first_pts=0");
+    }
     if r.length.is_some() && !copy {
         af.push_str(",apad");
     }
@@ -290,13 +372,8 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     a.0
 }
 
-/// The picture's filters.
-fn filters(r: &Run<'_>, facts: &Facts, deinterlaces: bool) -> String {
-    let enc = &r.hw.encoder;
-    let mut h = r.shape.height();
-    if r.small && facts.height > TALLEST.next_multiple_of(16) {
-        h = h.min(TALLEST_SMALL);
-    }
+/// The filters every picture starts with: whole pictures, of square pixels.
+fn whole(r: &Run<'_>, deinterlaces: bool) -> Vec<String> {
     let mut vf: Vec<String> = Vec::new();
     if deinterlaces {
         // The lighter one on a small computer.
@@ -305,6 +382,62 @@ fn filters(r: &Run<'_>, facts: &Facts, deinterlaces: bool) -> String {
         vf.push(format!("{name}=mode=send_frame{which}"));
     }
     vf.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2".into());
+    vf
+}
+
+/// The frame of a squeezed picture: 16:9 whatever the picture is, as the card is, and never larger than the picture
+/// needs. A small computer lays one picture over another in time at 720 lines, not at 1080.
+fn squeezed_frame(r: &Run<'_>, facts: &Facts) -> (u32, u32) {
+    let most = if r.small { r.shape.height().min(TALLEST_SMALL) } else { r.shape.height() };
+    let needs = match facts.height.max(facts.width.saturating_mul(9) / 16) {
+        0 => USUAL,
+        n => n.max(144),
+    };
+    let h = needs.min(most) / 2 * 2;
+    (((h * 16).div_ceil(9)).next_multiple_of(2), h)
+}
+
+/// The filter graph of a squeezed picture. The card is laid under every picture of the film, so the film's own rate
+/// is kept, and the film goes over it, smaller from one picture to the next. All sizes are even, as H.264 asks.
+fn squeezed(r: &Run<'_>, facts: &Facts, deinterlaces: bool, video: &str, card: u32, since: f64) -> String {
+    let enc = &r.hw.encoder;
+    let (w, h) = squeezed_frame(r, facts);
+    let mut film = whole(r, deinterlaces);
+    if let Some(range) = facts.range {
+        film.push(tone_map_to(range, h));
+    }
+    film.push(format!("scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2"));
+    film.push(format!("pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"));
+    film.push("tpad=stop_mode=clone:stop=-1,setsar=1,format=yuv420p".into());
+    let film = film.join(",");
+    // Slow at both ends of the way, so it neither jumps off nor stops dead.
+    let way = format!("clip((if(isnan(t),0,t)+{:.3})/{SHRINKS},0,1)", since.max(0.0));
+    let size = |full: u32| format!("'trunc({full}*(1-{GIVES_UP}*pow({way},2)*(3-2*{way}))/2)*2'");
+    let how = if r.small { "bilinear" } else { "bicubic" };
+    // By its size, not by the clock: where it stands always fits how large it is.
+    let left = format!("{:.4}", FROM_LEFT / GIVES_UP);
+    let mut last = vec![format!("overlay=x='(W-w)*{left}':y='(H-h)/2'"), format!("format={}", enc.pix_fmt)];
+    last.extend(enc.upload.clone());
+    format!(
+        "[{video}]{film},split[under][over];\
+         [{card}:v:0]scale={w}:{h},setsar=1,format=yuv420p[card];\
+         [under][card]overlay[ground];\
+         [over]scale=w={}:h={}:eval=frame:flags={how}[film];\
+         [ground][film]{}[squeezed]",
+        size(w),
+        size(h),
+        last.join(",")
+    )
+}
+
+/// The picture's filters.
+fn filters(r: &Run<'_>, facts: &Facts, deinterlaces: bool) -> String {
+    let enc = &r.hw.encoder;
+    let mut h = r.shape.height();
+    if r.small && facts.height > TALLEST.next_multiple_of(16) {
+        h = h.min(TALLEST_SMALL);
+    }
+    let mut vf = whole(r, deinterlaces);
     match facts.range {
         Some(range) => vf.push(tone_map_to(range, h)),
         None => vf.push(format!("scale=-2:'min(ih,{h})'")),
@@ -376,7 +509,7 @@ mod tests {
     fn a_plain_file_from_its_start_is_copied() {
         let i = input();
         let facts = Facts::from(&info("h264", 1080, |_| {}));
-        let file = |start, facts, deinterlace| Work::File { input: &i, start, facts, deinterlace };
+        let file = |start, facts, deinterlace| Work::File { input: &i, start, facts, deinterlace, squeeze: None };
         let any = Shape::default();
         assert!(file(0.0, facts, false).copies(any));
         assert!(!file(9.0, facts, false).copies(any), "from the middle it starts on the frame asked for");
@@ -402,12 +535,114 @@ mod tests {
     fn a_stretch_is_converted_and_holds_its_last_picture() {
         let i = input();
         let facts = Facts::from(&info("hevc", 2160, |v| v.color_transfer = Some("smpte2084".into())));
-        let l = line(Work::File { input: &i, start: 30.5, facts, deinterlace: false }, Shape::default(), Some(8.0));
+        let work = Work::File { input: &i, start: 30.5, facts, deinterlace: false, squeeze: None };
+        let l = line(work, Shape::default(), Some(8.0));
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
+        assert!(l.contains(":first_pts=0,apad") && !l.contains("vfr"), "{l}");
         assert!(l.contains("-hls_segment_type fmp4") && l.ends_with("list.m3u8"), "{l}");
-        let l = line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), convert: false }, Some(8.0));
+        let l =
+            line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), ..Shape::default() }, Some(8.0));
         assert!(l.contains("color=c=0x101012") && l.contains("min(ih,480)") && l.contains("-maxrate 900k"), "{l}");
+    }
+
+    #[test]
+    fn sound_alone_reads_and_makes_no_picture() {
+        let i = input();
+        let alone = Shape { sound: true, ..Shape::default() };
+        let mut both = info("h264", 1080, |_| {});
+        both.streams.push(StreamInfo { kind: StreamKind::Audio, video: None, ..both.streams[0].clone() });
+        let file = |facts| Work::File { input: &i, start: 3.0, facts, deinterlace: true, squeeze: None };
+        let bare = |l: &str| {
+            assert!(l.contains(" -vn -map 0:a:0") && l.contains("-c:a aac"), "{l}");
+            for not in ["-c:v", "-vf", "0:v", "color=", "-force_key_frames", "filter_complex"] {
+                assert!(!l.contains(not), "{not}: {l}");
+            }
+        };
+        let l = line(file(Facts::from(&both)), alone, Some(8.0));
+        bare(&l);
+        assert!(l.contains("-ss 3.000") && l.contains(",apad") && l.contains("-t 8.000"), "{l}");
+        // A piece with nothing to hear is silence, at the clock's pace.
+        for work in [file(Facts::from(&info("h264", 1080, |_| {}))), Work::Still(Path::new("/s.jpg")), Work::Nothing] {
+            let l = line(work, alone, Some(8.0));
+            bare(&l);
+            assert!(l.contains("-readrate_initial_burst 12.0 -f lavfi -i anullsrc") && !l.contains("s.jpg"), "{l}");
+            assert_eq!(l.matches(" -i ").count(), 1, "{l}");
+        }
+        let mut squeezed = credits(&i, Facts::from(&both), 0.0);
+        bare(&line(squeezed.clone(), alone, Some(8.0)));
+        squeezed = Work::Transport { picture: None, facts: Facts::default() };
+        bare(&line(squeezed, alone, None));
+        // Radio from the network has no dark picture made for it; a piece of a channel has.
+        let radio = MediaInfo { streams: vec![both.streams[1].clone()], ..MediaInfo::default() };
+        let opens = ["-i".to_owned(), "http://127.0.0.1:1/x.m3u8".to_owned()];
+        let net = Work::Playlist { input: &opens, facts: Facts::from(&radio) };
+        assert!(net.sound_alone(Shape::default()));
+        bare(&line(net, Shape::default(), None));
+        let song = file(Facts::from(&radio));
+        assert!(!song.sound_alone(Shape::default()) && line(song, Shape::default(), Some(8.0)).contains("color="));
+    }
+
+    fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {
+        let squeeze = Some(Shrink { card: Path::new("/t/card.png"), since });
+        Work::File { input, start: since, facts, deinterlace: false, squeeze }
+    }
+
+    #[test]
+    fn squeezed_credits_are_converted_over_their_card_with_their_sound() {
+        let i = input();
+        let mut heard = info("h264", 1080, |v| v.width = 1920);
+        heard.streams.push(StreamInfo { kind: StreamKind::Audio, video: None, ..heard.streams[0].clone() });
+        let facts = Facts::from(&heard);
+        assert!(!credits(&i, facts, 0.0).copies(Shape::default()), "a picture that could be copied");
+        let l = line(credits(&i, facts, 0.0), Shape::default(), Some(30.0));
+        assert!(l.contains("card.png -filter_complex [0:v:0]") && l.contains(";[1:v:0]scale=1920:1080,"), "{l}");
+        assert!(l.contains("-map [squeezed] -map 0:a:0? ") && !l.contains("-vf") && l.contains("-c:v libx264"), "{l}");
+        assert!(l.contains("scale=w='trunc(1920*(1-0.4*pow(clip((if(isnan(t),0,t)+0.000)/1.5,0,1),2)"), "{l}");
+        assert!(l.contains("overlay=x='(W-w)*0.0875':y='(H-h)/2',format=yuv420p[squeezed]"), "{l}");
+        assert!(l.contains("tpad=stop_mode=clone:stop=-1") && l.contains("-t 30.000"), "{l}");
+        // Going on in the middle of a piece, the picture is small already.
+        assert!(line(credits(&i, facts, 12.0), Shape::default(), Some(18.0)).contains("t)+12.000)/1.5"));
+        // Without sound, the card is one input further.
+        let silent = Facts::from(&info("h264", 1080, |_| {}));
+        let l = line(credits(&i, silent, 0.0), Shape::default(), Some(30.0));
+        assert!(l.contains("[2:v:0]scale=") && l.contains("-map [squeezed] -map 1:a:0 "), "{l}");
+        // Without a picture either: the dark one is what shrinks.
+        let nothing = Facts::from(&MediaInfo::default());
+        let l = line(credits(&i, nothing, 0.0), Shape::default(), Some(30.0));
+        assert!(l.contains("[2:v:0]scale=trunc") && l.contains(";[3:v:0]scale="), "{l}");
+    }
+
+    #[test]
+    fn a_squeezed_frame_is_even_and_wide_at_every_height() {
+        let i = input();
+        let of = |width, height, most, small| {
+            let facts = Facts::from(&info("hevc", height, |v| v.width = width));
+            let shape = Shape { max_height: most, ..Shape::default() };
+            let l = line_on(credits(&i, facts, 0.0), shape, Some(30.0), small);
+            let (_, size) = l.split_once(";[2:v:0]scale=").unwrap();
+            size.split(',').next().unwrap().to_owned()
+        };
+        assert_eq!(of(1920, 1080, None, false), "1920:1080");
+        assert_eq!(of(1920, 800, None, false), "1920:1080", "a wide film keeps its width");
+        assert_eq!(of(3840, 2160, None, false), "1920:1080");
+        assert_eq!(of(1920, 1080, None, true), "1280:720", "a small computer");
+        assert_eq!(of(720, 576, None, false), "1024:576", "never larger than it needs");
+        assert_eq!(of(1920, 1080, Some(480), false), "854:480");
+        assert_eq!(of(0, 0, None, false), "1280:720", "nothing is known of it");
+        assert_eq!(of(u32::MAX, u32::MAX, None, false), "1920:1080");
+        for most in 144..=1080 {
+            let size = of(1920, 1080, Some(most), false);
+            let (w, h) = size.split_once(':').unwrap();
+            let (w, h): (u32, u32) = (w.parse().unwrap(), h.parse().unwrap());
+            assert!(w % 2 == 0 && h % 2 == 0 && h <= most && (w * 9).abs_diff(h * 16) <= 18, "{size}");
+        }
+        let facts = Facts::from(&info("hevc", 2160, |v| {
+            v.width = 3840;
+            v.color_transfer = Some("smpte2084".into());
+        }));
+        let l = line(credits(&i, facts, 0.0), Shape::default(), Some(30.0));
+        assert!(l.contains("zscale=w=-2:h='min(ih,1080)'") && l.contains("tonemap=hable"), "{l}");
     }
 
     #[test]
@@ -424,7 +659,8 @@ mod tests {
             !l.contains("-nostdin") && !l.contains("-readrate") && !l.contains("tpad") && !l.contains("-t "),
             "{l}"
         );
-        assert!(l.contains("-fps_mode vfr"), "a broadcast's rate changes: {l}");
+        assert!(l.contains("-fps_mode vfr -enc_time_base:v 1:90000"), "a broadcast's rate changes: {l}");
+        assert!(!l.contains("first_pts"), "and so do its channels: {l}");
         assert!(!l.contains("zscale"), "{l}");
         assert!(l.contains("-c:a aac -ac 2 -ar 48000 -b:a 160k"), "{l}");
         let hdr = Facts::of_head(&info("hevc", 2160, |v| v.color_transfer = Some("arib-std-b67".into())));
@@ -438,7 +674,7 @@ mod tests {
         let i = input();
         let tall = |height, shape| {
             let facts = Facts::from(&info("hevc", height, |_| {}));
-            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false };
+            let work = Work::File { input: &i, start: 0.0, facts, deinterlace: false, squeeze: None };
             line_on(work, shape, Some(8.0), true)
         };
         assert!(tall(2160, Shape::default()).contains("min(ih,720)"));

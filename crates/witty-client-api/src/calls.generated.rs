@@ -2105,6 +2105,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["views"])?, None::<&()>).await
     }
 
+    /// The places in the app that modules add, and the page each opens, for this person.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn list_module_routes_path(&self, query: &ListModuleRoutesQuery) -> Result<String, Error> {
+        with_query(path(&["module-routes"])?, query)
+    }
+
     /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
     pub async fn sign_view_address(
         &self,

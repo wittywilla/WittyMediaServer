@@ -381,8 +381,15 @@ impl Limits {
         self.kinds.of(kind).or(self.ages)
     }
 
+    /// Whether this is a limited profile, as modules are told it: it has an age limit, for everything or for a kind, or
+    /// something turned off.
+    pub fn is_limited(&self) -> bool {
+        self.ages.is_some() || self.kinds != KindAges::default() || !self.off.is_empty()
+    }
+
     /// Whether something with this rating is allowed, by age alone. `system` is `us-tv`, `mpaa`, `age`, or a games
-    /// board such as `pegi`. A rating we don't know is allowed only to someone with no age limit.
+    /// board such as `pegi`. A rating we don't know, or none, is allowed only to a profile that isn't limited at all,
+    /// whatever its limits say of unrated titles: nobody can tell which of its limits it falls under.
     pub fn allows_rating(&self, system: &str, value: &str) -> bool {
         let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
         let (kind, age) = match system.trim().to_ascii_lowercase().as_str() {
@@ -394,7 +401,10 @@ impl Limits {
             }
             _ => (MediaKind::Other, None),
         };
-        self.ages_for(kind).is_none_or(|limit| age.is_some_and(|age| limit.allows(Some(age))))
+        match age {
+            Some(age) => self.ages_for(kind).is_none_or(|limit| limit.allows(Some(age))),
+            None => !self.is_limited(),
+        }
     }
 
     /// Whether a title may be seen. Lists do the same with [`Limits::clause`], and a test holds them to it.
@@ -588,6 +598,41 @@ mod tests {
         let kinds = KindAges { tv: Some(AgeLimit { age: 17, unrated: false }), ..KindAges::default() };
         let more_tv = Limits { kinds, ..twelve };
         assert!(more_tv.allows_rating("us-tv", "TV-14") && !more_tv.allows_rating("mpaa", "R"), "each kind its own");
+    }
+
+    /// A rating nobody knows, or none, is refused for every limited profile, whichever limit it has.
+    #[test]
+    fn an_unknown_rating_is_refused_for_every_limited_profile() {
+        let some = |age| Some(AgeLimit { age, unrated: true });
+        let limited = [
+            Limits { ages: some(21), ..Limits::default() },
+            Limits { kinds: KindAges { film: some(12), ..KindAges::default() }, ..Limits::default() },
+            Limits { kinds: KindAges { tv: some(12), ..KindAges::default() }, ..Limits::default() },
+            Limits { kinds: KindAges { game: some(12), ..KindAges::default() }, ..Limits::default() },
+            Limits { off: [Feature::Games].into(), ..Limits::default() },
+            Limits::of_role(Role::Kids),
+            Limits::of_role(Role::Guest),
+        ];
+        let unknown = [
+            ("us-tv", ""),
+            ("us-tv", "none"),
+            ("mpaa", "NR"),
+            ("mpaa", "Unrated"),
+            ("age", ""),
+            ("age", "99"),
+            ("age", "-1"),
+            ("pegi", "x"),
+            ("esrb", "RP"),
+            ("moon", "PG"),
+            ("", ""),
+        ];
+        for (system, value) in unknown {
+            for l in &limited {
+                assert!(l.is_limited() && !l.allows_rating(system, value), "{system:?} {value:?} {l:?}");
+            }
+            assert!(Limits::default().allows_rating(system, value), "no limits: {system:?} {value:?}");
+        }
+        assert!(limited[2].allows_rating("mpaa", "R"), "a known rating of a kind without a limit");
     }
 
     const FILM: Facts<'_> = Facts {

@@ -10,14 +10,12 @@ mod events;
 mod files;
 mod folders;
 mod gate;
-mod host_media;
 mod internet;
 mod linger;
-mod live;
 mod media;
 mod midi;
 pub mod module_jobs;
-pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
+mod module_watching;
 mod network;
 mod offline;
 mod page_sources;
@@ -58,9 +56,6 @@ use wms_library::Library;
 
 pub use api::{KaraokeSetup, StartedDisc, module_person};
 pub use folders::{FolderPicker, Picked};
-pub use host_media::{
-    Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
-};
 pub use internet::Fake;
 pub use network::Network;
 pub use place::DataPlace;
@@ -111,12 +106,12 @@ pub struct App {
     screens: wms_screens::Screens,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
+    /// Who watches the streams modules started.
+    module_watching: Arc<module_watching::ModuleWatching>,
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     midi: Arc<std::sync::OnceLock<midi::Midi>>,
-    /// How routes of modules are read, for the streams that come from one.
-    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What is known of the canvases found, so a page that asks again costs nothing.
     canvases: Arc<api::Canvases>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
@@ -313,9 +308,9 @@ impl App {
             setup_from_home: false,
             scan,
             playbacks,
+            module_watching: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
-            module_reader: Arc::default(),
             canvases,
             modules: None,
             after_update: None,
@@ -542,7 +537,7 @@ impl App {
         self.engine.get().map(|e| e.sessions.clone())
     }
 
-    /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to
+    /// Told when a title starts or stops playing (not for modules' live streams or recordings). The server announces them to
     /// modules as `playback.started` and `playback.stopped`.
     #[must_use]
     pub fn playback_events(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {

@@ -75,6 +75,9 @@ pub struct Started {
     /// `WITTY_NO_MODULE_FORKS=1`: modules from other publishers stay off, whatever an administrator asks. The module
     /// store reads this.
     pub no_module_forks: bool,
+    /// `WMS_TUNER_COMMANDS=1`: WittyTuner may run a program of the owner's as a tuner. Only `1`, and only here: no
+    /// setting, page or module turns it on.
+    pub tuner_commands: bool,
     /// Whether the computer has a screen to show a window on: a desktop session on Linux and the BSDs, no remote
     /// login on a Mac, always on Windows.
     pub desktop: bool,
@@ -101,6 +104,7 @@ impl Started {
             windows_service: false,
             kubernetes: env.var("KUBERNETES_SERVICE_HOST").is_some(),
             no_module_forks: env.is_on("WITTY_NO_MODULE_FORKS"),
+            tuner_commands: env.var("WMS_TUNER_COMMANDS").as_deref() == Some("1"),
             desktop,
         }
     }
@@ -174,6 +178,16 @@ mod tests {
         assert!(!Started::read(&Environment::empty("/p")).no_module_forks);
         assert!(Started::read(&Environment::empty("/p").with("WITTY_NO_MODULE_FORKS", "1")).no_module_forks);
         assert!(!Started::read(&Environment::empty("/p").with("WITTY_NO_MODULE_FORKS", "0")).no_module_forks);
+    }
+
+    #[test]
+    fn tuner_commands_are_on_only_with_a_one() {
+        let with = |v: &str| Started::read(&Environment::empty("/p").with("WMS_TUNER_COMMANDS", v)).tuner_commands;
+        assert!(with("1"));
+        for off in ["", "0", "true", "yes", "11", " 1"] {
+            assert!(!with(off), "{off:?}");
+        }
+        assert!(!Started::read(&Environment::empty("/p")).tuner_commands);
     }
 
     #[test]

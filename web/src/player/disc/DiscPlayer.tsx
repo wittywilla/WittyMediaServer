@@ -51,6 +51,8 @@ export type DiscPlayerProps = {
   audioLanguage?: string
   subtitleLanguage?: string
   angle?: number
+  /** The parental level of the version to play, when the address names one. */
+  parental?: number
   /** A sound track or subtitle track to choose once the film is up, by its number on the disc (-1 for no subtitles). */
   audioStream?: number
   subtitleStream?: number
@@ -146,7 +148,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       start, wide: true, menuLanguage: props.menuLanguage,
       audioLanguage: props.audioLanguage ?? memory?.audioLanguage,
       subtitleLanguage: props.subtitleLanguage ?? (memory?.subtitlesOff ? undefined : memory?.subtitleLanguage),
-      angle: props.angle ?? memory?.angle,
+      angle: props.angle ?? memory?.angle, parental: props.parental,
     }
     http.json<Answer>('POST', openPath(base, item), body, { signal: AbortSignal.timeout(OPEN_WAIT_MS) })
       .then((r) => {
@@ -162,7 +164,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       .catch((e) => { if (!cancelled) setErr(openProblem(e)) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [http, base, item, startKey, props.angle, props.audioLanguage, props.subtitleLanguage, props.menuLanguage])
+  }, [http, base, item, startKey, props.angle, props.parental, props.audioLanguage, props.subtitleLanguage, props.menuLanguage])
 
   // The disc is closed on the server when the player goes, or when it is opened again.
   useEffect(() => () => { if (sid) http.none('DELETE', sessionPath(base, sid)).catch(() => {}) }, [http, base, sid])

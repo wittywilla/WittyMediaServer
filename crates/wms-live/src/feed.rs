@@ -36,6 +36,8 @@ pub(crate) struct Head {
     pub picture: Option<H264Picture>,
     /// The picture is HEVC, which has to be probed to know whether it is HDR.
     pub hevc: bool,
+    /// The programme has no picture at all.
+    pub radio: bool,
 }
 
 impl Feed {
@@ -93,12 +95,13 @@ impl Feed {
                 return if bytes.is_empty() {
                     Err(End::Unreachable)
                 } else {
-                    Ok(Head { bytes, picture: None, hevc: false })
+                    Ok(Head { bytes, picture: None, hevc: false, radio: false })
                 };
             };
             read += b.len();
             start.push(&b, &mut bytes);
         }
+        let radio = start.is_done() && start.picture_type().is_none();
         let h264 = start.picture_type() == Some(H264);
         let picture = h264.then(|| first_picture(&bytes)).flatten();
         let hevc = start.picture_type() == Some(HEVC);
@@ -106,7 +109,7 @@ impl Feed {
             let Some(b) = self.next().await? else { break };
             start.push(&b, &mut bytes);
         }
-        Ok(Head { bytes, picture, hevc })
+        Ok(Head { bytes, picture, hevc, radio })
     }
 }
 
@@ -118,4 +121,47 @@ fn first_picture(packets: &[u8]) -> Option<H264Picture> {
         let id = h.payload.get(3).filter(|_| h.payload.starts_with(&[0, 0, 1]))?;
         (id & 0xF0 == 0xE0).then(|| h264_picture(pes_payload(h.payload)?)).flatten()
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::source::Fut;
+
+    /// Packets sent once, and nothing after them.
+    struct Once(Vec<u8>);
+
+    impl Open for Once {
+        fn open(&self) -> Fut<'_, Result<Bytestream, End>> {
+            let b = bytes::Bytes::from(self.0.clone());
+            Box::pin(async move { Ok(Box::pin(futures_util::stream::iter([Ok(b)])) as Bytestream) })
+        }
+    }
+
+    /// A packet with a table in it.
+    fn table(pid: u16, body: &[u8]) -> Vec<u8> {
+        let mut s = body.to_vec();
+        s.extend(wms_mpegts::crc32(body).to_be_bytes());
+        let mut p = vec![0x47, 0x40 | (pid >> 8) as u8, pid as u8, 0x10, 0];
+        p.extend(s);
+        p.resize(PACKET_SIZE, 0xff);
+        p
+    }
+
+    /// A programme of one stream of this type.
+    fn programme(kind: u8) -> Vec<u8> {
+        let mut b = table(0, &[0, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xe1, 0]);
+        b.extend(table(0x100, &[2, 0xb0, 18, 0, 1, 0xc1, 0, 0, 0xe1, 1, 0xf0, 0, kind, 0xe1, 1, 0xf0, 0]));
+        b
+    }
+
+    #[tokio::test]
+    async fn a_programme_without_a_picture_is_radio() {
+        let radio = async |kind| Feed::new(Arc::new(Once(programme(kind)))).head().await.unwrap().radio;
+        assert!(radio(0x0f).await && radio(0x03).await, "AAC, and MPEG sound");
+        assert!(!radio(H264).await && !radio(0x02).await, "a picture that hasn't come yet");
+        let nothing = Feed::new(Arc::new(Once(vec![0; 400]))).head().await;
+        assert!(matches!(nothing, Err(End::Unreachable)), "no stream at all");
+    }
 }

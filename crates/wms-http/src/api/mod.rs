@@ -79,7 +79,6 @@ mod store;
 mod stream;
 mod syncplay;
 pub use playback::StartedDisc;
-pub(crate) use playback::{address, protected};
 mod tasks;
 mod transcode_manager;
 mod update;

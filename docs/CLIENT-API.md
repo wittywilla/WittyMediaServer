@@ -1503,6 +1503,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `PUT /module-store/{id}/{key}` | user | Keeps it: at most 64 KB a key and 32 keys a module. |
 | `GET /module-images/{module}/{name}` | user | A picture a module of API 5 kept through the host API (docs/MODULES-API5.md), named by its content. |
 | `GET /modules/{id}/notices` | user | The licenses of the libraries in its programs, as plain text. |
+| `GET /module-routes` | user | The places in the app that modules add: `{modules: [{id, routes: [{pattern, page, params}]}]}`, from the screens file of every module that is on. Only routes to pages this person may open; `platform` and `formFactor` as for a page. Has an `ETag`. |
 | `POST /modules/{id}/pin` | admin | Keep the version in use; automatic updates leave it alone. A version withdrawn for security reasons goes out of use anyway. |
 | `DELETE /modules/{id}/pin` | admin | Let automatic updates move it again. |
 | `PUT /modules/{id}/autoupdate` | admin | Whether this module may update by itself while the server's setting is on: `{"on": false}`. It still looks for updates and offers them. Not for modules that update with the server. |

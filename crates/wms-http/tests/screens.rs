@@ -345,7 +345,7 @@ async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
 #[tokio::test]
 async fn tv_summary_lines_show_only_what_the_asker_may_see() {
     use support::IntoSecret;
-    use witty_client_api::types::{NewAccount, Role};
+    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
     let server = Server::start().await;
     let owner = server.owner().await;
     owner

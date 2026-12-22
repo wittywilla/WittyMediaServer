@@ -28,6 +28,7 @@ const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
 const LAN_DISCOVERY: &str = "lanDiscovery";
+const UI_LANGUAGE: &str = "uiLanguage";
 const OWNER_NOTICE: &str = "legalOwnerNotice";
 const OWNER_CONTACT: &str = "legalOwnerContact";
 
@@ -104,6 +105,9 @@ pub struct Settings {
     pub syncplay_create: SyncplayCreate,
     /// Whether apps on the home network can find this server.
     pub lan_discovery: bool,
+    /// The language the server and its apps speak, whatever a device asks for: a code of [`wms_words::LANGUAGES`], or
+    /// empty for each device's own.
+    pub ui_language: &'static str,
     /// What whoever runs this server wrote for everyone using it, as plain text. Empty for none.
     pub owner_notice: String,
     /// How to reach whoever runs this server. Empty for none.
@@ -143,6 +147,8 @@ pub struct SettingsChange {
     pub syncplay_create: Option<SyncplayCreate>,
     /// See [`Settings::lan_discovery`].
     pub lan_discovery: Option<bool>,
+    /// See [`Settings::ui_language`].
+    pub ui_language: Option<String>,
     /// See [`Settings::owner_notice`]. Empty takes it away.
     pub owner_notice: Option<String>,
     /// See [`Settings::owner_contact`]. Empty takes it away.
@@ -193,6 +199,7 @@ impl Settings {
             },
             // On unless it says 0, as finding the server reads it.
             lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
+            ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
             owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
             owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
         })
@@ -240,6 +247,12 @@ impl Core {
     /// costs nothing and nothing reads the database.
     pub fn update_check_enabled(&self) -> bool {
         self.inner.update_check.load(Ordering::Relaxed)
+    }
+
+    /// The language the server is set to speak, or empty: kept like [`Core::update_check_enabled`], since every refused
+    /// request asks.
+    pub fn ui_language(&self) -> &'static str {
+        self.inner.ui_language.read().map_or("", |l| *l)
     }
 
     /// What is kept for these keys, by key. Nothing for a key that was never saved.
@@ -363,6 +376,12 @@ impl Core {
             if let Some(on) = change.lan_discovery {
                 set(tx, LAN_DISCOVERY, one(on))?;
             }
+            if let Some(language) = change.ui_language {
+                if !language.is_empty() && !wms_words::LANGUAGES.iter().any(|(code, _)| *code == language) {
+                    return Err(Error::invalid("/uiLanguage", "Choose one of the languages offered."));
+                }
+                set(tx, UI_LANGUAGE, &language)?;
+            }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
             }
@@ -379,6 +398,9 @@ impl Core {
         });
         let settings = write.await?;
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
+        if let Ok(mut language) = self.inner.ui_language.write() {
+            *language = settings.ui_language;
+        }
         self.tell(Change::Server);
         Ok(settings)
     }

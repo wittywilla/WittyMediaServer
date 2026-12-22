@@ -4,7 +4,7 @@
 //! Notifications: where the server sends what an administrator ought to know, and what has been sent.
 
 use serde_json::json;
-use witty_client_api::types::{NotificationChannels, NotificationChoices, NotificationList};
+use witty_client_api::types::{Notification, NotificationChannels, NotificationChoices, NotificationList};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
@@ -85,6 +85,12 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         ));
     }
     document(ID, TITLE, "info", s)
+}
+
+/// What a notification says under its title, and when.
+pub(crate) fn note_line(n: &Notification) -> String {
+    let when = when(&n.created_at);
+    n.body.as_deref().filter(|b| !b.is_empty()).map_or_else(|| when.clone(), |b| format!("{b} · {when}"))
 }
 
 /// A list of one of this page's sources.
@@ -179,11 +185,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
             l.notifications
                 .iter()
                 .map(|n| {
-                    let mut it = item(
-                        &n.id,
-                        &n.title,
-                        &format!("{} · {}", n.body.as_deref().unwrap_or(""), when(&n.created_at)),
-                    );
+                    let mut it = item(&n.id, &n.title, &note_line(n));
                     it.trailing = if n.read { String::new() } else { "New".into() };
                     with_actions(
                         it,

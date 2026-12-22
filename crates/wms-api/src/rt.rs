@@ -232,12 +232,18 @@ impl From<Invalid> for Problem {
     }
 }
 
+/// The error an answer carries, kept beside its body (in the response's extensions) so that the server can say it in the
+/// language of whoever asked without reading the body back.
+#[derive(Debug, Clone)]
+pub struct Written(pub Box<types::Problem>);
+
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let status = u16::try_from(self.body.status).ok().and_then(|s| StatusCode::from_u16(s).ok());
         let mut response = write_json(status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), &self.body);
         response.headers_mut().extend(self.headers);
         response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/problem+json"));
+        response.extensions_mut().insert(Written(self.body));
         response
     }
 }

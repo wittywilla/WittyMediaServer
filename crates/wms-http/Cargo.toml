@@ -48,6 +48,7 @@ wms-remote.workspace = true
 wms-together.workspace = true
 wms-p2p.workspace = true
 wms-web.workspace = true
+wms-words.workspace = true
 
 [dev-dependencies]
 wittymediaserver-tray = { path = "../wittymediaserver-tray" }

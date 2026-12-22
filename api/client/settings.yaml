@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -57,6 +57,7 @@ components:
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
         lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
+        uiLanguage: { type: string, description: 'The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device''s own.' }
         ownerNotice: { type: string, description: 'What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.' }
         ownerContact: { type: string, description: 'How to reach whoever runs this server. Empty for none.' }
         values:
@@ -104,6 +105,7 @@ components:
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
         lanDiscovery: { type: boolean }
+        uiLanguage: { type: string, maxLength: 5, description: 'One of the languages the server speaks, or empty for each device''s own.' }
         ownerNotice: { type: string, maxLength: 4000, description: 'Empty takes it away.' }
         ownerContact: { type: string, maxLength: 300, description: 'Empty takes it away.' }
         values:

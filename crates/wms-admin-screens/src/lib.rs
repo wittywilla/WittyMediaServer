@@ -186,6 +186,10 @@ impl Source for Admin {
         &declare::SOURCE_TYPES
     }
 
+    fn own_words(&self) -> bool {
+        true
+    }
+
     fn items<'a>(&'a self, ask: &'a Ask, req: SourceRequest) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
         Box::pin(async move {
             // A source never answers for anyone but an administrator, whatever page asked.

@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::{BundlePreview, CrashList, LogEntry, LogPage, LogSettings, LogSummary};
 use witty_screens::{Action, Item, Page, Props, PropsExt};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     Fault, Listing,
@@ -124,7 +125,7 @@ fn plain_name(name: &str) -> bool {
 pub(crate) async fn follow(backend: &dyn Backend, ask: &Ask, rest: &str) -> Option<Page> {
     let (what, name) = rest.split_once('/').filter(|(_, name)| plain_name(name))?;
     let (title, about) = match what {
-        "session" => (name.to_owned(), "Everything logged about this one piece of work, from its start, newest first."),
+        "session" => (isolate(name), "Everything logged about this one piece of work, from its start, newest first."),
         "kind" => {
             let settings: LogSettings = match get(backend, &ask.viewer, Read::LogSettings).await {
                 Ok(v) => v,
@@ -147,8 +148,9 @@ pub(crate) async fn follow(backend: &dyn Backend, ask: &Ask, rest: &str) -> Opti
 
 /// One line of the log. With `follow`, a line that belongs to a session opens that session.
 fn line(e: &LogEntry, follow: bool) -> Item {
-    let mut it = item(&format!("line-{}", e.seq), &e.msg, &format!("{} · {}", e.cat, when(&e.time)));
-    it.trailing = e.level.clone();
+    let mut it =
+        item(&format!("line-{}", e.seq), &isolate(&e.msg), &format!("{} · {}", isolate(&e.cat), when(&e.time)));
+    it.trailing = isolate(&e.level);
     if let Some(session) = e.session.as_deref().filter(|s| follow && plain_name(s)) {
         it.action = Some(Action::navigate(to_page(&format!("admin/logs/session/{session}"))));
     }
@@ -161,9 +163,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
         "server.logSummary" => {
             let v: LogSummary = get(backend, &ask.viewer, Read::LogSummary).await?;
             let mut rows = vec![
-                fact("version", "Server version", &v.version),
+                fact("version", "Server version", &isolate(&v.version)),
                 fact("uptime", "Running for", &span(v.uptime_sec)),
-                fact("folder", "Log folder", &v.log.dir),
+                fact("folder", "Log folder", &isolate(&v.log.dir)),
             ];
             if v.log.dropped > 0 {
                 rows.push(fact("dropped", "Lines lost when it got busy", &v.log.dropped.to_string()));
@@ -195,8 +197,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                 .map(|c| {
                     let mut it = item(
                         &c.id,
-                        &c.summary,
-                        &format!("{} · server {} · {}", when(&c.time), c.version, bytes(c.size)),
+                        &isolate(&c.summary),
+                        &format!("{} · server {} · {}", when(&c.time), isolate(&c.version), bytes(c.size)),
                     );
                     it.trailing = if c.seen { String::new() } else { "New".into() };
                     let mut actions = Vec::new();
@@ -273,7 +275,11 @@ fn bundle_rows(v: &BundlePreview, days: i32) -> Vec<Item> {
         "Names, addresses and folders stay in it, but never passwords or tokens. Only for someone you trust."
     };
     let url = format!("{}/logs/bundle?days={days}&sanitize={}", witty_client_api::BASE_PATH, v.sanitized);
-    let title = format!("{} files, {} before packing", v.parts.len(), bytes(v.total));
+    let title = format!(
+        "{} · {} before packing",
+        counted("{count} file", "{count} files", v.parts.len() as u64),
+        bytes(v.total)
+    );
     let mut rows = vec![with_actions(
         item("make", &title, about),
         vec![("download", "Download", download(&url, "wittymediaserver-logs.zip"))],
@@ -285,9 +291,14 @@ fn bundle_rows(v: &BundlePreview, days: i32) -> Vec<Item> {
         let kinds: Vec<String> = v.replaced.iter().map(|r| format!("{} {}", r.count, r.kind)).collect();
         rows.push(fact("replaced", "Hidden in the newest lines", &kinds.join(", ")));
     }
-    rows.extend(v.changed.iter().enumerate().map(|(n, c)| item(&format!("changed-{n}"), &c.after, &c.before)));
+    rows.extend(
+        v.changed
+            .iter()
+            .enumerate()
+            .map(|(n, c)| item(&format!("changed-{n}"), &isolate(&c.after), &isolate(&c.before))),
+    );
     rows.extend(v.parts.iter().enumerate().map(|(n, p)| {
-        let mut it = item(&format!("part-{n}"), &p.name, &p.description);
+        let mut it = item(&format!("part-{n}"), &isolate(&p.name), &p.description);
         it.trailing = bytes(p.size);
         it
     }));

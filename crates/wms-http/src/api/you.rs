@@ -16,6 +16,7 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer, Node};
 use wms_api::Problem;
 use wms_api::server::{AccountsApi, NotificationsApi, P2pApi, SettingsApi};
+use wms_words::{counted, isolate};
 
 use super::admin::{Form, answer_or_problem, body, done, id_of, noted, put, said};
 use crate::{App, Caller};
@@ -204,7 +205,7 @@ impl App {
                         node(
                             "tf-key",
                             "Text",
-                            json!({"text": format!("Or type the key: {}", key.join(" ")), "role": "body", "format": "plain"}),
+                            json!({"text": format!("Or type the key: {}", isolate(&key.join(" "))), "role": "body", "format": "plain"}),
                             vec![],
                         )?,
                     ],
@@ -216,7 +217,7 @@ impl App {
             "you.twoFactor.on" => {
                 let code: TwoFactorCode = body(json!({"code": form.text("code").unwrap_or_default()}))?;
                 let codes = self.turn_on_two_factor(c, code).await?.into_value().codes;
-                let lines: Vec<String> = codes.iter().map(|c| format!("- {c}")).collect();
+                let lines: Vec<String> = codes.iter().map(|c| isolate(&format!("- {c}"))).collect();
                 let words = format!(
                     "**Save these recovery codes now.** Each works once, in place of a code, if you lose your phone. They won't be shown again.\n\n{}",
                     lines.join("\n")
@@ -240,12 +241,12 @@ impl App {
                 }))?;
                 let made = self.create_p2p_invite(c, invite).await?.into_value();
                 let minutes = made.expires_in_sec / 60;
-                let label = format!("Signs in as {}. Works once, for {minutes} minutes.", made.user.name);
+                let label = format!("Signs in as {}. Works once, for {minutes} minutes.", isolate(&made.user.name));
                 // The invitation is a way in: it is shown once, and never kept in a page.
                 let shown = node("invite-out", "QR", json!({"value": made.link, "label": label, "size": "l"}), vec![])?;
                 let words = format!(
                     "Scan the code with the other device, or open the link that was copied. The server's id ends in {}.",
-                    made.id_ending
+                    isolate(&made.id_ending)
                 );
                 Ok(Answer::go(copy(made.link)).with_replace([shown]).with_message(words, "success"))
             }
@@ -256,11 +257,14 @@ impl App {
             "you.pair.check" => {
                 let code: PairingCode = body(json!({"code": form.text("code").unwrap_or_default()}))?;
                 let asking = self.find_pairing(c, code).await?.into_value();
-                let platform =
-                    if asking.platform.is_empty() { String::new() } else { format!(" ({})", asking.platform) };
+                let mut device = asking.device;
+                if !asking.platform.is_empty() {
+                    device = format!("{device} ({})", asking.platform);
+                }
                 Ok(said(&format!(
-                    "{}{platform} at {} wants to sign in to this server. Only continue if you are looking at that code on your own TV right now.",
-                    asking.device, asking.address
+                    "{} at {} wants to sign in to this server. Only continue if you are looking at that code on your own TV right now.",
+                    isolate(&device),
+                    isolate(&asking.address)
                 )))
             }
             "you.pair.answer" => {
@@ -273,7 +277,10 @@ impl App {
                 self.answer_pairing(c, asking.id, answer).await?;
                 Ok(if approve {
                     noted(
-                        format!("{} is now signed in. It will continue by itself in a moment.", asking.device),
+                        format!(
+                            "{} is now signed in. It will continue by itself in a moment.",
+                            isolate(&asking.device)
+                        ),
                         "success",
                     )
                 } else {
@@ -359,7 +366,7 @@ impl App {
                     self.set_limits(c, made.id.clone(), limits).await?;
                 }
                 Ok(Answer::go(Action::navigate(format!("/page/profiles%2F{}", made.id)))
-                    .with_message(format!("Profile \"{}\" added.", made.name), "success"))
+                    .with_message(format!("Profile \"{}\" added.", isolate(&made.name)), "success"))
             }
             "profiles.house" => {
                 if !viewer.is_admin() {
@@ -391,7 +398,7 @@ impl App {
 
     /// What someone does for one profile they look after.
     async fn profile_command(&self, c: Caller, op: &str, form: &Form<'_>, a: &Account) -> Result<Answer, Problem> {
-        let name = a.display_name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| a.name.clone());
+        let name = isolate(a.display_name.as_deref().filter(|n| !n.is_empty()).unwrap_or(&a.name));
         let id = a.id.clone();
         match op {
             "profiles.names" => {
@@ -416,7 +423,11 @@ impl App {
                 let extra: ExtraTime = body(json!({"minutes": form.int("minutes").unwrap_or(0)}))?;
                 let minutes = extra.minutes;
                 self.give_extra_time(c, id, extra).await?;
-                Ok(done(&format!("{name} has {minutes} more minutes today.")))
+                Ok(done(&counted(
+                    &format!("{name} has {{count}} more minute today."),
+                    &format!("{name} has {{count}} more minutes today."),
+                    minutes.unsigned_abs().into(),
+                )))
             }
             "profiles.remove" => {
                 self.delete_account(c, id).await?;

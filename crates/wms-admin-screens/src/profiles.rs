@@ -14,6 +14,7 @@ use witty_client_api::types::{Account, AccountList, LibraryList, Limits, ScreenT
 use witty_screens::{ControlCondition, Item, Page, Section};
 use wms_core::ratings::{RATING_COUNTRIES, SYSTEMS};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     Fault, Listing,
@@ -79,9 +80,8 @@ const ALLOWANCES: [i32; 9] = [0, 30, 45, 60, 90, 120, 180, 240, 360];
 fn allowance(m: i32) -> String {
     match m {
         0 => "No limit".into(),
-        m if m < 60 => format!("{m} minutes"),
-        60 => "1 hour".into(),
-        m if m % 60 == 0 => format!("{} hours", m / 60),
+        m if m < 60 => counted("{count} minute", "{count} minutes", m.unsigned_abs().into()),
+        m if m % 60 == 0 => counted("{count} hour", "{count} hours", (m / 60).unsigned_abs().into()),
         m => format!("{} h {} min", m / 60, m % 60),
     }
 }
@@ -112,7 +112,7 @@ fn age_label(age: i32, named: &str, kind: &str, country: &str) -> String {
     };
     match examples(kind, age, country) {
         e if e.is_empty() => named,
-        e => format!("{named} ({e})"),
+        e => format!("{named} · {}", isolate(&e)),
     }
 }
 
@@ -201,8 +201,10 @@ fn one(ask: &Ask, a: &Account) -> Page {
     let role = word(&a.role);
     let limited = role != "admin";
     let list_of = |sid: &str, kind: &str| list(sid, "", kind, json!({"account": id}), "");
-    let mut s =
-        vec![heading("who", shown_name(a)), text("who-sub", "caption", &format!("@{} · {}", a.name, role_name(&role)))];
+    let mut s = vec![
+        heading("who", &shown_name(a)),
+        text("who-sub", "caption", &format!("{} · {}", isolate(&format!("@{}", a.name)), role_name(&role))),
+    ];
     let mut parts: Vec<(&str, &str, Vec<Section>)> = Vec::new();
     parts.push((
         "name",
@@ -281,7 +283,7 @@ fn one(ask: &Ask, a: &Account) -> Page {
                     [15, 30, 60]
                         .iter()
                         .map(|m| {
-                            let label = if *m == 60 { "1 hour".to_owned() } else { format!("{m} minutes") };
+                            let label = allowance(*m);
                             button(
                                 &format!("extra-{m}"),
                                 &label,
@@ -336,7 +338,7 @@ fn summary(l: &Limits) -> String {
         None => out.push("Any age".into()),
     }
     if let Some(ids) = &l.library_ids {
-        out.push(if ids.len() == 1 { "1 library".into() } else { format!("{} libraries", ids.len()) });
+        out.push(counted("{count} library", "{count} libraries", ids.len() as u64));
     }
     if l.kinds.is_some() {
         out.push("ages by kind".into());
@@ -348,10 +350,8 @@ fn summary(l: &Limits) -> String {
         out.push("screen time".into());
     }
     let off = l.off.as_ref().map_or(0, |o| o.iter().filter(|f| word(*f) != "editProfile").count());
-    match off {
-        0 => {}
-        1 => out.push("1 thing turned off".into()),
-        n => out.push(format!("{n} things turned off")),
+    if off > 0 {
+        out.push(counted("{count} thing turned off", "{count} things turned off", off as u64));
     }
     out.join(" · ")
 }
@@ -372,6 +372,11 @@ fn kind_choices(kind: &str, current: Option<i32>, country: &str) -> Vec<(String,
     out.extend(ages.into_iter().map(|a| (a.to_string(), age_label(a, "", kind, country))));
     out.push(("none".into(), "No age limit".into()));
     out
+}
+
+/// How many titles, shows and collections were picked one by one.
+fn picked(n: usize) -> String {
+    counted("{count} title or collection", "{count} titles and collections", n as u64)
 }
 
 /// Pairs as the select control takes them.
@@ -403,7 +408,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 let role = word(&a.role);
                 let mut about = Vec::new();
                 if a.display_name.as_deref().is_some_and(|d| !d.is_empty() && d != a.name) {
-                    about.push(format!("Signs in as {}", a.name));
+                    about.push(format!("Signs in as {}", isolate(&a.name)));
                 }
                 if role == "admin" {
                     about.push("No limits".into());
@@ -413,7 +418,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 if !a.has_password {
                     about.push("no password".into());
                 }
-                let mut it = item(&a.id, shown_name(a), &about.join(" · "));
+                let mut it = item(&a.id, &shown_name(a), &about.join(" · "));
                 it.trailing = role_name(&role).into();
                 it.icon = if role == "kids" { "kids" } else { "user" }.into();
                 it.action = Some(witty_screens::Action::navigate(to_page(&format!("profiles/{}", a.id))));
@@ -503,7 +508,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
     let young = role == "kids" || role == "guest";
     Ok(match kind {
         "server.profileName" => {
-            let mut display = field("displayName", a.display_name.as_deref().unwrap_or(""), "text", &a.name);
+            let mut display = field("displayName", a.display_name.as_deref().unwrap_or(""), "text", &isolate(&a.name));
             display.max_length = 60;
             let mut name = field("name", &a.name, "text", "");
             (name.max_length, name.required) = (40, true);
@@ -564,7 +569,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 for lib in &libraries.libraries {
                     let on = l.library_ids.as_ref().is_none_or(|ids| ids.contains(&lib.id));
                     rows.push(with_control(
-                        item(&format!("library-{}", lib.id), &lib.name, "Turn a library off to hide it from them"),
+                        item(
+                            &format!("library-{}", lib.id),
+                            &isolate(&lib.name),
+                            "Turn a library off to hide it from them",
+                        ),
                         switch(&format!("library-{}", lib.id), on),
                     ));
                 }
@@ -595,8 +604,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                         + t.collection_ids.as_ref().map_or(0, Vec::len)
                 })
             };
-            rows.push(fact("allowed", "Always allowed", &format!("{} title(s) and collection(s)", count(&l.allowed))));
-            rows.push(fact("blocked", "Never allowed", &format!("{} title(s) and collection(s)", count(&l.blocked))));
+            rows.push(fact("allowed", "Always allowed", &picked(count(&l.allowed))));
+            rows.push(fact("blocked", "Never allowed", &picked(count(&l.blocked))));
             rows.into()
         }
         "server.profileDo" if role != "admin" => {

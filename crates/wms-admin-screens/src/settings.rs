@@ -3,11 +3,14 @@
 
 //! The server's settings: an index of every admin screen, and the forms for the settings themselves.
 
+use std::iter;
+
 use serde_json::json;
 use witty_client_api::types::Settings;
 use witty_screens::{Item, Page, Props, PropsExt};
 use wms_core::ratings::RATING_COUNTRIES;
 use wms_screens::Ask;
+use wms_words::{LANGUAGES, isolate};
 
 use crate::{
     Fault, Listing,
@@ -21,7 +24,7 @@ pub(crate) const SECTIONS: [(&str, &str, &str); 3] = [
     (
         "general",
         "Name and region",
-        "The server's name and how it looks, the country whose age ratings are used, update checks, and whether apps at home can find it",
+        "The server's name and how it looks, its language, the country whose age ratings are used, update checks, and whether apps at home can find it",
     ),
     (
         "people",
@@ -114,6 +117,10 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
     let s: Settings = get(backend, &ask.viewer, Read::Settings).await?;
     let rows: Vec<Item> = match source.text("section") {
         "general" => {
+            // Each language calls itself what its speakers do, whatever language this page is in.
+            let names: Vec<(&str, String)> = LANGUAGES.iter().map(|(code, name)| (*code, isolate(name))).collect();
+            let languages: Vec<(&str, &str)> =
+                iter::once(("", "Each device's own")).chain(names.iter().map(|(c, n)| (*c, n.as_str()))).collect();
             let countries: Vec<(&str, &str)> = RATING_COUNTRIES.iter().map(|c| (c.code, c.name)).collect();
             vec![
                 with_control(
@@ -144,6 +151,10 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 with_control(
                     item("markText", "Badge text", "One or two characters, when the badge shows your own"),
                     field("markText", s.name_mark.text.as_deref().unwrap_or(""), "text", ""),
+                ),
+                with_control(
+                    item("uiLanguage", "Language", "What the server and its apps speak, for everyone who uses them"),
+                    select("uiLanguage", &s.ui_language, &languages),
                 ),
                 with_control(
                     item("ratingCountry", "Age ratings from", "Whose age certificates titles use"),

@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::DataLocation;
 use witty_screens::{Item, Page};
 use wms_screens::Ask;
+use wms_words::isolate;
 
 use crate::{
     Fault, Listing,
@@ -30,7 +31,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         }
     };
     let mut s = vec![list("now", "", "server.dataNow", json!({}), "")];
-    if let Some(by) = &d.synced_by {
+    if let Some(by) = d.synced_by.as_deref().map(isolate) {
         let words = format!(
             "{by} looks after this folder. It copies the database while the server writes to it, which can damage it: \
              keep the data somewhere else, or tell {by} to leave the folder alone."
@@ -38,11 +39,13 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(notice("synced", "warning", "This folder is synced", &words));
     }
     if let Some(last) = d.last.as_ref().filter(|l| !l.ok) {
-        let words = format!("{} Everything is still where it was.", last.error.as_deref().unwrap_or_default());
-        s.push(notice("failed", "danger", "The last move didn't work", words.trim()));
+        let still = "Everything is still where it was.";
+        let words = last.error.as_ref().map_or_else(|| still.to_owned(), |e| format!("{e} · {still}"));
+        s.push(notice("failed", "danger", "The last move didn't work", &words));
     }
     if let Some(to) = &d.waiting {
-        s.push(notice("waiting", "info", "A move is waiting", &format!("The data moves to {to} at the next start.")));
+        let words = format!("The data moves to {} at the next start.", isolate(to));
+        s.push(notice("waiting", "info", "A move is waiting", &words));
         s.push(button("cancel", "Take it back", "admin.data.cancel", json!({}), "", "secondary"));
     }
     if let Some(why) = d.why.as_ref().filter(|_| !d.movable) {
@@ -62,8 +65,10 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     }
     if let Some(old) = &d.old {
         s.push(heading("old-heading", "The old copy"));
-        let words =
-            format!("The last move kept a copy in {old}. Nothing reads it any more. Delete it once you're happy.");
+        let words = format!(
+            "The last move kept a copy in {}. Nothing reads it any more. Delete it once you're happy.",
+            isolate(old)
+        );
         s.push(text("old-about", "body", &words));
         let confirm = confirm_form(ask, "Deleting the old copy can't be undone, so type your password first.");
         if confirm.is_empty() {
@@ -81,11 +86,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
     let rows: Vec<Item> = match kind {
         "server.dataNow" => {
             let mut rows = vec![
-                item("path", "Where it is", &d.path),
+                item("path", "Where it is", &isolate(&d.path)),
                 fact("size", "Size", &format!("{} in {} files", bytes(d.bytes), d.files)),
             ];
             if !d.apart.is_empty() {
-                rows.push(item("apart", "Kept apart, and not moved", &d.apart.join(", ")));
+                rows.push(item("apart", "Kept apart, and not moved", &isolate(&d.apart.join(", "))));
             }
             rows
         }
@@ -95,16 +100,16 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             .map(|o| {
                 let choice = word(&o.choice);
                 let title = if choice == "documents" { "Your Documents folder" } else { "Beside the program" };
-                let mut about = vec![o.why.clone().unwrap_or_else(|| o.path.clone())];
+                let mut about = vec![o.why.clone().unwrap_or_else(|| isolate(&o.path))];
                 if let Some(by) = o.synced_by.as_ref().filter(|_| o.available) {
-                    about.push(format!("{by} syncs it, which can damage the database"));
+                    about.push(format!("{} syncs it, which can damage the database", isolate(by)));
                 }
                 let mut it = item(&choice, title, &about.join(" · "));
                 if o.current {
                     it.trailing = "The data is here".into();
                 } else if o.available {
                     it.trailing = o.free_bytes.map(|n| format!("{} free", bytes(n))).unwrap_or_default();
-                    let sure = format!("Move the data to {}? The server restarts to do it.", o.path);
+                    let sure = format!("Move the data to {}? The server restarts to do it.", isolate(&o.path));
                     let run = command("admin.data.move", json!({"choice": choice}), &sure);
                     it = with_actions(it, vec![("move", "Move the data here", run)]);
                 }

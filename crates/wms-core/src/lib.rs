@@ -156,6 +156,8 @@ struct Inner {
     identity: wms_instance::identity::Identity,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    /// The language the server is set to speak, or empty; kept by the settings.
+    ui_language: std::sync::RwLock<&'static str>,
     listeners: happened::Listeners,
 }
 
@@ -170,7 +172,7 @@ impl Core {
                 Ok::<_, Error>(identity)
             })
             .await?;
-        let update_check = db.read(settings::Settings::read).await?.update_check;
+        let kept = db.read(settings::Settings::read).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -185,7 +187,8 @@ impl Core {
                 activity: sessions::Activity::default(),
                 stream_key: stream::new_key()?,
                 identity,
-                update_check: AtomicBool::new(update_check),
+                update_check: AtomicBool::new(kept.update_check),
+                ui_language: std::sync::RwLock::new(kept.ui_language),
                 listeners: happened::Listeners::default(),
             }),
         })

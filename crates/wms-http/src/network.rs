@@ -71,7 +71,7 @@ impl Network {
     pub(crate) fn choose(&self, port: u16) -> Result<(), Problem> {
         let refuse = |title: &str, detail: &str| {
             Problem::new(StatusCode::BAD_REQUEST, "port_refused", title)
-                .detail(format!("{title}. {detail}"))
+                .detail(format!("{title} · {detail}"))
                 .field("/port")
         };
         if self.inner.set_by == SetBy::Command {

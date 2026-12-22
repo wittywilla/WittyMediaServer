@@ -12,11 +12,13 @@ use witty_client_api::types::{
 };
 use witty_screens::{Control, ControlCondition, Item, Page, Section};
 use wms_screens::Ask;
+use wms_words::{counted, isolate};
 
 use crate::{
     Fault, Listing,
     backend::{Backend, Read, get},
     fault_page,
+    notifications::note_line,
     parts::*,
     people::{confirm_rows, new_password_rows, picture_rows, role_name, shown_name},
 };
@@ -77,8 +79,8 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     };
     let adult = ask.viewer.account.role.is_adult();
     let mut s = vec![
-        heading("who", shown_name(&me)),
-        text("who-sub", "caption", &format!("@{} · {}", me.name, role_name(&word(&me.role)))),
+        heading("who", &shown_name(&me)),
+        text("who-sub", "caption", &format!("{} · {}", isolate(&format!("@{}", me.name)), role_name(&word(&me.role)))),
     ];
     if !adult {
         s.push(notice(
@@ -159,7 +161,11 @@ async fn two_step(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
             "tf-on",
             "success",
             "On for your account",
-            &format!("{} recovery code(s) left.", t.recovery_left),
+            &counted(
+                "{count} recovery code left.",
+                "{count} recovery codes left.",
+                t.recovery_left.unsigned_abs().into(),
+            ),
         ));
         let asking = confirm(ask, "tf-confirm", "Turning it off asks for your password again.");
         if asking.is_empty() {
@@ -444,7 +450,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             let me: Account = get(backend, v, Read::Me).await?;
             let mut rows = Vec::new();
             if adult {
-                let mut display = field("displayName", me.display_name.as_deref().unwrap_or(""), "text", &me.name);
+                let mut display =
+                    field("displayName", me.display_name.as_deref().unwrap_or(""), "text", &isolate(&me.name));
                 display.max_length = 60;
                 rows.push(with_control(
                     item(
@@ -462,16 +469,17 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                 ));
             } else if v.limits.can(wms_core::Feature::EditProfile) {
                 // Kids and guests may choose what they're called when their limits allow; the username stays.
-                let mut display = field("displayName", me.display_name.as_deref().unwrap_or(""), "text", &me.name);
+                let mut display =
+                    field("displayName", me.display_name.as_deref().unwrap_or(""), "text", &isolate(&me.name));
                 display.max_length = 60;
                 rows.push(with_control(
                     item("displayName", "Profile name", "What you're called around the app."),
                     display,
                 ));
-                rows.push(fact("name", "Username", &me.name));
+                rows.push(fact("name", "Username", &isolate(&me.name)));
             } else {
-                rows.push(fact("displayName", "Profile name", shown_name(&me)));
-                rows.push(fact("name", "Username", &me.name));
+                rows.push(fact("displayName", "Profile name", &shown_name(&me)));
+                rows.push(fact("name", "Username", &isolate(&me.name)));
             }
             rows.extend(picture_rows(&me, "Your initial"));
             rows.into()
@@ -506,16 +514,16 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                 .iter()
                 .filter(|s| s.account_id == mine)
                 .map(|s| {
-                    let device = if s.device.is_empty() { "Unknown device" } else { s.device.as_str() };
+                    let device = if s.device.is_empty() { "Unknown device".to_owned() } else { isolate(&s.device) };
                     let mut about = vec![place(&s.place).to_owned()];
                     if !s.address.is_empty() {
-                        about.push(s.address.clone());
+                        about.push(isolate(&s.address));
                     }
                     about.push(format!("last used {}", when(&s.last_seen_at)));
                     if s.plain_away {
                         about.push("sent unencrypted, so it ends within a day".into());
                     }
-                    let mut it = item(&format!("s{}", s.id), device, &about.join(" · "));
+                    let mut it = item(&format!("s{}", s.id), &device, &about.join(" · "));
                     it.icon = "devices".into();
                     it.trailing = if s.current {
                         "This device".into()
@@ -545,12 +553,12 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             list.devices
                 .iter()
                 .map(|d| {
-                    let name = if d.name.is_empty() { "A device" } else { d.name.as_str() };
-                    let who = d.account.as_deref().unwrap_or("you");
+                    let name = if d.name.is_empty() { "A device".to_owned() } else { isolate(&d.name) };
+                    let who = d.account.as_deref().map_or_else(|| "you".into(), isolate);
                     let mut it = item(
                         &d.id,
-                        name,
-                        &format!("{} · signs in as {who} · added {}", d.platform, when(&d.created_at)),
+                        &name,
+                        &format!("{} · signs in as {who} · added {}", isolate(&d.platform), when(&d.created_at)),
                     );
                     it.icon = "devices".into();
                     with_actions(
@@ -617,11 +625,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             l.notifications
                 .iter()
                 .map(|n| {
-                    let mut it = item(
-                        &n.id,
-                        &n.title,
-                        &format!("{} · {}", n.body.as_deref().unwrap_or(""), when(&n.created_at)),
-                    );
+                    let mut it = item(&n.id, &n.title, &note_line(n));
                     it.trailing = if n.read { String::new() } else { "New".into() };
                     it.icon = match word(&n.kind).as_str() {
                         "episodes" | "recordings" => "tv",
@@ -749,7 +753,7 @@ async fn looked_after_choices(backend: &dyn Backend, ask: &Ask) -> Result<Vec<(S
             .accounts
             .iter()
             .filter(|a| matches!(word(&a.role).as_str(), "kids" | "guest"))
-            .map(|a| (a.id.clone(), format!("{} ({})", shown_name(a), role_name(&word(&a.role))))),
+            .map(|a| (a.id.clone(), format!("{} · {}", shown_name(a), role_name(&word(&a.role))))),
     );
     Ok(options)
 }

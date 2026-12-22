@@ -19,3 +19,4 @@ tokio.workspace = true
 tracing.workspace = true
 witty-screens.workspace = true
 wms-core.workspace = true
+wms-words.workspace = true

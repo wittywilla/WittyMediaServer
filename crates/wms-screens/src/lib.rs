@@ -15,6 +15,7 @@
 mod ask;
 mod offered;
 mod resolver;
+pub mod words;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use witty_screens as ws;
 use wms_core::Core;
+use wms_words::{Words, chosen, isolate};
 
 pub use ask::Ask;
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -48,6 +50,11 @@ pub const SERVER: &str = "server";
 pub trait Source: Send + Sync {
     /// The source types it answers.
     fn types(&self) -> &[&'static str];
+    /// Whether its rows are the server's own words, which are said in the language of whoever asks: a list of settings
+    /// is, a list of films isn't. Names in such words are marked with `wms_words::isolate`.
+    fn own_words(&self) -> bool {
+        false
+    }
     /// One question. The person's limits apply: whatever it answers is shown.
     fn items<'a>(&'a self, ask: &'a Ask, req: SourceRequest) -> BoxFuture<'a, Result<SourceResult, SourceError>>;
 }
@@ -110,8 +117,10 @@ pub enum Error {
 pub struct Rendered {
     /// The document.
     pub json: Vec<u8>,
-    /// Its entity tag, the same for the same document.
+    /// Its entity tag, the same for the same document in the same language.
     pub etag: String,
+    /// The language its words are in.
+    pub language: &'static str,
 }
 
 /// The pages and the menu.
@@ -206,7 +215,7 @@ impl Screens {
 
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
-        let (page, vars) = self.choose(&ask, id).await?;
+        let (mut page, mut vars) = self.choose(&ask, id).await?;
         let personal = self.arranged(&ask, id).await?;
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         let settings = self.0.core.settings().await?;
@@ -216,8 +225,11 @@ impl Screens {
         let screen = id.to_owned();
         let screen_for_url = screen.clone();
         let job = tokio::task::spawn_blocking(move || {
+            let words = Words::of(chosen(&settings.ui_language, &ask.locale));
+            words::page_texts(&mut page, &mut |s| words.put(s));
             let bridge = Bridge {
                 handle,
+                words: &words,
                 ask: &ask,
                 sources: &inner.sources,
                 titles: inner.titles.as_deref(),
@@ -227,6 +239,12 @@ impl Screens {
             // The open tab is the page's own state, which its Tabs read.
             if let Some(tab) = vars.get("tab") {
                 ctx.params.insert("tab".into(), tab.clone());
+            }
+            names_apart(&words, &mut ctx);
+            if words.right_to_left()
+                && let Some(name) = vars.get_mut("libraryName")
+            {
+                *name = isolate(name);
             }
             ctx.vars = vars;
             ctx.personal = personal;
@@ -240,13 +258,16 @@ impl Screens {
             if let Some(p) = doc.personal.as_mut() {
                 p.url = format!("/api/v2/screens/{screen_for_url}/personal");
             }
-            let etag = ws::etag(&doc);
+            if !words.is_english() {
+                words::rendered_texts(&mut doc, &page, &mut |s| words.put(s));
+            }
+            doc.meta.etag = tag_for(ws::etag(&doc), words.language());
             let json = serde_json::to_value(&doc).map_err(|e| Error::Failed(e.to_string()))?;
-            Ok::<_, Error>((json, etag))
+            Ok::<_, Error>((json, doc.meta.etag, words.language()))
         });
-        let (json, etag) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
+        let (json, etag, language) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
         self.0.offered.record(session, &screen, &json);
-        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag })
+        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag, language })
     }
 
     /// The main menu for this person on this device.
@@ -257,6 +278,7 @@ impl Screens {
         let session = ask.viewer.session;
         let job = tokio::task::spawn_blocking(move || {
             let catalogue = ws::catalogue::catalogue();
+            let words = Words::of(chosen(&settings.ui_language, &ask.locale));
             let mut ctx = ask::context(&ask, &settings, &libraries);
             let look = ask::look();
             ctx.experience = look;
@@ -279,14 +301,14 @@ impl Screens {
             if let Some(p) = menu.personal.as_mut() {
                 p.url = "/api/v2/menu/personal".into();
             }
-            menu.etag = ws::menu_etag(&menu);
-            let etag = menu.etag.clone();
+            words::menu_texts(&mut menu, &mut |s| words.put(s));
+            menu.etag = tag_for(ws::menu_etag(&menu), words.language());
             let json = serde_json::to_value(&menu).map_err(|e| Error::Failed(e.to_string()))?;
-            Ok::<_, Error>((json, etag))
+            Ok::<_, Error>((json, menu.etag, words.language()))
         });
-        let (json, etag) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
+        let (json, etag, language) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
         self.0.offered.record(session, MENU, &json);
-        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag })
+        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag, language })
     }
 
     /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person.
@@ -385,6 +407,22 @@ impl Screens {
             _ => ws::catalogue::stock_page(id),
         };
         Ok((page.ok_or(Error::NotFound)?.clone(), vars))
+    }
+}
+
+/// An entity tag for one language: a page with nothing to translate is still not the same page in another one.
+fn tag_for(etag: String, language: &str) -> String {
+    match etag.strip_suffix('"') {
+        Some(tag) if language != "en" => format!("{tag}-{language}\""),
+        _ => etag,
+    }
+}
+
+/// In a language written right to left, the names that go into its sentences keep their own direction.
+fn names_apart(words: &Words, ctx: &mut ws::RenderContext<'_>) {
+    if words.right_to_left() {
+        ctx.user_name = isolate(&ctx.user_name);
+        ctx.server_name = isolate(&ctx.server_name);
     }
 }
 

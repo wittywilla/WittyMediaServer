@@ -10137,6 +10137,9 @@ pub struct ServerInfo {
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    /// The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    pub ui_language: String,
 }
 
 impl Validate for ServerInfo {
@@ -10420,6 +10423,9 @@ pub struct Settings {
     /// Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.
     #[serde(rename = "lanDiscovery")]
     pub lan_discovery: bool,
+    /// The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    pub ui_language: String,
     /// What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.
     #[serde(rename = "ownerNotice")]
     pub owner_notice: String,
@@ -10641,6 +10647,10 @@ pub struct SettingsChange {
     #[serde(rename = "lanDiscovery")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lan_discovery: Option<bool>,
+    /// One of the languages the server speaks, or empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_language: Option<String>,
     /// Empty takes it away.
     #[serde(rename = "ownerNotice")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10691,6 +10701,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
+        }
+        if let Some(v) = &self.ui_language {
+            check::length(v, None, Some(5), &format!("{at}/uiLanguage"))?;
         }
         if let Some(v) = &self.owner_notice {
             check::length(v, None, Some(4000), &format!("{at}/ownerNotice"))?;

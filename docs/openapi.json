@@ -605,223 +605,6 @@
         ],
         "type": "object"
       },
-      "CDView": {
-        "properties": {
-          "artist": {
-            "type": "string"
-          },
-          "attribution": {
-            "type": "string"
-          },
-          "cddbId": {
-            "type": "string"
-          },
-          "discId": {
-            "type": "string"
-          },
-          "durationSec": {
-            "type": "number"
-          },
-          "format": {
-            "type": "string"
-          },
-          "formats": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "hasGraphics": {
-            "type": "boolean"
-          },
-          "hiddenTrack": {
-            "type": "boolean"
-          },
-          "id": {
-            "type": "integer"
-          },
-          "insertEffect": {
-            "type": "boolean"
-          },
-          "insertSound": {
-            "type": "boolean"
-          },
-          "libraryId": {
-            "type": "integer"
-          },
-          "lookup": {
-            "type": "string"
-          },
-          "matches": {
-            "type": "integer"
-          },
-          "positionSec": {
-            "type": "number"
-          },
-          "poster": {
-            "type": "string"
-          },
-          "problem": {
-            "type": "string"
-          },
-          "releaseId": {
-            "type": "string"
-          },
-          "samples": {
-            "type": "integer"
-          },
-          "sessions": {
-            "type": "integer"
-          },
-          "sizeBytes": {
-            "type": "integer"
-          },
-          "source": {
-            "type": "string"
-          },
-          "suggested": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "toc": {
-            "type": "string"
-          },
-          "tracks": {
-            "items": {
-              "properties": {
-                "artist": {
-                  "type": "string"
-                },
-                "audio": {
-                  "type": "boolean"
-                },
-                "end": {
-                  "type": "integer"
-                },
-                "indexes": {
-                  "items": {
-                    "properties": {
-                      "lba": {
-                        "type": "integer"
-                      },
-                      "number": {
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "lba",
-                      "number"
-                    ],
-                    "type": "object"
-                  },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
-                },
-                "isrc": {
-                  "type": "string"
-                },
-                "itemId": {
-                  "type": "integer"
-                },
-                "number": {
-                  "type": "integer"
-                },
-                "preEmphasis": {
-                  "type": "boolean"
-                },
-                "pregap": {
-                  "type": "integer"
-                },
-                "start": {
-                  "type": "integer"
-                },
-                "title": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "audio",
-                "end",
-                "indexes",
-                "itemId",
-                "number",
-                "preEmphasis",
-                "pregap",
-                "start",
-                "title"
-              ],
-              "type": "object"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "warnings": {
-            "items": {
-              "properties": {
-                "code": {
-                  "type": "string"
-                },
-                "message": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "code",
-                "message"
-              ],
-              "type": "object"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "artist",
-          "discId",
-          "durationSec",
-          "format",
-          "formats",
-          "hasGraphics",
-          "hiddenTrack",
-          "id",
-          "insertEffect",
-          "insertSound",
-          "libraryId",
-          "positionSec",
-          "poster",
-          "samples",
-          "sessions",
-          "sizeBytes",
-          "suggested",
-          "title",
-          "toc",
-          "tracks",
-          "warnings",
-          "year"
-        ],
-        "type": "object"
-      },
       "CanvasInfo": {
         "properties": {
           "available": {
@@ -1211,9 +994,6 @@
           "kind": {
             "type": "string"
           },
-          "label": {
-            "type": "string"
-          },
           "options": {
             "additionalProperties": {
               "type": "boolean"
@@ -1381,927 +1161,6 @@
           "tags",
           "url",
           "working"
-        ],
-        "type": "object"
-      },
-      "DiscAction": {
-        "properties": {
-          "button": {
-            "type": "integer"
-          },
-          "chapter": {
-            "type": "integer"
-          },
-          "key": {
-            "type": "string"
-          },
-          "menu": {
-            "type": "string"
-          },
-          "on": {
-            "type": "boolean"
-          },
-          "positionSec": {
-            "type": "number"
-          },
-          "stream": {
-            "type": "integer"
-          },
-          "ttn": {
-            "type": "integer"
-          },
-          "type": {
-            "type": "string"
-          },
-          "x": {
-            "type": "integer"
-          },
-          "y": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "button",
-          "chapter",
-          "key",
-          "menu",
-          "on",
-          "positionSec",
-          "stream",
-          "ttn",
-          "type"
-        ],
-        "type": "object"
-      },
-      "DiscButton": {
-        "properties": {
-          "auto": {
-            "type": "boolean"
-          },
-          "cmd": {
-            "type": "string"
-          },
-          "down": {
-            "type": "integer"
-          },
-          "fps": {
-            "type": "number"
-          },
-          "frames": {
-            "type": "integer"
-          },
-          "left": {
-            "type": "integer"
-          },
-          "lit": {
-            "type": "boolean"
-          },
-          "n": {
-            "type": "integer"
-          },
-          "num": {
-            "type": "integer"
-          },
-          "right": {
-            "type": "integer"
-          },
-          "soundPress": {
-            "type": "integer"
-          },
-          "soundSelect": {
-            "type": "integer"
-          },
-          "up": {
-            "type": "integer"
-          },
-          "x1": {
-            "type": "integer"
-          },
-          "x2": {
-            "type": "integer"
-          },
-          "y1": {
-            "type": "integer"
-          },
-          "y2": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "auto",
-          "cmd",
-          "down",
-          "left",
-          "lit",
-          "n",
-          "right",
-          "up",
-          "x1",
-          "x2",
-          "y1",
-          "y2"
-        ],
-        "type": "object"
-      },
-      "DiscInfo": {
-        "properties": {
-          "cd": {
-            "anyOf": [
-              {
-                "properties": {
-                  "cddbId": {
-                    "type": "string"
-                  },
-                  "disc": {
-                    "type": "integer"
-                  },
-                  "discId": {
-                    "type": "string"
-                  },
-                  "format": {
-                    "type": "string"
-                  },
-                  "lookup": {
-                    "type": "string"
-                  },
-                  "matches": {
-                    "type": "integer"
-                  },
-                  "releaseId": {
-                    "type": "string"
-                  },
-                  "source": {
-                    "type": "string"
-                  },
-                  "tracks": {
-                    "items": {
-                      "properties": {
-                        "artist": {
-                          "type": "string"
-                        },
-                        "number": {
-                          "type": "integer"
-                        },
-                        "title": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "number",
-                        "title"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "discId",
-                  "format",
-                  "tracks"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "chosen": {
-            "anyOf": [
-              {
-                "properties": {
-                  "at": {
-                    "type": "integer"
-                  },
-                  "by": {
-                    "type": "integer"
-                  },
-                  "ttn": {
-                    "type": "integer"
-                  },
-                  "was": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "at",
-                  "by",
-                  "ttn",
-                  "was"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "content": {
-            "type": "string"
-          },
-          "contentManual": {
-            "type": "boolean"
-          },
-          "format": {
-            "type": "string"
-          },
-          "hasMenus": {
-            "type": "boolean"
-          },
-          "label": {
-            "type": "string"
-          },
-          "mainTitle": {
-            "type": "integer"
-          },
-          "rank": {
-            "anyOf": [
-              {
-                "properties": {
-                  "against": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "at": {
-                    "type": "integer"
-                  },
-                  "candidates": {
-                    "items": {
-                      "properties": {
-                        "chapters": {
-                          "type": "integer"
-                        },
-                        "class": {
-                          "type": "string"
-                        },
-                        "decoy": {
-                          "type": "boolean"
-                        },
-                        "durationSec": {
-                          "type": "number"
-                        },
-                        "reasons": {
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": [
-                            "array",
-                            "null"
-                          ]
-                        },
-                        "score": {
-                          "type": "number"
-                        },
-                        "ttn": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "chapters",
-                        "class",
-                        "durationSec",
-                        "score",
-                        "ttn"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "confidence": {
-                    "type": "number"
-                  },
-                  "decoys": {
-                    "type": "integer"
-                  },
-                  "engine": {
-                    "type": "string"
-                  },
-                  "episodes": {
-                    "items": {
-                      "properties": {
-                        "chapter": {
-                          "type": "integer"
-                        },
-                        "durationSec": {
-                          "type": "number"
-                        },
-                        "index": {
-                          "type": "integer"
-                        },
-                        "item": {
-                          "type": "integer"
-                        },
-                        "part": {
-                          "type": "boolean"
-                        },
-                        "startSec": {
-                          "type": "number"
-                        },
-                        "ttn": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "durationSec",
-                        "index",
-                        "startSec",
-                        "ttn"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "feature": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "assembled": {
-                            "type": "boolean"
-                          },
-                          "durationSec": {
-                            "type": "number"
-                          },
-                          "segments": {
-                            "items": {
-                              "properties": {
-                                "durationSec": {
-                                  "type": "number"
-                                },
-                                "firstCell": {
-                                  "type": "integer"
-                                },
-                                "firstSector": {
-                                  "type": "integer"
-                                },
-                                "lastCell": {
-                                  "type": "integer"
-                                },
-                                "lastSector": {
-                                  "type": "integer"
-                                },
-                                "pgc": {
-                                  "type": "integer"
-                                },
-                                "startSec": {
-                                  "type": "number"
-                                },
-                                "title": {
-                                  "type": "integer"
-                                },
-                                "vts": {
-                                  "type": "integer"
-                                }
-                              },
-                              "required": [
-                                "durationSec",
-                                "firstCell",
-                                "firstSector",
-                                "lastCell",
-                                "lastSector",
-                                "pgc",
-                                "startSec",
-                                "title",
-                                "vts"
-                              ],
-                              "type": "object"
-                            },
-                            "type": [
-                              "array",
-                              "null"
-                            ]
-                          },
-                          "source": {
-                            "type": "string"
-                          },
-                          "titles": {
-                            "items": {
-                              "type": "integer"
-                            },
-                            "type": [
-                              "array",
-                              "null"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "assembled",
-                          "durationSec",
-                          "source",
-                          "titles"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "hidden": {
-                    "type": "integer"
-                  },
-                  "issueCount": {
-                    "type": "integer"
-                  },
-                  "issues": {
-                    "items": {
-                      "properties": {
-                        "kind": {
-                          "type": "string"
-                        },
-                        "severity": {
-                          "type": "string"
-                        },
-                        "ttn": {
-                          "type": "integer"
-                        },
-                        "what": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "severity",
-                        "ttn",
-                        "what"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "level": {
-                    "type": "string"
-                  },
-                  "main": {
-                    "type": "integer"
-                  },
-                  "paddedSectors": {
-                    "type": "integer"
-                  },
-                  "playAll": {
-                    "type": "integer"
-                  },
-                  "protected": {
-                    "type": "boolean"
-                  },
-                  "readRetries": {
-                    "type": "integer"
-                  },
-                  "reasons": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "repairCount": {
-                    "type": "integer"
-                  },
-                  "repairs": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "runnerUp": {
-                    "type": "integer"
-                  },
-                  "secondOpinion": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "agrees": {
-                            "type": "boolean"
-                          },
-                          "differences": {
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": [
-                              "array",
-                              "null"
-                            ]
-                          },
-                          "main": {
-                            "type": "integer"
-                          },
-                          "more": {
-                            "type": "integer"
-                          },
-                          "note": {
-                            "type": "string"
-                          },
-                          "source": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "agrees",
-                          "main",
-                          "source"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "versions": {
-                    "items": {
-                      "properties": {
-                        "angle": {
-                          "type": "integer"
-                        },
-                        "durationSec": {
-                          "type": "number"
-                        },
-                        "kind": {
-                          "type": "string"
-                        },
-                        "label": {
-                          "type": "string"
-                        },
-                        "main": {
-                          "type": "boolean"
-                        },
-                        "parentalLevels": {
-                          "items": {
-                            "type": "integer"
-                          },
-                          "type": [
-                            "array",
-                            "null"
-                          ]
-                        },
-                        "ttn": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "durationSec",
-                        "kind",
-                        "label",
-                        "ttn"
-                      ],
-                      "type": "object"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "warnings": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "why": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "at",
-                  "candidates",
-                  "confidence",
-                  "decoys",
-                  "engine",
-                  "hidden",
-                  "issueCount",
-                  "level",
-                  "main",
-                  "paddedSectors",
-                  "playAll",
-                  "readRetries",
-                  "reasons",
-                  "repairCount",
-                  "runnerUp",
-                  "why"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "scrambled": {
-            "type": "boolean"
-          },
-          "titles": {
-            "items": {
-              "properties": {
-                "angles": {
-                  "type": "integer"
-                },
-                "audio": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
-                },
-                "chapters": {
-                  "items": {
-                    "type": "number"
-                  },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
-                },
-                "durationSec": {
-                  "type": "number"
-                },
-                "number": {
-                  "type": "integer"
-                },
-                "standard": {
-                  "type": "string"
-                },
-                "subtitles": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
-                },
-                "wide": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "angles",
-                "audio",
-                "chapters",
-                "durationSec",
-                "number",
-                "standard",
-                "subtitles",
-                "wide"
-              ],
-              "type": "object"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "format",
-          "hasMenus",
-          "label",
-          "mainTitle",
-          "scrambled",
-          "titles"
-        ],
-        "type": "object"
-      },
-      "DiscMenu": {
-        "properties": {
-          "actionAtSec": {
-            "type": "number"
-          },
-          "aspect": {
-            "type": "string"
-          },
-          "buttons": {
-            "items": {
-              "$ref": "#/components/schemas/DiscButton"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "buttonsFromSec": {
-            "type": "number"
-          },
-          "buttonsUntilSec": {
-            "type": "number"
-          },
-          "closed": {
-            "type": "boolean"
-          },
-          "forcedAction": {
-            "type": "integer"
-          },
-          "hasHighlights": {
-            "type": "boolean"
-          },
-          "height": {
-            "type": "integer"
-          },
-          "highlightUrl": {
-            "type": "string"
-          },
-          "inEffect": {
-            "items": {
-              "properties": {
-                "sec": {
-                  "type": "number"
-                },
-                "url": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "sec",
-                "url"
-              ],
-              "type": "object"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "inTitle": {
-            "type": "boolean"
-          },
-          "overlayUrl": {
-            "type": "string"
-          },
-          "popup": {
-            "type": "boolean"
-          },
-          "selected": {
-            "type": "integer"
-          },
-          "soundUrl": {
-            "type": "string"
-          },
-          "userTimeoutSec": {
-            "type": "number"
-          },
-          "width": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "aspect",
-          "buttons",
-          "hasHighlights",
-          "height",
-          "selected",
-          "width"
-        ],
-        "type": "object"
-      },
-      "DiscTitlePlaying": {
-        "properties": {
-          "angle": {
-            "type": "integer"
-          },
-          "angles": {
-            "type": "integer"
-          },
-          "aspect": {
-            "type": "string"
-          },
-          "audio": {
-            "items": {
-              "$ref": "#/components/schemas/DiscTrack"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "audioStream": {
-            "type": "integer"
-          },
-          "chapter": {
-            "type": "integer"
-          },
-          "chapters": {
-            "items": {
-              "type": "number"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "durationSec": {
-            "type": "number"
-          },
-          "forcedStream": {
-            "type": "integer"
-          },
-          "frameH": {
-            "type": "integer"
-          },
-          "frameW": {
-            "type": "integer"
-          },
-          "locks": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "startSec": {
-            "type": "number"
-          },
-          "subtitleStream": {
-            "type": "integer"
-          },
-          "subtitles": {
-            "items": {
-              "$ref": "#/components/schemas/DiscTrack"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "subtitlesUrl": {
-            "type": "string"
-          },
-          "ttn": {
-            "type": "integer"
-          },
-          "wide": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "angle",
-          "angles",
-          "aspect",
-          "audio",
-          "audioStream",
-          "chapter",
-          "chapters",
-          "durationSec",
-          "forcedStream",
-          "frameH",
-          "frameW",
-          "startSec",
-          "subtitleStream",
-          "subtitles",
-          "subtitlesUrl",
-          "ttn",
-          "wide"
-        ],
-        "type": "object"
-      },
-      "DiscTrack": {
-        "properties": {
-          "channels": {
-            "type": "integer"
-          },
-          "codec": {
-            "type": "string"
-          },
-          "language": {
-            "type": "string"
-          },
-          "n": {
-            "type": "integer"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "language",
-          "n"
         ],
         "type": "object"
       },
@@ -2843,35 +1702,6 @@
       },
       "GuideProgramme": {
         "properties": {
-          "clip": {
-            "anyOf": [
-              {
-                "properties": {
-                  "end": {
-                    "type": "number"
-                  },
-                  "label": {
-                    "type": "string"
-                  },
-                  "start": {
-                    "type": "number"
-                  },
-                  "title": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "end",
-                  "start",
-                  "title"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "desc": {
             "type": "string"
           },
@@ -2975,16 +1805,6 @@
           "backdrop": {
             "type": "string"
           },
-          "cdDisc": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "console": {
             "type": "string"
           },
@@ -2993,16 +1813,6 @@
           },
           "contentRating": {
             "type": "string"
-          },
-          "disc": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "discNo": {
             "anyOf": [
@@ -3052,19 +1862,6 @@
           "id": {
             "type": "integer"
           },
-          "insertEffect": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "insertFx": {
-            "type": "string"
-          },
           "introEnd": {
             "anyOf": [
               {
@@ -3111,9 +1908,6 @@
             "type": "string"
           },
           "path": {
-            "type": "string"
-          },
-          "playMode": {
             "type": "string"
           },
           "poster": {
@@ -3191,9 +1985,6 @@
             "type": "integer"
           },
           "sortTitle": {
-            "type": "string"
-          },
-          "startMode": {
             "type": "string"
           },
           "studio": {
@@ -3274,14 +2065,12 @@
           "genres",
           "height",
           "id",
-          "insertFx",
           "kind",
           "libraryId",
           "missing",
           "mtime",
           "overview",
           "path",
-          "playMode",
           "poster",
           "provider",
           "providerId",
@@ -7808,48 +6597,6 @@
         ],
         "type": "object"
       },
-      "PlaybackDisc": {
-        "properties": {
-          "hasMenus": {
-            "type": "boolean"
-          },
-          "insertEffect": {
-            "type": "boolean"
-          },
-          "insertSound": {
-            "type": "boolean"
-          },
-          "mainTitle": {
-            "type": "integer"
-          },
-          "openUrl": {
-            "type": "string"
-          },
-          "resumeTitle": {
-            "type": "integer"
-          },
-          "scrambled": {
-            "type": "boolean"
-          },
-          "startMode": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "hasMenus",
-          "insertEffect",
-          "insertSound",
-          "mainTitle",
-          "openUrl",
-          "scrambled",
-          "startMode",
-          "type"
-        ],
-        "type": "object"
-      },
       "PlaybackIntro": {
         "properties": {
           "endSec": {
@@ -8139,9 +6886,6 @@
           "audioIndex": {
             "type": "integer"
           },
-          "cdUrl": {
-            "type": "string"
-          },
           "chapters": {
             "items": {
               "properties": {
@@ -8197,16 +6941,6 @@
           },
           "decision": {
             "type": "string"
-          },
-          "disc": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlaybackDisc"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "durationSec": {
             "type": "number"
@@ -8926,142 +7660,8 @@
         ],
         "type": "object"
       },
-      "Presentation": {
-        "properties": {
-          "bdj": {
-            "anyOf": [
-              {
-                "properties": {
-                  "pointer": {
-                    "type": "boolean"
-                  },
-                  "pollUrl": {
-                    "type": "string"
-                  },
-                  "video": {
-                    "items": {
-                      "type": "integer"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "pollUrl"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "kind": {
-            "type": "string"
-          },
-          "media": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PresentationMedia"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "menu": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscMenu"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "pause": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "scrambled": {
-            "type": "boolean"
-          },
-          "serial": {
-            "type": "integer"
-          },
-          "timerSec": {
-            "type": "number"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscTitlePlaying"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "kind",
-          "serial"
-        ],
-        "type": "object"
-      },
-      "PresentationMedia": {
-        "properties": {
-          "audio": {
-            "type": "boolean"
-          },
-          "durationSec": {
-            "type": "number"
-          },
-          "loop": {
-            "type": "boolean"
-          },
-          "stillSec": {
-            "type": "number"
-          },
-          "type": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "audio",
-          "durationSec",
-          "loop",
-          "stillSec",
-          "type"
-        ],
-        "type": "object"
-      },
       "Progress": {
         "properties": {
-          "discTitle": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "durationSec": {
             "type": "number"
           },
@@ -15554,62 +14154,6 @@
       },
       "TuneInfo": {
         "properties": {
-          "upNext": {
-            "anyOf": [
-              {
-                "properties": {
-                  "at": {
-                    "items": {
-                      "type": "integer"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "credits": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "end": {
-                            "type": "integer"
-                          },
-                          "start": {
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "end",
-                          "start"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "logo": {
-                    "type": "string"
-                  },
-                  "poster": {
-                    "type": "string"
-                  },
-                  "sec": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "at",
-                  "sec"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "accent": {
             "type": "string"
           },
@@ -15946,6 +14490,62 @@
                   "earliest",
                   "live",
                   "programme"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upNext": {
+            "anyOf": [
+              {
+                "properties": {
+                  "at": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "end": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "start"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logo": {
+                    "type": "string"
+                  },
+                  "poster": {
+                    "type": "string"
+                  },
+                  "sec": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "at",
+                  "sec"
                 ],
                 "type": "object"
               },
@@ -17873,37 +16473,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/bdj/status": {
-      "get": {
-        "operationId": "getBdjStatus",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "BDJ status.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/branding/logo": {
       "delete": {
         "operationId": "deleteBrandingLogo",
@@ -18253,185 +16822,6 @@
         "x-wms-auth": "public"
       }
     },
-    "/cd-covers/{release}": {
-      "get": {
-        "operationId": "getCdCover",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "release",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "A release's cover, small, for choosing between matches.",
-        "tags": [
-          "Audio CDs"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
-    "/cd/{id}": {
-      "get": {
-        "operationId": "getCd",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "A disc's tracks and layout: the map of its stream, and this person's place on it.",
-        "tags": [
-          "Audio CDs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/cd/{id}/audio": {
-      "get": {
-        "operationId": "getCdAudio",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "flac (the default), wav (with byte ranges) or aac",
-            "in": "query",
-            "name": "format",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "track numbers in the order to play them, separated by commas; left out, the whole disc as it is laid out. 0 is the hidden track.",
-            "in": "query",
-            "name": "tracks",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "how many times round, at most 64",
-            "in": "query",
-            "name": "loops",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "description": "the sample of this program to start from; a new request is how flac and aac seek",
-            "in": "query",
-            "name": "start",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "description": "0 to leave pre-emphasised tracks as they are",
-            "in": "query",
-            "name": "deemphasis",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The disc as one continuous stream.",
-        "tags": [
-          "Audio CDs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/cd/{id}/graphics": {
-      "get": {
-        "operationId": "getCdGraphics",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "the first sector",
-            "in": "query",
-            "name": "from",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "description": "how many, at most 45000",
-            "in": "query",
-            "name": "sectors",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "CD+G packets for a run of sectors.",
-        "tags": [
-          "Audio CDs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
     "/channels": {
       "get": {
         "operationId": "getChannels",
@@ -18626,37 +17016,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/channels/clip-preview": {
-      "post": {
-        "operationId": "postChannelsClipPreview",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Body: item, title. An HLS stream of the title, to try a scene before adding it."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Try a scene.",
-        "tags": [
-          "Channels and live TV"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/channels/clone/candidates": {
       "post": {
         "operationId": "postChannelsCloneCandidates",
@@ -18781,37 +17140,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/channels/discs": {
-      "get": {
-        "operationId": "getChannelsDiscs",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Every disc, whether it is encrypted, and the words for refusing those that are."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Discs for scenes.",
-        "tags": [
-          "Channels and live TV"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/channels/from-network": {
       "post": {
         "operationId": "postChannelsFromNetwork",
@@ -18903,37 +17231,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/channels/options": {
-      "get": {
-        "operationId": "getChannelsOptions",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "See the guide for this kind of library."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Channel options.",
-        "tags": [
-          "Channels and live TV"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/channels/new-defaults": {
       "get": {
         "operationId": "getChannelsNewDefaults",
@@ -18959,6 +17256,37 @@
           }
         ],
         "summary": "What a new channel starts with: its default commercials, as `{filler}`.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
+    "/channels/options": {
+      "get": {
+        "operationId": "getChannelsOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "See the guide for this kind of library."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Channel options.",
         "tags": [
           "Channels and live TV"
         ],
@@ -20727,97 +19055,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/diagnose/browse": {
-      "get": {
-        "operationId": "getDiagnoseBrowse",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "path",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Folders and disc images inside the libraries and data folders. No path gives where to start; anywhere else is refused.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
-    "/diagnose/disc": {
-      "post": {
-        "operationId": "postDiagnoseDisc",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "crawl": {
-                    "type": "boolean"
-                  },
-                  "damage": {
-                    "type": "boolean"
-                  },
-                  "path": {
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiagnoseJob"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Start checking a DVD or Blu-ray: encryption, structure, menus and damage. Read-only. 429 when too many are waiting.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/diagnose/jobs": {
       "get": {
         "operationId": "getDiagnoseJobs",
@@ -21173,663 +19410,6 @@
         "summary": "Where a TMDB title can be watched, and whether it's in the library.",
         "tags": [
           "Media extras"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}": {
-      "delete": {
-        "operationId": "deleteDvdById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Close a session.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user"
-      },
-      "get": {
-        "operationId": "getDvdById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "presentation": {
-                      "$ref": "#/components/schemas/Presentation"
-                    },
-                    "sessionId": {
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The current Presentation of a session.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/action": {
-      "post": {
-        "operationId": "postDvdAction",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DiscAction"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "presentation": {
-                      "$ref": "#/components/schemas/Presentation"
-                    },
-                    "sessionId": {
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Send viewer input or a player event; answers with the next Presentation.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/bdj": {
-      "get": {
-        "operationId": "getDvdSidBdj",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "BDJ poll.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/bdj/frame/{n}": {
-      "get": {
-        "operationId": "getDvdSidBdjFrameN",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "BDJ frame.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/menu/{serial}/effect/{n}": {
-      "get": {
-        "operationId": "getDvdSidMenuSerialEffectN",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "serial",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "DVD effect.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/menu/{serial}/highlight/{n}": {
-      "get": {
-        "operationId": "getDvdMenuHighlightById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "serial",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "f",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/png": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The content."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "streamToken": []
-          }
-        ],
-        "summary": "A button's highlight, to draw over that. `f` picks a frame of an animated one.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/dvd/{sid}/menu/{serial}/overlay.png": {
-      "get": {
-        "operationId": "getDvdMenuOverlay",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "serial",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/png": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The content."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "streamToken": []
-          }
-        ],
-        "summary": "The menu's picture layer, to draw over the video.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/dvd/{sid}/sound/{n}": {
-      "get": {
-        "operationId": "getDvdSidSoundN",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "OK."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "DVD sound.",
-        "tags": [
-          "Server"
-        ],
-        "x-wms-auth": "user"
-      }
-    },
-    "/dvd/{sid}/still/{name}": {
-      "get": {
-        "operationId": "getDvdStillById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/*": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The content."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "streamToken": []
-          }
-        ],
-        "summary": "A still picture (a menu or slide without video).",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/dvd/{sid}/sub/{name}": {
-      "get": {
-        "operationId": "getDvdSubById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/png": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The content."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "streamToken": []
-          }
-        ],
-        "summary": "One sub-picture as a PNG.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
-    "/dvd/{sid}/subs": {
-      "get": {
-        "operationId": "getDvdSubs",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sid",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "ttn",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "stream",
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "angle",
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "events": {
-                      "items": {
-                        "$ref": "#/components/schemas/SubEvent"
-                      },
-                      "type": "array"
-                    },
-                    "from": {
-                      "type": "number"
-                    },
-                    "to": {
-                      "type": "number"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Sub-picture subtitle events for a time window. Normally reached through `title.subtitlesUrl`.",
-        "tags": [
-          "Discs"
         ],
         "x-wms-auth": "user"
       }
@@ -22918,14 +20498,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "description": "movie | tv",
-            "in": "query",
-            "name": "discContent",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -23484,67 +21056,6 @@
         "x-wms-auth": "user"
       }
     },
-    "/items/{id}/disc/thumb/{ttn}/{n}": {
-      "get": {
-        "operationId": "getItemsDiscThumbById",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "ttn",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/jpeg": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The content."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "streamToken": []
-          }
-        ],
-        "summary": "A picture of a title (n = 0) or chapter; the first request makes it.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user",
-        "x-wms-stream-token": true
-      }
-    },
     "/items/{id}/download": {
       "post": {
         "operationId": "postItemsDownload",
@@ -23583,99 +21094,6 @@
           "Music, audiobooks and podcasts"
         ],
         "x-wms-auth": "admin"
-      }
-    },
-    "/items/{id}/dvd": {
-      "post": {
-        "operationId": "postItemsDvd",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "angle": {
-                    "type": "integer"
-                  },
-                  "audioLanguage": {
-                    "type": "string"
-                  },
-                  "chapter": {
-                    "type": "integer"
-                  },
-                  "menu": {
-                    "type": "string"
-                  },
-                  "menuLanguage": {
-                    "type": "string"
-                  },
-                  "menuVts": {
-                    "type": "integer"
-                  },
-                  "mode": {
-                    "type": "string"
-                  },
-                  "subtitleLanguage": {
-                    "type": "string"
-                  },
-                  "ttn": {
-                    "type": "integer"
-                  },
-                  "wide": {
-                    "type": "boolean"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "presentation": {
-                      "$ref": "#/components/schemas/Presentation"
-                    },
-                    "sessionId": {
-                      "type": "string"
-                    },
-                    "stereo3d": {
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Open a disc session (DVD or Blu-ray). Answers with the first Presentation.",
-        "tags": [
-          "Discs"
-        ],
-        "x-wms-auth": "user"
       }
     },
     "/items/{id}/epub/{file}": {
@@ -24187,9 +21605,6 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "discTitle": {
-                    "type": "integer"
-                  },
                   "durationSec": {
                     "type": "number"
                   },
@@ -37130,17 +34545,8 @@
                     "clientLogs": {
                       "type": "boolean"
                     },
-                    "dvdStart": {
-                      "type": "string"
-                    },
                     "episodeView": {
                       "type": "string"
-                    },
-                    "insertFx": {
-                      "type": "boolean"
-                    },
-                    "insertSound": {
-                      "type": "boolean"
                     },
                     "maxSpeed": {
                       "type": "number"

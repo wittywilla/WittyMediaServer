@@ -315,7 +315,7 @@ func (s *Scanner) syncListings(ctx context.Context, all bool) error {
 	}
 	var todo []listingTodo
 	rows, err := s.Store.DB.QueryContext(ctx, `SELECT 'item', i.id FROM items i LEFT JOIN listing_titles t ON t.target = 'item' AND t.target_id = i.id AND t.region = ?1
-		WHERE i.missing = 0 AND i.show_id IS NULL AND i.kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder') AND i.library_id IN (SELECT id FROM libraries WHERE type IN ('movies', 'discs'))
+		WHERE i.missing = 0 AND i.show_id IS NULL AND i.kind = 'video' AND i.library_id IN (SELECT id FROM libraries WHERE type IN ('movies', 'discs'))
 		  AND `+hideLinked+` AND (t.checked_at IS NULL OR t.checked_at < ?2)
 		UNION ALL
 		SELECT 'show', s.id FROM shows s LEFT JOIN listing_titles t ON t.target = 'show' AND t.target_id = s.id AND t.region = ?1

@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wittywilla/wittymediaserver/internal/dvd"
 	"github.com/wittywilla/wittymediaserver/internal/layout"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/pace"
@@ -468,151 +467,24 @@ func (l *limitWriter) Write(b []byte) (int, error) {
 	return l.w.Write(b)
 }
 
-// ---------------------------------------------------------------------------
-// Disc inputs: ffconcat lists of subfile byte ranges
-// ---------------------------------------------------------------------------
-
-// Segment is one playable run of bytes with a known duration.
-type Segment struct {
-	Extents  []dvd.FileExtent
-	Duration float64 // seconds, 0 = unknown
-	// Lead is how long before its first picture a segment's earliest packet
-	// lies (seconds): usually sound, stored ahead of its picture, up to a
-	// quarter of a second on a DVD, a different amount in every segment. The
-	// concat demuxer puts a segment on the timeline by that earliest packet, so
-	// without this the picture lands late by that much, and each join repeats
-	// or drops frames and sound. (The demuxer's inpoint would say the same thing
-	// directly, but it seeks to get there, and that can land a whole group of
-	// pictures in.)
-	Lead float64
-	// Outpoint is the time on the segment's own clock (seconds) to stop reading at,
-	// when its bytes run on further than it needs; 0 reads them all. FFmpeg stops at
-	// the first packet of any stream that is decoded at this time or later, so it
-	// doesn't end a segment on a chosen frame.
-	Outpoint float64
-}
-
-// SubfileURL builds a subfile protocol URL for one extent.
-func SubfileURL(e dvd.FileExtent) string {
-	return fmt.Sprintf("subfile,,start,%d,end,%d,,:%s", e.Offset, e.Offset+e.Length, filepath.ToSlash(e.File))
-}
-
 func quoteConcat(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// WriteConcat writes an ffconcat list for the segments into dir and returns
-// the list path. Multi-extent segments get a concatf side file.
-//
-// streamIDs, when given, pin the output streams to these MPEG-PS stream ids
-// (in this order). Without them the concat demuxer pairs streams by position,
-// and DVD VOBs do not list their streams in a stable order: an interleaved
-// cell may announce subtitles before audio, which then silently swaps the
-// audio track for a subtitle stream for the length of that cell.
-func WriteConcat(dir, name string, segs []Segment, streamIDs ...int) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	if err := noListInCells(segs); err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	b.WriteString("ffconcat version 1.0\n")
-	for _, id := range streamIDs {
-		fmt.Fprintf(&b, "stream\nexact_stream_id 0x%x\n", id)
-	}
-	for i, s := range segs {
-		// Lists hold one address per line: a folder name with a line break in
-		// it (possible on Linux) would add an address of its own.
-		for _, e := range s.Extents {
-			if strings.ContainsAny(e.File, "\n\r\x00") {
-				return "", fmt.Errorf("unusable file name: %q", e.File)
-			}
-		}
-		pieces := splitExtents(s.Extents)
-		var url string
-		if len(pieces) == 1 && !misleadingName(pieces[0].File) {
-			url = SubfileURL(pieces[0])
-		} else {
-			side := filepath.Join(dir, fmt.Sprintf("%s-seg%d.txt", name, i+1))
-			var lines []string
-			for _, e := range pieces {
-				lines = append(lines, SubfileURL(e))
-			}
-			if err := os.WriteFile(side, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
-				return "", err
-			}
-			url = "concatf:" + filepath.ToSlash(side)
-		}
-		fmt.Fprintf(&b, "file %s\n", quoteConcat(url))
-		if s.Duration > 0 {
-			// The next segment starts where this one's duration says. Moving that
-			// by the difference in lead puts its first picture where it belongs.
-			d := s.Duration + s.Lead
-			if i+1 < len(segs) {
-				d -= segs[i+1].Lead
-			}
-			fmt.Fprintf(&b, "duration %.6f\n", max(d, 0.001))
-		}
-		if s.Outpoint > 0 {
-			fmt.Fprintf(&b, "outpoint %.6f\n", s.Outpoint)
-		}
-	}
-	p := filepath.Join(dir, name+".ffconcat")
-	return p, os.WriteFile(p, []byte(b.String()), 0o644)
-}
-
-// misleadingName: FFmpeg picks how to read an input partly from the name of the file.
-// To it an .img is a GEM picture, so a disc image of that name goes through a list of
-// addresses, whose own name says nothing.
-func misleadingName(p string) bool { return strings.EqualFold(filepath.Ext(p), ".img") }
-
-// maxSubfile is the most one subfile address reads. Past 2 GiB in one FFmpeg
-// misjudges a program stream's end, and then loses about a second of its start.
-const maxSubfile = 1 << 30
-
-// splitExtents cuts extents into pieces that FFmpeg reads reliably.
-func splitExtents(ext []dvd.FileExtent) []dvd.FileExtent {
-	var out []dvd.FileExtent
-	for _, e := range ext {
-		for e.Length > maxSubfile {
-			out = append(out, dvd.FileExtent{File: e.File, Offset: e.Offset, Length: maxSubfile})
-			e.Offset += maxSubfile
-			e.Length -= maxSubfile
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-// noListInCells: the concat format has to stay on the list of formats FFmpeg may use here, so a
-// part of a disc whose bytes are themselves a list has to be stopped another way. FFmpeg would read
-// that list's entries, including a link beside the image. Only the start of a part can be taken for one.
-func noListInCells(segs []Segment) error {
-	files := map[string]*os.File{}
-	defer func() {
-		for _, f := range files {
-			if f != nil {
-				f.Close()
-			}
-		}
-	}()
+// noListInParts: the concat format has to stay on the list of formats FFmpeg may use here, so a
+// part whose bytes are themselves a list has to be stopped another way. FFmpeg would read
+// that list's entries, including a link beside the file. Only the start of a part can be taken for one.
+func noListInParts(files []string) error {
 	head := make([]byte, 8)
-	for _, s := range segs {
-		if len(s.Extents) == 0 {
-			continue
-		}
-		e := s.Extents[0]
-		f, seen := files[e.File]
-		if !seen {
-			f, _ = os.Open(e.File)
-			files[e.File] = f
-		}
-		if f == nil {
+	for _, name := range files {
+		f, err := os.Open(name)
+		if err != nil {
 			continue // it's FFmpeg's to say a file is missing
 		}
-		if n, _ := f.ReadAt(head, e.Offset); n == len(head) && string(head) == "ffconcat" {
-			return errors.New("a part of this disc isn't video")
+		n, _ := f.ReadAt(head, 0)
+		f.Close()
+		if n == len(head) && string(head) == "ffconcat" {
+			return errors.New("a part is a list, not video")
 		}
 	}
 	return nil
@@ -621,14 +493,14 @@ func noListInCells(segs []Segment) error {
 // PartsInput opens the files of a split film as one input. Only files can be read,
 // and the list is written here from names that were checked. Each part is held to the formats
 // a file from a library may be, and the list format has to be among them for this one to open,
-// so a part whose bytes are a list is stopped by looking, as a disc's cells are.
+// so a part whose bytes are a list is stopped by looking.
 func PartsInput(dir, name string, parts []string) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
 	var b strings.Builder
 	b.WriteString("ffconcat version 1.0\n")
-	segs := make([]Segment, 0, len(parts))
+	absParts := make([]string, 0, len(parts))
 	for _, p := range parts {
 		abs, err := filepath.Abs(p)
 		if err != nil {
@@ -638,9 +510,9 @@ func PartsInput(dir, name string, parts []string) ([]string, error) {
 			return nil, fmt.Errorf("unusable file name: %q", p)
 		}
 		fmt.Fprintf(&b, "file %s\n", quoteConcat(filepath.ToSlash(abs)))
-		segs = append(segs, Segment{Extents: []dvd.FileExtent{{File: abs}}})
+		absParts = append(absParts, abs)
 	}
-	if err := noListInCells(segs); err != nil {
+	if err := noListInParts(absParts); err != nil {
 		return nil, errors.New("a part of this film isn't video")
 	}
 	list := filepath.Join(dir, name+".ffconcat")
@@ -648,17 +520,6 @@ func PartsInput(dir, name string, parts []string) ([]string, error) {
 		return nil, err
 	}
 	return []string{"-f", "concat", "-safe", "0", "-format_whitelist", "concat," + libraryFormats, "-protocol_whitelist", "file,pipe", "-i", filepath.ToSlash(list)}, nil
-}
-
-// ConcatInputArgs are the ffmpeg input flags for an ffconcat list of subfiles.
-func ConcatInputArgs(list string) []string {
-	return []string{
-		"-f", "concat", "-safe", "0",
-		"-format_whitelist", discFormats,
-		"-protocol_whitelist", "file,subfile,concat,concatf",
-		"-probesize", "50M", "-analyzeduration", "20M",
-		"-i", filepath.ToSlash(list),
-	}
 }
 
 // ---------------------------------------------------------------------------

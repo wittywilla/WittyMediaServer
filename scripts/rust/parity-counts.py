@@ -21,6 +21,8 @@ AREAS = ROOT / "docs/plans/parity"
 STATUSES = ["done", "partial", "todo", "dropped"]
 BEGIN, END = "<!-- parity-counts -->", "<!-- /parity-counts -->"
 ROW = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-\d{3,4}\s*\|")
+# A page's "Beyond Go" rows: what the Rust server offers that 0.9 never did (LIB-B001). Counted apart from parity.
+BEYOND = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-B\d{3}\s*\|")
 
 
 def cells(line):
@@ -28,13 +30,22 @@ def cells(line):
     return [c.strip().replace("\0", "|") for c in line.strip().strip("|").replace("\\|", "\0").split("|")]
 
 
-def count(page):
-    """The rows of one page by status, and by owner, read through the Status and Rust owner columns."""
+def count(page, beyond=None):
+    """The rows of one page by status, and by owner, read through the Status and Rust owner columns. With a Counter
+    for beyond, the page's Beyond Go rows are counted there by status."""
     statuses, owners, status_at, owner_at = Counter(), Counter(), None, None
+    beyond_status = None
     for line in page.read_text(encoding="utf-8").splitlines():
         if line.startswith("| ID |"):
             head = cells(line)
-            status_at, owner_at = head.index("Status"), head.index("Rust owner")
+            if "Beyond Go" in head:
+                beyond_status, status_at = head.index("Status"), None
+            else:
+                status_at, owner_at, beyond_status = head.index("Status"), head.index("Rust owner"), None
+        elif BEYOND.match(line) and beyond_status is not None:
+            if beyond is not None:
+                row = cells(line)
+                beyond[row[beyond_status].split()[0].strip("`").lower() if len(row) > beyond_status else "todo"] += 1
         elif ROW.match(line) and status_at is not None:
             row = cells(line)
             status = row[status_at].split()[0].strip("`").lower() if len(row) > status_at and row[status_at] else "todo"
@@ -46,16 +57,26 @@ def count(page):
 
 
 def table(title_of):
-    lines = ["| Area | Rows | done | partial | todo | dropped |", "|---|---:|---:|---:|---:|---:|"]
-    total = Counter()
+    lines = ["| Area | Rows | done | partial | todo | dropped | Beyond Go |", "|---|---:|---:|---:|---:|---:|---:|"]
+    total, beyond_total = Counter(), Counter()
     for page in sorted(AREAS.glob("*.md"), key=lambda p: list(title_of).index(p.name) if p.name in title_of else 999):
-        statuses, _ = count(page)
+        beyond = Counter()
+        statuses, _ = count(page, beyond)
         total.update(statuses)
+        beyond_total.update(beyond)
         title = title_of.get(page.name, page.stem)
         n = sum(statuses.values())
-        lines.append(f"| [{title}](parity/{page.name}) | {n:,} | " + " | ".join(f"{statuses[s]:,}" for s in STATUSES) + " |")
-    lines.append(f"| **All** | **{sum(total.values()):,}** | " + " | ".join(f"**{total[s]:,}**" for s in STATUSES) + " |")
+        lines.append(f"| [{title}](parity/{page.name}) | {n:,} | " + " | ".join(f"{statuses[s]:,}" for s in STATUSES)
+                     + f" | {beyond_word(beyond)} |")
+    lines.append(f"| **All** | **{sum(total.values()):,}** | " + " | ".join(f"**{total[s]:,}**" for s in STATUSES)
+                 + f" | **{beyond_word(beyond_total)}** |")
     return "\n".join(lines)
+
+
+def beyond_word(c):
+    """Beyond Go rows: how many, and how many of them are done."""
+    n = sum(c.values())
+    return f"{n} ({c['done']} done)" if n else "0"
 
 
 def main():

@@ -3,6 +3,7 @@
 """The report: which parity rows are proven end to end, which fail and which wait, and who owns each failure."""
 import json
 
+from . import resources
 from .owners import OWNERS
 
 ORDER = ["failed", "pending", "blocked", "passed"]
@@ -58,6 +59,7 @@ def write(folder, meta, steps, known):
         for b in pv["left out"]:
             L.append(f"- Left out, didn't merge: `{b['branch']}`@{b['rev'][:9]} (owner {b.get('owner')}): {b['why']}")
         L.append("")
+    L += resources.markdown(meta.get("resources"))
     L.append("| Scenario | Passed | Failed | Pending | Blocked |")
     L.append("|---|---|---|---|---|")
     for name in dict.fromkeys(s.scenario for s in steps):

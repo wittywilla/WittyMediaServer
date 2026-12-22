@@ -657,19 +657,6 @@ func TestOtherSidecarsAreCleaned(t *testing.T) {
 	if mv.Title != "Song" || mv.Artist != "Band" {
 		t.Errorf("%+v", mv)
 	}
-	dir := t.TempDir()
-	image := filepath.Join(dir, "a.cue")
-	if err := os.WriteFile(cdSidecarPath(image), []byte(`{"title":"<script>alert(1)</script>Album","artist":"<img src=x onerror=alert(1)>Band","tracks":[{"title":"<script>alert(1)</script>One","artist":"‮Band"}]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cd := readCDSidecar(image)
-	if cd == nil {
-		t.Fatal("not read")
-	}
-	hasNoMarkup(t, "cd", cd.Title, cd.Artist, cd.Tracks[0].Title, cd.Tracks[0].Artist)
-	if cd.Title != "Album" || cd.Tracks[0].Title != "One" {
-		t.Errorf("%+v", cd)
-	}
 	v, _ := readSidecar(writeTemp(t, "v.info.json", `{"title":"<script>alert(1)</script>Clip","description":"<img src=x onerror=alert(1)>Words","uploader":"<script>alert(1)</script>Who","webpage_url":"javascript:alert(1)","tags":["<script>alert(1)</script>Tag"],"comments":[{"author":"<script>alert(1)</script>A","text":"<script>alert(1)</script>B"}],"custom":{"k":"<script>alert(1)</script>V","n":{"m":"<script>alert(1)</script>W"}}}`))
 	if v == nil {
 		t.Fatal("not read")

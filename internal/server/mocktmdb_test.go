@@ -24,10 +24,8 @@ import (
 	"testing"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/bdsession"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
@@ -79,7 +77,7 @@ func TestServeWithMockTMDB(t *testing.T) {
 	scanner.SaveMeta = func() bool { return false }
 	s := &Server{
 		Cfg: &config.Config{DataDir: dir, ImagesDir: images, CacheDir: cache, MaxTranscode: 2}, DB: d, Log: log, Tools: tools, Store: store, Scanner: scanner,
-		Auth: &auth.Service{DB: d}, HLS: h, DVD: dvdsession.NewManager(h, tools, dir, "/api", log), BD: bdsession.NewManager(h, tools, dir, "/api", log),
+		Auth: &auth.Service{DB: d}, HLS: h,
 		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: os.DirFS("../../web/dist"), Version: "mock",
 	}
 	if err := d.SetSetting(t.Context(), "saveMetadata", "0"); err != nil {

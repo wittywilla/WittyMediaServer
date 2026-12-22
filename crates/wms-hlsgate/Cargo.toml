@@ -1,0 +1,37 @@
+[package]
+name = "wms-hlsgate"
+description = "The loopback gate a live stream is read through"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+data-encoding.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client"] }
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+if-addrs.workspace = true
+percent-encoding.workspace = true
+rustls.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tokio-rustls.workspace = true
+tower.workspace = true
+tracing.workspace = true
+url.workspace = true
+wms-mpegts.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "process", "fs"] }

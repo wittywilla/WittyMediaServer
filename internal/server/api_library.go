@@ -264,12 +264,10 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		Genre:     r.URL.Query().Get("genre"),
 		Kind:      r.URL.Query().Get("kind"),
 		Access:    s.access(r),
-		Brief:     true,
+
 		// noEpisodes=1: movies and discs only (the Shuffle widget)
 		NoEpisodes: qBool(r, "noEpisodes"),
 		Watchable:  qBool(r, "watchable"),
-		// discContent=movie|tv: discs holding films or TV episodes
-		DiscContent: r.URL.Query().Get("discContent"),
 		// console=<id>: games for one console; played=1: games this user has played
 		Console: r.URL.Query().Get("console"),
 		// minRating out of 10, decade=1990
@@ -306,7 +304,6 @@ func (s *Server) handleItem(w http.ResponseWriter, r *http.Request) {
 	if next := s.nextForCollection(r, it); next != nil {
 		it.NextID = next // playing a list through
 	}
-	s.fillDiscStart(r.Context(), it)
 	if it.IntroEnd == nil && it.ShowID != nil {
 		if sh, err := s.Store.ShowFacts(r.Context(), *it.ShowID); err == nil {
 			it.IntroStart, it.IntroEnd = sh.IntroStart, sh.IntroEnd
@@ -364,10 +361,6 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		Poster        *string   `json:"poster"`
 		Backdrop      *string   `json:"backdrop"`
 		Refresh       bool      `json:"refresh"`
-		PlayMode      *string   `json:"playMode"` // DVDs: menu | title | ""
-		InsertFX      *string   `json:"insertFx"` // DVDs: on | off | ""
-		// DiscContent: what a disc holds, "movie" or "tv"; "" works it out.
-		DiscContent *string `json:"discContent"`
 	}
 	if err := readJSON(r, &b); err != nil {
 		writeErr(w, 400, err.Error())
@@ -455,33 +448,6 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		it = t.Item
 		b.Refresh = false
 	}
-	if b.PlayMode != nil || b.InsertFX != nil {
-		pm, fx := it.PlayMode, it.InsertFX
-		if b.PlayMode != nil && (*b.PlayMode == "" || *b.PlayMode == "menu" || *b.PlayMode == "title") {
-			pm = *b.PlayMode
-		}
-		if b.InsertFX != nil && (*b.InsertFX == "" || *b.InsertFX == "on" || *b.InsertFX == "off") {
-			fx = *b.InsertFX
-		}
-		if err := s.Store.SetItemPrefs(r.Context(), it.ID, pm, fx); err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		it.PlayMode, it.InsertFX = pm, fx
-	}
-	if b.DiscContent != nil && it.Disc != nil {
-		switch v := *b.DiscContent; v {
-		case "movie", "tv":
-			it.Disc.Content, it.Disc.ContentManual = v, true
-		case "":
-			lib, _ := s.Store.Library(r.Context(), it.LibraryID)
-			typ := ""
-			if lib != nil {
-				typ = lib.Type
-			}
-			it.Disc.Content, it.Disc.ContentManual = library.GuessDiscContent(typ, it.Title, it.Disc.Label), false
-		}
-	}
 	metaEdit := b.Title != nil || b.Year != nil || b.Overview != nil || b.Tagline != nil || b.Genres != nil || b.Poster != nil || b.Backdrop != nil || b.Refresh || b.ContentRating != nil
 	gallery := false
 	if lib, err := s.Store.Library(r.Context(), it.LibraryID); err == nil {
@@ -496,25 +462,7 @@ func (s *Server) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.fillDiscStart(r.Context(), it)
 	writeJSON(w, 200, it)
-}
-
-// fillDiscStart works out how a disc starts: its own settings, else the
-// server's. Discs without menus can only start with the feature.
-func (s *Server) fillDiscStart(ctx context.Context, it *library.Item) {
-	if !isDiscKind(it) {
-		return
-	}
-	it.StartMode = it.PlayMode
-	if it.StartMode == "" {
-		it.StartMode = "menu"
-		if (it.Disc != nil && !it.Disc.HasMenus) || s.DB.GetSetting(ctx, "dvdStart", "menu") == "title" {
-			it.StartMode = "title"
-		}
-	}
-	fx := it.InsertFX == "on" || (it.InsertFX == "" && s.DB.GetSetting(ctx, "insertFx", "1") == "1")
-	it.InsertEffect = &fx
 }
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
@@ -591,7 +539,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			hubs = append(hubs, hub{Key: "recent-" + itoa(l.ID), Title: i18n.F("Recently added in {name}", "name", l.Name), Library: &id, Items: []*library.Item{}, Shows: shows})
 			continue
 		}
-		items, _, err := s.Store.Items(ctx, library.ItemQuery{LibraryID: l.ID, Sort: "added", Desc: true, Limit: 20, Access: acc, NoTotal: true, Brief: true})
+		items, _, err := s.Store.Items(ctx, library.ItemQuery{LibraryID: l.ID, Sort: "added", Desc: true, Limit: 20, Access: acc, NoTotal: true})
 		if err != nil || len(items) == 0 {
 			continue
 		}
@@ -638,7 +586,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	}
 	// A "featured" pick for the hero: a random highly rated / recent item.
 	var featured []*library.Item
-	all, _, _ := s.Store.Items(ctx, library.ItemQuery{Sort: "added", Desc: true, Limit: 40, NoEpisodes: true, NoGallery: true, HasArt: true, Access: acc, NoTotal: true, Brief: true})
+	all, _, _ := s.Store.Items(ctx, library.ItemQuery{Sort: "added", Desc: true, Limit: 40, NoEpisodes: true, NoGallery: true, HasArt: true, Access: acc, NoTotal: true})
 	for _, it := range all {
 		if it.Backdrop != "" {
 			featured = append(featured, it)

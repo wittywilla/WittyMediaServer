@@ -10,23 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
-	"io"
 	"io/fs"
 	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/wittywilla/wittydisc/isofs"
-	"github.com/wittywilla/wittymediaserver/internal/cd"
-	"github.com/wittywilla/wittymediaserver/internal/dvd"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/mediaextras"
@@ -112,9 +106,6 @@ type ScanProgress struct {
 
 func NewScanner(store *Store, tools *ffmpeg.Tools, cacheDir string, tmdbKey func() string, log *slog.Logger) *Scanner {
 	sc := &Scanner{Store: store, Tools: tools, CacheDir: cacheDir, ImagesDir: filepath.Join(cacheDir, "images"), TMDBKey: tmdbKey, Log: log.With("cat", "library"), slot: make(chan struct{}, 1), running: map[int64]context.CancelFunc{}, live: map[int64]*liveScan{}, Progress: map[int64]*ScanProgress{}}
-	if tools != nil && tools.FFmpeg != "" {
-		cd.ForeignAudio = sc.flacOfSheetAudio
-	}
 	return sc
 }
 
@@ -565,31 +556,6 @@ func discoverVideos(root string, skipSamples bool, step walkStep) ([]candidate, 
 			if strings.HasPrefix(name, ".") || strings.EqualFold(name, "@eaDir") || strings.EqualFold(name, "extras") {
 				return filepath.SkipDir
 			}
-			if plainFile(filepath.Join(p, "VIDEO_TS", "VIDEO_TS.IFO")) {
-				out = append(out, candidate{path: p, kind: "dvd-folder", mtime: entryMTime(d)})
-				return filepath.SkipDir
-			}
-			if plainFile(filepath.Join(p, "BDMV", "index.bdmv")) {
-				out = append(out, candidate{path: p, kind: "bluray-folder", mtime: entryMTime(d)})
-				return filepath.SkipDir
-			}
-			if discStructureName(name) {
-				// A disc's structure named in another case, or a BDAV recording: the disc is
-				// the folder around it, or this folder itself when the library starts here.
-				if kind := discStructure(p); kind != "" {
-					disc := discAround(p, root)
-					st, _ := os.Stat(disc)
-					var mtime int64
-					if st != nil {
-						mtime = st.ModTime().Unix()
-					}
-					out = append(out, candidate{path: disc, kind: kind, mtime: mtime})
-					return filepath.SkipDir
-				}
-				if !strings.EqualFold(name, "BDAV") { // a BDAV folder that isn't a recording keeps its files
-					return filepath.SkipDir
-				}
-			}
 			return nil
 		}
 		// "._" files are macOS's record of another file's extra attributes, left beside it
@@ -602,8 +568,6 @@ func discoverVideos(root string, skipSamples bool, step walkStep) ([]candidate, 
 			return nil
 		}
 		switch {
-		case isVideoDiscImage(p, name):
-			out = append(out, candidate{path: p, kind: "dvd-iso", size: st.Size(), mtime: st.ModTime().Unix()})
 		case mediatypes.IsVideo(name) && nameHolds(p, name, mediatypes.Video):
 			if skipSamples && (strings.HasPrefix(strings.ToLower(name), "sample") || st.Size() < 5<<20) {
 				return nil
@@ -619,7 +583,7 @@ func discoverVideos(root string, skipSamples bool, step walkStep) ([]candidate, 
 		}
 		return nil
 	})
-	return stackParts(dropInsideDiscs(out)), bad.with(err)
+	return stackParts(out), bad.with(err)
 }
 
 // The phases of a scan, as the activity panel names them.
@@ -766,10 +730,6 @@ func (s *Scanner) scan(ctx context.Context, libraryID int64) error {
 				}
 			}
 		}
-		if lib.Type == "discs" {
-			images := discoverDiscCDs(root)
-			c = append(dropClaimed(onlyDiscs(c), nil, images), images...)
-		}
 		all = append(all, c...)
 	}
 	all = dropTitleExtras(all) // stems and canvases go with a title; they aren't titles
@@ -835,12 +795,8 @@ func (s *Scanner) scan(ctx context.Context, libraryID int64) error {
 		ahead.feed(all, i)
 		err := guard(func() error {
 			switch {
-			case (lib.Type == "shows" || lib.Type == "anime") && IsDiscKind(c.kind):
-				return s.index(ctx, lib, c) // a series on DVD or Blu-ray: a disc, with its menus
 			case lib.Type == "shows" || lib.Type == "anime":
 				return s.indexEpisode(ctx, lib, c, tv)
-			case c.kind == CDKind:
-				return s.indexCD(ctx, lib, c)
 			case IsAudioLibrary(lib.Type):
 				return s.indexAudio(ctx, lib, c, covers)
 			case lib.Type == "books":
@@ -906,15 +862,7 @@ func (s *Scanner) scan(ctx context.Context, libraryID int64) error {
 }
 
 func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
-	// An .iso or .img that holds only audio is a CD, however it is named.
-	if c.kind == "dvd-iso" && c.size%cd.SectorBytes == 0 {
-		if d, err := cd.Open(c.path); err == nil {
-			d.Close()
-			c.kind = CDKind
-			return s.indexCD(ctx, lib, c)
-		}
-	}
-	if k := c.unchanged(); k != nil && k.hasPoster && !k.hasDisc && !k.missing {
+	if k := c.unchanged(); k != nil && k.hasPoster && !k.missing {
 		return nil
 	}
 	existing, err := s.Store.itemByPath(ctx, lib.ID, c.path)
@@ -930,7 +878,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		if existing.Poster == "" {
 			s.findPoster(ctx, existing, c)
 		}
-		s.fillDiscContent(ctx, existing, lib.Type)
 		return nil
 	}
 	it := &Item{LibraryID: lib.ID, Kind: c.kind, Path: c.path, SizeBytes: c.size, MTime: c.mtime}
@@ -943,10 +890,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 	prov := newProvenance()
 	base := strings.TrimSuffix(filepath.Base(c.path), filepath.Ext(c.path))
 	dir := filepath.Dir(c.path)
-	if c.kind == "dvd-folder" || c.kind == "bluray-folder" {
-		base = discFolderName(c.path)
-		dir = c.path
-	}
 	// An id in the name says exactly what this is, and rules say how to read a folder's naming.
 	hint, hasHint := IDTag(c.path)
 	rules, _ := ctx.Value(rulesKey{}).(*ruleSet)
@@ -959,24 +902,10 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 	prov.note(it, SourceFile)
 
 	// Technical facts.
-	switch c.kind {
-	case "video":
-		s.probeVideo(ctx, it)
-	default:
-		s.probeDisc(ctx, it)
-	}
+	s.probeVideo(ctx, it)
 
 	// Sidecars.
 	it.Poster, it.Backdrop = localArtwork(dir, base)
-	if c.kind == "dvd-folder" || c.kind == "bluray-folder" {
-		p2, b2 := localArtwork(filepath.Dir(c.path), discFolderName(c.path))
-		if it.Poster == "" {
-			it.Poster = p2
-		}
-		if it.Backdrop == "" {
-			it.Backdrop = b2
-		}
-	}
 	nfoSource := SourceNFO
 	for _, nfo := range usableNFOs(lib, filmNFOs(c.path, dir, base)) {
 		if applyNFO(it, nfo) {
@@ -999,22 +928,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		it.SortTitle = SortTitle(it.Title)
 	}
 	prov.note(it, nfoSource)
-
-	// What a disc holds: kept when someone chose it, else worked out.
-	if it.Disc != nil {
-		// The film someone chose stays chosen for as long as the disc has that title.
-		if existing != nil && existing.Disc != nil && existing.Disc.Chosen != nil && it.Disc.HasTitle(existing.Disc.Chosen.TTN) {
-			c := *existing.Disc.Chosen
-			c.Was = it.Disc.MainTitle
-			it.Disc.Chosen = &c
-			applyMain(it, c.TTN)
-		}
-		if existing != nil && existing.Disc != nil && existing.Disc.ContentManual {
-			it.Disc.Content, it.Disc.ContentManual = existing.Disc.Content, true
-		} else {
-			it.Disc.Content = GuessDiscContent(lib.Type, it.Title, it.Disc.Label)
-		}
-	}
 
 	// A person's decision about the match stands: nothing is looked up against it.
 	lookup := meta.MatchState == MatchAuto && !(hasRule && rule.Lookup == "none")
@@ -1068,12 +981,9 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 // up: its title and year, and the rule of the library's that its folder's naming fits.
 func nameFromFile(lib *Library, path, kind string, rules *ruleSet) (title string, year *int, rule RuleResult, hasRule bool) {
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	if kind == "dvd-folder" || kind == "bluray-folder" {
-		base = discFolderName(path)
-	}
 	title, year = itemName(lib.Type, stripIDTags(base))
 	// Folder name is often better than "VIDEO_TS"/"movie.mkv".
-	if parentTitle, parentYear := ParseName(stripIDTags(filepath.Base(filepath.Dir(path)))); lib.Type != CommercialsType && kind != "dvd-folder" && kind != "bluray-folder" && year == nil && parentYear != nil && (len(lib.Paths) == 0 || !strings.EqualFold(filepath.Dir(path), lib.Paths[0])) {
+	if parentTitle, parentYear := ParseName(stripIDTags(filepath.Base(filepath.Dir(path)))); lib.Type != CommercialsType && year == nil && parentYear != nil && (len(lib.Paths) == 0 || !strings.EqualFold(filepath.Dir(path), lib.Paths[0])) {
 		title, year = parentTitle, parentYear
 	}
 	rule, hasRule = rules.test(path)
@@ -1116,13 +1026,13 @@ func (s *Scanner) lookUpItem(ctx context.Context, it *Item, lib *Library, only s
 	if it.Provider != "" {
 		prov.note(it, it.Provider)
 	}
-	movieLike := lib.Type != "videos" && lib.Type != CommercialsType && (it.Disc == nil || it.Disc.Content != "tv")
+	movieLike := lib.Type != "videos" && lib.Type != CommercialsType
 	if key := s.TMDBKey(); key != "" && movieLike && (it.Overview == "" || it.Poster == "") && (only == "" || only == "auto" || only == "tmdb") {
 		t := &TMDB{Key: key, Base: s.TMDBBase}
 		if err := t.Enrich(ctx, it); err != nil {
 			s.minorFailure(ctx, "metadata lookup failed", err, "source", "tmdb", "title", it.Title)
 		}
-	} else if key == "" && movieLike && (lib.Type == "movies" || lib.Type == "discs") && (it.Overview == "" || it.Poster == "") && (s.WikidataOn == nil || s.WikidataOn()) && (only == "" || only == "auto" || only == "wikidata") {
+	} else if key == "" && movieLike && lib.Type == "movies" && (it.Overview == "" || it.Poster == "") && (s.WikidataOn == nil || s.WikidataOn()) && (only == "" || only == "auto" || only == "wikidata") {
 		// No TMDB key: basic facts and the rating from Wikidata (no key needed), and a free poster from
 		// Wikimedia Commons where the film has one.
 		if err := (&Wikidata{}).Enrich(ctx, it); err != nil {
@@ -1164,17 +1074,10 @@ func (s *Scanner) adopted(path string, lib *Library) ([]candidate, error) {
 		return nil, err
 	}
 	if st.IsDir() {
-		if kind := discInside(path); kind != "" {
-			return []candidate{{path: path, kind: kind, mtime: st.ModTime().Unix()}}, nil
-		}
 		lib.Paths = append(lib.Paths, filepath.Dir(path))
 		return discover(path, nil)
 	}
-	kind := "video"
-	if isVideoDiscImage(path, filepath.Base(path)) {
-		kind = "dvd-iso"
-	}
-	return []candidate{{path: path, kind: kind, size: st.Size(), mtime: st.ModTime().Unix()}}, nil
+	return []candidate{{path: path, kind: "video", size: st.Size(), mtime: st.ModTime().Unix()}}, nil
 }
 
 type rulesKey struct{}
@@ -1183,17 +1086,6 @@ type rulesKey struct{}
 func audioFormatOf(it *Item) string {
 	if it.audioFormat != "" {
 		return it.audioFormat
-	}
-	if it.Disc != nil {
-		for _, t := range it.Disc.Titles {
-			if t.Number == it.Disc.MainTitle && len(t.Audio) > 0 {
-				// "eng AC3 6ch"
-				if f := strings.Fields(t.Audio[0]); len(f) == 3 {
-					n, _ := strconv.Atoi(strings.TrimSuffix(f[2], "ch"))
-					return audioFormatName(f[1], n)
-				}
-			}
-		}
 	}
 	return ""
 }
@@ -1230,16 +1122,6 @@ const maxAudioFills = 200
 
 // fillAudioFormats reads the audio format of titles scanned before it was kept.
 func (s *Scanner) fillAudioFormats(ctx context.Context, libraryID int64) {
-	// A disc says what its sound is in what's stored already.
-	if discs, _, err := s.Store.Items(ctx, ItemQuery{LibraryID: libraryID, Kind: "disc", NoTotal: true}); err == nil {
-		for _, it := range discs {
-			m := s.Store.TitleMeta(ctx, TargetItem, it.ID)
-			if f := audioFormatOf(it); f != "" && m.AudioFormat == "" {
-				m.AudioFormat = f
-				_ = s.Store.saveTitleMeta(ctx, TargetItem, it.ID, m)
-			}
-		}
-	}
 	rows, err := s.Store.DB.QueryContext(ctx, `SELECT i.id, i.path FROM items i LEFT JOIN title_meta m ON m.target = 'item' AND m.target_id = i.id
 		WHERE i.library_id = ? AND i.missing = 0 AND i.show_id IS NULL AND i.kind = 'video' AND IFNULL(m.audio_format, '') = '' LIMIT ?`, libraryID, maxAudioFills)
 	if err != nil {
@@ -1292,11 +1174,8 @@ func (s *Scanner) fillAudioFormats(ctx context.Context, libraryID int64) {
 func (s *Scanner) findPoster(ctx context.Context, it *Item, c candidate) {
 	base := strings.TrimSuffix(filepath.Base(c.path), filepath.Ext(c.path))
 	dir := filepath.Dir(c.path)
-	if c.kind == "dvd-folder" || c.kind == "bluray-folder" {
-		base, dir = discFolderName(c.path), c.path
-	}
 	p, _ := localArtwork(dir, base)
-	if p == "" && (it.Disc == nil || !it.Disc.Scrambled) {
+	if p == "" {
 		var err error
 		if p, err = s.thumbnail(ctx, it); err != nil {
 			s.minorFailure(ctx, "could not make a thumbnail", err, "file", c.path)
@@ -1307,6 +1186,13 @@ func (s *Scanner) findPoster(ctx context.Context, it *Item, c candidate) {
 			s.Log.WarnContext(ctx, "could not save a poster", "file", it.Path, "err", err)
 		}
 	}
+}
+
+func orUnd(s string) string {
+	if s == "" {
+		return "und"
+	}
+	return s
 }
 
 func (s *Scanner) probeVideo(ctx context.Context, it *Item) {
@@ -1397,107 +1283,6 @@ func introChapter(title string) bool {
 	return mediaextras.ChapterKind(title) == mediaextras.KindIntro
 }
 
-func orUnd(s string) string {
-	if s == "" {
-		return "und"
-	}
-	return s
-}
-
-func (s *Scanner) probeDisc(ctx context.Context, it *Item) {
-	if kind := discKindOf(it.Path); kind == "dvd" && !dvdEngineThere() {
-		// What's on the disc can't be read without WittyDVD, and the file itself is still
-		// here. It stays a disc, and the next scan after WittyDVD arrives fills it in.
-		s.Log.InfoContext(ctx, "a DVD waits for WittyDVD", "file", it.Path)
-		it.Container = "dvd"
-		return
-	} else if kind == "bluray" && !blurayEngineThere() {
-		s.Log.InfoContext(ctx, "a Blu-ray waits for WittyBluray", "file", it.Path)
-		if strings.HasSuffix(it.Kind, "folder") {
-			it.Kind = "bluray-folder"
-		} else {
-			it.Kind = "bluray-iso"
-		}
-		it.Container = "bluray"
-		return
-	}
-	o, err := dvdsession.Open(it.Path)
-	if errors.Is(err, dvdsession.ErrScrambled) {
-		s.Log.InfoContext(ctx, "this DVD is encrypted, so it won't play", "file", it.Path)
-		it.Container = "dvd"
-		it.Disc = &DiscInfo{Format: "dvd", Scrambled: true}
-		s.rankProtectedDVD(ctx, it)
-		return
-	}
-	if err != nil {
-		if s.probeBluray(ctx, it) {
-			return
-		}
-		// Not a video disc: fall back to probing it as a plain file.
-		if d, e2 := isofs.Open(it.Path); e2 == nil {
-			d.Close()
-			it.Kind = "unsupported-disc"
-		} else {
-			it.Kind = "video"
-			s.probeVideo(ctx, it)
-		}
-		return
-	}
-	defer o.Close()
-	info := &DiscInfo{Label: o.Label, Format: o.Format}
-	if o.Label != "" && it.Title == "" {
-		it.Title, _ = ParseName(o.Label)
-	}
-	for _, lu := range o.Disc.VMG.Menus {
-		if len(lu.PGCs) > 0 {
-			info.HasMenus = true
-		}
-	}
-	for _, v := range o.Disc.VTS {
-		for _, lu := range v.Menus {
-			if len(lu.PGCs) > 0 {
-				info.HasMenus = true
-			}
-		}
-	}
-	for _, t := range o.Disc.Titles() {
-		dt := DiscTitle{Number: t.Number, DurationSec: t.Duration, Chapters: t.Chapters, Angles: t.Angles, Wide: t.Video.Wide, Standard: t.Video.Standard, Audio: []string{}, Subtitles: []string{}}
-		if dt.Chapters == nil {
-			dt.Chapters = []float64{}
-		}
-		for _, a := range t.Audio {
-			dt.Audio = append(dt.Audio, fmt.Sprintf("%s %s %dch", orUnd(a.Language), strings.ToUpper(a.Codec), a.Channels))
-		}
-		for _, sp := range t.Subp {
-			dt.Subtitles = append(dt.Subtitles, orUnd(sp.Language))
-		}
-		info.Titles = append(info.Titles, dt)
-	}
-	if m := s.rankDVD(ctx, it.Path, o.Disc, info); m != nil {
-		info.MainTitle = m.Number
-		it.RuntimeSec = m.Duration
-		it.Width, it.Height = m.Video.Size()
-		it.VideoCodec = "mpeg2video"
-		for _, a := range m.Audio {
-			it.AudioLangs = append(it.AudioLangs, orUnd(a.Language))
-		}
-		for _, sp := range m.Subp {
-			it.SubLangs = append(it.SubLangs, orUnd(sp.Language))
-		}
-		// Quick CSS check on the first sectors of the feature, where the engine says they are.
-		if len(m.Cells) > 0 {
-			c := m.Cells[0].Cell
-			if ext, err := o.RangeExtents(dvd.Space{Domain: dvd.DomainVTS, VTS: m.VTS}, c.FirstSector, min(c.LastSector, c.FirstSector+63)); err != nil {
-				info.Scrambled = errors.Is(err, dvdsession.ErrScrambled)
-			} else if len(ext) > 0 {
-				info.Scrambled = extentScrambled(ext[0])
-			}
-		}
-	}
-	it.Container = "dvd"
-	it.Disc = info
-}
-
 // thumbnail grabs a frame ~20% into the feature and stores it in the cache.
 func (s *Scanner) thumbnail(ctx context.Context, it *Item) (string, error) {
 	return s.frameAt(ctx, it, "thumb-", 600)
@@ -1513,48 +1298,8 @@ func (s *Scanner) frameAt(ctx context.Context, it *Item, prefix string, width in
 	}
 	tctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	var input []string
+	input := ffmpeg.FileInput(it.Path)
 	at := it.RuntimeSec * 0.2
-	switch it.Kind {
-	case "video":
-		input = ffmpeg.FileInput(it.Path)
-	case "bluray-iso", "bluray-folder":
-		var err error
-		if input, at, err = s.blurayThumbInput(it, h); err != nil {
-			return "", err
-		}
-	default:
-		o, err := dvdsession.Open(it.Path)
-		if err != nil {
-			return "", err
-		}
-		defer o.Close()
-		m := DiscMainTitle(o.Disc, it.Disc)
-		if m == nil || len(m.Cells) == 0 {
-			return "", fmt.Errorf("no main title")
-		}
-		// Pick the cell containing the 20% mark and seek within it.
-		target := m.Duration * 0.2
-		cell := m.Cells[0]
-		for _, c := range m.Cells {
-			if c.Start <= target {
-				cell = c
-			}
-		}
-		ext, err := o.RangeExtents(dvd.Space{Domain: dvd.DomainVTS, VTS: m.VTS}, cell.Cell.FirstSector, cell.Cell.LastSector)
-		if err != nil {
-			return "", err
-		}
-		list, err := ffmpeg.WriteConcat(filepath.Join(s.CacheDir, "lists"), "thumb-"+hex.EncodeToString(h[:8]), []ffmpeg.Segment{{Extents: ext, Duration: cell.Cell.Duration}})
-		if err != nil {
-			return "", err
-		}
-		input = ffmpeg.ConcatInputArgs(list)
-		at = target - cell.Start
-		if at > cell.Cell.Duration-2 {
-			at = cell.Cell.Duration / 2
-		}
-	}
 	if err := s.Tools.Poster(tctx, input, at, width, out); err != nil {
 		return "", err
 	}
@@ -1573,102 +1318,3 @@ func guard(f func() error) (err error) {
 	}()
 	return f()
 }
-
-// onlyDiscs keeps the DVD and Blu-ray images and folders of a Discs library.
-func onlyDiscs(c []candidate) []candidate {
-	out := c[:0]
-	for _, x := range c {
-		if strings.HasPrefix(x.kind, "dvd-") || strings.HasPrefix(x.kind, "bluray-") {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
-var tvDiscRe = regexp.MustCompile(`(?i)\b(season|series|seizoen|staffel|saison|temporada|s\d{1,2}(d\d{1,2})?|complete|box ?set|episodes?|vol(ume)?\.? ?\d+)\b`)
-
-// LooksLikeTVDisc reports whether a disc's name reads like part of a TV
-// series ("Friends Season 1 Disc 2", "THE_OFFICE_S2D1") rather than a film.
-func LooksLikeTVDisc(title string) bool {
-	return tvDiscRe.MatchString(strings.NewReplacer("_", " ", ".", " ").Replace(title))
-}
-
-// fillDiscContent works out what an unchanged disc holds when it was scanned
-// before discs said so.
-func (s *Scanner) fillDiscContent(ctx context.Context, it *Item, libType string) {
-	if it.Disc == nil || it.Disc.Content != "" {
-		return
-	}
-	it.Disc.Content = GuessDiscContent(libType, it.Title, it.Disc.Label)
-	if err := s.Store.setDisc(ctx, it.ID, it.Disc); err != nil {
-		s.Log.WarnContext(ctx, "could not save what a disc holds", "file", it.Path, "err", err)
-	}
-}
-
-// discKindOf says what kind of disc a folder or image looks like from its names alone: "dvd",
-// "bluray" or "".
-func discKindOf(path string) string {
-	st, err := os.Stat(path)
-	if err != nil {
-		return ""
-	}
-	has := func(names map[string]bool) string {
-		for n := range names {
-			switch strings.ToUpper(n) {
-			case "VIDEO_TS":
-				return "dvd"
-			case "BDMV", "BDAV":
-				return "bluray"
-			}
-		}
-		return ""
-	}
-	names := map[string]bool{}
-	if st.IsDir() {
-		names[filepath.Base(path)] = true
-		if entries, err := os.ReadDir(path); err == nil {
-			for _, e := range entries {
-				names[e.Name()] = true
-			}
-		}
-		return has(names)
-	}
-	d, err := isofs.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer d.Close()
-	for _, f := range d.Files() {
-		top, _, _ := strings.Cut(strings.TrimPrefix(f.Path, "/"), "/")
-		names[top] = true
-	}
-	return has(names)
-}
-
-// extentScrambled looks at the start of an extent for encrypted packs.
-func extentScrambled(e dvd.FileExtent) bool {
-	f, err := os.Open(e.File)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	buf := make([]byte, min(e.Length, 64*dvd.Sector))
-	n, err := f.ReadAt(buf, e.Offset)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false
-	}
-	for off := 0; off+dvd.Sector <= n; off += dvd.Sector {
-		if dvd.PackScrambled(buf[off : off+dvd.Sector]) {
-			return true
-		}
-	}
-	return false
-}
-
-// EngineThere says whether a disc engine is on this server, so a scan can tell a disc it can't
-// read yet from one that can't be read. The server sets it as it starts.
-var EngineThere = func(string) bool { return false }
-
-func dvdEngineThere() bool { return EngineThere("wittydvd") }
-
-func blurayEngineThere() bool { return EngineThere("wittybluray") }

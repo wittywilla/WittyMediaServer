@@ -6,7 +6,6 @@ package channels
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/wittywilla/wittymediaserver/internal/db"
@@ -102,52 +101,6 @@ func (s *Store) RemoveBumper(ctx context.Context, itemID int64) (uploaded bool, 
 		return false, err
 	}
 	return up != 0, nil
-}
-
-// DiscOption is a disc in the scene picker. Encrypted discs are listed too, so
-// that the picker can say why they can't be used.
-type DiscOption struct {
-	ID        int64   `json:"id"`
-	Title     string  `json:"title"`
-	Year      int     `json:"year,omitempty"`
-	Format    string  `json:"format"` // dvd | bluray
-	Scrambled bool    `json:"scrambled"`
-	MainTitle int     `json:"mainTitle"`
-	Runtime   float64 `json:"runtimeSec"`
-	UpdatedAt int64   `json:"updatedAt"`
-	Titles    int     `json:"titles"`
-}
-
-// Discs lists every disc in the libraries.
-func (s *Store) Discs(ctx context.Context) ([]DiscOption, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.title, IFNULL(i.year, 0), i.kind, i.disc_json, IFNULL(i.runtime_sec, 0), i.updated_at FROM items i
-		WHERE i.missing = 0 AND i.kind IN ('dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder') ORDER BY i.sort_title COLLATE NOCASE, i.id LIMIT 5000`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []DiscOption{}
-	for rows.Next() {
-		var d DiscOption
-		var kind string
-		var raw sql.NullString
-		if err := rows.Scan(&d.ID, &d.Title, &d.Year, &kind, &raw, &d.Runtime, &d.UpdatedAt); err != nil {
-			return nil, err
-		}
-		d.Format = "dvd"
-		if kind == "bluray-iso" || kind == "bluray-folder" {
-			d.Format = "bluray"
-		}
-		var info library.DiscInfo
-		if raw.Valid && json.Unmarshal([]byte(raw.String), &info) == nil {
-			d.Scrambled, d.MainTitle, d.Titles = info.Scrambled, info.MainTitle, len(info.Titles)
-			if t := discLength(raw.String, 0); t > 0 {
-				d.Runtime = t
-			}
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
 }
 
 // CollectionOption is a hand-made collection, for rules.

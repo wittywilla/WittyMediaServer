@@ -2004,3 +2004,28 @@ async fn every_built_in_page_opens_with_what_its_library_has() {
     assert_eq!(open("library", json!({"library": "99"})).await.0, http::StatusCode::NOT_FOUND);
     assert_eq!(open("no-such-page", json!({})).await.0, http::StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
+    let w = world().await;
+    let owner = w.server.token("owner").await;
+    let document = json!({"id": "family-night", "kind": "custom", "title": "Family night", "sections": [
+        {"id": "picked", "component": "Shelf", "props": {"title": "Picked"},
+         "source": {"type": "collection", "collection": "$item"}},
+        {"id": "laughs", "component": "Shelf", "props": {"title": "Laughs"},
+         "source": {"type": "genre", "genre": "$name"}},
+        {"id": "songs", "component": "TrackList", "props": {"title": "Songs"},
+         "source": {"type": "tracks", "library": "3", "artist": "$of"}}
+    ]});
+    let body = json!({"document": document, "publish": true}).to_string();
+    let path = "/api/v2/admin/screens/family-night";
+    let (status, _, said) = w.server.raw("PUT", path, Some(owner.expose()), Some(("application/json", &body))).await;
+    assert_eq!(status, http::StatusCode::OK, "{said}");
+
+    let params = json!({"item": w.ids.list.to_string(), "name": "Comedy", "query": {"of": "Paper Birds"}});
+    let shown = outline(&page_on(&w, "web", "family-night", params).await);
+    let row = |id: &str| shown.iter().find(|l| l.starts_with(id)).cloned().unwrap_or_default();
+    assert!(row("picked ").ends_with("Paper Lantern, Night Heron"), "{shown:#?}");
+    assert!(row("laughs ").ends_with("Moon Pie"), "{shown:#?}");
+    assert!(row("songs ").ends_with("Slow Kites, Soft Lamps"), "{shown:#?}");
+}

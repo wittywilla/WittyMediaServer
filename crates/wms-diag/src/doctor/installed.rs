@@ -33,6 +33,8 @@ pub(super) struct Module {
     pub previous: Option<String>,
     /// A newer version that waits for an administrator to agree to what it asks for.
     pub pending: Option<String>,
+    /// An administrator accepted that the version in use is made for another server.
+    pub any_server: bool,
     /// Versions the server stopped using, and why.
     pub failed: Vec<(String, String)>,
 }
@@ -78,10 +80,16 @@ fn read_from(c: &Connection) -> wms_db::rusqlite::Result<Vec<Module>> {
     let or_null =
         |name: &'static str| Ok::<_, wms_db::rusqlite::Error>(if has_column(c, name)? { name } else { "NULL" });
     let (previous, pending) = (or_null("previous")?, or_null("pending")?);
+    let any_server = if has_column(c, "accepted")? {
+        "CASE WHEN json_valid(accepted) THEN EXISTS (SELECT 1 FROM json_each(accepted) WHERE value = 'server') ELSE 0 END"
+    } else {
+        "0"
+    };
     // Removed, with its data kept: it has no files.
     let there = if has_column(c, "removed")? { "removed = 0" } else { "1" };
-    let sql =
-        format!("SELECT id, version, enabled, signed_by, {previous}, {pending} FROM modules WHERE {there} ORDER BY id");
+    let sql = format!(
+        "SELECT id, version, enabled, signed_by, {previous}, {pending}, {any_server} FROM modules WHERE {there} ORDER BY id"
+    );
     let row = |r: &wms_db::rusqlite::Row<'_>| {
         Ok(Module {
             id: r.get(0)?,
@@ -90,6 +98,7 @@ fn read_from(c: &Connection) -> wms_db::rusqlite::Result<Vec<Module>> {
             signed_by: r.get(3)?,
             previous: r.get(4)?,
             pending: r.get(5)?,
+            any_server: r.get(6)?,
             failed: vec![],
         })
     };

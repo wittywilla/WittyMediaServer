@@ -605,24 +605,40 @@ fn a_version_before_that_cant_read_the_data_isnt_gone_back_to() {
 }
 
 #[test]
+fn a_module_accepted_for_another_server_is_left_alone() {
+    let fx = fixture();
+    let folder = install(&fx, "later", "1.0.0", ">=0.10.5");
+    fx.sql("ALTER TABLE modules ADD COLUMN accepted TEXT NOT NULL DEFAULT '[]'");
+    assert_eq!(fx.run(&["module-versions"]).issues.len(), 1, "nobody accepted it");
+    fx.sql("UPDATE modules SET accepted = '[\"server\"]'");
+    assert!(fx.run(&["module-versions"]).issues.is_empty(), "an administrator accepted that");
+    // Only that was accepted: a changed file is still found.
+    fs::write(folder.join("bin/helper"), "something else").expect("file");
+    let r = fx.run(&["module-versions"]);
+    assert!(fx.issue(&r, "module-versions:later:1.0.0").what.contains("bin/helper was changed"));
+}
+
+#[test]
 fn installs_that_stopped_partway_are_tidied() {
     let fx = fixture();
     let used = install(&fx, "wittydvd", "1.2.3", ">=0.10.0-alpha");
     let own = fx.env.modules_dir().join("wittydvd");
     let (staged, unused, fresh) = (own.join(".new-123"), own.join("1.0.0"), own.join(".new-456"));
     let package = fx.env.modules_dir().join("upload.tmp");
-    for d in [&staged, &unused, &fresh] {
+    let (work, working) = (fx.env.modules_dir().join(".in-123"), fx.env.modules_dir().join(".in-456"));
+    for d in [&staged, &unused, &fresh, &work, &working] {
         fs::create_dir(d).expect("dir");
     }
+    fs::write(work.join("witty.json"), "{}").expect("file");
     fs::write(&package, "x").expect("file");
-    for old in [&staged, &unused, &package, &used] {
+    for old in [&staged, &unused, &package, &used, &work] {
         make_old(old, Duration::from_secs(7200));
     }
     let r = fx.run(&["module-updates"]);
-    assert_eq!(fx.issue(&r, "module-updates").count, 3);
+    assert_eq!(fx.issue(&r, "module-updates").count, 4);
     fx.fix_all(&r);
-    assert!(!staged.exists() && !unused.exists() && !package.exists());
-    assert!(used.exists() && fresh.exists(), "one in use, and one that may still be going on");
+    assert!(!staged.exists() && !unused.exists() && !package.exists() && !work.exists());
+    assert!(used.exists() && fresh.exists() && working.exists(), "one in use, and one that may still be going on");
 }
 
 #[test]

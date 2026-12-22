@@ -89,6 +89,9 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
             }
             let key = in_use.then_some(m.signed_by.as_str());
             let Some(wrong) = installed::wrong_with(&folder, key, &env.version) else { continue };
+            if in_use && m.any_server && matches!(wrong, Wrong::Version(_)) {
+                continue; // an administrator was told, and wanted it
+            }
             let mut severity = if in_use { Severity::Problem } else { Severity::Info };
             let (title, mut what) = match wrong {
                 Wrong::Signature(why) => (
@@ -210,6 +213,14 @@ fn check_work(env: &DoctorEnv) -> Vec<Issue> {
             if older_than(&entry.path(), WORK_AGE) {
                 found.push(entry.path());
                 names.push(format!("{name}: a package that wasn't installed"));
+            }
+            continue;
+        }
+        if name.starts_with('.') {
+            // What an install unpacks into, before it's known which module it is.
+            if older_than(&entry.path(), WORK_AGE) {
+                found.push(entry.path());
+                names.push("an install that stopped partway".into());
             }
             continue;
         }

@@ -70,8 +70,9 @@ pub(crate) struct Part {
     pub(crate) size: u64,
 }
 
+/// The folder a path names, with its last `/`, and the name in it. `/a` is not `a`: only the words sent count.
 fn split(path: &str) -> (&str, &str) {
-    path.rsplit_once('/').unwrap_or(("", path))
+    path.split_at(path.rfind('/').map_or(0, |at| at + 1))
 }
 
 fn fresh(at: &Instant) -> bool {

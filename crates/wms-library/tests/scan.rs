@@ -2422,7 +2422,7 @@ impl ScanModules for Images {
             if !done {
                 self.2.lock().unwrap().extend(files.iter().map(name));
                 for f in files {
-                    if self.0 == Taking::FailsOnOne && name(&f).starts_with("Torn") {
+                    if self.0 == Taking::FailsOnOne && (name(&f).starts_with("Torn") || name(&f).ends_with("cd2")) {
                         heard.left(&f.path, "it is torn");
                     } else {
                         self.1.lock().unwrap().push(f);
@@ -2497,7 +2497,10 @@ async fn a_module_takes_the_images_in_a_film_library_and_leaves_the_films_to_the
     assert_eq!(taken(&w).await, by_the_module);
     assert_eq!(*module.2.lock().unwrap(), ["Paper Lantern (2011)"], "only what its manifest's endings name is offered");
     assert_eq!(w.rows("SELECT id FROM items ORDER BY id").await, ids, "the same titles, with what is known of them");
-    assert_eq!(w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0], "");
+    assert_eq!(
+        w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0],
+        "-"
+    );
     assert!(with.status(id).problems.is_empty(), "{:?}", with.status(id).problems);
 
     // As it was, a claim isn't described again.
@@ -2582,4 +2585,25 @@ async fn a_scan_of_one_folder_keeps_the_rest_of_a_modules_group() {
     wait(&s, id).await;
     let all = quay("Quiet Quay Disc 1.iso+Quiet Quay Disc 2.iso+Quiet Quay Disc 3.iso");
     assert_eq!(taken(&w).await, [film.to_owned(), all]);
+}
+
+#[tokio::test]
+async fn a_film_a_module_takes_only_part_of_stays_what_the_rest_is() {
+    let w = world().await;
+    let films = w.folder("films");
+    dvd_image(&films.join("Two Rivers (2010) cd1.iso"));
+    dvd_image(&films.join("Two Rivers (2010) cd2.iso"));
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
+    let whole = ["Two Rivers, 2010, movie, server, , Two Rivers (2010) cd1.iso+Two Rivers (2010) cd2.iso"];
+    assert_eq!(taken(&w).await, whole);
+    let s = w.scanner(ScanConfig { modules: Some(Images::new(Taking::FailsOnOne)), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let mut now = taken(&w).await;
+    now.sort();
+    assert_eq!(now.len(), 2, "{now:?}");
+    assert!(now.iter().any(|i| i.contains("images, dvd-iso") && i.ends_with(", Two Rivers (2010) cd1.iso")), "{now:?}");
+    assert!(now.iter().any(|i| i.contains("server, ") && i.ends_with(", Two Rivers (2010) cd2.iso")), "{now:?}");
+    scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
+    assert_eq!(taken(&w).await, whole);
 }

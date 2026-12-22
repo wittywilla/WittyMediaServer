@@ -614,6 +614,16 @@ pub(crate) fn hand_over(c: &Connection, library: i64, d: &Draft, module: &str) -
                 break;
             }
         }
+        // One that also holds files the module didn't claim stays what those are.
+        if let Some(id) = owner {
+            let mut q = c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0")?;
+            for path in q.query_map([id], |r| r.get::<_, String>(0))? {
+                let path = path?;
+                if d.files.iter().all(|f| f.path != path) {
+                    return Ok(false);
+                }
+            }
+        }
         if owner.is_none()
             && let Some((item, old)) =
                 moved_from(c, library, first.file_id.as_deref(), first.size as u64, first.modified)?

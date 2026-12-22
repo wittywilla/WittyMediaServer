@@ -2794,6 +2794,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  playback: PlaybackSettings
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2839,7 +2840,80 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  playback?: PlaybackSettingsChange
 }
+
+/** What the owner decided about playing. A change counts from the next playback. */
+export interface PlaybackSettings {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps: number
+  qualityMode: QualityMode
+  qualityProfile: QualityProfile
+  preset: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps: number
+  soundCodec: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff: string[]
+}
+
+/** The playback settings to change. The others stay. */
+export interface PlaybackSettingsChange {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay?: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight?: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps?: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight?: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps?: number
+  qualityMode?: QualityMode
+  qualityProfile?: QualityProfile
+  preset?: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf?: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps?: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps?: number
+  soundCodec?: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs?: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs?: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff?: string[]
+}
+
+/** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
+export type QualityMode = 'easy' | 'advanced' | 'expert' | (string & {})
+
+/** For the easy mode: speed is less work for the processor, quality a better picture. */
+export type QualityProfile = 'speed' | 'balanced' | 'quality' | (string & {})
+
+/** How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality. */
+export type EncoderPreset = 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow' | 'slower' | 'veryslow' | (string & {})
+
+/** What converted sound becomes on a device that plays both. mp3 is always stereo. */
+export type SoundCodec = 'aac' | 'mp3' | (string & {})
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
 export type NameColourKind = 'fg' | 'accent' | 'token' | 'static' | 'gradient' | (string & {})
@@ -3384,6 +3458,30 @@ export const LIMITS = {
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
+  },
+  PlaybackSettings: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
+  },
+  PlaybackSettingsChange: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },

@@ -4,7 +4,7 @@
 //! The server's settings.
 
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::SettingsApi};
+use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
 

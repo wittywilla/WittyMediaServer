@@ -1998,7 +1998,7 @@ async fn noisy_film(server: &Server, folder: &Path, size: &str) -> i64 {
     seed_film(server, 3000, &[&film]).await
 }
 
-/// The owner's limits: one for everyone, and one for viewers away from home alone (SET-083, SET-111).
+/// The owner's limits: one for everyone, and one for viewers away from home alone (SET-083).
 #[tokio::test]
 async fn the_owners_limits_hold_viewers_away_from_home() {
     logged();

@@ -189,6 +189,13 @@ async fn start(
         }
     };
     let core = Core::new(db).await?;
+    if let Some(m) = &modules {
+        let m = m.clone();
+        core.listen(move |h| {
+            let (kind, data) = module_event(h);
+            m.publish(kind, data);
+        });
+    }
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -266,7 +273,10 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .ffmpeg(ffmpeg(config.ffmpeg.as_deref()));
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
@@ -299,6 +309,18 @@ async fn start(
     Ok(Ended::Stopped)
 }
 
+/// Where FFmpeg is looked for. A program named without a folder is found on the `PATH`.
+fn ffmpeg(named: Option<&std::path::Path>) -> wms_media::Locate {
+    let mut locate = wms_media::Locate::from_env();
+    if let Some(named) = named {
+        let bare = named.parent().is_some_and(|p| p.as_os_str().is_empty());
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = bare.then(|| std::env::split_paths(&path).map(|d| d.join(named)).find(|p| p.is_file()));
+        locate.ffmpeg = Some(found.flatten().unwrap_or_else(|| named.to_path_buf()));
+    }
+    locate
+}
+
 /// Done when Windows' service manager asks the server to stop; never anywhere else.
 async fn service_stop() {
     #[cfg(windows)]
@@ -324,6 +346,18 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
 }
 
 /// Opens the setup page in the person's browser. A failure is only a missing convenience.
+/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
+fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
+    use wms_core::Happened;
+    match h {
+        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
+        Happened::LibraryRemoved { id, kind } => {
+            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
+        }
+        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
+    }
+}
+
 fn open_browser(port: u16) {
     let url = format!("http://localhost:{port}/");
     let mut command = if cfg!(windows) {

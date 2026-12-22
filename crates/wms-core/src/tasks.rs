@@ -6,7 +6,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -102,7 +102,7 @@ pub enum Job {
 
 #[derive(Debug, Default)]
 pub(crate) struct Tasks {
-    running: Mutex<HashMap<&'static str, Running>>,
+    running: Mutex<HashMap<Arc<str>, Running>>,
 }
 
 /// `task` is `None` while its record is being made.
@@ -114,7 +114,7 @@ struct Running {
 }
 
 impl Tasks {
-    fn with<T>(&self, work: impl FnOnce(&mut HashMap<&'static str, Running>) -> T) -> T {
+    fn with<T>(&self, work: impl FnOnce(&mut HashMap<Arc<str>, Running>) -> T) -> T {
         work(&mut self.running.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -131,7 +131,7 @@ impl Tasks {
 #[derive(Debug, Clone)]
 pub struct Progress {
     core: Core,
-    kind: &'static str,
+    kind: Arc<str>,
     stop: watch::Receiver<bool>,
 }
 
@@ -139,7 +139,7 @@ impl Progress {
     /// Says how far it is. It can be called as often as it likes: only some of it is passed on.
     pub fn report(&self, percent: Option<u8>, detail: impl Into<String>) {
         let news = self.core.inner.tasks.with(|running| {
-            let running = running.get_mut(self.kind)?;
+            let running = running.get_mut(&*self.kind)?;
             let task = running.task.as_mut()?;
             task.percent = percent.map(|p| p.min(100));
             task.detail = Some(detail.into());
@@ -184,40 +184,41 @@ pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
 }
 
 impl Core {
-    /// Starts `work`, unless work of this kind is running already. What it answers is kept as what it did.
-    pub async fn start_task<F, W>(&self, kind: &'static str, title: &str, work: F) -> Result<Task, Error>
+    /// Starts `work`, unless work of this kind is running already. What it answers is kept as what it did. A kind may
+    /// be made as the server runs, such as `module.<id>.<job>` for a module's job.
+    pub async fn start_task<F, W>(&self, kind: impl Into<Arc<str>>, title: &str, work: F) -> Result<Task, Error>
     where
         F: FnOnce(Progress) -> W,
         W: Future<Output = Result<String, Unfinished>> + Send + 'static,
     {
-        let (stop, stopped) = watch::channel(false);
+        let (kind, (stop, stopped)) = (kind.into(), watch::channel(false));
         self.inner.tasks.with(|running| {
-            if running.contains_key(kind) {
+            if running.contains_key(&kind) {
                 return Err(Error::Conflict("That's running already."));
             }
-            running.insert(kind, Running { task: None, told: Instant::now(), stop });
+            running.insert(kind.clone(), Running { task: None, told: Instant::now(), stop });
             Ok(())
         })?;
-        let (title, started_at) = (title.to_owned(), now());
+        let (title, started_at, written) = (title.to_owned(), now(), kind.clone());
         let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
             let sql = "INSERT INTO tasks (kind, title, state, started_at) VALUES (?1, ?2, 'running', ?3)";
-            tx.execute(sql, params![kind, title, started_at])?;
+            tx.execute(sql, params![&*written, title, started_at])?;
             let id = tx.last_insert_rowid();
             Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
         };
         // On a task of its own, so that it isn't left half-started when whoever asked goes away.
         let core = self.clone();
-        let work = work(Progress { core: self.clone(), kind, stop: stopped });
+        let work = work(Progress { core: self.clone(), kind: kind.clone(), stop: stopped });
         let started = tokio::spawn(async move {
             let task = match core.inner.db.write(insert).await {
                 Ok(task) => task,
                 Err(error) => {
-                    core.inner.tasks.with(|running| running.remove(kind));
+                    core.inner.tasks.with(|running| running.remove(&kind));
                     return Err(error);
                 }
             };
             core.inner.tasks.with(|running| {
-                if let Some(running) = running.get_mut(kind) {
+                if let Some(running) = running.get_mut(&kind) {
                     running.task = Some(task.clone());
                 }
             });
@@ -228,7 +229,7 @@ impl Core {
                 let outcome = match tokio::spawn(work).await {
                     Ok(outcome) => outcome,
                     Err(error) => {
-                        tracing::error!(%error, kind, "a task broke off");
+                        tracing::error!(%error, kind = &*kind, "a task broke off");
                         Err(Unfinished::Failed("It broke off. The server's log has the details.".into()))
                     }
                 };
@@ -239,14 +240,14 @@ impl Core {
         started.await.map_err(|_| Error::Database(wms_db::Error::Stopped))?
     }
 
-    async fn end_task(&self, kind: &'static str, id: i64, outcome: Result<String, Unfinished>) {
+    async fn end_task(&self, kind: Arc<str>, id: i64, outcome: Result<String, Unfinished>) {
         let (state, detail) = match outcome {
             Ok(did) => (TaskState::Done, Some(did)),
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
             Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
         };
         // First, so whoever sees it ended can start another at once.
-        self.inner.tasks.with(|running| running.remove(kind));
+        self.inner.tasks.with(|running| running.remove(&kind));
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3 WHERE id = ?4";
             tx.execute(sql, params![state.word(), detail, now(), id])?;
@@ -257,10 +258,10 @@ impl Core {
         let ended = write.await;
         match ended {
             Ok(task) => {
-                tracing::info!(task = id, kind, state = state.word(), "a task ended");
+                tracing::info!(task = id, kind = &*kind, state = state.word(), "a task ended");
                 self.tell(Change::Task(task));
             }
-            Err(error) => tracing::error!(%error, task = id, kind, "a task's end couldn't be kept"),
+            Err(error) => tracing::error!(%error, task = id, kind = &*kind, "a task's end couldn't be kept"),
         }
     }
 

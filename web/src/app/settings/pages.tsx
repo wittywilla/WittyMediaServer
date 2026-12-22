@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The pages Settings has of its own, by the last part of their address: one line each. Which of them the menu lists, in
+// which group, under which words and icon, is the SDK's settings menu (sdui/settingsMenu.ts), the same in every app.
+import { lazy, type ComponentType } from 'react'
+import { t } from '../../i18n'
+import type { Account } from '../api/client.generated'
+import { LegalSettings } from '../Legal'
+import { About, General } from './General'
+import { Language } from './Language'
+import { Quality } from './Quality'
+import { YourAccount } from './YourAccount'
+
+export type Page = {
+  slug: string
+  title: () => string
+  shown: (me: Account) => boolean
+  page: ComponentType
+  /** Has addresses below its own, which it answers itself. */
+  below?: true
+  /** For a page the menu has no row for: the group of the menu it is listed in, and its icon there. */
+  group?: string
+  icon?: string
+  /** More words a search finds it by. */
+  words?: () => string
+}
+
+const admin = (me: Account) => me.role === 'admin'
+// Adults look after kids' accounts, so they have a page of people too; kids and guests are looked after.
+const adult = (me: Account) => me.role === 'admin' || me.role === 'adult'
+const all = () => true
+
+// A page comes when it is opened: nobody opens them all, and most people open two or three.
+const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
+
+export const PAGES: Page[] = [
+  // Yours
+  { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in') },
+  { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe' },
+  { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
+  { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },
+  // Household
+  { slug: 'people', title: () => t('People'), shown: adult, page: named(() => import('./People'), 'People'), words: () => t('profiles accounts kids guests parental limits screen time age ratings') },
+  // Server
+  { slug: 'general', title: () => t('General'), shown: admin, page: General, group: 'server', icon: 'Tune', words: () => t('server name sign-in screen PIN age rating country') },
+  { slug: 'libraries', title: () => t('Libraries'), shown: admin, page: named(() => import('./Libraries'), 'Libraries'), words: () => t('folders scan') },
+  { slug: 'matches', title: () => t('Fix matches'), shown: admin, page: named(() => import('./Matches'), 'Matches'), words: () => t('unmatched wrong title naming rules renumber') },
+  { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
+  { slug: 'modules', title: () => t('Modules'), shown: admin, page: named(() => import('./modules/Modules'), 'Modules'), below: true, words: () => t('store install update channel nightly testing alpha beta stable') },
+  { slug: 'data-folder', title: () => t('Data folder'), shown: admin, page: named(() => import('./DataFolder'), 'DataFolder') },
+  // Maintenance
+  { slug: 'tasks', title: () => t('Tasks'), shown: admin, page: named(() => import('./Tasks'), 'Tasks'), group: 'maintenance', icon: 'Activity', words: () => t('scan running schedule') },
+  { slug: 'updates', title: () => t('Updates'), shown: admin, page: named(() => import('./Updates'), 'Updates'), group: 'maintenance', icon: 'Download', words: () => t('version new release') },
+  { slug: 'logs', title: () => t('Logs'), shown: admin, page: lazy(() => import('./logs/Logs')), words: () => t('errors crashes report bundle') },
+  { slug: 'backup', title: () => t('Backup'), shown: admin, page: named(() => import('./Backup'), 'Backup'), words: () => t('restore copy schedule') },
+  { slug: 'repair', title: () => t('Repair'), shown: admin, page: named(() => import('./Repair'), 'Repair'), words: () => t('check database fix') },
+  { slug: 'reset', title: () => t('Reset'), shown: admin, page: named(() => import('./Reset'), 'Reset'), words: () => t('start over delete everything') },
+  // Help
+  { slug: 'about', title: () => t('About'), shown: all, page: About, words: () => t('version') },
+  { slug: 'legal', title: () => t('Legal'), shown: all, page: LegalSettings },
+  { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Film' },
+  { slug: 'licenses', title: () => t('Open-source licenses'), shown: all, page: named(() => import('./Licenses'), 'Licenses') },
+]
+
+/** Rows of the menu whose page here has another address than the menu's. */
+export const BY_ROW: Record<string, string> = {
+  names: 'account', password: 'account', twoStep: 'account', devices: 'account', profiles: 'people',
+  shareLinks: 'sharing', libraries: 'libraries', fixMatches: 'matches', moduleStore: 'modules',
+  aboutServer: 'about', legal: 'legal', licences: 'licenses',
+}

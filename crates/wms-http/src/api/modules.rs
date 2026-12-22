@@ -284,7 +284,10 @@ impl App {
                 modules::Served::Playlist(p) => Ok::<Response, Problem>(
                     ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
                 ),
-                modules::Served::Work(w) => Ok(([no_store], axum::Json(super::playback::encoder(w))).into_response()),
+                modules::Served::Work(w) => {
+                    let json = serde_json::to_vec(&super::playback::encoder(w)).map_err(|e| Problem::internal(&e))?;
+                    Ok(([(http::header::CONTENT_TYPE, "application/json"), no_store], json).into_response())
+                }
                 modules::Served::File(path) => {
                     let bytes = tokio::fs::read(&path).await.map_err(|e| Problem::internal(&e))?;
                     let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };

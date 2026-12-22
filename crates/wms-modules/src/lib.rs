@@ -25,11 +25,13 @@ mod host;
 mod manage;
 mod stores;
 mod transcode;
+mod views;
 
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use views::{Address, Changed, Pass, Sheet, Use, Views};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 
 use axum::{
@@ -53,6 +55,7 @@ use witty_hostkit::{
     outbox::{Limits, Outbox},
     process::{Asked, Config, Policy, Process},
     routes::{self, Routes},
+    socket::Sockets,
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
@@ -70,6 +73,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_modules.sql"),
     include_str!("../migrations/0002_module_data.sql"),
     include_str!("../migrations/0003_manager.sql"),
+    include_str!("../migrations/0004_person_store.sql"),
 ];
 
 /// The modules' area of the database.
@@ -211,6 +215,12 @@ pub(crate) struct Inner {
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Whether nothing waits before it's done again, for tests.
     eager: bool,
+    /// Signs the addresses views are given. Its own key: such an address is never a module's token.
+    views: Signer,
+    /// The socket addresses that were used.
+    used: views::Used,
+    /// Who hears what changes about the modules.
+    heard: OnceLock<Box<dyn Fn(Changed) + Send + Sync>>,
 }
 
 /// A module that is on.
@@ -226,6 +236,8 @@ struct Running {
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
     delivering: Vec<JoinHandle<()>>,
+    /// The sockets views have open to it.
+    sockets: Sockets,
     _egress: Option<Egress>,
 }
 
@@ -331,6 +343,9 @@ impl Modules {
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             discs: Mutex::default(),
+            views: Signer::default(),
+            used: views::Used::default(),
+            heard: OnceLock::new(),
         }));
         m.keep_official_store().await?;
         let l = socket::Listener::bind(&host)?;
@@ -590,6 +605,7 @@ impl Modules {
             grants: row.grants.clone(),
             outboxes,
             delivering: Vec::new(),
+            sockets: Sockets::default(),
             _egress: egress,
         })
     }
@@ -602,6 +618,7 @@ impl Modules {
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
+        self.0.say(Changed::Module(row.id.clone()));
     }
 
     /// Changes a module's settings for the server, as an administrator does, secrets among them. A null takes a value
@@ -692,6 +709,18 @@ impl Modules {
         session: Option<i64>,
         r: Request<Body>,
     ) -> Result<Response<Body>, Problem> {
+        self.pass_on(id, person, session, r, false).await
+    }
+
+    /// The same, for a request whose address this server `signed` for the route too.
+    async fn pass_on(
+        &self,
+        id: &str,
+        person: Option<Person>,
+        session: Option<i64>,
+        r: Request<Body>,
+        signed: bool,
+    ) -> Result<Response<Body>, Problem> {
         let off =
             || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
@@ -700,7 +729,7 @@ impl Modules {
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
         let good = |op: &witty_doc::Op| {
             let claims = ticket.and_then(|t| self.0.signer.verify(t).ok());
-            claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
+            signed || claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
         };
         routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
         let main = m.manifest.main().unwrap_or("main").to_owned();
@@ -735,6 +764,13 @@ async fn transcode_length(r: Request<Body>, next: Next) -> axum::response::Respo
 const TOKEN_SESSION: Duration = Duration::from_secs(2 * 3600);
 
 impl Inner {
+    /// Tells whoever listens that something about the modules changed.
+    fn say(&self, what: Changed) {
+        if let Some(f) = self.heard.get() {
+            f(what);
+        }
+    }
+
     /// Remembers the app session a person's token was made in.
     fn issued(&self, token: &str, session: Option<i64>) {
         let Some(session) = session else { return };

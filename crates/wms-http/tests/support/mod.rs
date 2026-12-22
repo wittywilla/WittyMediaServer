@@ -28,6 +28,7 @@ pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
     pub network: wms_http::Network,
+    pub modules: wms_modules::Modules,
     /// The server's data folder.
     pub data: std::path::PathBuf,
     /// The server's database.
@@ -117,24 +118,35 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, None).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, None).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, None).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// With every module's processes running this in place of their own programs.
+    pub async fn start_running(command: Vec<String>) -> Server {
+        Server::start_app(false, None, false, Some(command)).await
+    }
+
+    async fn start_app(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        command: Option<Vec<String>>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", command);
+        let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
@@ -146,7 +158,7 @@ impl Server {
         let mut app = App::new(core.clone(), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
             .backup(backups)
-            .modules(modules);
+            .modules(modules.clone());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -155,7 +167,7 @@ impl Server {
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, core, network, modules, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

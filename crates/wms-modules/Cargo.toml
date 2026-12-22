@@ -24,6 +24,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 witty-api.workspace = true
 witty-diag.workspace = true
 witty-doc.workspace = true

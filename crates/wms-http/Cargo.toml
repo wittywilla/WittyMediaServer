@@ -20,6 +20,7 @@ http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
 jiff.workspace = true
+percent-encoding.workspace = true
 hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -30,6 +31,9 @@ tower-http.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
 witty-client-api.workspace = true
+witty-doc.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
 wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true
@@ -42,6 +46,9 @@ witty-screens.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+witty.workspace = true
+witty-api.workspace = true
+tokio-tungstenite = "0.29"
 witty-engine.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }

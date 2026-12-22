@@ -244,7 +244,7 @@ impl Core {
     }
 
     /// Who's using a session, as things are now, if it's still good.
-    pub(crate) async fn viewer_of(&self, session: i64) -> Result<Option<Viewer>, Error> {
+    pub async fn viewer_of(&self, session: i64) -> Result<Option<Viewer>, Error> {
         self.find_viewer("s.id = ?1", session).await
     }
 

@@ -28,6 +28,69 @@ impl ModulesApi for App {
         Ok(ModuleList { modules: list.into_iter().map(module).collect() }.into())
     }
 
+    async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
+        self.views(&caller).await
+    }
+
+    async fn sign_view_address(
+        &self,
+        caller: Caller,
+        module_id: String,
+        view_name: String,
+        body: ViewSignRequest,
+    ) -> Outcome<SignedAddress> {
+        self.sign_view(&caller, &module_id, &view_name, body)
+    }
+
+    async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
+        let account = caller.viewer()?.account.id;
+        let (keys, bytes) = self.running_modules()?.stored_keys(&module_id, account).await.map_err(said)?;
+        Ok(StorageKeys { keys, bytes }.into())
+    }
+
+    async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
+        let account = caller.viewer()?.account.id;
+        let json = self.running_modules()?.stored(&module_id, account, &key).await.map_err(said)?;
+        Ok(StorageValue { json }.into())
+    }
+
+    async fn put_module_storage(
+        &self,
+        caller: Caller,
+        module_id: String,
+        key: String,
+        body: StorageValue,
+    ) -> Outcome<()> {
+        let account = caller.viewer()?.account.id;
+        self.running_modules()?.store(&module_id, account, &key, &body.json).await.map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
+        let account = caller.viewer()?.account.id;
+        self.running_modules()?.unstore(&module_id, account, &key).await.map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn get_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: GetModuleSettingsQuery,
+    ) -> Outcome<ModuleSettings> {
+        self.module_sheet(&caller, &module_id, query.scope).await
+    }
+
+    async fn save_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: SaveModuleSettingsQuery,
+        body: ModuleSettingsChange,
+    ) -> Outcome<ModuleSettings> {
+        self.change_module_sheet(&caller, &module_id, query.scope, body).await
+    }
+
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
         let by = super::store::actor(&caller)?;
         let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
@@ -79,10 +142,25 @@ impl App {
         answer.await.into_response()
     }
 
-    /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in.
-    pub(crate) async fn module_route(self, Path((id, path)): Path<(String, String)>, request: Request) -> Response {
-        let (parts, body) = request.into_parts();
+    /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in, or for whom the address
+    /// was signed; or a file of one of its views.
+    pub(crate) async fn module_route(self, Path((id, _)): Path<(String, String)>, request: Request) -> Response {
         let answer = async {
+            // As it was written: a name in a route may hold what only its written form keeps apart.
+            let path = request.uri().path().strip_prefix("/modules/").and_then(|p| p.split_once('/'));
+            let path = path.map(|(_, rest)| rest.to_owned()).ok_or_else(Problem::not_found)?;
+            if let Some(rest) = path.strip_prefix("views/") {
+                return self.view_file(&id, rest, request).await;
+            }
+            let (parts, body) = request.into_parts();
+            // The signature is always last.
+            let signed = parts.uri.query().and_then(|q| match q.strip_prefix("signed=") {
+                Some(ticket) => Some((String::new(), ticket.to_owned())),
+                None => q.rsplit_once("&signed=").map(|(q, ticket)| (format!("?{q}"), ticket.to_owned())),
+            });
+            if let Some((query, ticket)) = signed {
+                return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
+            }
             let caller = self.caller(&parts, Auth::Public).await?;
             let person = caller.viewer.as_ref().map(person);
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
@@ -144,7 +222,7 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
 }
 
 /// Who a module is told it acts for.
-fn person(v: &Viewer) -> modules::Person {
+pub(super) fn person(v: &Viewer) -> modules::Person {
     let limited = !v.account.role.is_adult();
     modules::Person {
         id: v.account.id,
@@ -214,7 +292,7 @@ pub(super) fn trouble(e: modules::Error) -> Problem {
 }
 
 /// A module host's problem, as this server says one.
-fn said(p: modules::ModuleProblem) -> Problem {
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let problem = Problem::new(status, &p.code, &p.title);
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }

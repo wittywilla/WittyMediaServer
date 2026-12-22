@@ -597,7 +597,8 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "notify_channels") {
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
-    for table in ["share_links"] {
+    // Without a password nothing that lets someone in is kept. The rows under a link go first: they point at it.
+    for table in ["share_link_items", "share_links"] {
         if tables.iter().any(|t| t == table) {
             c.execute_batch(&format!("DELETE FROM {table}"))?;
         }

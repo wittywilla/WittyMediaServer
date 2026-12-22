@@ -17,6 +17,7 @@ mod fetch;
 mod flight;
 mod frames;
 pub mod logos;
+mod shared;
 mod sniff;
 mod stale;
 mod svg;
@@ -35,6 +36,9 @@ pub use flight::Slots;
 pub use frames::{
     FrameRunner, SCAN_STILL_CAP_SEC, grab_frame, image_thumb_args, jpeg_shrink, keyframe_args, poster_frame_time,
     scan_still_time, still_args,
+};
+pub use shared::{
+    MAX_SHARED_SOURCE_PIXELS, SHARED_MAX_WIDTH, foreign_input, shared_copy, shared_copy_from, shared_width,
 };
 pub use sniff::{PictureKind, is_picture, picture_ext, sniff};
 pub use stale::{ARTWORK_EXTS, FileState, StaleArt, decide_stale_art, find_art, is_local_art, local_artwork};

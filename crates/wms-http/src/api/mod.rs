@@ -41,6 +41,7 @@ mod scan;
 mod screens;
 mod server;
 mod settings;
+mod share;
 mod stream;
 mod tasks;
 mod update;

@@ -11158,6 +11158,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// Whether adults may make links that share pictures and videos with someone without an account.
+    #[serde(rename = "shareLinks")]
+    pub share_links: bool,
 }
 
 impl Validate for Settings {
@@ -11393,6 +11396,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// Off stops new links being made. Links already made keep working.
+    #[serde(rename = "shareLinks")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_links: Option<bool>,
 }
 
 impl Validate for SettingsChange {
@@ -11639,6 +11646,341 @@ impl Validate for NameMark {
         if let Some(v) = &self.text {
             check::length(v, None, Some(8), &format!("{at}/text"))?;
         }
+        Ok(())
+    }
+}
+
+/// item: one picture or video. photos: a set of them under a title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShareKind {
+    /// `item`
+    #[serde(rename = "item")]
+    Item,
+    /// `photos`
+    #[serde(rename = "photos")]
+    Photos,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ShareKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Item => "item",
+            Self::Photos => "photos",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ShareKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of item, photos")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NewShare`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewShare {
+    /// `kind`
+    pub kind: ShareKind,
+    /// One id for kind item.
+    #[serde(rename = "itemIds")]
+    pub item_ids: Vec<String>,
+    /// One line. Needed for kind photos, left out for kind item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How long it lasts. 0 is no end.
+    pub days: i32,
+    /// Whether the original picture files may be downloaded.
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+}
+
+impl Validate for NewShare {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.item_ids;
+        check::count(v.len(), Some(1), Some(2000), &format!("{at}/itemIds"))?;
+        {
+            let at = &format!("{at}/itemIds");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(20), &format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.title {
+            check::length(v, None, Some(200), &format!("{at}/title"))?;
+        }
+        let v = &self.days;
+        check::range(i64::from(*v), Some(0), Some(3650), &format!("{at}/days"))?;
+
+        Ok(())
+    }
+}
+
+/// `ShareMaker`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareMaker {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for ShareMaker {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `Share`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Share {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: ShareKind,
+    /// Left out when the one title it shares can no longer be seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How many titles it holds.
+    pub items: i32,
+    /// `allowDownload`
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// Left out when it has no end.
+    #[serde(rename = "expiresAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// How often its page was opened.
+    pub opened: i32,
+    /// `by`
+    pub by: ShareMaker,
+}
+
+impl Validate for Share {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.items;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/items"))?;
+
+        let v = &self.opened;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/opened"))?;
+
+        let v = &self.by;
+        v.validate(&format!("{at}/by"))?;
+
+        Ok(())
+    }
+}
+
+/// `ShareList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareList {
+    /// `shares`
+    pub shares: Vec<Share>,
+}
+
+impl Validate for ShareList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.shares;
+        {
+            let at = &format!("{at}/shares");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ShareMade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareMade {
+    /// What goes in the link. Shown only now.
+    pub secret: Secret,
+    /// `share`
+    pub share: Share,
+}
+
+impl Validate for ShareMade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.share;
+        v.validate(&format!("{at}/share"))?;
+
+        Ok(())
+    }
+}
+
+/// `SharedItemKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SharedItemKind {
+    /// `picture`
+    #[serde(rename = "picture")]
+    Picture,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SharedItemKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Picture => "picture",
+            Self::Video => "video",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SharedItemKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of picture, video")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SharedItem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedItem {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: SharedItemKind,
+    /// `title`
+    pub title: String,
+    /// Where its picture is, in this API. Takes w.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// Where the original picture file is. Only when downloads are allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
+    /// For a video: where to ask how it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<String>,
+}
+
+impl Validate for SharedItem {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `SharedLink`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedLink {
+    /// `kind`
+    pub kind: ShareKind,
+    /// `title`
+    pub title: String,
+    /// `allowDownload`
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// `items`
+    pub items: Vec<SharedItem>,
+}
+
+impl Validate for SharedLink {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SharedPlaybackState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SharedPlaybackState {
+    /// `file`
+    #[serde(rename = "file")]
+    File,
+    /// `stream`
+    #[serde(rename = "stream")]
+    Stream,
+    /// `unavailable`
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SharedPlaybackState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Stream => "stream",
+            Self::Unavailable => "unavailable",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SharedPlaybackState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of file, stream, unavailable")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SharedPlayback`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedPlayback {
+    /// `state`
+    pub state: SharedPlaybackState,
+    /// Where the video is, in this API, when state is file or stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Words to show when state is unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl Validate for SharedPlayback {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
         Ok(())
     }
 }
@@ -13556,6 +13898,36 @@ pub struct GetPictureQuery {
 }
 
 impl Validate for GetPictureQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listShares` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListSharesQuery {
+    /// Everyone's links. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+}
+
+impl Validate for ListSharesQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getSharedPicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetSharedPictureQuery {
+    /// The width wanted, at most 1920.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
+}
+
+impl Validate for GetSharedPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

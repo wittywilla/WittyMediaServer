@@ -39,7 +39,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, shareLinks]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -68,6 +68,7 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        shareLinks: { type: boolean, description: 'Whether adults may make links that share pictures and videos with someone without an account.' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -106,6 +107,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        shareLinks: { type: boolean, description: 'Off stops new links being made. Links already made keep working.' }
     NameColourKind:
       type: string
       description: >-

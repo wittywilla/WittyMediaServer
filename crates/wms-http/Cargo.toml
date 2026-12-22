@@ -45,6 +45,7 @@ wms-modules.workspace = true
 wms-pictures.workspace = true
 wms-play.workspace = true
 wms-scan.workspace = true
+wms-share.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

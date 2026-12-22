@@ -64,7 +64,7 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
 }
 
 /// An answer's headers for a playlist or a piece of one: never kept, since it is about one moment of one stream.
-fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
+pub(super) fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
     let mut response = Response::new(body.into());
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
@@ -73,7 +73,7 @@ fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
 }
 
 /// What the player is to do about a conversion that couldn't give a piece.
-fn hls_problem(error: HlsError) -> Problem {
+pub(super) fn hls_problem(error: HlsError) -> Problem {
     let words = error.to_string();
     match error.meaning() {
         Meaning::Retry => busy().detail(words),
@@ -91,7 +91,7 @@ fn hls_problem(error: HlsError) -> Problem {
 }
 
 /// Asked too early: nothing has failed, ask again.
-fn busy() -> Problem {
+pub(super) fn busy() -> Problem {
     Problem::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "The server is still making this part")
         .retry_after(Duration::from_secs(2))
 }
@@ -535,8 +535,47 @@ impl App {
         });
     }
 
+    /// What the stream `id` is made from: the file, or a list that joins the parts of a title stored in several. Every
+    /// file is looked at by the guard. The list, when there is one, is for the caller to take away in the end.
+    pub(super) async fn stream_input(
+        &self,
+        engine: &Engine,
+        id: &str,
+        files: &[lib::MediaFile],
+        info: &MediaInfo,
+    ) -> Result<(Input, Option<std::path::PathBuf>), Problem> {
+        let first = files.first().ok_or_else(Problem::not_found)?;
+        let checked = wms_guard::check(&first.path, Some(info)).map_err(protected)?;
+        if files.len() < 2 {
+            return Ok((Input::file(checked), None));
+        }
+        let mut text = String::from("ffconcat version 1.0\n");
+        for part in files {
+            let part_info = self.info_of(part).await?;
+            let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
+            // A name with a line break would start a line of its own in the list FFmpeg reads.
+            if ok.as_path().to_string_lossy().contains(['\n', '\r']) {
+                return Err(Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "unreadable_file",
+                    "A part of that title has a name that can't be played",
+                ));
+            }
+            let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+            text.push_str(&format!("file '{name}'\n"));
+        }
+        let folder = engine.dir.join("lists");
+        let path = folder.join(format!("{id}.ffconcat"));
+        let wrote = async {
+            tokio::fs::create_dir_all(&folder).await?;
+            tokio::fs::write(&path, text).await
+        };
+        wrote.await.map_err(|e| Problem::internal(&e))?;
+        Ok((Input::parts(wms_guard::check(&path, None).map_err(protected)?), Some(path)))
+    }
+
     /// What a file holds, from the scan or, when the scan never read it, from FFmpeg now.
-    async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
+    pub(super) async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
         if let Some(info) = &file.info {
             return Ok(info.clone());
         }
@@ -1208,37 +1247,7 @@ impl App {
                 )
                 .detail("The server can't tell how long it is, so it can't convert it."));
             }
-            let checked = wms_guard::check(&file.path, Some(&info)).map_err(protected)?;
-            // The parts of a film, each looked at by the guard, are joined by a list that FFmpeg reads.
-            let mut list = None;
-            let input = if files.len() > 1 {
-                let mut text = String::from("ffconcat version 1.0\n");
-                for part in &files {
-                    let part_info = self.info_of(part).await?;
-                    let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
-                    // A name with a line break would start a line of its own in the list FFmpeg reads.
-                    if ok.as_path().to_string_lossy().contains(['\n', '\r']) {
-                        return Err(Problem::new(
-                            StatusCode::UNPROCESSABLE_ENTITY,
-                            "unreadable_file",
-                            "A part of that title has a name that can't be played",
-                        ));
-                    }
-                    let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
-                    text.push_str(&format!("file '{name}'\n"));
-                }
-                let folder = engine.dir.join("lists");
-                let path = folder.join(format!("{id}.ffconcat"));
-                let wrote = async {
-                    tokio::fs::create_dir_all(&folder).await?;
-                    tokio::fs::write(&path, text).await
-                };
-                wrote.await.map_err(|e| Problem::internal(&e))?;
-                list = Some(path.clone());
-                Input::parts(wms_guard::check(&path, None).map_err(protected)?)
-            } else {
-                Input::file(checked)
-            };
+            let (input, list) = self.stream_input(engine, &id, &files, &info).await?;
             let hdr = if info.video().and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref())
                 == Some("arib-std-b67")
             {

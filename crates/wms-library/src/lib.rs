@@ -6,6 +6,7 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod among;
 mod beside;
 mod collections;
 mod comments;

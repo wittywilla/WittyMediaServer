@@ -17,6 +17,7 @@ mod play;
 mod scan;
 mod serve;
 mod watching;
+mod shared_streams;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -84,6 +85,10 @@ pub struct App {
     figures: Arc<std::sync::Mutex<api::KeptFigures>>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Share links, once the server has started them.
+    shares: Option<wms_share::Shares>,
+    /// The shared videos being converted.
+    shared_streams: Arc<shared_streams::SharedStreams>,
 }
 
 /// What a handler is told about the caller.
@@ -150,6 +155,8 @@ impl App {
             backup: None,
             diag: None,
             figures: Arc::default(),
+            shares: None,
+            shared_streams: Arc::default(),
         }
     }
 
@@ -287,6 +294,12 @@ impl App {
         if let Some(diag) = &self.diag {
             diag.save_stats().await;
         }
+    }
+
+    /// Serves share links, and what their visitors ask.
+    pub fn shares(mut self, shares: wms_share::Shares) -> App {
+        self.shares = Some(shares);
+        self
     }
 
     /// Everything the server answers.

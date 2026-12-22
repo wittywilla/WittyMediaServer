@@ -207,6 +207,9 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("stream_peak", HISTORY),
     ("item_stats", HISTORY),
     ("recent_searches", HISTORY),
+    // Links each account made to share with someone without an account.
+    ("share_links", HISTORY),
+    ("share_link_items", HISTORY),
     // What each account made: its lists, likes, comments and the creators it follows.
     ("collections", USERS),
     ("collection_items", USERS),

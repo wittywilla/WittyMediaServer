@@ -193,6 +193,8 @@ impl Server {
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        let images = folder.path().join("metadata").join("images");
+        let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
@@ -228,7 +230,8 @@ impl Server {
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
                 .backup(backups)
-                .modules(modules);
+                .modules(modules)
+                .shares(shares);
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

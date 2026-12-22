@@ -1,11 +1,18 @@
 {
   "repository": "wittywilla/WittyModule",
   "branch": "sdk/witty-0.10",
-  "commit": "df31e3da47d1c3977972102b1b7aafa4735c1ef4",
+  "commit": "36abb84223e83042a1b391930093fa7eb6e3959e",
   "types": "bindings/typescript/screens.ts",
   "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
   "cases": "schemas/sdui/9/cases",
   "icons": "schemas/sdui/9/catalogue/icons.json",
   "font": "crates/witty-screens-assets/fonts/Inter.woff2",
-  "fontLicence": "crates/witty-screens-assets/fonts/OFL.txt"
+  "fontLicence": "crates/witty-screens-assets/fonts/OFL.txt",
+  "guideFonts": [
+    "crates/witty-screens-assets/fonts/Narrow.woff2",
+    "crates/witty-screens-assets/fonts/Narrow-Bold.woff2",
+    "crates/witty-screens-assets/fonts/Mono.woff2",
+    "crates/witty-screens-assets/fonts/Serif.woff2",
+    "crates/witty-screens-assets/fonts/OFL-Noto.txt"
+  ]
 }

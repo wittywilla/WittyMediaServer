@@ -189,7 +189,15 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   }, [run, page])
 
   const actRef = useRef<Handlers['act']>(() => {})
+  const moreRef = useRef(more)
+  moreRef.current = more
   const act = useCallback<Handlers['act']>((a, from) => {
+    // Try again on a section that couldn't load: asked for again as the rest of its items are.
+    if (a?.type === 'command' && a.op === 'section.retry') {
+      const { node, url } = (a.params || {}) as { node?: string; url?: string }
+      if (node) moreRef.current(node, url)
+      return
+    }
     const step = plan(a)
     // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
     // refresh) stay here.

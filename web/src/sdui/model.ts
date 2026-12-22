@@ -296,7 +296,7 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
     case 'TimeSlot': {
       const p = x.props || {}
       e.label = slotLabel(p, p.progress !== undefined)
-      say('title', p.title, 1); say('subtitle', p.subtitle)
+      say('title', p.title, 1); say('subtitle', p.subtitle); say('details', p.details)
       break
     }
     // The app's frame is the app's to draw (witty_screens::Frame); no page holds one.

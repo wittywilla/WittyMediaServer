@@ -267,7 +267,7 @@ function StateLine({ view }: { view: View }) {
     )
   }
   if (view.state === 'error' || page.failed(view.id)) {
-    return <p className="sdui-error" role="alert"><span>{t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Retry')}</button></p>
+    return <p className="sdui-error" role="alert"><span>{t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Try again')}</button></p>
   }
   return null
 }

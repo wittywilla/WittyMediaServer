@@ -7,7 +7,7 @@ import { applyPatches } from './patch.ts'
 import { plan, resolve, withQuery } from './routes.ts'
 import { focusMap, next } from './focus.ts'
 import { body, draftOf, move, setCardSize, setHidden, setPinned } from './personal.ts'
-import { breakpoint, describe, deviceKey, query } from './device.ts'
+import { breakpoint, describe, deviceKey, query, localeFor } from './device.ts'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
 
@@ -294,4 +294,12 @@ test('command params: bool, ints and an object built from a Form\'s controls', a
   assert.deepEqual(objectParam('rule', { 'rule.yearFrom': 1990, 'rule.title': '', 'rule.genres[]': 'Drama, Comedy,', other: 1 }), { yearFrom: 1990, genres: ['Drama', 'Comedy'] })
   const smart = { op: 'collection.createSmart', method: 'POST', path: '/api/collections/smart', body: '{"name":"{name}","rule":"{rule}"}', params: [{ name: 'name', type: 'string', required: true }, { name: 'rule', type: 'object' }] }
   assert.deepEqual(commandRequest(smart, { type: 'command', op: smart.op, params: { name: 'Old', 'rule.yearTo': 1999 } }).body, { name: 'Old', rule: { yearTo: 1999 } })
+})
+
+test('pages are asked for in the app’s language, in the way the device writes it', () => {
+  assert.equal(localeFor('en', ['en-GB', 'fr']), 'en-GB')
+  assert.equal(localeFor('fr', ['en-GB', 'fr-CA']), 'fr-CA')
+  assert.equal(localeFor('de', ['en-GB']), 'de')
+  assert.equal(localeFor('pt-BR', ['pt-PT']), 'pt-BR')
+  assert.equal(localeFor('', ['nl']), 'nl')
 })

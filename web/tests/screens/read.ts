@@ -312,9 +312,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
 
     switch (type) {
       case 'Page': delete e.cards; break
-      // The golden layout leaves out a schedule's logos and preview picture, and that a slot's second line is one line.
+      // The golden layout leaves out a schedule's logos and preview picture, and that a slot's other lines are one line each.
       case 'TimeGrid': case 'TimeRow': delete e.image; break
-      case 'TimeSlot': delete lines.subtitle; break
+      case 'TimeSlot': delete lines.subtitle; delete lines.details; break
       case 'Hero': {
         delete text.title; delete lines.title
         if (el.dataset.advance) text.autoAdvance = `${el.dataset.advance} s`

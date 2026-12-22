@@ -43,6 +43,7 @@ import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
 import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
 import { lettersReady, measure } from '../../src/sdui/frame/inputs'
+import { frameCode } from '../../src/sdui/frame/code'
 import { useFrame } from '../../src/sdui/frame/useFrame'
 import { Route, Routes } from 'react-router-dom'
 import { PlayerHost } from '../../src/app/player/PlayerHost'
@@ -111,6 +112,7 @@ const root = createRoot(document.getElementById('root')!)
 let n = 0
 
 async function sduiCase(doc: Document) {
+  await frameCode.load()
   const layout = buildPage(doc).layout
   const tv = layout.formFactor === 'tv'
   localStorage.clear()

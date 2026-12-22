@@ -49,7 +49,9 @@ function Stream({ url, muted, title }: { url: string; muted: boolean; title: str
       play()
     }
     return () => { on = false; hls?.destroy(); v.removeAttribute('src'); v.load() }
-  }, [url, muted])
+  }, [url]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Sound on or off, without starting the stream again.
+  useEffect(() => { if (video.current) video.current.muted = muted }, [muted])
   if (state === 'failed') return null
   return <video ref={video} className="sdui-guide-live" data-on={state === 'playing' ? '' : undefined} aria-label={title} playsInline tabIndex={-1} onPlaying={() => setState('playing')} onError={() => { if (video.current?.getAttribute('src')) setState('failed') }} />
 }

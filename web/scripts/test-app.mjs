@@ -4,13 +4,14 @@
 // a free port of this computer, and a headless, muted browser that presses and types. No media, no outside network.
 // The tests share one server and go in order, as setting a server up does; a parity row names the test that proves it.
 //
-//   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--only <words>] [--shots <folder>]
+//   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launch } from './cdp.mjs'
 
@@ -30,7 +31,7 @@ const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(
 const data = mkdtempSync(join(tmpdir(), 'witty-app-'))
 const port = await freePort()
 if (port === 9797) throw new Error('never the port a real server uses')
-const base = `http://127.0.0.1:${port}`
+let base = `http://127.0.0.1:${port}`
 let said = ''
 const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], { stdio: ['ignore', 'pipe', 'pipe'] })
 server.stdout.on('data', (d) => { said += d }); server.stderr.on('data', (d) => { said += d })
@@ -40,6 +41,31 @@ for (let i = 0; ; i++) {
   if (await fetch(base + '/').then((r) => r.ok, () => false)) break
   if (i > 150 || server.exitCode !== null) { console.error('The server did not start:\n' + said.slice(-3000)); process.exit(1) }
   await new Promise((d) => setTimeout(d, 200))
+}
+
+// --app <folder>: that build of the app (npm run build:app makes dist-app) in place of the one inside the server, so a
+// change to it is tried without building the server again. Everything under /api still goes to the real server.
+const app = option('--app') && resolve(option('--app'))
+if (app) {
+  const KINDS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
+  const front = createHttp((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    if (path.startsWith('/api/')) {
+      const on = request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res) })
+      on.on('error', () => res.destroy())
+      res.on('close', () => on.destroy())
+      req.pipe(on)
+      return
+    }
+    const file = join(app, path)
+    // As the server has them: a file, or only its gzipped copy; any other address is the app's own page.
+    const held = [file, join(app, 'index.html')].filter((f) => f.startsWith(app + sep)).flatMap((f) => [[f, f], [f, f + '.gz']]).find(([, f]) => existsSync(f) && statSync(f).isFile())
+    if (!held) { res.writeHead(404); res.end(); return }
+    res.writeHead(200, { 'Content-Type': KINDS[extname(held[0])] || 'application/octet-stream', ...(held[1].endsWith('.gz') ? { 'Content-Encoding': 'gzip' } : {}) })
+    res.end(readFileSync(held[1]))
+  })
+  await new Promise((d) => front.listen(0, '127.0.0.1', d))
+  base = `http://127.0.0.1:${front.address().port}`
 }
 
 // ---------------------------------------------------------------- a person at the page
@@ -52,11 +78,16 @@ const EYES = `window.see = (() => {
   const fits = (s, words) => s === words || s.startsWith(words + ' (required)')
   return {
     text: () => (top().innerText || '').replace(/\\s+/g, ' '),
-    has: (words) => (top().innerText || '').replace(/\\s+/g, ' ').includes(words),
+    // Whatever case the styles draw it in.
+    has: (words) => (top().innerText || '').replace(/\\s+/g, ' ').toLowerCase().includes(words.toLowerCase()),
     toast: (words) => document.body.innerText.replace(/\\s+/g, ' ').includes(words),
-    button: (words) => [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown).find((e) => fits(said(e), words)),
+    // By its whole name first, else by one line of what it shows (a tick's title, a profile's name under its picture).
+    button: (words) => {
+      const all = [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown)
+      return all.find((e) => fits(said(e), words)) || all.find((e) => !e.hasAttribute('aria-label') && [...e.querySelectorAll('*')].some((x) => !x.children.length && x.textContent.trim() === words))
+    },
     buttons: () => [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown).map(said),
-    field: (words) => [...top().querySelectorAll('input, textarea, select')].filter(shown).find((e) => fits(e.getAttribute('aria-label') || '', words) || [...(e.labels || [])].some((l) => fits(l.textContent.replace(/\\s+/g, ' ').trim(), words))),
+    field: (words) => [...top().querySelectorAll('input, textarea, select')].filter(shown).find((e) => fits(e.getAttribute('aria-label') || '', words) || (e.getAttribute('aria-labelledby') || '').split(' ').some((id) => fits(document.getElementById(id)?.textContent.trim() || '', words)) || [...(e.labels || [])].some((l) => fits(l.textContent.replace(/\\s+/g, ' ').trim(), words))),
     wrong: () => [...top().querySelectorAll('.ui-field-error, .error')].filter(shown).map((e) => e.textContent.trim()),
   }
 })()`
@@ -78,15 +109,52 @@ async function person() {
     buttons: () => page.eval('window.see.buttons()'),
     offers: (words) => page.eval(`!!window.see.button(${q(words)})`),
     wrong: () => page.eval('window.see.wrong()'),
-    async press(words) {
+    async press(words, tries = 3) {
       await page.until(`(() => { const b = window.see?.button(${q(words)}); return b && !b.disabled && b.getAttribute('aria-busy') !== 'true' })()`, 15000, `the button “${words}”`)
-      const at = await page.eval(`(() => { const b = window.see.button(${q(words)}); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+      // Where it is once it has stopped moving (a step sliding in) and nothing is over it.
+      const at = await page.eval(`(async () => {
+        const frame = () => new Promise((d) => requestAnimationFrame(d))
+        let was = ''
+        for (let i = 0; i < 180; i++) {
+          const b = window.see.button(${q(words)})
+          if (b) {
+            if (!was) b.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, now = [x, y].join()
+            const hit = document.elementFromPoint(x, y)
+            if (now === was && hit && (b.contains(hit) || hit.contains(b))) {
+              window.pressed = false
+              const heard = (e) => { if (b.contains(e.target)) window.pressed = true }
+              document.addEventListener('click', heard, { capture: true, once: true })
+              return { x, y }
+            }
+            was = now
+          }
+          await frame(); await frame()
+        }
+        return null
+      })()`)
+      if (!at) throw new Error(`the button “${words}” never stood still with nothing over it`)
       for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
+      // Something that came in late may have moved it from under the pointer: a person would press again.
+      if (await page.eval('window.pressed === false').catch(() => false)) {
+        if (!tries) throw new Error(`the button “${words}” was never under the pointer`)
+        await me.press(words, tries - 1)
+      }
+    },
+    // The server slows down whoever has just been wrong, and says for how long: then it is pressed again.
+    async tryAt(words) {
+      for (let i = 0; i < 8; i++) {
+        await me.press(words)
+        await new Promise((d) => setTimeout(d, 700))
+        if (!await me.has('Too many tries')) return
+        await new Promise((d) => setTimeout(d, 2000))
+      }
+      throw new Error(`“${words}” was slowed down for too long`)
     },
     async type(label, text) {
       await page.until(`window.see?.field(${q(label)})`, 15000, `the field “${label}”`)
       await page.eval(`(() => { const f = window.see.field(${q(label)}); f.focus(); f.select?.() })()`)
-      if (text) await page.send('Input.insertText', { text }); else await page.key('Backspace')
+      if (text) await page.send('Input.insertText', { text }); else await page.eval(`document.execCommand('delete')`)
     },
     async choose(label, value) {
       await page.until(`window.see?.field(${q(label)})`, 15000, `the choice “${label}”`)
@@ -94,6 +162,13 @@ async function person() {
     },
     field: (label, what) => page.eval(`window.see.field(${q(label)})?.${what}`),
     enter: () => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
+    // Signed in as this name: the server knows them, and the app has drawn it.
+    is: async (name) => {
+      for (const until = Date.now() + 15000; ; await new Promise((d) => setTimeout(d, 150))) {
+        if (await page.eval(`fetch('/api/v2/me').then((r) => r.ok ? r.json() : {}).then((x) => x.name === ${q(name)} && !!document.querySelector('.app-framed'))`).catch(() => false)) return
+        if (Date.now() > until) throw new Error(`never signed in as ${name}`)
+      }
+    },
     // The app asks for the password again before anything only its owner should do.
     async confirm(password) { await me.see('Confirm it’s you'); await me.type('Your password', password); await me.press('Confirm'); await me.gone('Confirm it’s you') },
   }
@@ -214,7 +289,7 @@ test('people are added, each with what their kind needs', async () => {
 
 test('a profile’s name is changed, and nothing about yourself can be removed', async () => {
   await a.press('Edit robin')
-  same([await a.field('Name to sign in with', 'maxLength'), await a.field('Name people see', 'maxLength')], [40, 60], 'the longest names')
+  same([await a.field('Name to sign in with', 'maxLength'), await a.field('Name people see', 'maxLength')], [64, 64], 'the longest names the server takes')
   await a.type('Name to sign in with', '')
   await a.press('Save')
   await a.see('Type a name to sign in with.')
@@ -245,20 +320,23 @@ test('a password is given to someone, and taken away again', async () => {
 })
 
 test('a profile’s limits are saved, or left alone with Cancel', async () => {
+  // A kids' account starts out limited.
+  const limited = () => a.page.eval(`window.see.button('Limit by age rating').getAttribute('aria-checked')`)
   await a.press('Limits for Robin R')
+  await a.see('Highest age rating')
+  const first = await limited()
   await a.press('Limit by age rating')
   await a.press('Cancel')
-  await a.gone('Highest age rating')
   await a.press('Limits for Robin R')
   await a.see('Limit by age rating')
-  ok(!await a.has('Highest age rating'), 'Cancel kept the limit')
-  await a.press('Limit by age rating')
-  await a.choose('Highest age rating', '9').catch(() => a.page.eval(`(() => { const f = [...document.querySelectorAll('[role=dialog] select')].pop(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, '9'); f.dispatchEvent(new Event('change', { bubbles: true })) })()`))
+  same(await limited(), first, 'the limit after Cancel')
+  if (first !== 'true') await a.press('Limit by age rating')
+  await a.choose('Highest age rating', '9')
   await a.press('Save')
   await a.told('Limits saved')
   await a.press('Limits for Robin R')
   await a.see('Highest age rating')
-  same(await a.page.eval(`document.querySelector('[role=dialog] select').value`), '9', 'the age kept')
+  same([await limited(), await a.field('Highest age rating', 'value')], ['true', '9'], 'the limit kept')
   await a.press('Cancel')
 })
 
@@ -287,7 +365,9 @@ test('a wrong password says so, and a code or Someone else goes back to the prof
   await a.type('Name to sign in with', 'sam')
   await a.type('Password', adultWord)
   await a.enter()
-  await a.gone('Name to sign in with')
+  await a.is('sam')
+  // Signed out from the address that does it, and still signed in after the page is loaded again.
+  same(await a.page.eval('location.pathname'), '/', 'the address after signing in again')
 })
 
 test('an adult sees the kids’ accounts and their own, and not the server’s pages', async () => {
@@ -305,7 +385,7 @@ test('an adult sees the kids’ accounts and their own, and not the server’s p
 test('a kid signs in with a tap, and is offered only their own account', async () => {
   await a.go('/sign-out')
   await a.press('Robin R')
-  await a.gone('Who’s watching?')
+  await a.is('robin')
   await a.go('/settings/account')
   await a.see('Ask whoever looks after your account to change your password.')
   ok(!await a.offers('People') && !await a.offers('General'), 'a kid is offered more than their own account')
@@ -317,7 +397,7 @@ test('two-factor sign-in is turned on, asked for, and turned off', async () => {
   await a.press('alex')
   await a.type('Password', ownWord)
   await a.press('Sign in')
-  await a.gone('Password')
+  await a.is('alex')
   await a.go('/settings/account')
   await a.press('Turn on')
   await a.confirm(ownWord)
@@ -342,7 +422,7 @@ test('two-factor sign-in is turned on, asked for, and turned off', async () => {
   ok(await a.field('Code', 'isConnected') && await a.offers('Someone else'), 'a wrong code closed the step')
   await a.type('Code', spare)
   await a.press('Sign in')
-  await a.gone('Someone else')
+  await a.is('alex')
   await a.go('/settings/account')
   await a.see('recovery codes left')
   await a.press('Turn off')
@@ -369,7 +449,7 @@ test('a device shows a code, and is let in from one that is signed in', async ()
   await a.press('Find the device')
   await a.see('No device is showing that code.')
   await a.type('Code', code)
-  await a.press('Find the device')
+  await a.tryAt('Find the device')
   await a.see('Is this the device?')
   await a.press('Approve')
   await a.told('is signed in.')
@@ -398,7 +478,7 @@ test('your own password is changed, with the old one asked for', async () => {
   await a.press('Change password')
   await a.see('That isn’t your current password. Try again.')
   await a.type('Current password', ownWord)
-  await a.press('Change password')
+  await a.tryAt('Change password')
   await a.told('Password changed; other devices are signed out')
   ownWord = next
 })
@@ -418,7 +498,7 @@ test('an administrator is removed only with your own password again', async () =
   await a.press('alex')
   await a.type('Password', ownWord)
   await a.press('Sign in')
-  await a.gone('Password')
+  await a.is('alex')
   await a.go('/settings/people')
   await a.press('Remove jo')
   await a.press('Remove')
@@ -509,13 +589,15 @@ test('a server that can’t be reached is tried again every five seconds', async
 })
 
 const only = option('--only'), shots = option('--shots')
-let failed = 0
+let failed = 0, inRow = 0
 for (const { name, run } of tests) {
   if (only && !name.includes(only)) continue
-  try { await run(); console.log(`ok   ${name}`) } catch (e) {
-    failed++
+  try { await run(); inRow = 0; console.log(`ok   ${name}`) } catch (e) {
+    failed++; inRow++
     console.error(`FAIL ${name}\n     ${e.message.split('\n')[0]}\n     the page says: ${await a.page.eval('window.see.text().slice(0, 600)').catch(() => '?')}`)
     if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${tests.findIndex((x) => x.name === name)}.png`), await a.page.shot()) }
+    // Each goes on from the one before, so after three in a row there is nothing more to learn.
+    if (inRow === 3) { console.error('stopped: three in a row failed'); break }
   }
 }
 const broke = a.page.logs.filter((l) => l.startsWith('exception'))

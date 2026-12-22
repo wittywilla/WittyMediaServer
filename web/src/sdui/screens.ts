@@ -865,14 +865,42 @@ export interface TimeGridProps {
   shift?: Action;
   /** How many rows a page asks its source for: 25, 50, 75 or 100. Else all. */
   rowsPerPage?: number;
+  /** The look it is drawn in */
+  look?: GuideLook;
+  /** Proportions, corners and rules, when they aren't the look's own. */
+  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'listings' | 'cinema' | 'outline' | 'compact';
+  /** Type */
+  typeface?: 'auto' | 'plain' | 'narrow' | 'mono' | 'serif';
+  /** Row size */
+  density?: 'compact' | 'normal' | 'large';
+  /** Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
+  colors?: GuideColors;
+  /** Line at now */
+  nowLine?: boolean;
+  /** Progress on what is on */
+  showProgress?: boolean;
+  /** Episode names */
+  episodeNames?: boolean;
+  /** Channel logos */
+  logos?: boolean;
+  /** In the layouts that have one: Modern and Outline. */
+  art?: boolean;
   /** The preview's settings */
   preview?: GuidePreview;
-  /** Preview size */
-  previewSize?: 's' | 'm' | 'l';
+  /** How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. */
+  previewSize?: 'auto' | 's' | 'm' | 'l' | 'xl' | 'xxl';
+  /** In points, in place of a size: what the person dragged it to. */
+  previewWidth?: number;
+  /** Preview side */
+  previewSide?: 'auto' | 'right' | 'left';
+  /** Preview's buttons */
+  previewBar?: 'under' | 'over';
   /** Preview with sound */
   previewSound?: boolean;
   /** How long the highlight stays on a channel before its stream starts, in milliseconds. */
   settleMs?: number;
+  /** The guide takes the whole page, and the preview plays in the corner of the app's frame. */
+  fullPage?: boolean;
   /** In seconds since 1970. */
   end?: number;
   /** The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. */
@@ -905,6 +933,8 @@ export interface TimeSlotProps {
   title?: string;
   /** An episode's name, or the next line the source gives. */
   subtitle?: string;
+  /** A few words such as "2019, Drama": some looks say when it is on and this, in place of the subtitle. */
+  details?: string;
   /** In seconds since 1970. */
   start?: number;
   /** In seconds since 1970. */
@@ -1521,16 +1551,62 @@ export interface SortOption {
   descFirst?: boolean;
 }
 
+/** The colours chosen for a guide, each as #rrggbb. */
+export interface GuideColors {
+  /** Behind everything */
+  background?: string;
+  /** The cells */
+  programmes?: string;
+  /** Cells of what is on now */
+  onNow?: string;
+  /** What is highlighted */
+  highlight?: string;
+  /** Numbers, the line at now, progress */
+  accent?: string;
+  /** Words on the background */
+  text?: string;
+}
+
+/** The look a guide is drawn in: what was chosen, for the renderer to work the rest out from. */
+export interface GuideLook {
+  /** The look */
+  name: string;
+  /** Its layout, when it isn't the look's own */
+  shape?: string;
+  /** Its type, when it isn't the layout's own */
+  typeface?: string;
+  /** compact, normal or large */
+  density?: string;
+  /** The colours chosen */
+  colors?: Record<string, unknown>;
+  /** The line at now */
+  nowLine?: boolean;
+  /** Progress on what is on */
+  progress?: boolean;
+  /** Episode names */
+  episodes?: boolean;
+  /** Channel logos */
+  logos?: boolean;
+  /** The picture behind the top */
+  art?: boolean;
+  /** The preview's side, when it isn't the look's own */
+  side?: string;
+}
+
 /** How a time grid's preview behaves. */
 export interface GuidePreview {
   /** highlight or last */
   mode: string;
-  /** s, m or l */
-  size: string;
+  /** How wide the picture was asked to be, in points; else the look's own share */
+  width?: number;
   /** Wait before playing, in milliseconds */
   settleMs: number;
   /** Plays with sound */
   sound?: boolean;
+  /** Where the app's buttons for it are: under or over */
+  bar: string;
+  /** It plays in the corner of the app's frame, and the guide has the whole page */
+  corner?: boolean;
 }
 
 /** What a time grid's preview shows for one channel. */
@@ -1547,6 +1623,10 @@ export interface ChannelPreview {
   slate?: boolean;
   /** The slate's words */
   slateText?: string;
+  /** When what is on now starts and ends */
+  time?: string;
+  /** What is on next, and when */
+  next?: string;
 }
 
 /** A profile's player and music settings, as every app reads them. */

@@ -49,7 +49,8 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
-  const out = () => signOut().catch((e) => {
+  // Signed out, the address goes back to the start: at /sign-out, whoever signs in next would be signed out again.
+  const out = () => signOut().then(() => { if (here === '/sign-out') void go('/', { replace: true }) }).catch((e) => {
     // A child's account kept on this device: a parent switches it with the PIN.
     if (e instanceof Failed && e.code === 'parents_pin') go('/switch')
     else toast(why(e), { tone: 'danger' })

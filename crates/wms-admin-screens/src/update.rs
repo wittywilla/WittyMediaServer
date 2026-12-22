@@ -4,7 +4,7 @@
 //! Updates: what version this is, what the newest is, and installing it.
 
 use serde_json::json;
-use witty_client_api::types::{Settings, UpdateStatus};
+use witty_client_api::types::{AfterUpdate, Settings, UpdateStatus};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
@@ -31,6 +31,13 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         (Some(l), true) => notice("verdict", "info", &format!("Version {} is out", l.version), &l.title),
         _ => notice("verdict", "success", "You have the newest version", &format!("This is version {}.", u.current)),
     });
+    if let Ok(after) = get::<AfterUpdate>(backend, &ask.viewer, Read::AfterUpdate).await
+        && after.left > 0
+    {
+        let title = "Modules made for the older version";
+        let words = "They don't run on this one. Choose what to do with each.";
+        s.push(links("after", "", vec![go("finish", title, words, "admin/after-update", "download")]));
+    }
     if let Some(w) = &u.withdrawn {
         s.push(notice("withdrawn", "warning", "A release was taken back", w));
     }

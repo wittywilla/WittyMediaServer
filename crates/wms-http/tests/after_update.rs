@@ -63,7 +63,10 @@ async fn updated(ids: &[&str]) -> (TempDir, Modules, AfterUpdate) {
 }
 
 async fn start(modules: Modules, after: AfterUpdate) -> Server {
-    Server::start_built(move |app| app.modules(modules).after_update(after).server_screens()).await
+    // Nothing answers there: the updates page needs an updater, and no news.
+    let nowhere = wms_update::Fetcher::for_development("test", "http://127.0.0.1:9").unwrap();
+    let updater = wms_update::Updater::new("0.11.0", Path::new("/nowhere"), &[], nowhere);
+    Server::start_built(move |app| app.modules(modules).after_update(after).updater(updater).server_screens()).await
 }
 
 #[tokio::test]
@@ -107,12 +110,14 @@ async fn the_page_offers_what_can_be_done_and_does_it() {
     server.owner().await;
     let token = format!("Bearer {}", server.token("owner").await.expose());
     let web = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
-    let page = async || {
+    let page_of = async |id: &str| {
         let headers = [("authorization", token.as_str())];
-        let (status, _, body) = server.json("/api/v2/screens/admin%2Fafter-update", &headers, web).await;
+        let (status, _, body) = server.json(&format!("/api/v2/screens/admin%2F{id}"), &headers, web).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
     };
+    let page = async || page_of("after-update").await;
+    assert!(page_of("update").await.contains("Modules made for the older version"), "a way there");
     let body = page().await;
     for words in
         ["2 modules need your choice", "ONE 1.0.0", "no version of it for this server yet", "Keep it off for now"]

@@ -259,6 +259,13 @@ pub(crate) fn keep(c: &Connection, item: i64, made: &Made, at: i64) -> Result<()
         c.query_row("SELECT edited FROM creator_items WHERE item_id = ?1", [item], |r| r.get(0)).optional()?;
     if edited == Some(true) {
         c.execute("UPDATE creator_items SET vertical = ?2 WHERE item_id = ?1", params![item, made.vertical])?;
+        // The scan read the year from the file again: the day they typed says which year it is.
+        c.execute(
+            "UPDATE items SET year = (SELECT CAST(substr(upload_date, 1, 4) AS INTEGER) FROM creator_items
+               WHERE item_id = ?1) WHERE id = ?1 AND EXISTS (SELECT 1 FROM creator_items
+               WHERE item_id = ?1 AND length(upload_date) >= 4)",
+            [item],
+        )?;
     } else {
         let creator = ensure(c, library, &made.who, at)?;
         c.execute(

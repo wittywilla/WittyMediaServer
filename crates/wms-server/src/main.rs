@@ -289,7 +289,10 @@ async fn start(
         tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
     });
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .ffmpeg(ffmpeg(config.ffmpeg.as_deref()));
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
@@ -323,6 +326,18 @@ async fn start(
     }
     tracing::info!("the server has stopped");
     Ok(Ended::Stopped)
+}
+
+/// Where FFmpeg is looked for. A program named without a folder is found on the `PATH`.
+fn ffmpeg(named: Option<&std::path::Path>) -> wms_media::Locate {
+    let mut locate = wms_media::Locate::from_env();
+    if let Some(named) = named {
+        let bare = named.parent().is_some_and(|p| p.as_os_str().is_empty());
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = bare.then(|| std::env::split_paths(&path).map(|d| d.join(named)).find(|p| p.is_file()));
+        locate.ffmpeg = Some(found.flatten().unwrap_or_else(|| named.to_path_buf()));
+    }
+    locate
 }
 
 /// Done when Windows' service manager asks the server to stop; never anywhere else.

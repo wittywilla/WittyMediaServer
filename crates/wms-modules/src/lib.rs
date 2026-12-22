@@ -92,15 +92,15 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use library_calls::{Catalogue, ItemsAsked};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
-pub use server_calls::{Answer, Server};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
-pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
+pub use witty_api::module::{CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.

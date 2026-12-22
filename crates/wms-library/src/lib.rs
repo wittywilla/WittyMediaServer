@@ -20,13 +20,14 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
-mod for_modules;
 mod facets;
 mod figures;
+mod for_modules;
 mod items;
 mod links;
 mod logos;
 mod matching;
+mod module_describe;
 mod modules;
 mod music_links;
 mod next;
@@ -86,6 +87,7 @@ pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
+pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;

@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use wms_core::Core;
 use wms_library::{
@@ -153,6 +154,8 @@ pub(crate) struct Shared {
     library: Library,
     fetch: Arc<dyn Fetch>,
     pub(crate) images: ImageCache,
+    /// Turns at asking modules to describe what they took.
+    describing: tokio::sync::Semaphore,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
     pub(crate) tools: Option<Tools>,
@@ -483,6 +486,39 @@ fn switch(config: &mut wms_metadata::Config, kept: &std::collections::BTreeMap<S
     }
 }
 
+/// The longest a module may take to say what one item is.
+const DESCRIBE_TIME: Duration = Duration::from_secs(60);
+
+/// Asks the modules that took these items what they are, in the background: one item at a time for each scan's batch
+/// and two batches at once, so that the scan never waits for it. One item's failure is noted and the rest go on.
+fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
+    let shared = Arc::clone(shared);
+    tokio::spawn(async move {
+        let Some(modules) = shared.modules.get() else { return };
+        let Ok(_turn) = shared.describing.acquire().await else { return };
+        let taken = shared.library.module_items(library, items).await;
+        let Ok(taken) = taken.inspect_err(|error| tracing::warn!(library, %error, "can't see what modules took"))
+        else {
+            return;
+        };
+        for t in taken {
+            let (item, lib) = (t.item.to_string(), library.to_string());
+            match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
+                Ok(Some(said)) => {
+                    let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
+                    if let Err(error) = shared.library.apply_description(t.item, said).await {
+                        tracing::warn!(item = t.item, %error, "what a module said of a title couldn't be kept");
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(item = t.item, module = %t.module, ?error, "a title couldn't be described")
+                }
+            }
+        }
+    });
+}
+
 /// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.
 /// Whatever is written beside the media follows the settings and the library being read-only, inside the library.
 #[derive(Clone)]
@@ -490,6 +526,7 @@ struct Describing(Arc<Shared>);
 
 impl ScanHooks for Describing {
     async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        describe_by_modules(&self.0, library, items.clone());
         let Ok(sources) =
             self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
         else {
@@ -631,6 +668,7 @@ impl Scan {
         let modules = Arc::new(OnceLock::new());
         let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
         let shared = Arc::new(Shared {
+            describing: tokio::sync::Semaphore::new(2),
             core,
             library: library.clone(),
             fetch,

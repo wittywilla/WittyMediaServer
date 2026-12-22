@@ -500,15 +500,19 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             let locks: Vec<String> = serde_json::from_str(&locks).unwrap_or_default();
             let locked = |f: &str| locks.iter().any(|l| l == f);
             // A title that someone or something else named keeps its name; the file's name only names the unmatched.
-            let names_it = state == "unmatched";
+            // Nor is a title whose module described it from inside the file, until the file changes.
+            let described = extra.contains("\"described\":true");
+            let names_it = state == "unmatched" && !described;
             let new_title = if names_it && !locked("title") { d.title.clone() } else { title.clone() };
             let new_sort = if names_it && !locked("title") { d.sort_title.clone() } else { sort.clone() };
             let new_year = if d.year.is_some() && names_it && !locked("year") { d.year } else { year };
-            let new_album = if d.album.is_some() && !locked("album") { d.album.clone() } else { album.clone() };
+            let new_album =
+                if d.album.is_some() && !locked("album") && !described { d.album.clone() } else { album.clone() };
+            let new_number = if described { number.or(d.number) } else { d.number };
             let same = new_title == title
                 && new_sort == sort
                 && new_year == year
-                && d.number == number
+                && new_number == number
                 && d.number_end == number_end
                 && d.disc_number == disc
                 && new_album == album
@@ -544,7 +548,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                         new_title,
                         new_sort,
                         new_year,
-                        d.number,
+                        new_number,
                         d.number_end,
                         d.disc_number,
                         d.runtime_ms,

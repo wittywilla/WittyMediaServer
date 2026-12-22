@@ -694,6 +694,9 @@ next** 30 seconds before the end; count down **8 seconds** into the next episode
 
 ## Live channels
 
+Live TV is the WittyTV module's. The paths in this section, from `/guide` to `/recordings`, are its own: put
+`/api/modules/wittytv` before them (`GET /api/modules/wittytv/guide`). `GET /time` is the server's.
+
 Channels and tuners aren't items, so they don't go through `/playback`. `GET /guide` lists them and their
 programmes, with a `key` for each channel.
 

@@ -45,6 +45,8 @@ export type ChromeProps = {
   remoteOn?: boolean; onRemote?: () => void
   fullscreen: boolean; onFullscreen: () => void
   barExtra?: ReactNode
+  /** A panel of the player's own (InfoPanel), drawn in the bar's box where the menus are; it keeps the bar shown. */
+  panel?: ReactNode
   // ---- More
   onViewSettings?: () => void
   /** The playback answer, for How this is playing (the chip under the title, key I, More). */
@@ -60,8 +62,8 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
   const root = useRef<HTMLDivElement | null>(null)
   useImperativeHandle(handle, () => ({
     open: (m) => { if (m === 'help') setHelp((h) => !h); else if ((m !== 'quality' || p.quality) && (m !== 'info' || p.playInfo)) setPop((was) => (was === m ? null : m)) },
-    menuOpen: () => pop !== null || help,
-  }), [pop, help, p.quality, p.playInfo])
+    menuOpen: () => pop !== null || help || !!p.panel,
+  }), [pop, help, p.panel, p.quality, p.playInfo])
   // A menu closed by a key hands the focus back to the button that opened it.
   const close = (refocus: boolean) => {
     const opener = pop ? root.current?.querySelector<HTMLElement>(`[data-menu="${pop}"]`) : null
@@ -77,7 +79,7 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
     { key: 'keys', icon: <span className="pb-kbd">?</span>, label: t('Keyboard shortcuts'), run: then(() => setHelp(true)) },
     ...(p.onBookmarks ? [{ key: 'marks', icon: <IconTag />, label: t('Bookmarks'), run: then(p.onBookmarks) }] : []),
   ]
-  const visible = p.shown || pop !== null
+  const visible = p.shown || pop !== null || !!p.panel
   // Hidden, nothing in it can hold the focus: the picture takes it, so the player's keys go on working.
   useEffect(() => {
     if (!visible && (document.activeElement === document.body || root.current?.contains(document.activeElement))) root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
@@ -99,6 +101,7 @@ export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoC
         {pop === 'quality' && p.quality && <QualityMenu rows={p.quality.rows} where={p.quality.where} onPick={(v) => { p.quality!.pick(v); close(true) }} onAdvanced={p.quality.advanced && then(p.quality.advanced)} onClose={close} />}
         {pop === 'more' && <MoreMenu rows={rows} switches={p.switches} picks={p.picks} modules={p.modules?.map((m) => ({ ...m, icon: m.icon ?? <IconBolt />, run: then(m.run) }))} onClose={close} />}
         {pop === 'info' && p.playInfo && <PlayInfo info={p.playInfo} onClose={close} />}
+        {pop === null && p.panel}
         {pop === 'chapters' && <ScenePanel marks={p.marks} current={current} picture={p.scenePicture} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
       </div>
       {help && <ShortcutHelp remote={!!p.onRemote} onClose={() => { setHelp(false); root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true }) }} />}

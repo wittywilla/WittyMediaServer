@@ -893,6 +893,20 @@ export interface RemovedModule {
   waiting: string[]
 }
 
+export interface AlbumExtraList {
+  files: AlbumExtra[]
+}
+
+export interface AlbumExtra {
+  /** Its path from the album's folder, such as Scans/back.jpg. */
+  name: string
+  kind: MusicExtraKind
+  /** In bytes. */
+  size: number
+  /** Open it as it is, relative to the server's own address. It ends after an hour: list the files again then. */
+  url: string
+}
+
 export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
 
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
@@ -4911,7 +4925,8 @@ export type MusicSongSort = 'title' | 'artist' | 'album' | 'year' | 'added' | 'r
 
 export type MusicSongView = 'all' | 'liked' | 'mostPlayed' | 'recent' | 'added' | (string & {})
 
-export type MusicExtraKind = 'booklet' | 'text' | (string & {})
+/** A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures. */
+export type MusicExtraKind = 'booklet' | 'text' | 'picture' | (string & {})
 
 export interface MusicSong {
   id: string
@@ -4933,6 +4948,7 @@ export interface MusicSong {
   /** Where this account stopped, when it did. */
   positionMs?: number
   pictures?: Pictures
+  loudness?: MusicLoudness
 }
 
 export interface MusicAlbum {
@@ -4946,6 +4962,7 @@ export interface MusicAlbum {
   runtimeMs: number
   addedAt: string
   pictures?: Pictures
+  loudness?: MusicLoudness
 }
 
 export interface MusicArtist {
@@ -5029,7 +5046,7 @@ export interface MusicExtraText {
   text: string
 }
 
-/** What is not known is left out. */
+/** What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a share of full scale. It is what the files say, or else what the server measured once after a scan. What is not known is left out. A song has all four; an album has the two of the album, once every song of it was listened to. */
 export interface MusicLoudness {
   trackGainDb?: number
   albumGainDb?: number
@@ -5737,8 +5754,25 @@ export interface Playback {
   audioTracks: Track[]
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
+  source?: PlaybackSource
   /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
   maxSpeedPercent?: number
+}
+
+/** The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip. */
+export interface PlaybackSource {
+  /** FFmpeg's names of the container, such as matroska,webm. */
+  container?: string
+  sizeBytes?: number
+  /** Of the whole file, in kilobits a second. */
+  bitrateKbps?: number
+  videoCodec?: string
+  width?: number
+  height?: number
+  /** Each once, in the file's order. */
+  audioCodecs: string[]
+  /** Of the subtitles inside the file, each once. */
+  subtitleCodecs: string[]
 }
 
 /** What is playing, so a player knows how to show it. */
@@ -6271,7 +6305,7 @@ export interface RemoteAnswer {
 export interface RemoteCommand {
   v?: number
   type: string
-  /** play: the item. */
+  /** play: the item. A show is played by its next episode. */
   itemId?: string
   /** play: the queue. */
   queue?: string[]
@@ -7433,6 +7467,12 @@ export interface EpisodeLayoutChoice {
 export interface ShowEpisodeLayout {
   own?: EpisodeLayout
   serverDefault: EpisodeLayout
+}
+
+export interface StationStart {
+  songId: string
+  /** How many songs in all. 50 when left out. */
+  limit?: number
 }
 
 /** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
@@ -9067,6 +9107,9 @@ export const LIMITS = {
     items: { minimum: 0 },
     opened: { minimum: 0 },
   },
+  StationStart: {
+    limit: { minimum: 2, maximum: 200 },
+  },
   StoreInstall: {
     store: { maxLength: 64 },
     version: { maxLength: 64 },
@@ -9200,6 +9243,14 @@ export interface ListForYouQuery {
 /** What `forgetRecentSearches` can be asked. */
 export interface ForgetRecentSearchesQuery {
   q?: string
+}
+
+/** What `getAlbumExtra` can be asked. */
+export interface GetAlbumExtraQuery {
+  name: string
+  a: string
+  exp: string
+  sig: string
 }
 
 /** What `downloadBackup` can be asked. */
@@ -10152,6 +10203,12 @@ export interface GetSharedPictureQuery {
   w?: number
 }
 
+/** What `startStation` can be asked. */
+export interface StartStationQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
 /** What `removeModule` can be asked. */
 export interface RemoveModuleQuery {
   /** Whether its data stays, for when it comes back. It does unless this says not. */
@@ -10432,6 +10489,19 @@ export const keepModuleOff = (http: Http, moduleId: string, options?: Options): 
 
 /** Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this. */
 export const removeUnfitModule = (http: Http, moduleId: string, options?: Options): Promise<RemovedModule> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/remove`, undefined, options)
+
+/** Booklets, notes and scans kept beside an album, each with an address to open it. */
+export const listAlbumExtras = (http: Http, albumId: string, options?: Options): Promise<AlbumExtraList> => http.json('GET', `/music/albums/${segment(albumId)}/extras`, undefined, options)
+
+/**
+ * One of those files.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getAlbumExtraPath = (albumId: string, query: GetAlbumExtraQuery): string => `/music/albums/${segment(albumId)}/extras/file${search(query)}`
+
+/** One of those files. */
+export const getAlbumExtra = (http: Http, albumId: string, query: GetAlbumExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getAlbumExtraPath(albumId, query), undefined, options)
 
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
@@ -12090,8 +12160,8 @@ export const getServerLogoPath = (query?: GetServerLogoQuery): string => `/serve
 /** The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it. */
 export const getServerLogo = (http: Http, query?: GetServerLogoQuery, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(query), undefined, options)
 
-/** Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB. */
-export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
+/** Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB. */
+export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
 
 /** Take the owner's own picture away. The app's own is shown again. */
 export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
@@ -12231,6 +12301,9 @@ export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLa
 
 /** Leave one show's layout to the server's setting again. Sends the event server. */
 export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Start the queue over with a station: a song, then others like it. */
+export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

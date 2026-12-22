@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# What lies beside an album: its booklet, notes to read and scans of its sleeve.
+paths:
+  /music/albums/{albumId}/extras:
+    get:
+      operationId: listAlbumExtras
+      tags: [albumExtras]
+      summary: 'Booklets, notes and scans kept beside an album, each with an address to open it.'
+      description: >-
+        From the folders of its songs, and folders inside those for scans, such as Scans or Artwork. The picture the album
+        is already shown with isn't one of them.
+      x-witty-auth: user
+      parameters:
+        - { name: albumId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The files, by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlbumExtraList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/albums/{albumId}/extras/file:
+    get:
+      operationId: getAlbumExtra
+      tags: [albumExtras]
+      summary: One of those files.
+      description: >-
+        Opened with the signed address AlbumExtra.url gives, as a page's pictures and frames send no header: it works for
+        one account and one hour at most, and the album's limits are checked again each time. A text file comes as plain
+        text in UTF-8. 403 for an address that is wrong or has run out, 404 for a name the album doesn't have.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: albumId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 1000 } }
+        - { name: a, in: query, required: true, schema: { type: string } }
+        - { name: exp, in: query, required: true, schema: { type: string } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/pdf: {}
+            text/plain: {}
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+            image/gif: {}
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    AlbumExtraList:
+      type: object
+      required: [files]
+      properties:
+        files: { type: array, items: { $ref: '#/components/schemas/AlbumExtra' } }
+    AlbumExtra:
+      type: object
+      required: [name, kind, size, url]
+      properties:
+        name: { type: string, description: 'Its path from the album''s folder, such as Scans/back.jpg.' }
+        kind: { $ref: '#/components/schemas/MusicExtraKind' }
+        size: { type: integer, format: int64, description: In bytes. }
+        url: { type: string, description: 'Open it as it is, relative to the server''s own address. It ends after an hour: list the files again then.' }

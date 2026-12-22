@@ -3163,6 +3163,49 @@ impl Validate for RemovedModule {
     }
 }
 
+/// `AlbumExtraList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AlbumExtraList {
+    /// `files`
+    pub files: Vec<AlbumExtra>,
+}
+
+impl Validate for AlbumExtraList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `AlbumExtra`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AlbumExtra {
+    /// Its path from the album's folder, such as Scans/back.jpg.
+    pub name: String,
+    /// `kind`
+    pub kind: MusicExtraKind,
+    /// In bytes.
+    pub size: i64,
+    /// Open it as it is, relative to the server's own address. It ends after an hour: list the files again then.
+    pub url: String,
+}
+
+impl Validate for AlbumExtra {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
 /// `BackupJobKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BackupJobKind {
@@ -18404,7 +18447,7 @@ impl Validate for MusicSongView {
     }
 }
 
-/// `MusicExtraKind`
+/// A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MusicExtraKind {
     /// `booklet`
@@ -18413,6 +18456,9 @@ pub enum MusicExtraKind {
     /// `text`
     #[serde(rename = "text")]
     Text,
+    /// `picture`
+    #[serde(rename = "picture")]
+    Picture,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -18424,6 +18470,7 @@ impl MusicExtraKind {
         match self {
             Self::Booklet => "booklet",
             Self::Text => "text",
+            Self::Picture => "picture",
             Self::Unknown => "unknown",
         }
     }
@@ -18432,7 +18479,7 @@ impl MusicExtraKind {
 impl Validate for MusicExtraKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of booklet, text")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of booklet, text, picture")),
             _ => Ok(()),
         }
     }
@@ -18496,12 +18543,18 @@ pub struct MusicSong {
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
+    /// `loudness`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<MusicLoudness>,
 }
 
 impl Validate for MusicSong {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.pictures {
             v.validate(&format!("{at}/pictures"))?;
+        }
+        if let Some(v) = &self.loudness {
+            v.validate(&format!("{at}/loudness"))?;
         }
         Ok(())
     }
@@ -18538,12 +18591,18 @@ pub struct MusicAlbum {
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
+    /// `loudness`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<MusicLoudness>,
 }
 
 impl Validate for MusicAlbum {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.pictures {
             v.validate(&format!("{at}/pictures"))?;
+        }
+        if let Some(v) = &self.loudness {
+            v.validate(&format!("{at}/loudness"))?;
         }
         Ok(())
     }
@@ -18869,7 +18928,7 @@ impl Validate for MusicExtraText {
     }
 }
 
-/// What is not known is left out.
+/// What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a share of full scale. It is what the files say, or else what the server measured once after a scan. What is not known is left out. A song has all four; an album has the two of the album, once every song of it was listened to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct MusicLoudness {
     /// `trackGainDb`
@@ -21568,6 +21627,9 @@ pub struct Playback {
     pub subtitle_tracks: Vec<Track>,
     /// `chapters`
     pub chapters: Vec<PlaybackChapter>,
+    /// `source`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PlaybackSource>,
     /// The fastest this may be played, in hundredths of the usual speed. Offer no faster one.
     #[serde(rename = "maxSpeedPercent")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21636,6 +21698,47 @@ impl Validate for Playback {
             }
         }
 
+        if let Some(v) = &self.source {
+            v.validate(&format!("{at}/source"))?;
+        }
+        Ok(())
+    }
+}
+
+/// The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackSource {
+    /// FFmpeg's names of the container, such as matroska,webm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<i64>,
+    /// Of the whole file, in kilobits a second.
+    #[serde(rename = "bitrateKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate_kbps: Option<i64>,
+    /// `videoCodec`
+    #[serde(rename = "videoCodec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// Each once, in the file's order.
+    #[serde(rename = "audioCodecs")]
+    pub audio_codecs: Vec<String>,
+    /// Of the subtitles inside the file, each once.
+    #[serde(rename = "subtitleCodecs")]
+    pub subtitle_codecs: Vec<String>,
+}
+
+impl Validate for PlaybackSource {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -23599,7 +23702,7 @@ pub struct RemoteCommand {
     pub v: Option<i32>,
     /// `type`
     pub r#type: String,
-    /// play: the item.
+    /// play: the item. A show is played by its next episode.
     #[serde(rename = "itemId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
@@ -28352,6 +28455,27 @@ impl Validate for ShowEpisodeLayout {
     }
 }
 
+/// `StationStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StationStart {
+    /// `songId`
+    #[serde(rename = "songId")]
+    pub song_id: String,
+    /// How many songs in all. 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for StationStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(2), Some(200), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModuleRisk {
@@ -31370,6 +31494,29 @@ impl Validate for ForgetRecentSearchesQuery {
     }
 }
 
+/// What `getAlbumExtra` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetAlbumExtraQuery {
+    /// `name`
+    pub name: String,
+    /// `a`
+    pub a: String,
+    /// `exp`
+    pub exp: String,
+    /// `sig`
+    pub sig: String,
+}
+
+impl Validate for GetAlbumExtraQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(1000), &format!("{at}/name"))?;
+
+        Ok(())
+    }
+}
+
 /// What `downloadBackup` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34236,6 +34383,24 @@ pub struct GetSharedPictureQuery {
 
 impl Validate for GetSharedPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `startStation` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct StartStationQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for StartStationQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
         Ok(())
     }
 }

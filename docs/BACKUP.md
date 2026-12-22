@@ -209,7 +209,7 @@ A password can't be given on the command line, where other programs could see it
 
 ## For developers
 
-The code is `internal/backup`, the routes are `/api/backup/...` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
+The code is `crates/wms-backup`, the routes are `/api/backup/...` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
 
 - **Nothing is unpacked until everything has been read.** Names and modes are checked from the ZIP's directory first. Then each file is read once, by a reader that stops at the size the archive claims, with a hash from the manifest and a check of what it really is.
 - **Names are judged as text, for every platform,** whichever the server runs on, then again when the path is built with `filepath.IsLocal`. Files are created with `O_EXCL`, so nothing can already be there, least of all a link.
@@ -218,7 +218,7 @@ The code is `internal/backup`, the routes are `/api/backup/...` ([API](CLIENT-AP
 - **Settings that start programs or write files aren't taken from a file**, password or not. Web addresses are taken only from a backup with a password. Module settings are reduced to on or off and who chooses updates, so a file can't name a place to install a module from.
 - **Encryption.** AES-256-GCM in 1 MB chunks, with the key from Argon2id. Chunks can't be reordered, dropped or cut off, and the cost settings in a file are limited before any work is done.
 - **Access.** Admin only, except during first-time setup, when from another device it takes the setup code, as setting up does. Restoring asks for the password and any second step again. Downloads use a ticket good for one file for ten minutes, so no sign-in goes in an address.
-- **New tables** must be listed in `tableParts` or `neverTables` in `internal/backup/backup.go`. A test fails until they are.
+- **New tables** must be listed in `TABLE_PARTS` or `NEVER_TABLES` in `crates/wms-backup/src/parts.rs`. A test fails until they are.
 
 ---
 

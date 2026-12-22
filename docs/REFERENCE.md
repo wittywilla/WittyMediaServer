@@ -269,8 +269,8 @@ internal/server        routes, streaming, security, the built-in web app
 | Folder | What lives there |
 |---|---|
 | `cmd/wittymediaserver` | The server and its command line |
-| `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
-| `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
+| `crates/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
+| `crates/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
 | `cmd/wittyconnect`, `pkg/wittyconnect` | The connector the apps use to reach a server away from home. See [P2P.md](P2P.md) |
 | `internal/server` | The HTTP API, streaming, security middleware and the built-in web app |
 | `internal/modules` | The store, catalogue, signatures, sandboxes, and starting helpers |
@@ -282,8 +282,8 @@ internal/server        routes, streaming, security, the built-in web app
 | `internal/hls`, `internal/ffmpeg`, `internal/playback`, `internal/subtitle` | On-demand HLS, finding and probing FFmpeg, how a file plays on each kind of client, subtitles |
 | `internal/libtranscode`, `internal/tasks`, `internal/metrics` | Converting libraries ahead of time, background tasks, server statistics |
 | `internal/archive` | Reading comics' archives, in a sandboxed worker. What a game file is and its details are WittyPlay's, through the scan hooks |
-| `internal/auth`, `internal/identity`, `internal/remote`, `internal/portmap`, `internal/discovery` | Accounts, this server's identity, remote access, router ports, and being found on the home network |
-| `internal/backup`, `internal/reset`, `internal/metafolder`, `internal/diagnose` | Backups, resets, the metadata folder, repair and the diagnoser |
+| `crates/wms-core`, `crates/wms-remote` | Accounts, this server's identity, remote access, router ports, and being found on the home network |
+| `crates/wms-backup`, `crates/wms-metadata`, `internal/diagnose` | Backups, resets, the metadata folder, repair and the diagnoser |
 | `internal/update`, `internal/layout`, `internal/uninstall` | Updating, what a package holds and what each program is called, and removing everything |
 | `internal/db`, `internal/config`, `internal/logging`, `internal/themes`, `internal/legal`, `internal/licenses` | Storage, configuration, logs, themes, legal wording, licences |
 | `packaging` | The installers: MSI, `.deb`, `.rpm`, AppImage, Flatpak, snap, the macOS and FreeBSD `.pkg`, and `install.sh` |
@@ -312,7 +312,7 @@ You need **Go 1.26 or newer**, which fetches the toolchain `go.mod` names, and *
 git clone https://github.com/wittywilla/WittyMediaServer && cd WittyMediaServer
 (cd web && npm install && npm run build)                 # the web app, built into the program
 go build -o wittymediaserver ./cmd/wittymediaserver      # the server
-go build -o WittyMediaServer ./cmd/wittymediaserver-tray # the tray app (Windows: -ldflags -H=windowsgui)
+cargo build --release -p wittymediaserver-tray           # the tray app
 ./wittymediaserver serve -ffmpeg /path/to/ffmpeg -data ./devdata -log debug
 go test ./...
 ```

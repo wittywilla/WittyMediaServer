@@ -122,15 +122,15 @@ go build -o .build/wittymediaserver ./cmd/wittymediaserver
 
 Open `http://localhost:9797`. Always use a `-data` folder of its own while developing, so the library in `~/Library/Application Support/WittyMediaServer` is never touched. Binding to `127.0.0.1` keeps the Mac's firewall from asking (see [below](#firewall-privacy-and-sleep)).
 
-**The menu-bar app** needs CGO, which is on by default on a Mac:
+**The menu-bar app** is in Rust:
 
 ```bash
-go build -o .build/WittyMediaServer ./cmd/wittymediaserver-tray
+cargo build --release -p wittymediaserver-tray
 ```
 
 It looks for `wittymediaserver` beside itself, or in `Contents/Helpers` inside an app. The easiest way to try it as people get it is a whole app, built by the release script (next section), and opened with `open dist/mine/wittymediaserver-dev-darwin-arm64/WittyMediaServer.app`.
 
-**For an Intel Mac from an Apple silicon one** (or the other way), the server cross-compiles with `GOARCH=amd64 CGO_ENABLED=0`. The menu-bar app needs `CGO_ENABLED=1 GOARCH=amd64`, which works on a Mac because Apple's `clang` builds for both chips. An Apple silicon Mac runs Intel programs through Rosetta 2, which it offers to install the first time.
+**For an Intel Mac from an Apple silicon one** (or the other way), the server cross-compiles with `GOARCH=amd64 CGO_ENABLED=0`. The menu-bar app takes `--target x86_64-apple-darwin`, once `rustup target add x86_64-apple-darwin` has been run. An Apple silicon Mac runs Intel programs through Rosetta 2, which it offers to install the first time.
 
 ## Tests
 

@@ -153,7 +153,7 @@ client's icons here aren't what the generator draws now.
 
 Inside the apps' own screens the marks are drawn from generated code, sharp at any size: `BrandArt.swift`
 (`BrandArt.server`, `BrandArt.client`, painted by `BrandMark`) and `BrandArt.kt` (`BrandArt.Server`, `BrandArt.Client`
-ImageVectors). The web client and website show `icon.svg`; the tray draws the mark at run time (`internal/trayicon`).
+ImageVectors). The web client and website show `icon.svg`; the tray draws the mark at run time (`crates/wittymediaserver-tray/src/icon.rs`).
 
 ## How each format is made
 

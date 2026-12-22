@@ -111,8 +111,8 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 | Folder | What it is |
 |---|---|
 | `cmd/wittymediaserver` | The server and its command line |
-| `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
-| `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
+| `crates/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
+| `crates/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
 | `cmd/wittyconnect`, `pkg/wittyconnect` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
 | `internal/server` | The HTTP API |
 | `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |

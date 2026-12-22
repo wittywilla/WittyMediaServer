@@ -6,6 +6,7 @@ import { t, tn } from '../../i18n'
 import { IconBack, IconDevices, IconFull, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
 import { useRemote, useSteered } from '../../app/remote/RemoteProvider'
 import { stateOf, steer } from '../../app/remote/steer'
+import { SAVE_EVERY_MS } from '../../app/player/media'
 import InsertDisc from '../InsertDisc'
 import { COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
 import { Controls, type PickKind } from './Controls'
@@ -15,13 +16,13 @@ import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
 import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
-import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, type Rect } from './plan'
+import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
 import { RemoteBar, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
 import { OPEN_WAIT_MS, openFailure } from './reach'
-import { actionPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
+import { actionPath, analysisPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
 import './disc.css'
 
 /** Choices of tracks the viewer made for this disc earlier, so a disc opens as it was left. */
@@ -44,6 +45,8 @@ export type DiscPlayerProps = {
   onPrefs?: (change: Partial<DiscPrefs>) => void
   memory?: DiscMemory
   onMemory?: (change: DiscMemory) => void
+  /** Where the person got to in the disc's film: it plays from there, past whatever the disc starts with. */
+  resumeSec?: number
   /** Play the "insert the disc" animation first. */
   insert?: boolean
   mini?: boolean
@@ -63,7 +66,7 @@ export type DiscPlayerProps = {
   onExpand?: () => void
   /** Stop and leave. */
   onClose?: () => void
-  /** The film's place, every ten seconds and on leaving. */
+  /** The film's place: every so often, on pause, at the end and on leaving. */
   onProgress?: (p: { positionSec: number; durationSec: number; ttn: number }) => void
 }
 
@@ -73,6 +76,7 @@ const langName = (code?: string) => {
   if (!code) return t('Unknown')
   try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code.toUpperCase() } catch { return code.toUpperCase() }
 }
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const channelsText = (n?: number) => (!n ? '' : n > 2 ? `${n - 1}.1` : n === 2 ? t('Stereo') : t('Mono'))
 /** Why the disc didn't open: the module missing or silent is said plainly, so the player never spins on nothing. */
 const openProblem = (e: unknown) => {
@@ -122,6 +126,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // The last frame of the previous clip, shown over the video until the next clip draws its first picture.
   const [frozen, setFrozen] = useState<string | null>(null)
   const pendingSeek = useRef<number | null>(null)
+  const resumeAt = useRef(props.resumeSec)
+  const mainRef = useRef<number | undefined>(undefined)
+  // The titles that are a series disc's episodes, as the module ranked them; null until it has said.
+  const [episodes, setEpisodes] = useState<number[] | null>(null)
+  const [speed, setSpeed] = useState(1)
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const navTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const serialRef = useRef(0)
@@ -156,7 +165,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         sidRef.current = r.sessionId
         setSid(r.sessionId)
         showRef.current(r)
-        if (!props.start && prefs.start === 'title' && r.info?.mainTitle != null && !startedTitle.current) {
+        const inFilm = r.presentation.kind === 'title' && r.presentation.title?.ttn === r.info?.mainTitle
+        // Resumed, or the viewer's start is the film: on to it, unless the disc opened there by itself.
+        const wanted = props.resumeSec ? !inFilm : !props.start && prefs.start === 'title'
+        if (wanted && r.info?.mainTitle != null && !startedTitle.current) {
           startedTitle.current = true
           actRef.current({ type: 'title', ttn: filmTitle(r.info.mainTitle) })
         }
@@ -203,7 +215,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     // The names belong to the title playing: kept while it stays the same, replaced when an answer brings others.
     if (a.chapterNames) setNames({ ttn: p.title?.ttn, names: a.chapterNames })
     else if (p.kind !== 'title') setNames(null)
-    if (a.info) setInfo(a.info)
+    if (a.info) { setInfo(a.info); mainRef.current = a.info.mainTitle }
     const prev = presRef.current
     if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
     const token = a.stream ? a.stream.token : p.media?.type === 'clip' ? tokenRef.current : null
@@ -230,12 +242,23 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     setShowButtons(!(p.menu?.buttonsFromSec && p.menu.buttonsFromSec > 0.3))
     if (!sameStream) setSource(a.stream && token ? { url: streamUrl(a.stream.url), token } : null)
     if (p.kind === 'title') {
-      const from = p.media?.startAt ?? p.title?.startSec ?? 0
+      let from = p.media?.startAt ?? p.title?.startSec ?? 0
+      // The first time the film is up, it goes to where the person got to.
+      const resume = resumeAt.current
+      if (resume && p.title && p.title.ttn === mainRef.current) {
+        resumeAt.current = undefined
+        if (resume < p.title.durationSec) from = resume
+      }
       if (sameStream && prev?.kind === 'title') {
         // The same stream from another place (a pop-up menu chose a chapter): seek.
         const v = video.current
         if (v && Math.abs(v.currentTime - from) > 1.5) v.currentTime = from
-      } else pendingSeek.current = from
+      } else {
+        pendingSeek.current = from
+        // Already loaded (the disc went from its menu straight back into the same stream): go there now.
+        const v = video.current
+        if (sameStream && v && v.readyState > 0 && from > 0.5) v.currentTime = from
+      }
     }
     // A picture held with no clip behind it moves on by itself after its time.
     if (p.media?.type === 'none' && p.media.stillSec != null && p.media.stillSec >= 0) {
@@ -446,17 +469,55 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     return () => clearTimeout(timer)
   }, [pres, pressButton])
 
-  // Progress reporting for titles.
   useEffect(() => {
-    if (pres?.kind !== 'title' || !onProgress) return
+    if (!sid) return
+    let gone = false
+    setEpisodes(null)
+    http.json<{ rank?: { episodes?: { ttn: number }[] } | null }>('GET', analysisPath(base, item))
+      .then((r) => { if (!gone) setEpisodes(r.rank?.episodes?.map((e) => e.ttn) ?? []) })
+      // A module that can't say: the main title alone decides.
+      .catch(() => { if (!gone) setEpisodes([]) })
+    return () => { gone = true }
+  }, [http, base, item, sid])
+
+  // The person's place in the film: kept every so often, on pause, at the end and on leaving, as a file's is.
+  const report = useRef(onProgress)
+  report.current = onProgress
+  const saved = pres?.kind === 'title' && pres.title && episodes && savesProgress(info?.mainTitle, pres.title.ttn, episodes) ? pres.title : null
+  const savedTtn = saved?.ttn, savedLength = saved?.durationSec
+  useEffect(() => {
+    const v = video.current
+    if (!v || savedTtn == null || !savedLength) return
+    // Held here: by the time this is taken down the stream is let go of, and the element no longer says where it was.
+    let at = 0, sent = 0, when = Date.now()
     const send = () => {
-      const v = video.current
-      if (!v || v.currentTime < 5 || !pres.title) return
-      onProgress({ positionSec: v.currentTime, durationSec: pres.title.durationSec, ttn: pres.title.ttn })
+      if (!at || at === sent) return
+      sent = at; when = Date.now()
+      report.current?.({ positionSec: at, durationSec: savedLength, ttn: savedTtn })
     }
-    const timer = setInterval(send, 10000)
-    return () => { clearInterval(timer); send() }
-  }, [pres, onProgress])
+    const tick = () => {
+      // The first seconds are a stream still finding its place.
+      if (v.currentTime >= 5) at = v.currentTime
+      if (Date.now() - when >= SAVE_EVERY_MS) send()
+    }
+    const stopped = () => { tick(); send() }
+    v.addEventListener('timeupdate', tick)
+    v.addEventListener('pause', stopped)
+    v.addEventListener('ended', stopped)
+    window.addEventListener('pagehide', stopped)
+    return () => {
+      v.removeEventListener('timeupdate', tick); v.removeEventListener('pause', stopped); v.removeEventListener('ended', stopped)
+      window.removeEventListener('pagehide', stopped)
+      send()
+    }
+  }, [savedTtn, savedLength])
+
+  // The speed is the film's alone: menus and warnings play as they are, and a disc that forbids seeking forbids it.
+  const rate = pres?.kind === 'title' && !(prefs.discLocks && pres.title?.locks?.includes('seek')) ? speed : 1
+  useEffect(() => {
+    const v = video.current
+    if (v) { v.defaultPlaybackRate = rate; v.playbackRate = rate }
+  }, [rate, source])
 
   // Displayed video rectangle inside the stage, for the overlays. "Fill" zooms features to cover the screen; menus always fit so no button is cut.
   const aspect = pres?.kind === 'title' ? pres.title?.aspect : pres?.menu?.aspect
@@ -593,7 +654,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     }
     // What the address asked for wins over what was remembered, if the title has it.
     const { audioStream, subtitleStream } = props
-    if (audioStream != null && audioStream !== title.audioStream && title.audio.some((a) => a.n === audioStream)) act({ type: 'audio', stream: audioStream, positionSec: pos() })
+    if (audioStream != null && audioStream !== title.audioStream && title.audio.some((a) => a.n === audioStream)) { const at = pendingSeek.current ?? pos(); pendingSeek.current = at; act({ type: 'audio', stream: audioStream, positionSec: at }) }
     if (subtitleStream != null) {
       if (subtitleStream < 0) { if (title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false }) }
       else if (title.subtitles.some((x) => x.n === subtitleStream)) act({ type: 'subtitle', stream: subtitleStream, on: true })
@@ -692,7 +753,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         case 'subtitle': switchSub(c.subtitle === 'off' ? -1 : pick(title?.subtitles, c.subtitle)); return
         case 'seek': need('seek', 'chapter'); if (!length) throw new Error(t('A disc’s menu has no place to go to.')); break
       }
+      if (c.type === 'rate') need('seek')
       if (media) steer(media, c, length)
+      if (c.type === 'rate' && media) setSpeed(media.playbackRate)
       // Both sounds are one to whoever holds the remote.
       for (const other of [video.current, audio.current]) if (media && other && other !== media) { other.volume = media.volume; other.muted = media.muted }
     },
@@ -777,6 +840,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       detail: [a.codec?.toUpperCase(), channelsText(a.channels)].filter(Boolean).join(' · '),
       active: a.n === title.audioStream,
     }))
+    if (k === 'speed') return SPEEDS.map((x, i) => ({ id: i, title: x === 1 ? t('Normal') : `${x}×`, active: x === speed }))
     if (k === 'subtitle') return [
       { id: -1, title: t('Off'), sub: title.forcedStream >= 0 ? (prefs.forcedSubs ? t('Forced captions still show (turn them off in viewing settings)') : t('Forced captions are off too')) : undefined, active: title.subtitleStream < 0 },
       ...title.subtitles.map((s) => ({ id: s.n, title: langName(s.language), sub: s.purpose || undefined, active: s.n === title.subtitleStream })),
@@ -788,12 +852,13 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
+    speed: { heading: t('Speed') },
     angle: {
       heading: t('Video version'),
       hint: t('Angles switch the picture, not the sound. Discs use them for alternate camera views or for on-screen text in other languages. Your choice is remembered for this disc.'),
     },
   }
-  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : switchAngle(id))
+  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : k === 'speed' ? setSpeed(SPEEDS[id]) : switchAngle(id))
   const objectFit = fill ? 'cover' : 'contain'
   const play = filmTitle(main)
   const headerSub = pres?.kind === 'title'
@@ -900,7 +965,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
               chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
               onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}
               audio={title?.audio.length || 0} subtitles={title?.subtitles.length || 0} angles={title?.angles || 1} onPick={setPicker}
-              showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}
+              showSpeed={!locked('seek')} showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}
               remoteOn={remoteOn} onRemote={() => setRemote(!remoteOn)} onFullscreen={() => toggleFullscreen(root.current)} />
           )}
           {pres?.kind !== 'title' && (

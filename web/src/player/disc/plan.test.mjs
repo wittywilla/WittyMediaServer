@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -100,4 +100,14 @@ test('Play movie plays the main title, which may be playlist 0', () => {
 test('3D: each eye is its half of the picture, the left eye first', () => {
   assert.deepEqual(eyeRects('sbs', 1920, 1080), [{ left: 0, top: 0, width: 960, height: 1080 }, { left: 960, top: 0, width: 960, height: 1080 }])
   assert.deepEqual(eyeRects('ou', 1920, 1080), [{ left: 0, top: 0, width: 1920, height: 540 }, { left: 0, top: 540, width: 1920, height: 540 }])
+})
+
+test('only the film’s place is saved, and not one episode’s of several titles', () => {
+  assert.equal(savesProgress(1, 1, []), true)
+  assert.equal(savesProgress(0, 0, []), true, 'a Blu-ray’s film may be playlist 0')
+  assert.equal(savesProgress(1, 4, []), false, 'a trailer or an extra')
+  assert.equal(savesProgress(undefined, 1, []), false)
+  assert.equal(savesProgress(3, 3, [3, 4, 5]), false, 'one episode of a series disc')
+  assert.equal(savesProgress(8, 8, [3, 4, 5]), true, 'the title that plays them all')
+  assert.equal(savesProgress(1, 1, [1, 1, 1]), true, 'episodes that are parts of one title')
 })

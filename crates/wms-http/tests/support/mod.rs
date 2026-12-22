@@ -178,9 +178,9 @@ impl Server {
     /// As `start_media`, with every module's process running `command`, and the modules converting with it too.
     pub async fn start_media_modules(command: Vec<String>) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        let opts = Opts { tools: Some(tools), module_command: Some(command), ..Opts::default() };
+        let opts = Opts { tools: Some(tools.clone()), module_command: Some(command), ..Opts::default() };
         let server = Server::start_opts(opts).await;
-        let (tools, sessions) = server.app.converter().unwrap();
+        let sessions = server.app.conversions().unwrap();
         server.modules.set_transcoding(wms_modules::Transcoding { tools, sessions }).unwrap();
         Some(server)
     }

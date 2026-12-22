@@ -446,7 +446,8 @@ impl Library {
     ) -> Result<(), Error> {
         let now = crate::now();
         let write = move |tx: &Connection| -> Result<(), Error> {
-            let sql = "INSERT INTO progress (account_id, item_id, position_ms, runtime_ms, watched, play_count, updated_at)
+            let sql =
+                "INSERT INTO progress (account_id, item_id, position_ms, runtime_ms, watched, play_count, updated_at)
                        SELECT ?1, id, coalesce(?3, 0), runtime_ms, coalesce(?4, 0), coalesce(?4, 0), ?5 FROM items
                        WHERE id = ?2
                        ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = coalesce(?3, position_ms),

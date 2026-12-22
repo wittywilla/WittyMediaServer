@@ -441,13 +441,8 @@ impl Catalogue for Shelves {
     fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
         Box::pin(async move {
             let n = number(&library).ok_or_else(|| missing("library", &library))?;
-            let one = |e: LibraryEntry| Entry {
-                path: e.path,
-                kind: e.kind,
-                title: e.title,
-                tags: e.tags,
-                fields: e.fields,
-            };
+            let one =
+                |e: LibraryEntry| Entry { path: e.path, kind: e.kind, title: e.title, tags: e.tags, fields: e.fields };
             let before = self.library.module_pictures(n).await.map_err(unread)?;
             let entries = entries.into_iter().map(one).collect();
             let ids = self.library.put_entries(n, entries).await.map_err(of("library", &library))?;

@@ -8,6 +8,7 @@ use crate::{
     data::{self, Failed, Schema},
     events,
 };
+use axum::{http::HeaderMap, response::Response};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -17,7 +18,15 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, Folder, FolderSpace, FoundLibrary, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut, HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew, LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeRequest, TranscodeStream, Users, WakePut,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
+        Folder, FolderSpace, FoundLibrary, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
+        HistoryPut, HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds,
+        LibraryNew, LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
+        NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
+        PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
+        ReadItemFileParams, ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
+        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
+        TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -351,7 +360,7 @@ impl HostApi for Api {
         operation: String,
         q: OpenSocketParams,
         upgrade: axum::extract::ws::WebSocketUpgrade,
-    ) -> Result<axum::response::Response, Problem> {
+    ) -> Result<Response, Problem> {
         self.inner()?.open_socket(&c, &operation, q.witty_socket.as_deref(), upgrade).await
     }
 

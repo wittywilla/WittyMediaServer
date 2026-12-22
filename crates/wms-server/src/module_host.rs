@@ -16,8 +16,8 @@ use wms_diag::{
 use wms_modules::{
     Answer, ModuleProblem, Modules, Person, Play, Server, Transcoding,
     host_api::{
-        ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives, StatsHistory,
-        StatsNow, StatsReport, StatsReportLibrary, User,
+        ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
+        StatsHistory, StatsNow, StatsReport, StatsReportLibrary, User,
     },
 };
 use wms_play::hls;
@@ -205,9 +205,7 @@ impl Server for ForModules {
             }
             match self.core.start_playing_for(account.id, &limits).await {
                 Ok(p) => Ok(Arc::new(Counted(p)) as Arc<dyn Play>),
-                Err(wms_core::Error::ScreenTime(v)) => {
-                    Err(refused("WM4012", "Screen time is used up", v.message()))
-                }
+                Err(wms_core::Error::ScreenTime(v)) => Err(refused("WM4012", "Screen time is used up", v.message())),
                 Err(e) => Err(problem(e)),
             }
         })
@@ -260,7 +258,8 @@ impl Server for ForModules {
                     ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the history couldn't be read")
                 }
             })?;
-            let mut out = StatsHistory { from: h.from, to: h.to, step_sec: h.step_sec, times: h.times, ..Default::default() };
+            let mut out =
+                StatsHistory { from: h.from, to: h.to, step_sec: h.step_sec, times: h.times, ..Default::default() };
             for s in h.series {
                 if let Some(peak) = s.peak {
                     out.peak.insert(s.name.clone(), peak);
@@ -366,8 +365,9 @@ mod tests {
     use wms_modules::{
         Watcher,
         host_api::{
-            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename, ListItemsParams,
-            PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, TranscodeRequest,
+            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
+            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams,
+            TranscodeRequest,
         },
     };
 
@@ -466,6 +466,8 @@ mod tests {
         let mut limits = core.limits(&ada, kim.id).await.unwrap();
         limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: false });
         limits.off = [Feature::Games].into();
+        // A new kids' account has a bedtime, and this has to pass at any hour.
+        limits.time = None;
         core.set_limits(&ada, kim.id, limits).await.unwrap();
         let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
         let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of")];
@@ -592,12 +594,22 @@ mod tests {
 
         // Changes, and a picture, which every reader gets by its id.
         let tea = again[1].id.clone();
-        let patch = ItemPatch { year: Some(1999), fields: [("other.seen".to_owned(), json!(true))].into(), ..Default::default() };
+        let patch = ItemPatch {
+            year: Some(1999),
+            fields: [("other.seen".to_owned(), json!(true))].into(),
+            ..Default::default()
+        };
         let changed = other.update_item(&tea, &patch).await.unwrap();
         assert_eq!((changed.year, changed.fields.len()), (Some(1999), 2), "each module keeps its own fields");
         let png = [&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], b"the rest of it"].concat();
-        assert_eq!(h.put_item_picture(&tea, "poster", "image/jpeg", png.clone()).await.map_err(code).unwrap_err(), "WM3002");
-        assert_eq!(other.put_item_picture(&tea, "poster", "image/png", png.clone()).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(
+            h.put_item_picture(&tea, "poster", "image/jpeg", png.clone()).await.map_err(code).unwrap_err(),
+            "WM3002"
+        );
+        assert_eq!(
+            other.put_item_picture(&tea, "poster", "image/png", png.clone()).await.map_err(code).unwrap_err(),
+            "WM4009"
+        );
         let poster = h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap().id;
         h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap();
         assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 1, "the one before went");
@@ -610,7 +622,10 @@ mod tests {
         assert_eq!(h.delete_item_picture(&tea, "poster").await.map_err(code).unwrap_err(), "WM4001");
         let route = |r: &str| PlayRoute { route: r.into() };
         h.set_play_route(&tea, &route("/play/breaks/shelf/2")).await.unwrap();
-        assert_eq!(other.set_play_route(&tea, &route("/play/breaks/other/2")).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(
+            other.set_play_route(&tea, &route("/play/breaks/other/2")).await.map_err(code).unwrap_err(),
+            "WM4009"
+        );
         let played = h.get_item(&tea, &GetItemParams::default()).await.unwrap().play_route;
         assert_eq!(played.as_deref(), Some("/play/breaks/shelf/2"));
 
@@ -643,7 +658,10 @@ mod tests {
         let every = as_kim.list_items(&ListItemsParams::default()).await.unwrap().items;
         assert!(every.len() == 2 && every.iter().all(|i| i.id != film), "the film isn't there for Kim");
         let whole = ReadItemFileParams::default();
-        assert_eq!(as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(), "WM4001");
+        assert_eq!(
+            as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(),
+            "WM4001"
+        );
         let asked = AllowedRequest { person: kim.id, items: vec![film.clone(), tea.clone(), "x".into()] };
         assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [false, true, false]);
 

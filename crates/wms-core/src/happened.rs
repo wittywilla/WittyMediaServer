@@ -128,7 +128,12 @@ mod tests {
         let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
         let heard = Arc::new(Mutex::new(vec![]));
         let ears = heard.clone();
-        core.listen(move |h| ears.lock().expect("heard").push(h.clone()));
+        core.listen(move |h| {
+            // A new password changes the account too, which isn't what this test is about.
+            if !matches!(h, Happened::AccountChanged(_)) {
+                ears.lock().expect("heard").push(h.clone());
+            }
+        });
         let told = || std::mem::take(&mut *heard.lock().expect("heard"));
         let address = std::net::IpAddr::from([127, 0, 0, 1]);
         let origin = Origin { address, here: true, home: true };

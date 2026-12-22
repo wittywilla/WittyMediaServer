@@ -30,7 +30,8 @@ struct Viewer {
 
 impl Inner {
     async fn stats_viewer(&self, c: &Call) -> Result<Viewer, Problem> {
-        let person = c.person.clone().ok_or_else(|| not_for("this call acts for nobody, and statistics are for a person"))?;
+        let person =
+            c.person.clone().ok_or_else(|| not_for("this call acts for nobody, and statistics are for a person"))?;
         let server = self.server().await?;
         let access = server.stats_access(person.id).await?;
         Ok(Viewer { server, person, access })

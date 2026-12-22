@@ -21,15 +21,14 @@ mod support;
 use run::{House, code, count, open, until};
 use support::{manifest, package};
 use witty::{
-    Cx, HostSockets, Module, Problem,
-    Message,
+    Cx, HostSockets, Message, Module, Problem,
     web::{Json, Router, get},
 };
 use witty_api::{
     host::{
-        ActivityPut, AllowedRequest, AuditEntry, GetStatsHistoryParams, GetStatsNowParams, HostClient,
-        ListAuditParams, ListFolderParams, ListStoreParams, NativeFile, PlayChange, PlayChangeState, PlayStart,
-        PlayStartKind, PutStoreParams, RatingValue, RatingsAllowedRequest, SettingsPut, StorePut, TicketRequest, WakePut,
+        ActivityPut, AllowedRequest, AuditEntry, GetStatsHistoryParams, GetStatsNowParams, HostClient, ListAuditParams,
+        ListFolderParams, ListStoreParams, NativeFile, PlayChange, PlayChangeState, PlayStart, PlayStartKind,
+        PutStoreParams, RatingValue, RatingsAllowedRequest, SettingsPut, StorePut, TicketRequest, WakePut,
     },
     module::{Event, Person},
 };

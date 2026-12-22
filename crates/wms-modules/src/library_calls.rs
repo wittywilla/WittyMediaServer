@@ -360,7 +360,8 @@ impl Inner {
         }
         let mut out = Vec::with_capacity(ids.len());
         for i in ids {
-            let wrong = || Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one"));
+            let wrong =
+                || Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one"));
             let person: i64 = i.parse().map_err(|_| wrong())?;
             if out.contains(&person) {
                 continue;

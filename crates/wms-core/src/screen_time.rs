@@ -24,7 +24,7 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, Viewer, accounts, events::Change};
+use crate::{Core, Error, Limits, Viewer, accounts, events::Change};
 
 /// The longest silence that still counts as watching. Apps report where they are every ten seconds, and a stream asks
 /// for a part every few.

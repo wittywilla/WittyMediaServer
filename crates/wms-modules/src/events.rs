@@ -137,9 +137,11 @@ impl Modules {
             self.0.forget_disc(item);
         }
         // The module that removes a library of its own isn't told of it.
-        let not_to = data.get("library").and_then(Value::as_str).filter(|_| kind == e::LIBRARY_REMOVED).and_then(|l| {
-            self.0.removing.lock().unwrap_or_else(PoisonError::into_inner).get(l).cloned()
-        });
+        let not_to = data
+            .get("library")
+            .and_then(Value::as_str)
+            .filter(|_| kind == e::LIBRARY_REMOVED)
+            .and_then(|l| self.0.removing.lock().unwrap_or_else(PoisonError::into_inner).get(l).cloned());
         let needs = match audience(kind) {
             Audience::Own => {
                 tracing::warn!(kind, "an event about one module was published to all, and was not sent");

@@ -321,10 +321,10 @@ fn forms(path: &str) -> Vec<String> {
 /// Why a module can't be given a folder to write to, when it can't: it is a system folder, one of the server's own or
 /// a library's, or has one of those in it.
 fn not_to_write(path: &str, own: &[String], libraries: &[String]) -> Option<&'static str> {
-    let within = |child: &str, parent: &str| child.strip_prefix(parent).is_some_and(|r| r.is_empty() || r.starts_with('/'));
-    let touches = |f: &str, others: &[String]| {
-        others.iter().flat_map(|o| forms(o)).any(|o| within(f, &o) || within(&o, f))
-    };
+    let within =
+        |child: &str, parent: &str| child.strip_prefix(parent).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    let touches =
+        |f: &str, others: &[String]| others.iter().flat_map(|o| forms(o)).any(|o| within(f, &o) || within(&o, f));
     forms(path).iter().find_map(|f| {
         if f == "/" || (f.len() == 2 && f.ends_with(':')) {
             Some("the root of a drive")
@@ -389,7 +389,9 @@ impl Inner {
         changed: &BTreeMap<String, Value>,
     ) -> Result<(), Failed> {
         let writes = |k: &str| {
-            schema.map(|s| &s["properties"][k]).is_some_and(|p| p["format"] == "folder" && p["x-witty-access"] == "write")
+            schema
+                .map(|s| &s["properties"][k])
+                .is_some_and(|p| p["format"] == "folder" && p["x-witty-access"] == "write")
         };
         let folders = changed.iter().filter(|(k, _)| writes(k)).filter_map(|(k, v)| Some((k.clone(), v.as_str()?)));
         // An empty one is the module's own data folder.
@@ -486,7 +488,7 @@ mod tests {
         let link = |n: &str| all.entries.iter().find(|e| e.name == n).unwrap().link.clone().unwrap();
         assert_eq!((link("a"), link("b"), link("c")), ("dir".into(), "file".into(), "missing".into()));
 
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o0)).unwrap();
         // Root may read it all the same.
         if std::fs::read_dir(&shut).is_err() {
             let here = Here { container: true, runs_as: Some((12, 34, vec![56])) };

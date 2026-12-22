@@ -117,7 +117,9 @@ impl wms_modules::Server for House {
 
     fn stats_now(&self, full: bool, sections: Vec<String>) -> Answer<'_, StatsNow> {
         let name = full.then(|| sections.join("+"));
-        Box::pin(async move { Ok(StatsNow { server: Some(StatsServer { name, ..Default::default() }), ..Default::default() }) })
+        Box::pin(async move {
+            Ok(StatsNow { server: Some(StatsServer { name, ..Default::default() }), ..Default::default() })
+        })
     }
 
     fn stats_history(&self, _: String, series: Vec<String>) -> Answer<'_, StatsHistory> {

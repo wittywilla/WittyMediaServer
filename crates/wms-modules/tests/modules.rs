@@ -411,6 +411,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             ..Item::default()
         },
         holder: holder.map(Into::into),
+        identified_by: None,
         places: vec![Place { path: file.to_owned(), offset: 0 }],
     }
 }

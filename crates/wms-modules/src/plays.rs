@@ -132,7 +132,8 @@ impl Inner {
         }
         let bell = Arc::new(Notify::new());
         // It takes the list to end a play, so it can't get ahead of its own entry.
-        let task = tokio::spawn(follow(Arc::downgrade(&self), server, id.clone(), person.id, b.kind, play, bell.clone()));
+        let task =
+            tokio::spawn(follow(Arc::downgrade(&self), server, id.clone(), person.id, b.kind, play, bell.clone()));
         let kept = Kept { now, process: c.process.clone(), session: c.session, bell, task: task.abort_handle() };
         plays.insert(id.clone(), kept);
         Ok(PlaySession { session: id })
@@ -211,9 +212,7 @@ async fn follow(
             None => return,
         };
         // Paused, it waits without waking up.
-        let count = async {
-            if paused { std::future::pending().await } else { tokio::time::sleep(COUNTED).await }
-        };
+        let count = async { if paused { std::future::pending().await } else { tokio::time::sleep(COUNTED).await } };
         tokio::select! {
             () = count => {
                 play.goes_on();

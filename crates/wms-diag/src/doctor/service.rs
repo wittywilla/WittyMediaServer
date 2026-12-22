@@ -13,8 +13,8 @@ use std::{
 use wms_backup::repair::{self, RepairResult};
 
 use super::{
-    DoctorEnv, DoctorReport, Features, FixError, FixResult, Issue, ModuleOps, RemapPlan, Safety, apply_fixes,
-    apply_remap, plan_remap, run_doctor, selected,
+    DoctorEnv, DoctorReport, Features, FixError, FixResult, Issue, MetadataSource, ModuleOps, RemapPlan, Safety,
+    apply_fixes, apply_remap, plan_remap, run_doctor, selected,
 };
 
 /// Where the running server keeps things, so that the doctor looks at the right ones.
@@ -44,6 +44,8 @@ pub struct Settings {
     pub version: String,
     /// Every part of the database the server keeps tables in.
     pub areas: Vec<wms_db::Area>,
+    /// The library's titles, artwork and matches.
+    pub metadata: Arc<dyn MetadataSource>,
 }
 
 impl Settings {
@@ -63,6 +65,7 @@ impl Settings {
             ffprobe: None,
             version: env.version,
             areas: Vec::new(),
+            metadata: env.metadata,
         }
     }
 
@@ -78,6 +81,7 @@ impl Settings {
         env.ffmpeg.clone_from(&self.ffmpeg);
         env.ffprobe.clone_from(&self.ffprobe);
         env.areas.clone_from(&self.areas);
+        env.metadata = Arc::clone(&self.metadata);
         env.in_server = true;
         env.features.clone_from(&server.features);
         env.modules.clone_from(&server.modules);

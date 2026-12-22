@@ -1021,6 +1021,7 @@ fn features_on_a_healthy_server_and_with_none_running() {
 
 // ------------------------------------------------------------ metadata, against a source with tables of its own
 
+#[derive(Debug)]
 struct FakeMeta;
 
 impl FakeMeta {
@@ -1281,6 +1282,7 @@ fn invalid_nfo_and_json_name_the_line() {
 
 #[test]
 fn metadata_folder_problems_come_from_the_source() {
+    #[derive(Debug)]
     struct Folder;
     impl MetadataSource for Folder {
         fn folder_problems(&self, dir: &Path) -> Vec<String> {

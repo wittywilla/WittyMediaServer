@@ -20,6 +20,7 @@ tokio.workspace = true
 tracing.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true
+wms-diag.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true

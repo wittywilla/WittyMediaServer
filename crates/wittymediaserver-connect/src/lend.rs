@@ -17,7 +17,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use futures::{AsyncRead, AsyncWrite};
@@ -25,7 +25,7 @@ use libp2p::{
     PeerId,
     core::muxing::{StreamMuxer, StreamMuxerBox, StreamMuxerEvent, SubstreamBox},
 };
-use tokio::time::Sleep;
+use tokio::time::{Instant, Sleep};
 
 use crate::forward::Pace;
 

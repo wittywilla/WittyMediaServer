@@ -7182,6 +7182,7 @@ dependencies = [
  "tracing",
  "wms-core",
  "wms-db",
+ "wms-diag",
  "wms-guard",
  "wms-media",
  "wms-metadata",

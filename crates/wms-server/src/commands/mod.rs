@@ -334,6 +334,7 @@ fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
         wms_diag::doctor::Hooks {
             module_host: Some(std::sync::Arc::new(update::Reinstall)),
             areas: areas(),
+            metadata: Some(std::sync::Arc::new(wms_library::Repair)),
             ..wms_diag::doctor::Hooks::default()
         },
         &mut stdin.lock(),
@@ -450,6 +451,7 @@ pub fn doctor_settings(config: &Config, address: std::net::SocketAddr) -> wms_di
     s.ffmpeg.clone_from(&config.ffmpeg);
     s.ffprobe.clone_from(&config.ffprobe);
     s.areas = areas();
+    s.metadata = std::sync::Arc::new(wms_library::Repair);
     s
 }
 

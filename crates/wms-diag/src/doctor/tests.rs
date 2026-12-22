@@ -479,11 +479,7 @@ fn put_module(fx: &Fx, id: &str, version: &str, server: &str, key: &Path) {
         "license": "MIT", "summary": "Does something.", "status": "stable", "api": "7", "server": server, "permissions": [{"capability": "data", "why": "The test needs it."}],
         "processes": {"main": {"run": "always", "limits": {"memory": "100MB", "cpu": 1}}}})
     .to_string();
-    let list = format!(
-        "{}  LICENSE\n{}  witty.json\n",
-        digest_of(b"Do as you like."),
-        digest_of(manifest.as_bytes())
-    );
+    let list = format!("{}  LICENSE\n{}  witty.json\n", digest_of(b"Do as you like."), digest_of(manifest.as_bytes()));
     fs::write(dir.join("LICENSE"), "Do as you like.").expect("file");
     fs::write(dir.join("witty.json"), manifest).expect("file");
     fs::create_dir_all(dir.join("META-INF")).expect("dir");

@@ -25,6 +25,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod renders;
 mod scan;
 mod scan_modules;
 mod serve;
@@ -105,6 +106,8 @@ pub struct App {
     after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// The pages lately sent, to say what changed since one.
+    renders: Arc<renders::PastRenders>,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// Who watches the streams modules started.
@@ -324,6 +327,7 @@ impl App {
             modules: None,
             after_update: None,
             screens,
+            renders: Arc::default(),
             lyrics: None,
             midi: Arc::default(),
             karaoke: Arc::default(),

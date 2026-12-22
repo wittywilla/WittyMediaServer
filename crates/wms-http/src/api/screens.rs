@@ -56,6 +56,7 @@ pub(super) fn sized_copy(
 impl ScreensApi for App {
     async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
         let page = self.screens.page(ask(&caller, body)?, &screen_id).await.map_err(screen_problem)?;
+        self.renders.keep(caller.viewer()?.account.id, &page.etag, &page.json);
         Ok(answer(&caller, page).into())
     }
 

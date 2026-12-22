@@ -73,6 +73,7 @@ mod repair;
 mod reset;
 mod saved_views;
 mod scan;
+mod screen_diff;
 mod screens;
 mod server;
 mod settings;

@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+pub(crate) mod admin;
 pub(crate) mod backup;
 mod diag;
 mod diagnoser;

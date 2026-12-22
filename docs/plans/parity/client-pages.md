@@ -26,7 +26,7 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-018 | 116 | Accounts and profiles | Name and picture: edit profile display name, sign-in username and picture | server | profiles/…, you/… | todo | |
 | CSP-019 | 117 | Accounts and profiles | Parental controls: screen-time limits and time extension | server | profiles/…, you/… | todo | |
 | CSP-020 | 118 | Accounts and profiles | Parental limits page | server | profiles/…, you/… | todo | |
-| CSP-021 | 119 | Accounts and profiles | Parents' PIN | server | profiles/…, you/… | todo | |
+| CSP-021 | 119 | Accounts and profiles | Parents' PIN | rust-system | profiles/…, you/… | partial | crates/wms-http/tests/admin_screens.rs: a_secret_never_reaches_a_page_and_left_empty_is_kept (admin/settings PIN as a secret control; profiles/you pages not built yet) |
 | CSP-022 | 120 | Accounts and profiles | Parents' PIN | server | profiles/…, you/… | todo | |
 | CSP-023 | 122 | Accounts and profiles | Password (adult) or Password or PIN (kids/guest): set a new one; kids and guest  | server | profiles/…, you/… | todo | |
 | CSP-024 | 123 | Accounts and profiles | Personal colours | server | profiles/…, you/… | todo | |
@@ -61,7 +61,7 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-053 | 754 | Settings | Layout settings and modules | server |  | todo | |
 | CSP-054 | 755 | Settings | Legal notices | server | admin/health (legal) | todo | |
 | CSP-055 | 759 | Settings | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), | module WittyTV |  | todo | |
-| CSP-056 | 760 | Settings | Logs and diagnoser pages on the server | server | admin/logs, admin/health | todo | |
+| CSP-056 | 760 | Settings | Logs and diagnoser pages on the server | rust-system | admin/logs, admin/health | done | crates/wms-http/tests/admin_screens.rs: every_page_renders_for_an_administrator_and_passes_the_page_checker, tabs_say_which_is_open_and_draw_only_it, the_log_bundle_is_a_download |
 | CSP-057 | 765 | Settings | Notices | server | admin/health (notices) | todo | |
 | CSP-058 | 766 | Settings | Notification choices | server | you/notifications, admin/notifications | todo | |
 | CSP-059 | 767 | Settings | Notifications: choose kinds | server | you/notifications, admin/notifications | todo | |

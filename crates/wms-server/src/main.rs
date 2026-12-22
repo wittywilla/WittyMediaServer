@@ -315,6 +315,8 @@ async fn start(
     let mut app =
         App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups).diagnoser(diagnoser);
     if let Some(m) = modules.clone() {
+        // The files sent for modules' commands are read from the upload store.
+        m.uploads(app.module_uploads());
         app = app.modules(m);
     }
     if let Some(updater) = updater {
@@ -329,7 +331,7 @@ async fn start(
     );
     let together_tasks = together.start();
     remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
-    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).admin_screens();
     let limits = app.connections();
     wms_http::serve(listener, app.router(), limits, stop).await;
     if let Some(discovery) = discovery {

@@ -19,14 +19,15 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
-// These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
+// These six are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
 // so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
-// encoder code) need nothing translated.
+// encoder code, finding the server on the home network) need nothing translated.
 const UPDATE_CHECK: &str = "updateCheck";
 const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+const LAN_DISCOVERY: &str = "lanDiscovery";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -94,6 +95,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether apps on the home network can find this server.
+    pub lan_discovery: bool,
 }
 
 /// Settings to change. What's `None` stays.
@@ -127,6 +130,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::lan_discovery`].
+    pub lan_discovery: Option<bool>,
     /// Plain stored settings to save with the rest, as name and text. The caller has checked them: they are kept as
     /// given, in the same step as everything else.
     pub stored: Vec<(String, String)>,
@@ -171,6 +176,8 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            // On unless it says 0, as finding the server reads it.
+            lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
         })
     }
 
@@ -329,6 +336,9 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(on) = change.lan_discovery {
+                set(tx, LAN_DISCOVERY, one(on))?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

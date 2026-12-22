@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -56,6 +56,7 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
         values:
           type: object
           description: >-
@@ -100,6 +101,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean }
         values:
           type: object
           description: >-

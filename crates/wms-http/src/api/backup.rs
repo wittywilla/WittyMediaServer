@@ -17,7 +17,6 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use futures_util::StreamExt;
 use http::{HeaderValue, Method, StatusCode, header};
 use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::BackupApi};
@@ -574,23 +573,26 @@ pub(crate) async fn upload_before_router(State(app): State<App>, request: Reques
     if request.method() != Method::POST || !request.uri().path().ends_with("/backup/restore/upload") {
         return next.run(request).await;
     }
-    app.upload(request).await.unwrap_or_else(IntoResponse::into_response)
+    let (parts, body) = request.into_parts();
+    let length = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let mut body = wms_api::rt::Upload::of(String::new(), body, length, Duration::from_secs(60));
+    match app.upload(&parts, &mut body).await {
+        Ok(answer) => answer,
+        Err(problem) => body.refuse(problem).await.into_response(),
+    }
 }
 
 impl App {
-    async fn upload(&self, request: Request) -> Result<Response, Problem> {
-        let (parts, body) = request.into_parts();
+    async fn upload(&self, parts: &http::request::Parts, body: &mut wms_api::rt::Upload) -> Result<Response, Problem> {
         let operation =
             OPERATIONS.iter().find(|o| o.id == "uploadBackup").ok_or_else(|| Problem::internal(&"no upload"))?;
-        let caller = self.authorize(operation, &parts).await?;
+        let caller = self.authorize(operation, parts).await?;
         let service = self.backups()?;
         let viewer = self.admin_or_first_run(&caller).await?;
         let length =
             parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
         let mut upload = service.begin_upload(viewer.is_none(), length).map_err(upload_problem)?;
-        let mut stream = body.into_data_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| upload_problem(backup::UploadError::Stopped))?;
+        while let Some(chunk) = body.chunk().await? {
             upload.write(&chunk).await.map_err(upload_problem)?;
         }
         let (file, written) = upload.finish().await.map_err(upload_problem)?;
@@ -599,5 +601,28 @@ impl App {
         answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(answer)
+    }
+
+    /// Keeps a backup sent through the backup screen's upload action: an administrator's. The backups folder makes
+    /// its own copy of the temporary file, a piece at a time, as an upload kept there; the temporary file goes when
+    /// its command is done. Answers the copy's file name, for checking it.
+    pub(crate) async fn keep_backup(&self, caller: &Caller, sent: &crate::uploads::Taken) -> Result<String, Problem> {
+        use tokio::io::AsyncReadExt;
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let service = self.backups()?;
+        let mut upload = service.begin_upload(false, Some(sent.size)).map_err(upload_problem)?;
+        let mut from = tokio::fs::File::open(sent.path()).await.map_err(|e| Problem::internal(&e))?;
+        let mut piece = vec![0u8; 64 << 10];
+        loop {
+            let n = from.read(&mut piece).await.map_err(|e| Problem::internal(&e))?;
+            if n == 0 {
+                break;
+            }
+            upload.write(&piece[..n]).await.map_err(upload_problem)?;
+        }
+        let (file, _) = upload.finish().await.map_err(upload_problem)?;
+        Ok(file)
     }
 }

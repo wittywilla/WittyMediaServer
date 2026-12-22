@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Updates: what version this is, what the newest is, and installing it.
+
+use serde_json::json;
+use witty_client_api::types::{Settings, UpdateStatus};
+use witty_screens::{Item, Page, Props};
+use wms_screens::Ask;
+
+use crate::{
+    Fault, Listing,
+    backend::{Backend, Read, get},
+    fault_page,
+    parts::*,
+};
+
+const ID: &str = "admin-update";
+const TITLE: &str = "Updates";
+
+/// The updates page.
+pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
+    let u: UpdateStatus = match get(backend, &ask.viewer, Read::Update).await {
+        Ok(v) => v,
+        Err(fault) => return fault_page(ID, TITLE, "download", &fault, "Updates aren't available on this server."),
+    };
+    let working = !matches!(word(&u.phase).as_str(), "idle" | "failed");
+    let newer = u.latest.as_ref().is_some_and(|l| l.version != u.current);
+    let mut s = Vec::new();
+    s.push(match (&u.latest, newer) {
+        (Some(l), true) => notice("verdict", "info", &format!("Version {} is out", l.version), &l.title),
+        _ => notice("verdict", "success", "You have the newest version", &format!("This is version {}.", u.current)),
+    });
+    if let Some(w) = &u.withdrawn {
+        s.push(notice("withdrawn", "warning", "A release was taken back", w));
+    }
+    if let Some(e) = &u.error {
+        s.push(notice("error", "danger", "The update didn't work", e));
+    }
+    s.push(list("status", "", "server.updateStatus", json!({}), ""));
+    let mut buttons = vec![button("check", "Look for updates", "admin.update.check", json!({}), "", "secondary")];
+    if newer && u.can_apply && !working {
+        buttons.push(button(
+            "apply",
+            "Install it now",
+            "admin.update.apply",
+            json!({}),
+            "Install the new version? The server restarts and is away for a minute.",
+            "primary",
+        ));
+    }
+    if newer && !working && matches!(u.method.as_ref().map(word).as_deref(), Some("installer")) {
+        buttons.push(button("installer", "Get the installer", "admin.update.installer", json!({}), "", "primary"));
+    }
+    s.push(row("actions", buttons));
+    if newer && !u.can_apply {
+        let why = u.reason.clone().unwrap_or_else(|| "This server can't update itself.".into());
+        s.push(notice("cannot", "info", "This server can't install it by itself", &why));
+    }
+    if let Some(l) = u.latest.as_ref().filter(|_| newer && !l_notes(&u).is_empty()) {
+        s.push(heading("notes-heading", &format!("What is new in {}", l.version)));
+        s.push(text("notes", "body", l_notes(&u)));
+    }
+    s.push(heading("settings-heading", "Checking"));
+    s.push(form(
+        "settings",
+        "",
+        "admin.settings.save",
+        "updates",
+        "Save",
+        vec![list("settings-rows", "", "server.updateSettings", json!({}), "")],
+    ));
+    document(ID, TITLE, "download", s)
+}
+
+/// The notes of the newest release, or nothing.
+fn l_notes(u: &UpdateStatus) -> &str {
+    u.latest.as_ref().map_or("", |l| l.notes.as_str())
+}
+
+/// The rows of one of the updates page's lists.
+pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
+    Ok(match kind {
+        "server.updateStatus" => {
+            let u: UpdateStatus = get(backend, &ask.viewer, Read::Update).await?;
+            let mut rows = vec![fact("current", "This server", &u.current)];
+            if let Some(l) = &u.latest {
+                let mut bits = Vec::new();
+                if let Some(p) = &l.published_at {
+                    bits.push(when(p));
+                }
+                if l.size > 0 {
+                    bits.push(bytes(l.size));
+                }
+                bits.push(if l.signed { "signed".into() } else { "not signed".into() });
+                if l.prerelease {
+                    bits.push("a test release".into());
+                }
+                let mut it = item("latest", "The newest", &bits.join(" · "));
+                it.trailing = l.version.clone();
+                rows.push(it);
+            }
+            match (&u.checked_at, &u.check_error) {
+                (_, Some(e)) => rows.push(item("checked", "Looking for updates failed", e)),
+                (Some(at), None) => rows.push(fact("checked", "Last looked", &when(at))),
+                (None, None) => rows.push(fact("checked", "Last looked", "Not yet")),
+            }
+            let phase = word(&u.phase);
+            let working = !matches!(phase.as_str(), "idle" | "failed");
+            if working {
+                let words = match phase.as_str() {
+                    "downloading" => "Downloading",
+                    "verifying" => "Checking what was downloaded",
+                    "installing" => "Installing",
+                    "restarting" => "Starting the new version",
+                    _ => "Working",
+                };
+                let mut it = item("phase", words, "");
+                if u.total > 0 {
+                    it.trailing = format!("{}%", (u.done * 100 / u.total).clamp(0, 100));
+                }
+                rows.push(it);
+            }
+            if let Some(i) = &u.installer {
+                let mut it = item("installer", &i.name, i.error.as_deref().unwrap_or(""));
+                it.trailing = word(&i.phase);
+                rows.push(it);
+                if let Some(c) = &i.command {
+                    rows.push(item("installer-command", "Run this to install it", c));
+                }
+            }
+            // While anything is going on the page asks again every couple of seconds.
+            Listing { items: rows, refresh_sec: if working { 2 } else { 0 } }
+        }
+        "server.updateSettings" => {
+            let s: Settings = get(backend, &ask.viewer, Read::Settings).await?;
+            vec![with_control(
+                item("updateCheck", "Look for new releases", "Check twice a day for a new version of the server"),
+                switch("updateCheck", s.update_check),
+            )]
+            .into()
+        }
+        _ => Vec::<Item>::new().into(),
+    })
+}

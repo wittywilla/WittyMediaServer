@@ -763,15 +763,11 @@ impl<T: Transport> Client<T> {
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
     }
 
     /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn render_menu(&self, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["menu"])?, Some(body)).await
     }
@@ -845,10 +841,15 @@ impl<T: Transport> Client<T> {
     }
 
     /// Run a button's command from a page, and answer with what the app should do next.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
+    }
+
+    /// Send a file for a page's upload action, for its command to use.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_for_command_path(&self, query: &UploadForCommandQuery) -> Result<String, Error> {
+        with_query(path(&["uploads"])?, query)
     }
 
     /// Whether the server is up.

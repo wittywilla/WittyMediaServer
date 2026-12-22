@@ -10,6 +10,7 @@
 //! passed on, acting for them.
 
 mod host;
+mod uploads;
 
 use axum::{
     body::Body,
@@ -34,6 +35,7 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::Person;
 pub use witty_hostkit::process::State;
@@ -129,6 +131,8 @@ pub(crate) struct Inner {
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
     command: Option<Vec<String>>,
+    /// Where the files sent for modules' commands are read from, once the server has given it.
+    uploads: RwLock<Option<Arc<dyn UploadReader>>>,
 }
 
 /// A module that is on.
@@ -177,6 +181,17 @@ fn rows(c: &rusqlite::Connection, id: Option<&str>) -> Result<Vec<Row>, Error> {
 }
 
 impl Modules {
+    /// Gives the place the files sent for modules' commands are read from. The host route that serves them to a module
+    /// asks it through [`Modules::upload_reader`].
+    pub fn uploads(&self, reader: Arc<dyn UploadReader>) {
+        *self.0.uploads.write().unwrap_or_else(PoisonError::into_inner) = Some(reader);
+    }
+
+    /// Where the files sent for modules' commands are read from, once [`Modules::uploads`] has been given it.
+    pub fn upload_reader(&self) -> Option<Arc<dyn UploadReader>> {
+        self.0.uploads.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
@@ -212,6 +227,7 @@ impl Modules {
             serving: std::sync::Mutex::default(),
             run,
             command,
+            uploads: RwLock::default(),
         }));
         let l = socket::Listener::bind(&host)?;
         let guard = move |op: &'static Operation, p: &Parts| signer.guard(op, p);

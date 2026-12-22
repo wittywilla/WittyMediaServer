@@ -13,6 +13,7 @@ mod pages;
 mod reach;
 mod serve;
 mod trust;
+mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -46,6 +47,10 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
@@ -66,6 +71,8 @@ pub struct App {
     modules: Option<wms_modules::Modules>,
     /// Who asked the server to prove who it is lately: a few a minute for each address.
     asks: std::sync::Arc<asks::Asks>,
+    /// Files sent for pages' upload actions, waiting for their commands.
+    uploads: uploads::Uploads,
 }
 
 /// What a handler is told about the caller.
@@ -79,6 +86,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
@@ -108,11 +117,14 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
+        let screens = wms_screens::Screens::builder(core.clone()).build();
         App {
             core,
             instance,
             network,
             setup_from_home: false,
+            modules: None,
+            screens,
             updater: None,
             backup: None,
             diag: None,
@@ -123,7 +135,13 @@ impl App {
             p2p: None,
             modules: None,
             asks: std::sync::Arc::default(),
+            uploads: uploads::Uploads::default(),
         }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -186,23 +204,31 @@ impl App {
         self
     }
 
+    /// Where a module reads the files sent for its commands, for the host route that serves them.
+    pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::UploadReader> {
+        std::sync::Arc::new(self.uploads.clone())
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
+        // reach check, and the uploads (a backup's, and a page's upload action's).
+        let (install, route) = (self.clone(), self.clone());
+        let (upload, sent) = (self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
         let reaching = self.clone();
         let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
             .route(
                 "/reach/{nonce}",
                 axum::routing::get(move |axum::extract::Path(nonce): axum::extract::Path<String>, request: Request| {
                     reach::answer(reaching.clone(), nonce, request)
                 }),
             )
-            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
-            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
+            .layer(middleware::from_fn_with_state(sent, uploads::before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
@@ -289,10 +315,12 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let if_none_match =
+            request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, secure })
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, setup_code, range, agent, secure })
     }
 }
 

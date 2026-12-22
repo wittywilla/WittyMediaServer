@@ -159,6 +159,21 @@ impl Server {
         Server::start_app(false, None, false, true, Some(checkers), |app| app).await
     }
 
+    /// With the administrator's screens, over the areas this server has: `with_diag` adds the logs and system facts,
+    /// `areas` the notifications, remote access and private connections. The app comes back too, as the screens read
+    /// the server's areas through it.
+    pub async fn start_admin(with_diag: bool, areas: bool) -> (Server, App) {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let keep = kept.clone();
+        let server = Server::start_app(false, None, with_diag, areas, move |app| {
+            *keep.lock().unwrap() = Some(app.clone());
+            app.admin_screens()
+        })
+        .await;
+        let app = kept.lock().unwrap().take().unwrap();
+        (server, app)
+    }
+
     async fn start_app(
         setup_from_home: bool,
         updater: Option<wms_update::Updater>,
@@ -309,6 +324,21 @@ impl Server {
         let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 

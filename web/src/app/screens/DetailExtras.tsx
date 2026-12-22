@@ -17,6 +17,7 @@ import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
 import { allowed } from '../together/party'
 import { why } from '../words'
+import DiscEpisodes from './DiscEpisodes'
 import { AppLibraries } from './libraries'
 import { addedButtons, plainId } from './title'
 import TitleFacts from './TitleFacts'
@@ -92,6 +93,7 @@ function Below({ header }: { header: Props['header'] }) {
           {item.genres.slice(0, 4).map((g) => <Link key={g} to={'/library/' + encodeURIComponent(library.id) + '?genre=' + encodeURIComponent(g)}><bdi>{g}</bdi></Link>)}
         </nav>
       )}
+      {item?.disc && <DiscEpisodes item={item.id} />}
       {end && id && createPortal(<TitleFacts key={id} kind={kind} id={id} item={item ?? null} libraryId={item?.libraryId ?? ''} />, end)}
     </div>
   )

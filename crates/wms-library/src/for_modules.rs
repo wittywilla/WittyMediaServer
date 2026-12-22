@@ -120,6 +120,20 @@ pub struct Asked {
     pub module: Option<(String, Vec<i64>)>,
     /// Only what has this word of its module.
     pub module_kind: Option<String>,
+    /// The modules whoever is asked for may be told of: nothing is found or counted by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
+}
+
+impl Asked {
+    /// Whether nothing may be said of this module.
+    fn untold(&self, module: &str) -> bool {
+        self.told_of.as_ref().is_some_and(|told| !told.iter().any(|m| m == module))
+    }
+
+    /// Whether this is a field of a module nothing may be said of.
+    fn untold_field(&self, facet: &ToldFacet) -> bool {
+        matches!(facet, ToldFacet::Field(name) if self.untold(name.split_once('.').map_or(name.as_str(), |(m, _)| m)))
+    }
 }
 
 /// The most values one facet is counted for.
@@ -338,8 +352,13 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
 }
 
 /// What picks the titles asked for, over [`items::FROM`], with the values. None: nothing can fit (words with nothing
-/// to search for).
+/// to search for, or a module nothing may be said of).
 fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
+    if asked.module.as_ref().is_some_and(|(m, _)| asked.untold(m))
+        || asked.wanted.iter().any(|(f, _)| asked.untold_field(f))
+    {
+        return None;
+    }
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
         let (sql, values) = items::limits_of(limits);
@@ -382,6 +401,10 @@ fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
     if let Some(word) = &asked.module_kind {
         filters.push("i.identified_by IS NOT NULL AND json_extract(i.extra, '$.moduleKind') = ?".into());
         args.push(Sql::Text(word.clone()));
+        if let Some(told) = &asked.told_of {
+            filters.push("i.identified_by IN (SELECT value FROM json_each(?))".into());
+            args.push(Sql::Text(serde_json::json!(told).to_string()));
+        }
     }
     if let Some(after) = asked.after {
         filters.push("i.id > ?".into());
@@ -443,6 +466,10 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
     let all = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
     let mut facets = Vec::with_capacity(by.len());
     for facet in by {
+        if asked.untold_field(facet) {
+            facets.push(Vec::new());
+            continue;
+        }
         let (table, value, argument) = facet.sql();
         let beside = table.map(|t| format!(", {t} AS v")).unwrap_or_default();
         // A title with a value twice counts once.

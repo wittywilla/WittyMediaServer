@@ -411,6 +411,36 @@ impl Limits {
         self.channels.is_none_or(|c| if tuner { c.tuner } else { c.library })
     }
 
+    /// Whether it is kept from a module: one of the module's categories is a feature that is off for it, as a module for
+    /// `games` is where games are.
+    pub fn keeps_from_module(&self, categories: &[String]) -> bool {
+        Feature::ALL.into_iter().any(|f| !self.can(f) && categories.iter().any(|c| c == f.word()))
+    }
+
+    /// Whether a module lists or plays channels that are turned off. WittyTuner's channels come from tuners, WittyTV's
+    /// are made from the libraries.
+    pub fn keeps_from_channels_of(&self, module: &str) -> bool {
+        match module {
+            "wittytuner" => !self.allows_channels(true),
+            "wittytv" => !self.allows_channels(false),
+            _ => false,
+        }
+    }
+
+    /// Of these modules, each with its categories, those it may be told of by name. None: every module, also one that
+    /// isn't among these, as nothing a module could be about is off. Otherwise a module that isn't named here is one
+    /// nobody can tell about, and it isn't told of.
+    pub fn modules_told(&self, modules: Vec<(String, Vec<String>)>) -> Option<Vec<String>> {
+        let nothing_off = Feature::ALL.into_iter().all(|f| self.can(f));
+        if nothing_off && self.allows_channels(true) && self.allows_channels(false) {
+            return None;
+        }
+        let told = |(id, categories): &(String, Vec<String>)| {
+            !self.keeps_from_module(categories) && !self.keeps_from_channels_of(id)
+        };
+        Some(modules.into_iter().filter(told).map(|(id, _)| id).collect())
+    }
+
     /// Whether a library may be opened.
     pub fn allows_library(&self, library: i64) -> bool {
         self.libraries.as_ref().is_none_or(|only| only.contains(&library))
@@ -782,6 +812,28 @@ mod tests {
         assert!(!channels(true, true).is_limited() && !Limits::default().is_limited());
         let off = Limits { modules_off: ["wittytv.live-tv".into()].into(), ..Limits::default() };
         assert!(off.is_limited() && !off.is_none(), "nor may an adult with it look after a child");
+    }
+
+    #[test]
+    fn a_profile_is_told_of_no_module_it_is_kept_from_and_of_none_nobody_can_tell_about() {
+        let all = || {
+            [("fetch", "downloads"), ("play", "games"), ("wittytuner", "tv"), ("wittytv", "tv"), ("shelf", "books")]
+                .map(|(id, about)| (id.to_owned(), vec![about.to_owned()]))
+                .to_vec()
+        };
+        let told = |l: Limits| l.modules_told(all()).expect("only some");
+        assert_eq!(Limits::default().modules_told(all()), None, "nothing is off: every module");
+        let off = |f: Feature| Limits { off: [f].into(), ..Limits::default() };
+        assert_eq!(told(off(Feature::Downloads)), ["play", "wittytuner", "wittytv", "shelf"]);
+        assert_eq!(told(off(Feature::Games)), ["fetch", "wittytuner", "wittytv", "shelf"]);
+        let channels = |library, tuner| Limits { channels: Some(Channels { library, tuner }), ..Limits::default() };
+        assert_eq!(told(channels(true, false)), ["fetch", "play", "wittytv", "shelf"]);
+        assert_eq!(told(channels(false, true)), ["fetch", "play", "wittytuner", "shelf"]);
+        assert_eq!(
+            off(Feature::Comments).modules_told(vec![]),
+            Some(vec![]),
+            "a module that isn't named isn't told of"
+        );
     }
 
     #[test]

@@ -54,6 +54,9 @@ impl Catalogue for Folders {
     fn facets(&self, _: ItemsAsked, _: Vec<String>) -> Answer<'_, FacetCounts> {
         unused()
     }
+    fn modules_told(&self, _: i64, _: Vec<(String, Vec<String>)>) -> Answer<'_, Option<Vec<String>>> {
+        unused()
+    }
     fn reactions(&self, _: i64, _: Vec<String>) -> Answer<'_, Vec<i64>> {
         unused()
     }

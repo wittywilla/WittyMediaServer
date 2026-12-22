@@ -315,6 +315,7 @@ impl Shelves {
             wanted,
             module: q.module.map(|m| (m, q.held.iter().filter_map(|l| number(l)).collect())),
             module_kind: q.module_kind,
+            told_of: q.told_of,
         };
         Ok(Some((asked, lists)))
     }
@@ -464,6 +465,13 @@ impl Catalogue for Shelves {
             let by = by.iter().map(|n| facet(n)).collect::<Result<Vec<_>, _>>()?;
             let Some((asked, _)) = self.asked(q).await? else { return Ok((0, vec![Vec::new(); by.len()])) };
             self.library.told_facets(asked, by).await.map_err(unread)
+        })
+    }
+
+    fn modules_told(&self, person: i64, modules: Vec<(String, Vec<String>)>) -> Answer<'_, Option<Vec<String>>> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            Ok(limits.modules_told(modules))
         })
     }
 

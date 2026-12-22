@@ -399,7 +399,8 @@ mod tests {
         Transcoding, Watcher,
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
+            ListFacetsParams, ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams,
+            TranscodeRequest,
         },
     };
     use wms_play::hls;
@@ -774,6 +775,135 @@ mod tests {
         m.remove("shelf", false, &wms_modules::Actor::default()).await.unwrap();
         let left: Vec<_> = core.libraries_for_server().await.unwrap().into_iter().map(|l| l.name).collect();
         assert_eq!(left, ["Films"]);
+        m.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_child_kept_from_a_module_is_never_told_it_holds_an_item_and_a_grown_up_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let db = wms_core::Db::open(&data).unwrap();
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
+        let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", setup(command)).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        listen(&core, &m);
+        let pictures = data.join("module-pictures");
+        let shelves = Arc::new(crate::library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
+        m.set_library(shelves.clone()).unwrap();
+        m.set_catalogue(shelves).unwrap();
+        m.set_server(server(core.clone(), db.clone(), library, "127.0.0.1:9797".parse().unwrap(), None, None)).unwrap();
+        let code = Some(core.setup_code());
+        let ada =
+            core.create_first_account("Ada", "a long password".into(), "tests".into(), code, home()).await.unwrap();
+        let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
+        let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: true });
+        limits.off = [Feature::Downloads].into();
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+
+        // `fetch` is about what is off for Kim, `shelf` isn't, and `asks` is the one that asks.
+        let asks = ["library.read", "library.write"].map(|a| (a, false));
+        for (id, about) in [("fetch", "downloads"), ("shelf", "books"), ("asks", "books")] {
+            let file = package(dir.path(), &manifest(id, &asks, json!({ "categories": [about] })), &[]);
+            m.install(&file, &wms_modules::Actor::default()).await.unwrap();
+            let all = asks.iter().map(|(c, _)| (*c).into()).collect();
+            m.set(id, true, all, &wms_modules::Actor::default()).await.unwrap();
+        }
+        let mut held = Vec::new();
+        for id in ["fetch", "shelf"] {
+            let h = m.host_client(id, None).unwrap();
+            let new = LibraryNew { name: id.into(), kind: "commercials".into(), folder: None };
+            let made = h.create_library(&new).await.unwrap().id;
+            let entry = LibraryEntry {
+                path: format!("{id}://1"),
+                kind: "commercial".into(),
+                module_kind: Some("clip".into()),
+                title: format!("From {id}"),
+                fields: [(format!("{id}.shape"), json!("round"))].into(),
+                ..Default::default()
+            };
+            held.push(h.put_library_items(&made, &vec![entry]).await.unwrap().remove(0).id);
+        }
+        let (fetched, shelved) = (held[0].clone(), held[1].clone());
+        // One no module claimed is told as the module's that holds its library.
+        let unclaimed = fetched.clone();
+        let claim = async |by: Option<&'static str>| {
+            let id: i64 = unclaimed.parse().unwrap();
+            let set = db.write(move |tx| {
+                tx.execute("UPDATE items SET identified_by = ?1 WHERE id = ?2", (by, id))?;
+                Ok::<_, wms_core::Error>(())
+            });
+            set.await.unwrap();
+        };
+
+        let acting =
+            |id: i64, name: &str, admin| Person { id: id.to_string(), name: name.into(), admin, ..Default::default() };
+        let itself = m.host_client("asks", None).unwrap();
+        let as_ada = m.host_client("asks", Some(acting(ada.account.id, "Ada", true))).unwrap();
+        let as_kim = m.host_client("asks", Some(acting(kim.id, "Kim", false))).unwrap();
+        type Told = (String, Option<String>, Option<String>);
+        let told = |i: wms_modules::host_api::Item| -> Told { (i.id, i.module, i.module_kind) };
+        let both = |id: &String, by: &str| -> Told { (id.clone(), Some(by.into()), Some("clip".into())) };
+        let of = |module: &str| ListItemsParams { module: Some(module.into()), ..Default::default() };
+        let clips = || ListItemsParams { module_kind: Some("clip".into()), ..Default::default() };
+        let count = |module: Option<&str>, kind: Option<&str>, by: &str| ListFacetsParams {
+            by: by.into(),
+            module: module.map(Into::into),
+            module_kind: kind.map(Into::into),
+            ..Default::default()
+        };
+
+        for (who, h) in [("the module itself", &itself), ("a grown-up", &as_ada)] {
+            let one = h.get_item(&fetched, &GetItemParams::default()).await.unwrap();
+            assert_eq!(told(one), both(&fetched, "fetch"), "{who}");
+            let all: Vec<_> =
+                h.list_items(&ListItemsParams::default()).await.unwrap().items.into_iter().map(told).collect();
+            assert_eq!(all, [both(&fetched, "fetch"), both(&shelved, "shelf")], "{who}");
+            assert_eq!(h.list_items(&of("fetch")).await.unwrap().items.len(), 1, "{who}");
+            assert_eq!(h.list_items(&clips()).await.unwrap().items.len(), 2, "{who}");
+            assert_eq!(h.list_facets(&count(Some("fetch"), None, "library")).await.unwrap().count, 1, "{who}");
+            let shapes = h.list_facets(&count(None, Some("clip"), "fetch.shape")).await.unwrap();
+            assert_eq!((shapes.count, shapes.facets[0].values.len()), (2, 1), "{who}");
+        }
+
+        for by in [Some("fetch"), None] {
+            claim(by).await;
+            // The item itself stays there for Kim: only whose it is isn't told.
+            let one = as_kim.get_item(&fetched, &GetItemParams::default()).await.unwrap();
+            assert_eq!(told(one), (fetched.clone(), None, None), "claimed by {by:?}");
+            let all = as_kim.list_items(&ListItemsParams::default()).await.unwrap().items;
+            let all: Vec<_> = all.into_iter().map(told).collect();
+            assert_eq!(all, [(fetched.clone(), None, None), both(&shelved, "shelf")], "claimed by {by:?}");
+            let named = ListItemsParams { ids: Some(fetched.clone()), ..Default::default() };
+            let named = as_kim.list_items(&named).await.unwrap().items.remove(0);
+            assert_eq!(told(named), (fetched.clone(), None, None), "claimed by {by:?}");
+
+            // Asking by the module answers as for one that isn't there at all.
+            for module in ["fetch", "nothing"] {
+                let page = as_kim.list_items(&of(module)).await.unwrap();
+                assert!(page.items.is_empty() && page.next.is_none(), "{module}, claimed by {by:?}");
+                let counted = as_kim.list_facets(&count(Some(module), None, "library")).await.unwrap();
+                assert!(counted.count == 0 && counted.facets[0].values.is_empty(), "{module}, claimed by {by:?}");
+            }
+            let found: Vec<_> = as_kim.list_items(&clips()).await.unwrap().items.into_iter().map(|i| i.id).collect();
+            assert_eq!(found, [shelved.clone()], "claimed by {by:?}");
+            let counted = as_kim.list_facets(&count(None, Some("clip"), "fetch.shape,shelf.shape")).await.unwrap();
+            let values: Vec<_> = counted.facets.iter().map(|f| f.values.len()).collect();
+            assert_eq!((counted.count, values), (1, vec![0, 1]), "claimed by {by:?}");
+        }
+
+        // A module that is off is one nobody can tell about: left out for Kim, and still told to a grown-up.
+        claim(Some("fetch")).await;
+        m.set("shelf", false, vec![], &wms_modules::Actor::default()).await.unwrap();
+        let one = as_kim.get_item(&shelved, &GetItemParams::default()).await.unwrap();
+        assert_eq!(told(one), (shelved.clone(), None, None));
+        assert!(as_kim.list_items(&of("shelf")).await.unwrap().items.is_empty());
+        let one = as_ada.get_item(&shelved, &GetItemParams::default()).await.unwrap();
+        assert_eq!(told(one), both(&shelved, "shelf"));
         m.stop().await;
     }
 }

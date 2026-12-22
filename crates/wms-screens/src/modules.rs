@@ -124,17 +124,13 @@ fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
 /// Whether a profile is kept from a module: one of the module's categories is a feature that is off for it, as a module
 /// for `games` is where games are.
 pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
-    kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
+    viewer.limits.keeps_from_module(categories)
 }
 
 /// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
-/// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
+/// this holds for one that doesn't.
 pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
-    match module {
-        "wittytuner" => !viewer.limits.allows_channels(true),
-        "wittytv" => !viewer.limits.allows_channels(false),
-        _ => false,
-    }
+    viewer.limits.keeps_from_channels_of(module)
 }
 
 /// The kinds of item these modules say they give: what their sources yield, and games for a module about games.

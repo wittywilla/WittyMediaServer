@@ -125,6 +125,8 @@ pub struct ItemsAsked {
     pub held: Vec<String>,
     /// Only the items with this word of their module.
     pub module_kind: Option<String>,
+    /// The modules `person` may be told of: nothing is found or counted by another one. None: every module.
+    pub told_of: Option<Vec<String>>,
 }
 
 /// How many items fit, and for each facet asked for, in that order, its values with how many items have each.
@@ -213,6 +215,10 @@ pub trait Catalogue: Send + Sync + 'static {
 
     /// Counts these facets over the items asked for. The order and the page of `asked` mean nothing here.
     fn facets(&self, asked: ItemsAsked, by: Vec<String>) -> Answer<'_, FacetCounts>;
+
+    /// Of these modules, each with its categories, those this person may be told of by name. None: every module, also
+    /// one that isn't among these.
+    fn modules_told(&self, person: i64, modules: Vec<(String, Vec<String>)>) -> Answer<'_, Option<Vec<String>>>;
 
     /// What this person reacted to each of these items: 1, -1 or 0.
     fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>>;
@@ -513,8 +519,34 @@ impl Inner {
         Ok(read.await?.into_iter().map(|l| l.to_string()).collect())
     }
 
-    /// An item no module claimed is the module's that holds its library.
-    pub(crate) async fn add_holders(&self, items: &mut [Item]) -> Result<(), Problem> {
+    /// The modules the person a call acts for may be told of by name. None: every module, as when the module asks for
+    /// itself. One they are kept from isn't there, nor is one that isn't on, as nobody can tell what it is about; when
+    /// it can't be worked out at all, none is.
+    pub(crate) async fn told_of(&self, c: &Call) -> Option<Vec<String>> {
+        let person = c.person.as_ref()?;
+        let on = {
+            let running = self.running.read().unwrap_or_else(PoisonError::into_inner);
+            let one = |(id, m): (&String, &Arc<crate::Running>)| {
+                let mut about = m.manifest.categories.clone();
+                // A module that scans games is about games, whatever it says.
+                let scan = m.manifest.extends.scan.as_ref();
+                if scan.is_some_and(|s| s.identify && s.library_kinds.iter().any(|k| k == "games")) {
+                    about.push("games".into());
+                }
+                (id.clone(), about)
+            };
+            running.iter().map(one).collect::<Vec<_>>()
+        };
+        let told = async { self.catalogue()?.modules_told(account(&person.id)?, on).await };
+        told.await.unwrap_or_else(|problem| {
+            tracing::warn!(module = c.module, %problem, "which modules a person may be told of can't be worked out");
+            Some(Vec::new())
+        })
+    }
+
+    /// An item no module claimed is the module's that holds its library. A module that isn't among `told_of` is left
+    /// out of its items, with its word for them ([`Inner::told_of`]).
+    pub(crate) async fn add_holders(&self, items: &mut [Item], told_of: Option<&[String]>) -> Result<(), Problem> {
         let mut holders: BTreeMap<String, Option<String>> = BTreeMap::new();
         for item in items.iter_mut().filter(|i| i.module.is_none()) {
             if !holders.contains_key(&item.library) {
@@ -522,6 +554,11 @@ impl Inner {
                 holders.insert(item.library.clone(), holder);
             }
             item.module = holders.get(&item.library).cloned().flatten();
+        }
+        if let Some(told) = told_of {
+            for item in items.iter_mut().filter(|i| !i.module.as_ref().is_some_and(|m| told.contains(m))) {
+                (item.module, item.module_kind) = (None, None);
+            }
         }
         Ok(())
     }
@@ -627,7 +664,9 @@ impl Inner {
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
         let detail = q.detail == Some(true);
         let held = self.held_by(q.module.as_deref()).await?;
+        let told_of = self.told_of(c).await;
         let mut asked = ItemsAsked {
+            told_of: told_of.clone(),
             module: q.module,
             held,
             module_kind: q.module_kind,
@@ -695,7 +734,7 @@ impl Inner {
                 }
             }
         }
-        self.add_holders(&mut items).await?;
+        self.add_holders(&mut items, told_of.as_deref()).await?;
         self.add_watched(&mut items, people).await?;
         self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
@@ -728,6 +767,7 @@ impl Inner {
         }
         let held = self.held_by(q.module.as_deref()).await?;
         let asked = ItemsAsked {
+            told_of: self.told_of(c).await,
             module: q.module,
             held,
             module_kind: q.module_kind,

@@ -458,7 +458,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-448 | Metadata built-in agent | same as TMDB | web/src/pages/settings/Metadata.tsx:58-59,115-145 | none | web | written, untested |  |
 | WEB-449 | Metadata | agents of a web address that answers with JSON; “No custom agents yet” when none | web/src/pages/settings/Metadata.tsx:64,155-186 | none | web | written, untested |  |
 | WEB-450 | Metadata custom agent dialog | Save enabled once a name, address and kind are set | web/src/pages/settings/Metadata.tsx:208-238 | none | web | written, untested |  |
-| WEB-451 | Metadata | Logos (logo settings, see the Logos rows) and Listings (TV listings settings, see the Live TV rows) | web/src/pages/settings/Metadata.tsx:66-67 | none | web | written in part, untested |  |
+| WEB-451 | Metadata | Logos (logo settings, see the Logos rows) and Listings (TV listings settings, see the Live TV rows) | web/src/pages/settings/Metadata.tsx:66-67 | none | web | written, untested |  |
 | WEB-452 | Metadata anime | Where anime from TV libraries appears (Anime and TV libraries, default; Only the Anime library) | web/src/pages/settings/Metadata.tsx:70-83 | none | web | written, untested |  |
 | WEB-453 | Metadata anime | Title language (English, default; Rōmaji; Japanese) | web/src/pages/settings/Metadata.tsx:76-82 | none | web | written, untested |  |
 | WEB-454 | Metadata artwork | When a film or video has no poster (A frame from the video, default; A poster made from its title; Nothing: a plain card) | web/src/pages/settings/Metadata.tsx:86-92 | none | web | written, untested |  |
@@ -467,7 +467,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-457 | Metadata | ConvertPanel | web/src/pages/settings/Metadata.tsx:103-105 | none | web | written, untested |  |
 | WEB-458 | Metadata | Save changes (SaveBar: save or discard) | web/src/pages/settings/Metadata.tsx:107 | none | web | written, untested |  |
 | WEB-459 | Settings, Playback and discs (`/settings/playback`) | viewers pick a speed in every player; voices keep their pitch | web/src/pages/settings/Playback.tsx:26-29 | none | web | written, untested |  |
-| WEB-460 | Playback | the default for every show; a show can change it on its own page | web/src/pages/settings/Playback.tsx:31-34 | none | web | todo |  |
+| WEB-460 | Playback | the default for every show; a show can change it on its own page | web/src/pages/settings/Playback.tsx:31-34 | none | web | written, untested |  |
 | WEB-461 | Playback | Robust keeps playback smooth by measuring the viewer’s connection (`remoteStreaming`) | web/src/pages/settings/Playback.tsx:41,55-58 | none | web | written, untested |  |
 | WEB-462 | Playback | saved in this browser only; wins over the server’s choice | web/src/pages/settings/Playback.tsx:59-61 | none | web | todo |  |
 | WEB-463 | Playback | Save changes (SaveBar) | web/src/pages/settings/Playback.tsx (SaveBar) | none | web | written, untested |  |

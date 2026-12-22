@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Sharing a title (WEB-650): a link inside this server for people with a profile, and, for a picture or video, a link
-// for someone with no account, with an end date. Its secret is shown once. Links already made for it can't be told
-// apart by title, so they are listed and ended under Settings, Share links.
+// for someone with no account, with an end date. Its secret is shown once. The links already made for this title are
+// listed here once the server can tell them apart (titleShares.ts); all of them are under Settings, Share links.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { t } from '../../i18n'
+import { date, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { ask, Dialog } from '../../ui/Overlay'
@@ -18,6 +18,7 @@ import { Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { mayShare, prefixedShow } from './rules.ts'
 import { Note } from './Note'
+import { titleShares, type TitleShares } from './titleShares'
 
 export function ShareDialog({ itemId, close }: { itemId: string; close: () => void }) {
   const { http } = useSession()
@@ -85,9 +86,38 @@ export function ShareDialog({ itemId, close }: { itemId: string; close: () => vo
             </>}
           </section>
         )}
+        {may && titleShares && <Made list={titleShares} itemId={item.id} title={item.title} newest={made?.share.id} />}
         {err && <p className="error" role="alert">{err}</p>}
         {may && <p><Link to="/settings/sharing" onClick={close}>{t('See and end your links')}</Link></p>}
       </div>
     </Dialog>
+  )
+}
+
+// The links this account already made for the title. Their secrets can't be shown again; each can be ended.
+function Made({ list, itemId, title, newest }: { list: TitleShares; itemId: string; title: string; newest?: string }) {
+  const { http } = useSession()
+  const { value, failed, reload } = useReload(() => list(http, itemId))
+  // A link just made or ended is read again.
+  useEffect(() => { reload() }, [newest])
+  const end = async (id: string) => {
+    if (!await ask({ title: t('End the link to “{title}”?', { title }), body: t('Anyone who has it will no longer be able to open it. This can’t be undone.'), confirm: t('End link'), danger: true })) return
+    try { await endShare(http, id); toast(t('Link ended')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+  if (failed && !value) return <p className="error" role="alert">{why(failed)}</p>
+  if (!value?.shares.length) return null
+  return (
+    <section className="te-section" aria-label={t('Links already made')}>
+      <h3>{t('Links already made')}</h3>
+      <ul>{value.shares.map((s) => {
+        const when = date(Date.parse(s.createdAt), { dateStyle: 'medium' })
+        return (
+          <li key={s.id} className="te-row">
+            <span>{when}{s.expiresAt && <> · {t('Ends {date}', { date: date(Date.parse(s.expiresAt), { dateStyle: 'medium' }) })}</>}</span>
+            <Button size="sm" variant="ghost" aria-label={t('End the link made {date}', { date: when })} onClick={() => void end(s.id)}>{t('End link')}</Button>
+          </li>
+        )
+      })}</ul>
+    </section>
   )
 }

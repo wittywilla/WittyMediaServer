@@ -17,6 +17,7 @@ export const settingsHelp: Record<string, string> = {
   tasks: 'tasks',
   updates: 'install#updating',
   year: 'settings#account',
+  open: 'settings',
   formats: 'supported-formats',
   licenses: 'settings#about',
   pages: 'pages',

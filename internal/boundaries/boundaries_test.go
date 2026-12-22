@@ -25,8 +25,6 @@ var movable = map[string][]string{
 	"tuner/xmltv":  nil, // WittyBroadcast
 	"zipsafe":      nil,
 	"hostsandbox":  nil,
-	"archive":      {"hostsandbox", "zipsafe"},
-	"ebook":        nil, // WittyEbook
 	"midi":         nil,
 	"lyrics":       nil,
 }

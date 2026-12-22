@@ -5569,7 +5569,9 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "wms-core",
  "wms-db",
+ "wms-notify",
  "zip",
 ]
 

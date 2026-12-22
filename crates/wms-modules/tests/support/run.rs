@@ -115,6 +115,13 @@ impl wms_modules::Server for House {
         Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
     }
 
+    fn time_left(&self, _: i64) -> Answer<'_, ()> {
+        let up = *self.no_play.lock().unwrap() == Some("WM4012");
+        let answer =
+            if up { Err(Problem::new(403, "WM4012", "Screen time is used up", "no time is left")) } else { Ok(()) };
+        Box::pin(async move { answer })
+    }
+
     fn library_folders(&self) -> Answer<'_, Vec<String>> {
         Box::pin(async move { Ok(vec!["/srv/films".into()]) })
     }

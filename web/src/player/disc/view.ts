@@ -50,6 +50,8 @@ export type DiscQuery = {
   angle?: number
   /** The DVD parental level (1 to 8) that chooses a version of the film. The server never goes past its own limit. */
   parental?: number
+  /** Where the person got to in the disc's film, when the address names no title (the app resuming it). */
+  resumeSec?: number
   /** A sound track or subtitle track named by its number on the disc (what a remote sends), or by language. */
   audioStream?: number
   subtitleStream?: number
@@ -80,6 +82,7 @@ export function discQuery(search: string): DiscQuery {
     else if (sec !== undefined) out.start = { mode: 'from', ttn, chapter: chapter ?? 1, sec }
     else out.start = chapter !== undefined ? { mode: 'title', ttn, chapter } : { mode: 'title', ttn }
   } else if (mode === 'title') out.startPref = 'title'
+  if (ttn === undefined && sec) out.resumeSec = sec
 
   const fx = q.get('fx')
   if (fx === 'on' || fx === 'off') out.fx = fx === 'on'

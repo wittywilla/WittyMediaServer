@@ -120,6 +120,8 @@ pub struct App {
     scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
+    /// The modules again, for the pages' own figures.
+    page_modules: Arc<std::sync::OnceLock<wms_modules::Modules>>,
     /// The same, for the pages' notices.
     page_updater: Arc<std::sync::OnceLock<wms_update::Updater>>,
     /// The rows of the pages about the server itself, for every set of screens built over it.
@@ -291,6 +293,8 @@ impl App {
         let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let playbacks: Arc<play::Playbacks> = Arc::default();
         let page_updater = Arc::default();
+        let page_modules = Arc::default();
+        let module_watching: Arc<module_watching::ModuleWatching> = Arc::default();
         let canvases: Arc<api::Canvases> = Arc::default();
         let channels = Arc::new(channel_rows::ChannelSources::new(core.clone()));
         let rows = Arc::new(page_sources::ServerSources {
@@ -301,6 +305,8 @@ impl App {
             engine: Arc::clone(&engine),
             canvases: Arc::clone(&canvases),
             updater: Arc::clone(&page_updater),
+            modules: Arc::clone(&page_modules),
+            module_watching: Arc::clone(&module_watching),
             started: std::time::Instant::now(),
         });
         let page_sources = PageSources(rows, channels);
@@ -320,7 +326,7 @@ impl App {
             setup_from_home: false,
             scan,
             playbacks,
-            module_watching: Arc::default(),
+            module_watching,
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
             canvases,
@@ -332,6 +338,7 @@ impl App {
             karaoke: Arc::default(),
             updater: None,
             page_updater,
+            page_modules,
             page_sources,
             backup: None,
             diag: None,
@@ -444,6 +451,7 @@ impl App {
         });
         self.scan.give_modules(modules.clone());
         self.page_sources.1.give_modules(modules.clone());
+        let _ = self.page_modules.set(modules.clone());
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();
         app

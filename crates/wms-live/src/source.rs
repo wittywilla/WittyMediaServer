@@ -3,7 +3,17 @@
 
 //! What a live stream is made from.
 
-use std::{future::Future, io, path::PathBuf, pin::Pin, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    io,
+    path::PathBuf,
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use bytes::Bytes;
 use futures_util::Stream;
@@ -56,6 +66,11 @@ impl End {
 pub trait Open: Send + Sync + 'static {
     /// The stream from now on. [`End::Unreachable`] is tried again a few times; any other reason ends the stream.
     fn open(&self) -> Fut<'_, Result<Bytestream, End>>;
+
+    /// The stream last opened came to an end of its own, as a file does: there is nothing to open again.
+    fn ended_whole(&self) -> bool {
+        false
+    }
 }
 
 /// What a piece of a playout shows.
@@ -123,6 +138,8 @@ pub enum Origin {
 pub struct NetStream {
     client: NetClient,
     url: Url,
+    /// The last answer said how long it was: its end is the end.
+    sized: AtomicBool,
 }
 
 /// How long the first bytes of a stream may take.
@@ -135,6 +152,7 @@ impl NetStream {
             tracing::info!(%error, "a network stream couldn't be opened");
             End::Unreachable
         })?;
+        self.sized.store(r.headers.contains_key(http::header::CONTENT_LENGTH), Ordering::Relaxed);
         if r.status.is_success() { Ok(r.body) } else { Err(End::Unreachable) }
     }
 }
@@ -158,6 +176,11 @@ impl Open for NetStream {
     fn open(&self) -> Fut<'_, Result<Bytestream, End>> {
         Box::pin(async { Ok(stream_of(self.get().await?)) })
     }
+
+    // A body shorter than it said comes as an error, so a clean end of one with a length is all of it.
+    fn ended_whole(&self) -> bool {
+        self.sized.load(Ordering::Relaxed)
+    }
 }
 
 /// The largest DASH manifest that is read, bytes.
@@ -179,7 +202,11 @@ pub async fn open_address(url: Url, home: bool) -> Result<Origin, End> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(End::Refused);
     }
-    let net = NetStream { client: NetClient::new(if home { Reach::Home } else { Reach::Internet }), url };
+    let net = NetStream {
+        client: NetClient::new(if home { Reach::Home } else { Reach::Internet }),
+        url,
+        sized: AtomicBool::new(false),
+    };
     let read = async {
         let mut body = net.get().await?;
         let mut head = Vec::new();

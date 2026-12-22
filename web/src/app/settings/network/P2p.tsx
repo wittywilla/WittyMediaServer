@@ -350,6 +350,7 @@ function Relays({ view, save, busy }: OwnerProps) {
           <Button size="sm" busy={busy} onClick={() => void drop(r.addr)} aria-label={t('Stop using {name}', { name: r.addr })}>{t('Remove')}</Button>
         </Row>
       ))}
+      <p className="app-pad muted">{t('A hosted relay that needs no setup is not available yet.')}</p>
       {s.ownRelays.length < 4 && (
         <form className="app-pad ui-dialog-form" noValidate onSubmit={(e) => { e.preventDefault(); if (addr.trim() && !checking) void run() }}>
           <Field label={t('A WittyRelay’s address')}><Input value={addr} onChange={(e) => { setAddr(e.target.value); setChecked(null) }} maxLength={300} spellCheck={false} autoComplete="off" dir="ltr" /></Field>

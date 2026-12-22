@@ -16,6 +16,7 @@ import { changeSettings, getSettings, LIMITS, removeServerLogo, uploadServerLogo
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { TvPart } from '../tv/OnAComputer'
 import { changeOf } from '../settings/NameDialog'
 import { LoadFailed, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -39,7 +40,7 @@ export function NameSection({ themes }: { themes: ThemeSummary[] }) {
   return (
     <Section id="name" title={t('Name and logo')} desc={t('Shown in the menu, on the sign-in page and in the browser tab, in every app. The licence notice on the About page always stays.')}>
       {failed && !value ? <LoadFailed what={t('The name')} why={why(failed)} retry={reload} /> : !value ? <Spinner />
-        : <Editor key={JSON.stringify([value.serverName, value.nameColouring, value.nameSpans, value.nameMark])} saved={value} themes={themes} reload={reload} />}
+        : <TvPart id="appearance.brand"><Editor key={JSON.stringify([value.serverName, value.nameColouring, value.nameSpans, value.nameMark])} saved={value} themes={themes} reload={reload} /></TvPart>}
     </Section>
   )
 }

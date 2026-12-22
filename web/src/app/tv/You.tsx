@@ -4,6 +4,7 @@
 
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
+import { leaveTvMode, useTvMode } from '../../tvmode/mode'
 import { Button } from '../../ui/Button'
 import { ProfilePicture, shownName } from '../profiles'
 import { roleName } from '../roles'
@@ -14,6 +15,7 @@ import { useTitle } from '../ui/a11y'
 export default function You() {
   const me = useMe()
   const go = useNavigate()
+  const tv = useTvMode()
   useTitle(t('You'))
   return (
     <div className="tv-you">
@@ -21,7 +23,10 @@ export default function You() {
         <ProfilePicture who={me} big />
         <h1 id="tv-you-name">{shownName(me)}</h1>
         <p>{roleName(me.role)}</p>
-        <div data-nav-group><Button data-tv-first onClick={() => { void go('/switch') }}>{t('Switch account')}</Button></div>
+        <div data-nav-group>
+          <Button data-tv-first onClick={() => { void go('/switch') }}>{t('Switch account')}</Button>
+          {tv && <Button onClick={() => { leaveTvMode(); void go('/', { replace: true }) }}>{t('Leave TV mode')}</Button>}
+        </div>
       </section>
       <nav className="tv-you-rows" aria-label={t('Settings')}><SettingsRows /></nav>
     </div>

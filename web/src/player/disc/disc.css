@@ -29,8 +29,8 @@
 .dp-sub-layer img { position: absolute; }
 .dp-stereo { position: absolute; z-index: 0; pointer-events: none; }
 .dp-stereo-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.dp-stage.stereo-ou .dp-sub-layer, .dp-stage.stereo-ou .dp-layer { transform-origin: 0 0; transform: scaleY(2); clip-path: inset(0 0 50% 0); }
-.dp-stage.stereo-sbs .dp-sub-layer, .dp-stage.stereo-sbs .dp-layer { transform-origin: 0 0; transform: scaleX(2); clip-path: inset(0 50% 0 0); }
+.dp-stage.stereo-ou .dp-sub-layer, .dp-stage.stereo-ou .dp-layer, .dp-stage.stereo-ou .dp-bdj { transform-origin: 0 0; transform: scaleY(2); clip-path: inset(0 0 50% 0); }
+.dp-stage.stereo-sbs .dp-sub-layer, .dp-stage.stereo-sbs .dp-layer, .dp-stage.stereo-sbs .dp-bdj { transform-origin: 0 0; transform: scaleX(2); clip-path: inset(0 50% 0 0); }
 
 /* Buttons */
 .dp-btn { font: inherit; font-size: var(--text-md); display: inline-flex; align-items: center; gap: var(--sp-2); padding: 8px var(--sp-4); min-height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--hover); color: var(--fg); cursor: pointer; white-space: nowrap; }

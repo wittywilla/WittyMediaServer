@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -351,15 +351,39 @@ async fn a_recording_is_what_came() {
     let air = broadcast(&t, dir.path(), 3, "-c:v mpeg2video").await;
     let to = RecordTo { path: dir.path().join("rec.ts"), append: false };
     let (_go, stop) = watch::channel(false);
-    let origin = || Origin::Transport(tuner(air.clone(), 1));
-    assert_eq!(record(&t, origin(), &to, stop.clone()).await, End::Done);
+    let origin = |most| Origin::Transport(tuner(air.clone(), most));
+    // Sent once and then gone: what came is kept, and it is given up after five tries.
+    assert_eq!(record(&t, origin(1), &to, stop.clone()).await, End::Unreachable);
     assert_eq!(std::fs::read(&to.path).unwrap(), air);
-    assert_eq!(record(&t, origin(), &to, stop.clone()).await, End::Disk, "never over a file that is there");
-    let more = RecordTo { append: true, ..to.clone() };
-    assert_eq!(record(&t, origin(), &more, stop.clone()).await, End::Done);
-    assert_eq!(std::fs::metadata(&to.path).unwrap().len(), 2 * air.len() as u64);
+    assert_eq!(record(&t, origin(1), &to, stop.clone()).await, End::Disk, "never over a file that is there");
     let nowhere = RecordTo { path: dir.path().join("no/such/rec.ts"), append: false };
-    assert_eq!(record(&t, origin(), &nowhere, stop).await, End::Disk);
+    assert_eq!(record(&t, origin(1), &nowhere, stop).await, End::Disk);
+}
+
+/// How many packets of a transport stream say that it broke there.
+fn breaks(file: &Path) -> usize {
+    let all = std::fs::read(file).unwrap();
+    all.chunks_exact(188).filter(|p| p[0] == 0x47 && p[3] & 0x30 == 0x20 && p[4] == 183 && p[5] & 0x80 != 0).count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recording_whose_source_drops_goes_on_in_the_same_file() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 3, "-c:v mpeg2video").await;
+    let to = RecordTo { path: dir.path().join("rec.ts"), append: false };
+    let (_go, stop) = watch::channel(false);
+    let source = tuner(air.clone(), 2);
+    assert_eq!(record(&t, Origin::Transport(source.clone()), &to, stop.clone()).await, End::Unreachable);
+    assert!(source.opened.load(Ordering::SeqCst) >= 5, "tried again until five failures in a row");
+    assert!(std::fs::metadata(&to.path).unwrap().len() >= 2 * air.len() as u64);
+    let marked = breaks(&to.path);
+    assert!(marked > 0, "the break is marked");
+
+    // Going on with a file that is there is a break too.
+    let more = RecordTo { append: true, ..to.clone() };
+    assert_eq!(record(&t, Origin::Transport(tuner(air, 1)), &more, stop).await, End::Unreachable);
+    assert!(breaks(&to.path) > marked);
 }
 
 /// A small web server: each path's answer, as it is now.
@@ -497,4 +521,33 @@ async fn a_player_gets_a_dark_frame_while_a_source_is_away() {
     .await;
     assert!(!list.contains("ENDLIST"), "{list}");
     assert_eq!(within("giving up", end).await.unwrap(), End::Unreachable);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_taken_for_small_changes_over_at_once() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 60, "-c:v mpeg2video").await;
+    let small = Arc::new(AtomicBool::new(false));
+    let is = small.clone();
+    let e = Engine::new(Config {
+        tools: t.clone(),
+        root: dir.path().join("transcode"),
+        selector: Arc::new(SoftwareSelector),
+        small: Arc::new(move || is.load(Ordering::SeqCst)),
+        most: 4,
+        idle: Duration::from_secs(60),
+    });
+    let _end = start(&e, "clip-p", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-p").unwrap();
+    within("the first segment", live.playlist()).await.unwrap();
+    small.store(true, Ordering::SeqCst);
+    e.retune();
+    within("the run made the new way", async {
+        while !live.playlist().await.unwrap().contains("r1-") {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    e.stop("clip-p").await;
 }

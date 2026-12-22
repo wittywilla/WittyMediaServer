@@ -202,3 +202,29 @@
 .saved-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .saved-key-mark { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 600; color: var(--fg); }
 .saved-key-mark svg { color: var(--accent-text); flex: none; }
+
+/* Segmented (Choice.tsx; also Tabs drawn as segments). The same as a server-drawn page's (sdui.css). */
+.seg { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; gap: 2px; padding: 3px; background: var(--bg-3); border-radius: var(--r-md); }
+.seg :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: calc(var(--control-h-sm) - 6px); padding: 0 var(--sp-3); border: 0; border-radius: calc(var(--r-md) - 3px); background: transparent; color: var(--fg-2); font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-2), color var(--dur-2); }
+.seg :is(button, a):hover { color: var(--fg); background: var(--hover); }
+.seg :is(button, a).active, .seg :is(button, a).active:hover { background: var(--fg); color: var(--bg); }
+.seg button:disabled { opacity: .5; cursor: default; }
+.seg.big { align-items: center; }
+.seg.big :is(button, a) { min-height: calc(var(--control-h) - 8px); padding: 0 var(--sp-4); }
+@media (pointer: coarse) { .seg { padding: 0; } .seg :is(button, a) { min-height: 44px; } }
+
+/* Pop (Pop.tsx): a round button and the panel it opens. A caller that draws its own button (a title's action with its
+   word under it) keeps its own shape. */
+.mp-pop { position: relative; display: inline-flex; }
+:where(.mp-ibtn:not(.sdui-action)) { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; transition: background var(--dur-2), transform var(--dur-1), color var(--dur-2); }
+:where(.mp-ibtn:not(.sdui-action)):hover { background: var(--hover); }
+@media (pointer: coarse) { :where(.mp-ibtn:not(.sdui-action)) { width: 44px; height: 44px; } }
+.mp-pop-body { position: fixed; z-index: var(--z-popover); min-width: 13.75rem; max-width: calc(100vw - var(--sp-4)); max-height: min(60vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-2); border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--border-strong); box-shadow: var(--e-3); color: var(--fg); }
+
+/* A dialog or a sheet is above everything that opens over the page, the full-screen players and readers included (and
+   their docked bar, one above them). Menus, tooltips and toasts stay above it. */
+.modal-backdrop { z-index: calc(var(--z-fullscreen) + 2); }
+
+/* A notice at the top of Home or Settings stands clear of what follows, a picture that opens the page included. */
+.upd-banner { margin-block-end: var(--sp-6); }
+.content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero { margin-top: 0; }

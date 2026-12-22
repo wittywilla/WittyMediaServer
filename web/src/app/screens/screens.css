@@ -1,8 +1,20 @@
 /* The Manage button lies over the page's top, at its end, and takes no room of its own. */
 .screen-manage { position: relative; z-index: 3; display: flex; justify-content: flex-end; align-items: flex-start; block-size: 0; }
 .screen-manage > * { margin-block-start: var(--sp-3); margin-inline-end: var(--sp-3); }
+/* A library's own actions, at the end of its title's row; on a narrow window they wrap under it, apart. */
+.screen-title-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-inline-start: auto; }
+.screen-title-tools > .screen-bar { display: contents; }
+.screen-title-tools > .screen-manage { block-size: auto; }
+.screen-title-tools > .screen-manage > * { margin: 0; }
+.screen-way-label { color: var(--fg-2); }
 .screen-way nav { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-block-start: var(--sp-3); }
 .screen-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4); }
 .screen-welcome { max-inline-size: 36rem; margin-inline: auto; }
 .screen-shuffle { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
 .screen-shuffle img { inline-size: 7rem; border-radius: var(--r-md); }
+.screen-facts { margin-block-start: var(--sp-5); }
+.screen-facts dl { display: flex; flex-direction: column; gap: var(--sp-2); }
+.screen-facts dl > div { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.screen-facts dt { min-inline-size: 8rem; color: var(--fg-2); }
+.screen-facts dd { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+.screen-card { max-inline-size: 32rem; margin-inline: auto; margin-block: var(--sp-5); text-align: center; }

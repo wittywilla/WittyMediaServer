@@ -9,6 +9,7 @@
 // for). Only that frame's window is given the port, so nothing else on the page can speak on it, and nothing arrives
 // on the window's own message events. The frame has no origin to name, so the handshake is posted to '*'.
 
+import { paramsNow, useViewAddress } from '../modules/viewAddress'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { language, t } from '../../i18n'
@@ -129,21 +130,14 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const bridge = useRef<Bridge | null>(null)
   const port = useRef<MessagePort | null>(null)
   const [height, setHeight] = useState<number | null>(null)
-  const [src, setSrc] = useState<string | null>(null)
-  const [unsigned, setUnsigned] = useState<unknown>(null)
-  useEffect(() => {
-    let gone = false
-    setSrc(null); setUnsigned(null)
-    signViewAddress(http, module.module, view.name, { kind: 'files' }).then((a) => { if (!gone) setSrc(a.url) }, (e) => { if (!gone) setUnsigned(e) })
-    return () => { gone = true }
-  }, [http, module.module, view.name])
+  const { src, renewed, failed: unsigned } = useViewAddress(http, module, view)
   // The person's settings of the module changed somewhere else (the app's settings page, another device): the view hears them.
   useChanges(['moduleSettings'], () => {
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
   })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
-  const live = useRef({ module, view, params, device, me, nav, onClose, player })
-  live.current = { module, view, params, device, me, nav, onClose, player }
+  const live = useRef({ module, view, params, device, me, nav, onClose, player, renewed })
+  live.current = { module, view, params, device, me, nav, onClose, player, renewed }
 
   const handlers = useMemo<Handlers>(() => {
     const id = () => live.current.module.module
@@ -180,11 +174,13 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
           report: (p) => console[p.level](`${id()} reader: ${p.message}`, p.detail ?? ''),
         }
       },
-      hello: () => {
-        const { me: who, device: d, params: opened } = live.current
+      hello: async () => {
+        const { me: who, device: d, params: opened, renewed: again } = live.current
         if (!who) throw new BridgeError({ status: 401, code: 'signed_out', title: t('Nobody is signed in') })
         return buildHello({
-          module: live.current.module, view: name(), params: opened,
+          module: live.current.module, view: name(),
+          // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
+          params: again ? await paramsNow(http, live.current.module, name(), opened) : opened,
           person: { id: who.id, name: shownName(who), admin: who.role === 'admin' },
           device: d.formFactor, platform: platformOf(d.platform === 'desktop', navigator.userAgent), theme: readTheme(), locale: language(),
         })

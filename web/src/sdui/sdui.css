@@ -11,6 +11,7 @@
 .sdui > .hero:first-child, .sdui > .sr-only + .hero { margin-top: calc(-1 * var(--page-top)); }
 .sdui.ff-desktop, .sdui.ff-web { max-width: var(--page-max); width: 100%; margin-inline: auto; }
 .sdui-page-title { margin: 0; font-size: var(--page-title); letter-spacing: var(--tracking-display); }
+.sdui-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .sdui-stack { display: flex; flex-direction: column; gap: var(--sdui-gap); min-width: 0; }
 .sdui-stack.row-dir { flex-direction: row; }
 .sdui-stack > * { min-width: 0; }
@@ -97,6 +98,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 /* A title's header. Without a backdrop there is no picture to leave room for. */
 .sdui-detail .detail-hero.bare { height: clamp(160px, 22vh, 240px); min-height: 0; }
 .sdui-detail .detail.compact { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+.sdui-detail .detail.solo { grid-template-columns: minmax(0, 1fr); }
 .sdui-detail.layout-compact h1 { text-shadow: none; }
 .sdui-detail .detail .poster.square { aspect-ratio: 1; }
 /* A title's actions, drawn as on every app: the main action filled, then the rest (Watch later, Mark watched, Download,
@@ -144,6 +146,33 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-season-one .muted { font-size: var(--text-sm); font-weight: 500; }
 .sdui-episode-view { flex: none; margin-left: auto; padding-bottom: var(--sp-2); }
 @media (max-width: 700px) { .sdui-season-tabs { gap: var(--sp-4); } .sdui-season .sub { display: none; } }
+/* An episode's row and card. The still's box is what its picture and placeholder fill: without it they cover the window. */
+:where(.sdui) .episodes { display: grid; gap: var(--sp-1); margin-inline: calc(-1 * var(--sp-2)); }
+:where(.sdui) .episode { position: relative; display: grid; grid-template-columns: clamp(150px, 20vw, 240px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-2); border-radius: var(--r-lg); cursor: pointer; transition: background var(--dur-2); }
+:where(.sdui) .episode:hover { background: var(--hover); }
+:where(.sdui) .episode .t::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); }
+:where(.sdui) .episode .thumb { position: relative; z-index: 1; display: block; inline-size: 100%; padding: 0; border: 0; color: inherit; aspect-ratio: 16/9; border-radius: var(--r-md); overflow: hidden; background: var(--bg-3); }
+:where(.sdui) .episode .thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+:where(.sdui) .episode .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: color-mix(in srgb, var(--scrim) 47%, transparent); transition: opacity var(--dur-2); z-index: 2; }
+:where(.sdui) .episode:hover .thumb .play, :where(.sdui) .episode .thumb:focus-visible .play { opacity: 1; }
+:where(.sdui) .episode .thumb .play span { inline-size: 40px; block-size: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+:where(.sdui) .episode .thumb .play svg { inline-size: 20px; block-size: 20px; margin-inline-start: 2px; }
+:where(.sdui) .episode .info { min-inline-size: 0; padding-block-start: 2px; }
+:where(.sdui) .episode .t { display: block; font-weight: 600; font-size: var(--text-base); line-height: var(--leading-snug); border-radius: var(--r-xs); }
+:where(.sdui) .episode .t:hover { color: var(--accent-text); }
+:where(.sdui) .episode .sub { color: var(--fg-3); font-size: var(--text-xs); margin-block-start: 2px; }
+:where(.sdui) .episode p { color: var(--fg-2); font-size: var(--text-sm); margin: var(--sp-2) 0 0; line-height: 1.5; max-width: 72ch; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 700px) {
+  :where(.sdui) .episode { grid-template-columns: 132px minmax(0, 1fr); gap: var(--sp-3); }
+  :where(.sdui) .episode p { -webkit-line-clamp: 2; }
+}
+/* Tabs drawn as segments (a search's kinds): one strip that scrolls when the window is narrower than it. */
+.sdui .seg { display: inline-flex; align-self: flex-start; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; background: var(--bg-3); border-radius: var(--r-md); padding: 3px; gap: 2px; }
+.sdui .seg button, .sdui .seg a { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--sp-1); background: transparent; border: 0; color: var(--fg-2); min-block-size: calc(var(--control-h-sm) - 6px); padding: 0 var(--sp-3); border-radius: calc(var(--r-md) - 3px); font: inherit; font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
+.sdui .seg button:hover, .sdui .seg a:hover { color: var(--fg); background: var(--hover); }
+.sdui .seg .active, .sdui .seg .active:hover { background: var(--fg); color: var(--bg); }
+.sdui .seg svg { inline-size: 1.1em; block-size: 1.1em; }
+@media (pointer: coarse) { .sdui .seg { padding: 0; } .sdui .seg button, .sdui .seg a { min-block-size: 44px; } }
 .sdui-seasons .episode .thumb .sdui-noart svg { max-width: 32px; }
 .sdui-seasons .episode .thumb img { position: relative; }
 .sdui-seasons .episode .t { background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
@@ -190,8 +219,8 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-filters { margin: 0; gap: var(--sp-3) var(--sp-4); }
 /* A page's title, its actions and its filters are one header, not three sections: they sit one step apart instead of a
    section gap apart (the filters were 40px under the buttons). Negative margins take the flex gap down to --sp-3. */
-.sdui-page-title:has(+ .sdui-tools), .sdui-tools:has(+ .sdui-filters) { margin-bottom: calc(var(--sp-3) - var(--sdui-gap)); }
-.sdui-page-title + .sdui-filters { margin-top: calc(var(--sp-3) - var(--sdui-gap)); }
+.sdui-page-title:has(+ .sdui-tools), .sdui-title-row:has(+ .sdui-tools), .sdui-tools:has(+ .sdui-filters) { margin-bottom: calc(var(--sp-3) - var(--sdui-gap)); }
+.sdui-page-title + .sdui-filters, .sdui-title-row + .sdui-filters { margin-top: calc(var(--sp-3) - var(--sdui-gap)); }
 .sdui-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-filter .select { width: auto; }
 .sdui-search { display: flex; position: relative; align-items: center; max-width: 560px; margin: 0; }
@@ -551,3 +580,30 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-colour[data-none] { opacity: .4; }
 .sdui-layer .sdui-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sdui-page .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Cover flow (render/CoverFlow.tsx). */
+.sdui-cf { --cf-size: min(280px, 56vw); --cf-dir: 1; position: relative; overflow: hidden; touch-action: pan-y; padding-block: var(--sp-3); perspective: 1200px; }
+[dir='rtl'] .sdui-cf { --cf-dir: -1; }
+.sdui-cf-row { position: relative; height: var(--cf-size); display: flex; justify-content: center; transform-style: preserve-3d; }
+.sdui-cf.tall .sdui-cf-row { height: calc(var(--cf-size) * 1.5); }
+.sdui-cf-cover { position: absolute; top: 0; width: var(--cf-size); height: 100%; padding: 0; border: 0; background: none; cursor: pointer; transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .62 + clamp(-1, var(--d), 1) * var(--cf-size) * .24))) rotateY(calc(var(--cf-dir) * clamp(-1, var(--d), 1) * -52deg)) scale(calc(1 - var(--a) * .06)); transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3); opacity: calc(1.15 - var(--a) * .28); }
+.sdui-cf-cover.front { transform: none; opacity: 1; }
+.sdui-cf-art { display: block; position: relative; width: 100%; height: 100%; border-radius: var(--r-md); overflow: hidden; background: var(--picture-bg); box-shadow: var(--e-3); }
+.sdui-cf-art img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.sdui-cf-cover:focus-visible { outline: none; }
+.sdui-cf-cover:focus-visible .sdui-cf-art { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: -3px; }
+.sdui-cf-step { position: absolute; top: calc(var(--cf-size) / 2); z-index: 9; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--scrim); color: var(--on-image); cursor: pointer; }
+.sdui-cf-step[disabled] { opacity: .3; cursor: default; }
+.sdui-cf-step.prev { inset-inline-start: var(--sp-2); }
+.sdui-cf-step.next { inset-inline-end: var(--sp-2); }
+[dir='rtl'] .sdui-cf-step svg { transform: scaleX(-1); }
+.sdui-cf-name { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block-start: var(--sp-3); }
+@media (max-width: 599px) { .sdui-cf-cover { transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) rotateY(calc(var(--cf-dir) * clamp(-1, var(--d), 1) * -24deg)); } .sdui-cf-cover.front { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sdui-cf-cover { transition: none; transform: translateX(calc(var(--cf-dir) * (var(--d) * var(--cf-size) * .72 + clamp(-1, var(--d), 1) * var(--cf-size) * .28))) scale(.86); } .sdui-cf-cover.front { transform: none; } }
+
+/* A song's heart and menu beside its row, and what a list of songs can be asked. */
+.sdui-tracks .tl-tools { margin-block-end: var(--sp-3); }
+.sdui-tracks .track-list li.has-tools { display: flex; flex-wrap: wrap; align-items: center; }
+.sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 0; min-width: 0; }
+.sdui-tracks .tl-heart:not(.on) svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.sdui-tracks .tl-heart.on { color: var(--accent-text); }

@@ -239,12 +239,22 @@
 .upd-banner .ui-notice { align-items: center; }
 .upd-banner-actions { flex: none; max-inline-size: 100%; }
 /* The legal notice says its first lines; the whole of it is on the legal page its button opens. */
-.legal-banner-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* One line from 900px: its heading and first words run on together and end in an ellipsis, the three buttons stand at the end;
+   narrower, the words take two lines and the buttons the row under them. */
+.legal-banner .ui-notice { padding-block: var(--sp-2); }
+.legal-banner .ui-notice-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.legal-banner .ui-notice-text > strong { display: inline; margin: 0; margin-inline-end: var(--sp-2); }
+.legal-banner-words { display: inline; }
+@media (min-width: 900px) {
+  .legal-banner .ui-notice { flex-wrap: nowrap; }
+  .legal-banner .ui-notice-text { -webkit-line-clamp: 1; }
+  .legal-banner .upd-banner-actions { flex-wrap: nowrap; }
+}
+@media (max-width: 899.98px) { .legal-banner .upd-banner-actions { flex: 1 1 100%; justify-content: flex-end; } }
 /* A phone: the words in two lines, the buttons on one row under them (three wrapped buttons made the notice a third of the screen). */
 @media (max-width: 600px) {
   .upd-banner { margin-block-end: var(--sp-4); }
   .upd-banner .ui-notice { padding: var(--sp-3); gap: var(--sp-2); }
-  .legal-banner-words { -webkit-line-clamp: 2; }
   .upd-banner-actions { flex: 1 1 100%; flex-wrap: nowrap; gap: var(--sp-1); }
   .upd-banner-actions .btn { flex: 0 1 auto; min-inline-size: 0; padding-inline: var(--sp-2); overflow: hidden; text-overflow: ellipsis; }
   .upd-banner-actions .btn.ghost { margin-inline-start: auto; border-color: transparent; }

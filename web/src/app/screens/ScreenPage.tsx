@@ -15,7 +15,7 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { withAddLibrary, EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
+import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
@@ -443,7 +443,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
       {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
-      {home && !firstOf(doc.root, 'Hero') && <Greeting />}
+      {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       <ControlSets.Provider value={sets}>
         {about && shelved
           ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>

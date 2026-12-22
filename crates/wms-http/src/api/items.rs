@@ -163,7 +163,11 @@ impl ItemsApi for App {
             _ => ItemSourceKind::File,
         });
         shown.disc = from.disc_kind.map(|k| ItemDisc {
-            kind: if k == "dvd" { DiscKind::Dvd } else { DiscKind::Bluray },
+            kind: match k.as_str() {
+                "dvd" => DiscKind::Dvd,
+                "cd" => DiscKind::Cd,
+                _ => DiscKind::Bluray,
+            },
             root: from.disc_root,
         });
         // A live photo's clip comes with an address that works for an hour, for this account.

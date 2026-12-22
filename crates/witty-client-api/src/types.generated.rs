@@ -17096,6 +17096,20 @@ impl Validate for BatchRef {
     }
 }
 
+/// `TitleKindInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleKindInput {
+    /// movie (a film) or show (a series).
+    pub kind: String,
+}
+
+impl Validate for TitleKindInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `TitleEdit`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]

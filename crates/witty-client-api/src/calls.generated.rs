@@ -2066,6 +2066,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["meta", target, id, "refresh"])?, Some(body)).await
     }
 
+    /// Make a title a film or a series, and keep it so.
+    pub async fn set_title_kind(&self, target: &str, id: &str, body: &TitleKindInput) -> Result<TitleEditor, Error> {
+        self.send(Method::PUT, path(&["meta", target, id, "kind"])?, Some(body)).await
+    }
+
     /// Search for likely matches to one title and keep the best as its suggestions.
     pub async fn suggest_title_matches(&self, target: &str, id: &str) -> Result<MatchSuggestions, Error> {
         self.send(Method::POST, path(&["meta", target, id, "suggest"])?, None::<&()>).await

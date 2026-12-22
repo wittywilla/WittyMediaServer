@@ -61,6 +61,24 @@ impl AgeLimit {
     }
 }
 
+/// The age kept for a title whose rating isn't known: more than any limit, so only someone with no age limit at all may
+/// see it. A title with no rating has no age instead, and each limit says whether those are allowed.
+pub const UNKNOWN_AGE: i64 = 1000;
+
+/// What a rating is for: the kind of title whose age limit it is held to, and the youngest age that may see it. `system`
+/// is `us-tv`, `mpaa`, `age`, or a games board such as `pegi`. No age: a rating we don't know, which is never the same
+/// as having none.
+pub fn rated(system: &str, value: &str) -> (MediaKind, Option<u8>) {
+    let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
+    match system.trim().to_ascii_lowercase().as_str() {
+        "us-tv" => (MediaKind::Tv, of_us()),
+        "mpaa" => (MediaKind::Film, of_us()),
+        "age" => (MediaKind::Other, value.trim().trim_end_matches('+').parse().ok().filter(|a| *a <= 21)),
+        board if crate::ratings::is_rating_board(board) => (MediaKind::Game, crate::ratings::board_age(board, value)),
+        _ => (MediaKind::Other, None),
+    }
+}
+
 /// The kinds of title an age limit can be set for apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -384,16 +402,7 @@ impl Limits {
     /// Whether something with this rating is allowed, by age alone. `system` is `us-tv`, `mpaa`, `age`, or a games
     /// board such as `pegi`. A rating we don't know is allowed only to someone with no age limit.
     pub fn allows_rating(&self, system: &str, value: &str) -> bool {
-        let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
-        let (kind, age) = match system.trim().to_ascii_lowercase().as_str() {
-            "us-tv" => (MediaKind::Tv, of_us()),
-            "mpaa" => (MediaKind::Film, of_us()),
-            "age" => (MediaKind::Other, value.trim().trim_end_matches('+').parse().ok().filter(|a| *a <= 21)),
-            board if crate::ratings::is_rating_board(board) => {
-                (MediaKind::Game, crate::ratings::board_age(board, value))
-            }
-            _ => (MediaKind::Other, None),
-        };
+        let (kind, age) = rated(system, value);
         self.ages_for(kind).is_none_or(|limit| age.is_some_and(|age| limit.allows(Some(age))))
     }
 
@@ -485,10 +494,11 @@ impl Limits {
         Clause { sql, args }
     }
 
-    /// The age limits as SQL, by kind. `None` when there are none.
+    /// The age limits as SQL, by kind. `None` when there are none. A kind without a limit still leaves out what has a
+    /// rating nobody knows: what it is for isn't known either.
     fn age_sql(&self, at: &Columns<'_>) -> Option<String> {
         let one = |limit: Option<AgeLimit>| match limit {
-            None => "1".to_owned(),
+            None => format!("IFNULL({} < {UNKNOWN_AGE}, 1)", at.age),
             Some(l) if l.unrated => format!("IFNULL({} <= {}, 1)", at.age, l.age),
             Some(l) => format!("IFNULL({} <= {}, 0)", at.age, l.age),
         };

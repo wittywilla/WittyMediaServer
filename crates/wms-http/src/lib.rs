@@ -25,6 +25,7 @@ mod reach;
 mod scan;
 mod scan_modules;
 mod serve;
+mod shared_streams;
 mod titles;
 mod trust;
 mod uploads;
@@ -149,6 +150,10 @@ pub struct App {
     media: media::Media,
     /// Where metadata providers are asked, when that isn't the internet as usual.
     metadata: Option<Providers>,
+    /// Share links, once the server has started them.
+    shares: Option<wms_share::Shares>,
+    /// The shared videos being converted.
+    shared_streams: Arc<shared_streams::SharedStreams>,
 }
 
 /// The data folder's place, and whether someone chose it since the server started.
@@ -266,6 +271,8 @@ impl App {
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
             media: media::Media::new(wms_media::Locate::from_env()),
             metadata: None,
+            shares: None,
+            shared_streams: Arc::default(),
         }
     }
 
@@ -522,6 +529,12 @@ impl App {
     /// Lets the routes under `/reset` start the server's data over.
     pub fn reset(mut self, folders: wms_backup::reset::Folders) -> App {
         self.reset = Some(folders);
+        self
+    }
+
+    /// Serves share links, and what their visitors ask.
+    pub fn shares(mut self, shares: wms_share::Shares) -> App {
+        self.shares = Some(shares);
         self
     }
 

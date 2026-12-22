@@ -43,6 +43,7 @@ pub const MAX_OWNER_NOTICE: usize = 4000;
 pub const MAX_OWNER_CONTACT: usize = 300;
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
+const SHARE_LINKS: &str = "shareLinks";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -160,6 +161,8 @@ pub struct Settings {
     pub owner_contact: String,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
+    /// Whether links that share with someone without an account may be made, and open.
+    pub share_links: bool,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -313,6 +316,7 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
+            share_links: get(c, SHARE_LINKS)?.is_none_or(|v| v != "0"),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,

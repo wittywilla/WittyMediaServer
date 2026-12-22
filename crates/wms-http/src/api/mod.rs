@@ -54,6 +54,7 @@ mod scan;
 mod screens;
 mod server;
 mod settings;
+mod share;
 mod store;
 mod stream;
 mod syncplay;

@@ -230,6 +230,10 @@ async fn start(
         }
     });
     let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    let images = config.metadata_dir.join("images");
+    let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images)
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -375,7 +379,8 @@ async fn start(
         .folder_picker(commands::pick_folder)
         .web_folder(config.dev.then(|| "web/dist-app".into()))
         .repair(doctor)
-        .reset(commands::reset_folders(&config));
+        .reset(commands::reset_folders(&config))
+        .shares(shares);
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());

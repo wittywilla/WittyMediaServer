@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A picture to hand to someone outside: always written again from its pixels, so nothing the camera or the phone
+//! wrote down about it (where, when, with what) goes with it.
+
+use std::fs::{self, File};
+use std::io::{BufReader, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use image::{DynamicImage, ImageDecoder, ImageEncoder};
+
+use crate::cache::{touch_if_old, write_atomic};
+use crate::thumbs::shrink;
+use crate::{PictureError, Rounding, Slots, read_header, small_copy_name, snap_width};
+
+/// The widest copy handed out.
+pub const SHARED_MAX_WIDTH: u32 = 1920;
+
+/// The largest picture that is opened to be copied: a 50 megapixel camera's, decoded one at a time.
+pub const MAX_SHARED_SOURCE_PIXELS: u64 = 52_000_000;
+
+/// The JPEG quality of the copy.
+const QUALITY: u8 = 85;
+
+/// The width a copy is made at for an ask: one of the fixed widths, never more than [`SHARED_MAX_WIDTH`]. Anything
+/// that is no width gets the widest.
+pub fn shared_width(ask: Option<i64>) -> u32 {
+    match ask.and_then(|w| u32::try_from(w).ok()) {
+        Some(w) if (1..SHARED_MAX_WIDTH).contains(&w) => snap_width(w, Rounding::Up).min(SHARED_MAX_WIDTH),
+        _ => SHARED_MAX_WIDTH,
+    }
+}
+
+/// A JPEG copy of a picture at most `width` wide, upright, holding the pixels and nothing else, kept in
+/// `images_dir`. Call from a thread that may block.
+pub fn shared_copy(source: &Path, images_dir: &Path, width: u32, slots: &Slots) -> Result<PathBuf, PictureError> {
+    shared_copy_from(source, source, images_dir, width, slots)
+}
+
+/// As [`shared_copy`], with the pixels read from `readable`: what FFmpeg made of a source this crate can't read. It is
+/// written again all the same, since FFmpeg may carry over what the camera noted.
+pub fn shared_copy_from(
+    source: &Path,
+    readable: &Path,
+    images_dir: &Path,
+    width: u32,
+    slots: &Slots,
+) -> Result<PathBuf, PictureError> {
+    let meta = fs::metadata(source)?;
+    let key = format!("shared:{}|{}", source.display(), meta.len());
+    let name = small_copy_name(&key, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), width);
+    let out = images_dir.join(name);
+    if fs::metadata(&out).is_ok_and(|m| m.is_file() && m.len() > 0) {
+        touch_if_old(&out);
+        return Ok(out);
+    }
+    let _turn = slots.take();
+    let mut file = BufReader::new(File::open(readable)?);
+    // By the bytes, never the name, and too big is refused before a pixel is read.
+    let header = read_header(&mut file)?;
+    if header.pixels() > MAX_SHARED_SOURCE_PIXELS {
+        return Err(PictureError::TooManyPixels(MAX_SHARED_SOURCE_PIXELS / 1_000_000));
+    }
+    file.seek(SeekFrom::Start(0))?;
+    let format = header.kind.format().ok_or(PictureError::NotAPicture)?;
+    let mut reader = image::ImageReader::with_format(file, format);
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(MAX_SHARED_SOURCE_PIXELS * 8);
+    reader.limits(limits);
+    let damaged = |e: image::ImageError| PictureError::Decode(e.to_string());
+    let mut decoder = reader.into_decoder().map_err(damaged)?;
+    // Which way up it was held is in what gets left behind, so it is turned first.
+    let orientation = decoder.orientation().map_err(damaged)?;
+    let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
+    picture.apply_orientation(orientation);
+    let width = width.min(picture.width());
+    let small = shrink(picture, width);
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, QUALITY)
+        .write_image(small.as_raw(), small.width(), small.height(), image::ExtendedColorType::Rgb8)
+        .map_err(|e| PictureError::Encode(e.to_string()))?;
+    write_atomic(&out, &jpeg)?;
+    Ok(out)
+}
+
+/// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say. None for
+/// anything else: a file that only calls itself a picture could send FFmpeg to other files.
+pub fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
+    let mut head = [0u8; 12];
+    std::io::Read::read_exact(&mut File::open(source).ok()?, &mut head).ok()?;
+    match &head {
+        [_, _, _, _, b'f', b't', b'y', b'p', brand @ ..] => {
+            let known = [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"];
+            known.contains(&brand).then_some(&["-f", "mov"])
+        }
+        [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => Some(&["-f", "image2", "-c:v", "tiff"]),
+        // Read at half its size: only one too large for this crate comes here.
+        [0xFF, 0xD8, 0xFF, ..] => Some(&["-f", "image2", "-c:v", "mjpeg", "-lowres", "1"]),
+        _ => None,
+    }
+}

@@ -425,6 +425,7 @@ pub fn areas() -> Vec<wms_db::Area> {
         wms_diag::service::area(),
         wms_remote::area(),
         wms_p2p::area(),
+        wms_share::area(),
     ]
 }
 

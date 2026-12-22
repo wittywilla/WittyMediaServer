@@ -13,6 +13,7 @@ mod guessing;
 mod happened;
 mod libraries;
 mod limits;
+mod link_access;
 mod name;
 mod pairing;
 mod password;
@@ -157,6 +158,8 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    /// Wrong link secrets, apart from sign-in tries.
+    links: Guessing,
     hub: events::Hub,
     pairings: pairing::Pairings,
     tasks: tasks::Tasks,
@@ -209,6 +212,7 @@ impl Core {
                 db,
                 passwords: Passwords::new().await?,
                 guessing: Guessing::default(),
+                links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
                 tasks: tasks::Tasks::default(),

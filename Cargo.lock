@@ -7268,6 +7268,7 @@ dependencies = [
  "wms-scan",
  "wms-screens",
  "wms-settings",
+ "wms-share",
  "wms-together",
  "wms-update",
  "wms-web",
@@ -7615,6 +7616,7 @@ dependencies = [
  "wms-pictures",
  "wms-remote",
  "wms-scan",
+ "wms-share",
  "wms-together",
  "wms-update",
 ]
@@ -7627,6 +7629,28 @@ dependencies = [
  "serde",
  "serde_json",
  "wms-media",
+]
+
+[[package]]
+name = "wms-share"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "image",
+ "rusqlite",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wms-backup",
+ "wms-core",
+ "wms-db",
+ "wms-library",
+ "wms-media",
+ "wms-pictures",
+ "wms-play",
 ]
 
 [[package]]

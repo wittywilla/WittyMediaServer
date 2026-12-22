@@ -83,6 +83,11 @@ pub struct Account {
     pub created_at: i64,
 }
 
+/// A row that may not be there.
+pub(crate) fn optional<T>(row: wms_db::rusqlite::Result<T>) -> Result<Option<T>, Error> {
+    Ok(wms_db::rusqlite::OptionalExtension::optional(row)?)
+}
+
 /// The shapes a picture can have. The apps draw them; no picture is ever uploaded.
 pub const SHAPES: [&str; 15] = [
     "star", "heart", "moon", "sun", "bolt", "diamond", "crown", "flower", "music", "planet", "paw", "tree", "rocket",

@@ -26,6 +26,7 @@ wms-pictures.workspace = true
 wms-scan.workspace = true
 wms-modules.workspace = true
 wms-notify.workspace = true
+wms-share.workspace = true
 wms-db.workspace = true
 wms-p2p.workspace = true
 wms-diag.workspace = true

@@ -313,6 +313,8 @@ impl Server {
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        let images = folder.path().join("metadata").join("images");
+        let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
@@ -365,6 +367,7 @@ impl Server {
                 .setup_from_home(setup_from_home)
                 .backup(backups)
                 .modules(modules.clone())
+                .shares(shares)
                 // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
                 .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
         if let Some(updater) = updater {

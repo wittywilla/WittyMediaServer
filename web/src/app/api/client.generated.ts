@@ -5543,6 +5543,84 @@ export interface NameMark {
   text?: string
 }
 
+/** item: one picture or video. photos: a set of them under a title. */
+export type ShareKind = 'item' | 'photos' | (string & {})
+
+export interface NewShare {
+  kind: ShareKind
+  /** One id for kind item. */
+  itemIds: string[]
+  /** One line. Needed for kind photos, left out for kind item. */
+  title?: string
+  /** How long it lasts. 0 is no end. */
+  days: number
+  /** Whether the original picture files may be downloaded. */
+  allowDownload: boolean
+}
+
+export interface ShareMaker {
+  id: string
+  name: string
+}
+
+export interface Share {
+  id: string
+  kind: ShareKind
+  /** Left out when the one title it shares can no longer be seen. */
+  title?: string
+  /** How many titles it holds. */
+  items: number
+  allowDownload: boolean
+  createdAt: string
+  /** Left out when it has no end. */
+  expiresAt?: string
+  /** How often its page was opened. */
+  opened: number
+  by: ShareMaker
+}
+
+export interface ShareList {
+  shares: Share[]
+}
+
+export interface ShareMade {
+  /** What goes in the link. Shown only now. */
+  secret: string
+  share: Share
+}
+
+export type SharedItemKind = 'picture' | 'video' | (string & {})
+
+export interface SharedItem {
+  id: string
+  kind: SharedItemKind
+  title: string
+  /** Where its picture is, in this API. Takes w. */
+  picture?: string
+  /** Where the original picture file is. Only when downloads are allowed. */
+  original?: string
+  /** For a video: where to ask how it plays. */
+  playback?: string
+}
+
+export interface SharedLink {
+  kind: ShareKind
+  title: string
+  allowDownload: boolean
+  expiresAt?: string
+  items: SharedItem[]
+}
+
+export type SharedPlaybackState = 'file' | 'stream' | 'unavailable' | (string & {})
+
+export interface SharedPlayback {
+  state: SharedPlaybackState
+  /** Where the video is, in this API, when state is file or stream. */
+  url?: string
+  /** Words to show when state is unavailable. */
+  message?: string
+}
+
 /** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
 export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
 
@@ -6925,6 +7003,15 @@ export const LIMITS = {
   NameMark: {
     text: { maxLength: 8 },
   },
+  NewShare: {
+    itemIds: { minItems: 1, maxItems: 2000 },
+    title: { maxLength: 200 },
+    days: { minimum: 0, maximum: 3650 },
+  },
+  Share: {
+    items: { minimum: 0 },
+    opened: { minimum: 0 },
+  },
   StoreInstall: {
     store: { maxLength: 64 },
     version: { maxLength: 64 },
@@ -7581,6 +7668,18 @@ export interface GetPictureQuery {
 /** What `uploadForCommand` can be asked. */
 export interface UploadForCommandQuery {
   action: string
+}
+
+/** What `listShares` can be asked. */
+export interface ListSharesQuery {
+  /** Everyone's links. Administrators only. */
+  all?: boolean
+}
+
+/** What `getSharedPicture` can be asked. */
+export interface GetSharedPictureQuery {
+  /** The width wanted, at most 1920. */
+  w?: number
 }
 
 /** What `removeModule` can be asked. */
@@ -9045,6 +9144,71 @@ export const changeSettings = (http: Http, body: SettingsChange, options?: Optio
 
 /** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
 export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
+
+/** The share links this account has made, newest first. */
+export const listShares = (http: Http, query?: ListSharesQuery, options?: Options): Promise<ShareList> => http.json('GET', `/shares${search(query)}`, undefined, options)
+
+/** Make a link that shows pictures or a video to someone without an account. */
+export const createShare = (http: Http, body: NewShare, options?: Options): Promise<ShareMade> => http.json('POST', '/shares', body, options)
+
+/** End a link. Its maker or an administrator; 404 for anyone else. */
+export const endShare = (http: Http, shareId: string, options?: Options): Promise<void> => http.none('DELETE', `/shares/${segment(shareId)}`, undefined, options)
+
+/** What a share link holds, for whoever has its secret. */
+export const openShare = (http: Http, secret: string, options?: Options): Promise<SharedLink> => http.json('GET', `/shared/${segment(secret)}`, undefined, options)
+
+/**
+ * A shared picture, or a shared video's poster.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedPicturePath = (secret: string, itemId: string, query?: GetSharedPictureQuery): string => `/shared/${segment(secret)}/items/${segment(itemId)}/picture${search(query)}`
+
+/** A shared picture, or a shared video's poster. */
+export const getSharedPicture = (http: Http, secret: string, itemId: string, query?: GetSharedPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getSharedPicturePath(secret, itemId, query), undefined, options)
+
+/**
+ * The original file of a shared picture, when the link allows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedOriginalPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/original`
+
+/** The original file of a shared picture, when the link allows it. */
+export const getSharedOriginal = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedOriginalPath(secret, itemId), undefined, options)
+
+/** How to play a shared video. */
+export const getSharedPlayback = (http: Http, secret: string, itemId: string, options?: Options): Promise<SharedPlayback> => http.json('GET', `/shared/${segment(secret)}/items/${segment(itemId)}/playback`, undefined, options)
+
+/**
+ * A shared video that plays as it is.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedVideoPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/video`
+
+/** A shared video that plays as it is. */
+export const getSharedVideo = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedVideoPath(secret, itemId), undefined, options)
+
+/**
+ * The playlist of a shared video the server converts.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedPlaylistPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/playlist.m3u8`
+
+/** The playlist of a shared video the server converts. */
+export const getSharedPlaylist = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedPlaylistPath(secret, itemId), undefined, options)
+
+/**
+ * One piece of a shared video the server converts.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedSegmentPath = (secret: string, itemId: string, segment_: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/segments/${segment(segment_)}`
+
+/** One piece of a shared video the server converts. */
+export const getSharedSegment = (http: Http, secret: string, itemId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getSharedSegmentPath(secret, itemId, segment_), undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

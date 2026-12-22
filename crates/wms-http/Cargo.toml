@@ -56,6 +56,7 @@ witty-screens.workspace = true
 wms-remote.workspace = true
 wms-together.workspace = true
 wms-p2p.workspace = true
+wms-share.workspace = true
 wms-web.workspace = true
 wms-words.workspace = true
 

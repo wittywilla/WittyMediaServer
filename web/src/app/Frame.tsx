@@ -20,6 +20,8 @@ const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // The guides.
 const Help = lazy(() => import('./help/Help'))
 const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default: m.UpdateBanner })))
+// Only for accounts that can have time rules.
+const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
@@ -75,6 +77,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
             </Routes>
           </Suspense>
+          {(me.role === 'kids' || me.role === 'guest') && <Suspense fallback={null}><ScreenTime key={me.id} /></Suspense>}
           {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
         </PlayerHost>
       </ServerFrame>

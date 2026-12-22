@@ -5,16 +5,19 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconInfo, IconGlobe, IconLeft, IconLibrary, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
+import { IconActivity, IconFilm, IconInfo, IconGlobe, IconLeft, IconLibrary, IconPerson, IconRight, IconTune, IconUsers } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
 import { NotFound } from '../ui/parts'
 import { About, General } from './General'
 import { LegalSettings } from '../Legal'
+import { Formats } from './Formats'
 import { Language } from './Language'
+import { Licenses } from './Licenses'
 import { Libraries } from './Libraries'
 import { People } from './People'
+import { Quality } from './Quality'
 import { Tasks } from './Tasks'
 import { YourAccount } from './YourAccount'
 
@@ -31,8 +34,11 @@ const PAGES: Page[] = [
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
   { slug: 'language', group: 'people', title: () => t('Language'), icon: <IconGlobe />, shown: () => true, page: Language },
+  { slug: 'quality', group: 'people', title: () => t('Video quality'), icon: <IconFilm />, shown: () => true, page: Quality },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },
   { slug: 'legal', group: 'about', title: () => t('Legal'), icon: <IconInfo />, shown: () => true, page: LegalSettings },
+  { slug: 'formats', group: 'about', title: () => t('Supported formats'), icon: <IconInfo />, shown: () => true, page: Formats },
+  { slug: 'licenses', group: 'about', title: () => t('Open-source licenses'), icon: <IconInfo />, shown: () => true, page: Licenses },
 ]
 
 const groupName = (group: Page['group']) => group === 'server' ? t('Server') : group === 'people' ? t('People') : t('About')

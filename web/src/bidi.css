@@ -44,8 +44,9 @@
   .app-facts dd, .you-server-name, .avatar-name, .sw-name, .who-user, .theme-name, .pe-tree-name, .ap-meta span
 ) {
   unicode-bidi: plaintext;
+  text-align: -webkit-match-parent; /* all that Chrome and Edge know */
   text-align: match-parent;
 }
 
 /* <bdi> and dir="auto" where a component marks its text itself: lined up as the page is. */
-:where(bdi, [dir="auto"]) { text-align: match-parent; }
+:where(bdi, [dir="auto"]) { text-align: -webkit-match-parent; text-align: match-parent; }

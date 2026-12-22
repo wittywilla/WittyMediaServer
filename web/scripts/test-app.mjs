@@ -527,6 +527,92 @@ test('the app’s language is chosen for this device, and kept', async () => {
   await a.see('Films, shows and their details keep their own languages.')
 })
 
+test('the open-source licenses are listed, found and read', async () => {
+  await a.go('/settings/licenses')
+  await a.see('It’s built with')
+  await a.type('Find a component or license', 'zzqqxx')
+  await a.see('Nothing here matches.')
+  await a.type('Find a component or license', 'mit')
+  await a.page.until(`document.querySelectorAll('.lic-row').length > 3`)
+  const name = await a.page.eval(`[...document.querySelectorAll('.lic-row')].find((r) => r.querySelector('button')).querySelector('.lic-name bdi').textContent`)
+  await a.press('Read license: ' + name)
+  await a.page.until(`document.querySelector('.lic-text')?.textContent.length > 200`, 15000, 'the text of a license')
+  await a.press('Hide license: ' + name)
+  await a.page.until(`!document.querySelector('.lic-text')`)
+})
+
+test('the formats this server knows are listed and found', async () => {
+  await a.go('/settings/formats')
+  await a.see('Codecs the server knows by name')
+  const all = await a.page.eval(`document.querySelectorAll('.formats-row').length`)
+  ok(all > 40, `only ${all} rows`)
+  await a.type('Find a format or extension', '.flac')
+  await a.page.until(`document.querySelectorAll('.formats-row').length < 6 && window.see.has('.flac')`)
+  await a.type('Find a format or extension', 'zzqqxx')
+  await a.see('Nothing here matches “zzqqxx”.')
+})
+
+test('video quality is chosen for the account and for this device, and kept', async () => {
+  await a.go('/settings/quality')
+  await a.choose('Video quality at home', '720p')
+  await a.told('Saved')
+  await a.choose('Video quality on this device away from home', '480p')
+  await a.go('/settings/quality')
+  await a.see('Away from home, for everyone')
+  const chosen = async () => [await a.field('Video quality at home', 'value'), await a.field('Video quality away from home', 'value'), await a.field('Video quality on this device at home', 'value'), await a.field('Video quality on this device away from home', 'value')]
+  same(await chosen(), ['720p', 'auto', 'auto', '480p'], 'the choices kept')
+  // What another app chose stays, and is shown.
+  await a.page.eval(`fetch('/api/v2/me/streaming', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ home: { mode: 'limits', maxHeight: 576 } }) }).then((r) => r.ok)`)
+  await a.go('/settings/quality')
+  await a.see('up to 576p (set in another app)')
+  await a.choose('Video quality at home', 'auto')
+  await a.told('Saved')
+})
+
+test('a kid whose screen time is over is told why, and a parent’s PIN gives more', async () => {
+  const call = (method, path, body) => a.page.eval(`fetch('/api/v2${path}', { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => ({ ok: r.ok, ...await r.json().catch(() => ({})) }))`)
+  await a.go('/settings/general')
+  await a.press('Set a PIN')
+  await a.type('PIN', '4821')
+  await a.type('The same PIN again', '4821')
+  await a.press('Save')
+  await a.page.until(`window.see.has('Confirm it’s you') || window.see.toast('The parents’ PIN is set')`)
+  if (await a.has('Confirm it’s you')) await a.confirm(ownWord)
+  await a.told('The parents’ PIN is set')
+  // Not before a minute to midnight, which is all day; the second has a few minutes that a parent gave.
+  for (const [name, minutes] of [['toni', 0], ['lee', 8]]) {
+    const { id } = await call('POST', '/accounts', { name, role: 'kids' })
+    ok(id, `${name} wasn’t added`)
+    ok((await call('PUT', `/accounts/${id}/limits`, { time: { from: '23:59' } })).ok, 'the time rules weren’t saved')
+    if (minutes) ok((await call('POST', `/accounts/${id}/screen-time/extra`, { minutes })).ok, 'no extra time')
+  }
+  const c = await person()
+  await c.go('/')
+  await c.press('toni')
+  await c.see('It’s a bit early')
+  await c.see('You can watch again at')
+  await c.press('OK')
+  await c.gone('It’s a bit early')
+  await c.go('/')
+  await c.press('Ask a parent')
+  await c.press('Give more time')
+  await c.see('The PIN is four to twelve digits.')
+  await c.type('The parents’ PIN', '0000')
+  await c.press('Give more time')
+  await c.see('That isn’t the parents’ PIN. Try again.')
+  if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, 'ask-a-parent.png'), await c.page.shot()) }
+  await c.type('The parents’ PIN', '4821')
+  await c.tryAt('Give more time')
+  await c.gone('Ask a parent')
+  await c.go('/')
+  await c.is('toni')
+  ok(!await c.has('It’s a bit early'), 'told again after more time was given')
+  const d = await person()
+  await d.go('/')
+  await d.press('lee')
+  await d.see('minutes of screen time left')
+})
+
 test('the settings of the server name what it is', async () => {
   await a.go('/settings/about')
   await a.see('Version')
@@ -619,29 +705,31 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   same(await call('/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' }), '', 'adding a person')
   const wrong = []
   let texts = 0
-  for (const lang of ['ar', 'he']) {
+  for (const lang of shots ? ['ar', 'he', 'en'] : ['ar', 'he']) {
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 15000, `${path} in ${lang}`)
-        same(await a.page.eval('document.documentElement.dir'), 'rtl', `the direction of ${path} in ${lang}`)
+        same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
         if (path === '/settings/libraries') await a.see('00-evening_tapes')
         if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
+        // Text written left to right still lines up with a page that runs the other way.
+        if (path === '/settings/about' && lang !== 'en') same(await a.page.eval(`getComputedStyle(document.querySelector('.app-facts dd')).textAlign`), 'right', `the side of a fact in ${lang}`)
         for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
         const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replaceAll('/', '-')}.png`), await a.page.shot()) }
         texts++
       }
-      if (shots) { mkdirSync(shots, { recursive: true }); await a.go('/settings/people'); await a.see('Kim (Room 2)'); writeFileSync(join(shots, `rtl-${lang}-${width}.png`), await a.page.shot()) }
     }
   }
   await a.page.send('Emulation.clearDeviceMetricsOverride')
   await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, 32, 'the pages looked at')
+  same(texts, shots ? 66 : 44, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

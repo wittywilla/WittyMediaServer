@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { HelpLink } from '../../components/HelpLink'
 import { Input } from '../../ui'
 import { t, tk, tn, tx } from '../../i18n'
+import '../../app/settings/lists.css'
 
 // Every file type the server knows, and what happens with it. All of it comes from the
 // server's own list (GET /media-types), with what FFmpeg on this machine says added, so

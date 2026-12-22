@@ -12,11 +12,14 @@ import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
 import { getItem, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
 import type { Http } from '../api/http'
+import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
+import { asked, deviceChoice, holds, setDeviceChoice, type Where } from './quality'
+import { myStreaming, qualityOptions } from './streaming'
 import { isBackKey } from '../../ui/spatial'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
@@ -56,6 +59,8 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const [speed, setSpeed] = useState(1)
   const [shown, setShown] = useState(true)
   const [sheet, setSheet] = useState<Tab | null>(null)
+  // This device's own choice of picture size and data rate, for where it is now. Null for a stream, which plays as it is.
+  const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
   // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
   const opener = useRef<HTMLElement | null>(null)
   const openSheet = (tab: Tab) => { opener.current = document.activeElement as HTMLElement | null; setSheet(tab) }
@@ -73,7 +78,9 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     setFailed(null)
     const was = current.current
     try {
-      const p = itemId ? await startPlayback(http, itemId, { device: thisDevice(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
+      // Where the choices can't be read, it plays as if there were none.
+      const mine = itemId ? await myStreaming(http).catch(() => null) : null
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, deviceChoice(mine.away ? 'away' : 'home')) : undefined), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
       const page = playedElsewhere(p)
       if (page !== undefined) {
         // Nothing was started, so there is nothing to stop and no place to keep.
@@ -103,7 +110,8 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
         v.addEventListener('loadedmetadata', at)
       }
       void v.play().catch(() => { /* the browser wants a press first: the play button is there */ })
-    } catch (e) { setFailed(e) }
+      if (mine) setQuality({ where: mine.away ? 'away' : 'home', chosen: deviceChoice(mine.away ? 'away' : 'home') })
+    } catch (e) { setFailed(e); tellTimeOver(e) }
   }, [http, playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The title and the first answer; when it goes, the server is told it stopped and where it got to.
@@ -167,6 +175,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     setShownSub(null)
     void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: index })
   }
+  const chooseQuality = (entry: string) => { if (!quality) return; setDeviceChoice(quality.where, entry); void start(here(), { audioTrack: playback?.audioTrack, subtitleTrack: playback?.subtitleTrack }) }
   const chooseSpeed = (x: number) => { const m = v(); if (m) { m.defaultPlaybackRate = x; m.playbackRate = x } setSpeed(x) }
 
   // The controls show on a press or a key and go after a while of playing, as the Rust client's do.
@@ -242,6 +251,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const subtitles = playback ? [{ id: -1, label: t('Off'), on: shownSub === null && playback.subtitleTrack === undefined },
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speeds = SPEEDS.map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speed }))
+  const sizes = quality && !sound ? qualityOptions(t('Follow my account')) : []
   return (
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
@@ -269,7 +279,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
           <div className="ap-top">
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
-            <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles and speed')}>{t('Settings')}</button>
+            <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles, speed and quality')}>{t('Settings')}</button>
           </div>
           <div className="ap-bottom">
             <div className="ap-times">
@@ -290,15 +300,15 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
       )}
       {sheet && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet}
-          lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed] }} />
+          lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.value === quality?.chosen })), (id) => chooseQuality(sizes[id].value)] }} />
       )}
     </div>
   )
 }
 
-type Tab = 'audio' | 'subtitles' | 'speed'
+type Tab = 'audio' | 'subtitles' | 'speed' | 'quality'
 type Choice = { id: number; label: string; on: boolean }
-const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed']]
+const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
 function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Tab, [Choice[], (id: number) => void]> }) {

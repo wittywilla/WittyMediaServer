@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api'
 import { WebLink } from '../../components/WebLink'
 import { num, t, tn, tx } from '../../i18n'
+import '../../app/settings/lists.css'
 
 // What this server is made of, and under which licenses. All of it comes from the
 // server (GET /licenses), which builds the list from what's really compiled in.

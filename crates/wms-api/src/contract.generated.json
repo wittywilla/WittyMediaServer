@@ -25962,6 +25962,41 @@
           }
         }
       },
+      "ReportScan": {
+        "type": "object",
+        "description": "A finished scan of a library.",
+        "required": [
+          "library",
+          "state",
+          "files",
+          "seconds",
+          "endedAt"
+        ],
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "The library's name."
+          },
+          "state": {
+            "type": "string",
+            "description": "How it ended: done, failed, cancelled or interrupted."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many files it looked at."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took."
+          },
+          "endedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MetricsReport": {
         "type": "object",
         "description": "What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.",
@@ -26040,6 +26075,13 @@
             "items": {
               "$ref": "#/components/schemas/ReportLogHour"
             }
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportScan"
+            },
+            "description": "The latest scans, the newest first."
           }
         }
       },

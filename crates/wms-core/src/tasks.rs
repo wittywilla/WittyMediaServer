@@ -50,7 +50,8 @@ impl TaskState {
         TaskState::ENDS.contains(&self)
     }
 
-    fn word(self) -> &'static str {
+    /// The word for it that programs know.
+    pub fn word(self) -> &'static str {
         match self {
             TaskState::Running => "running",
             TaskState::Paused => "paused",
@@ -145,6 +146,8 @@ pub struct TaskSpec {
     /// Whether it can be paused: it then stops where it next waits for something. Only for work that does its steps in
     /// its own future, and that nothing else waits on.
     pub can_pause: bool,
+    /// It pauses by itself when [`Progress::told`] says so, and so goes on being awaited meanwhile.
+    pub pauses_itself: bool,
     /// What was asked for, as JSON, when it can be done again after it failed or was stopped.
     pub again: Option<String>,
 }
@@ -161,6 +164,7 @@ impl TaskSpec {
             library: None,
             quiet: false,
             can_pause: false,
+            pauses_itself: false,
             again: None,
         }
     }
@@ -322,6 +326,36 @@ impl Progress {
         if *self.order.borrow() == Order::Stop { Err(Unfinished::Cancelled) } else { Ok(()) }
     }
 
+    /// Whether it's to be paused now, for work that pauses itself.
+    pub fn paused(&self) -> bool {
+        *self.order.borrow() == Order::Pause
+    }
+
+    /// Waits until it's told something else: to pause, to go on or to stop.
+    pub async fn told(&mut self) {
+        if self.order.changed().await.is_err() {
+            std::future::pending().await
+        }
+    }
+
+    /// Says that the work was paused, or let go on, from somewhere else.
+    pub fn set_paused(&self, paused: bool) {
+        let (state, order) = if paused { (TaskState::Paused, Order::Pause) } else { (TaskState::Running, Order::Go) };
+        let news = self.core.inner.tasks.with(|running| {
+            let running = running.get_mut(&self.slot)?;
+            let task = running.task.as_mut()?;
+            if task.state == state || *running.order.borrow() == Order::Stop {
+                return None;
+            }
+            task.state = state;
+            running.order.send_replace(order);
+            Some(task.clone())
+        });
+        if let Some(task) = news {
+            self.core.tell(Change::Task(Box::new(task)));
+        }
+    }
+
     /// Waits until it's asked to stop, for work that can be dropped at any time.
     pub async fn stopped(&mut self) {
         // The sender goes only with the task itself.
@@ -405,6 +439,7 @@ impl Core {
         })?;
         let started_at = now();
         let (kind, written, can_pause) = (spec.kind.clone(), spec.kind, spec.can_pause);
+        let pauses_itself = spec.pauses_itself;
         let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
             let sql =
                 "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id, library_name, again)
@@ -449,7 +484,8 @@ impl Core {
             let id = task.id;
             tokio::spawn(async move {
                 // Its own task once more: if the work panics, the record still ends.
-                let outcome = match tokio::spawn(held(work, orders)).await {
+                let work = async move { if pauses_itself { work.await } else { held(work, orders).await } };
+                let outcome = match tokio::spawn(work).await {
                     Ok(outcome) => outcome,
                     Err(error) => {
                         tracing::error!(%error, kind = &*kind, "a task broke off");
@@ -974,6 +1010,30 @@ mod tests {
         let failed =
             core.start_task(quiet(false), |_| async { Err(Unfinished::Failed("No.".into())) }).await.expect("started");
         assert_eq!(ended(&core, failed.id).await.state, TaskState::Failed);
+    }
+
+    #[tokio::test]
+    async fn work_that_pauses_itself_is_told_and_tells() {
+        let (_folder, core) = core().await;
+        let admin = owner(&core).await;
+        let (say, mut said) = tokio::sync::mpsc::unbounded_channel();
+        let work = |mut progress: Progress| async move {
+            loop {
+                progress.told().await;
+                progress.check()?;
+                let _ = say.send(progress.paused());
+                // Let go on from the work's own side, such as another page.
+                progress.set_paused(false);
+            }
+        };
+        let spec = TaskSpec { can_pause: true, pauses_itself: true, ..TaskSpec::new("scan", "Scanning") };
+        let task = core.start_task(spec, work).await.expect("started");
+        assert_eq!(core.pause_task(&admin, task.id, true).await.expect("paused").state, TaskState::Paused);
+        assert_eq!(said.recv().await, Some(true), "told while it is paused");
+        assert_eq!(said.recv().await, Some(false));
+        assert_eq!(core.task(&admin, task.id).await.expect("there").state, TaskState::Running);
+        core.cancel_task(&admin, task.id).await.expect("asked");
+        assert_eq!(said.recv().await, None, "it ended");
     }
 
     #[tokio::test]

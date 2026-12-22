@@ -2310,6 +2310,19 @@ export interface ReportLogHour {
   errors: number
 }
 
+/** A finished scan of a library. */
+export interface ReportScan {
+  /** The library's name. */
+  library: string
+  /** How it ended: done, failed, cancelled or interrupted. */
+  state: string
+  /** How many files it looked at. */
+  files: number
+  /** How long it took. */
+  seconds: number
+  endedAt: number
+}
+
 /** What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own. */
 export interface MetricsReport {
   generatedAt: number
@@ -2328,6 +2341,8 @@ export interface MetricsReport {
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]
+  /** The latest scans, the newest first. */
+  scans?: ReportScan[]
 }
 
 export interface PickedFolder {

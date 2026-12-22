@@ -407,7 +407,10 @@ async fn the_report_adds_up_the_libraries_and_what_was_watched() {
                 "INSERT INTO play_log (account_id, item_id, day, seconds) SELECT id, ?1, 20260101, 60 * id FROM accounts",
                 [song],
             )
-            .map_err(wms_db::Error::from)
+            .map_err(wms_db::Error::from)?;
+            let scan = "INSERT INTO tasks (kind, title, state, started_at, ended_at, done, library_id, library_name)
+                        SELECT 'scan', 'Scanning Films', 'done', 100, 107, 3, id, name FROM libraries WHERE name = 'Films'";
+            tx.execute(scan, []).map_err(wms_db::Error::from)
         })
         .await
         .unwrap();
@@ -424,6 +427,9 @@ async fn the_report_adds_up_the_libraries_and_what_was_watched() {
     let savings = report.savings.unwrap();
     assert_eq!((savings.items, savings.bytes, savings.estimated_bytes), (1, 5000, 2000));
     assert_eq!((report.most_watched[0].seconds, report.most_watched[0].people), (180, 2), "everyone's time");
+    let scan = &report.scans.unwrap()[0];
+    assert_eq!((scan.library.as_str(), scan.state.as_str(), scan.files, scan.seconds), ("Films", "done", 3, 7));
     let own = bea.get_metrics_report(&fresh).await.unwrap();
+    assert!(own.scans.is_none(), "the server's upkeep is for those who see the whole machine");
     assert_eq!((own.most_watched[0].seconds, own.most_watched[0].people), (120, 1), "only their own");
 }

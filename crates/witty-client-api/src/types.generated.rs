@@ -8050,6 +8050,28 @@ impl Validate for ReportLogHour {
     }
 }
 
+/// A finished scan of a library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportScan {
+    /// The library's name.
+    pub library: String,
+    /// How it ended: done, failed, cancelled or interrupted.
+    pub state: String,
+    /// How many files it looked at.
+    pub files: i64,
+    /// How long it took.
+    pub seconds: i64,
+    /// `endedAt`
+    #[serde(rename = "endedAt")]
+    pub ended_at: i64,
+}
+
+impl Validate for ReportScan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetricsReport {
@@ -8088,6 +8110,9 @@ pub struct MetricsReport {
     /// `logs`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logs: Option<Vec<ReportLogHour>>,
+    /// The latest scans, the newest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scans: Option<Vec<ReportScan>>,
 }
 
 impl Validate for MetricsReport {
@@ -8163,6 +8188,14 @@ impl Validate for MetricsReport {
         if let Some(v) = &self.logs {
             {
                 let at = &format!("{at}/logs");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.scans {
+            {
+                let at = &format!("{at}/scans");
                 for (i, v) in v.iter().enumerate() {
                     v.validate(&format!("{at}/{i}"))?;
                 }

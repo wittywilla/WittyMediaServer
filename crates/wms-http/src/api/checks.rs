@@ -12,8 +12,8 @@ impl ChecksApi for App {
     async fn check_port(&self, _: Caller, body: PortCheckRequest) -> Outcome<PortCheck> {
         let network = self.network.clone();
         let encrypted = self.remote.as_ref().map(|remote| {
-            let s = remote.settings();
-            (s.https_port, s.enabled && s.https_mode != "off")
+            let now = remote.state();
+            (now.cfg.https_port, now.on && now.cfg.https_mode != "off")
         });
         // Trying the port is a bind, which may wait on the system.
         let (problems, warnings) = tokio::task::spawn_blocking(move || network.examine(body.port, encrypted))

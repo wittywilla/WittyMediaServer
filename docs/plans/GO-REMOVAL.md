@@ -124,13 +124,13 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 129 | 38 | 474 | 0 | 154 |  |
+| `internal/server` | 164 | core | 129 | 27 | 485 | 0 | 154 |  |
 | `internal/library` | 152 | library | 7 | 4 | 120 | 1 | 1 |  |
 | `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
-| `internal/server` | 56 | library | 108 | 15 | 115 | 0 | 5 |  |
-| `internal/server` | 56 | system | 7 | 8 | 164 | 0 | 5 |  |
+| `internal/server` | 56 | library | 108 | 13 | 117 | 0 | 5 |  |
+| `internal/server` | 56 | system | 7 | 7 | 165 | 0 | 5 |  |
 | `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 108 | 7 | 7 | 0 | 56 |  |
+| `internal/server` | 43 | sdui | 108 | 6 | 8 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 2 | 4 | 106 | 3 | 5 |  |
 | `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |

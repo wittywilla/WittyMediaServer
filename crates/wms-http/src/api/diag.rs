@@ -320,6 +320,7 @@ impl App {
             database: None,
             caches: None,
             logs: None,
+            scans: None,
         };
         if full {
             let diag = self.system()?;
@@ -365,6 +366,17 @@ impl App {
             report.database = Some(same(&upkeep.database)?);
             report.caches = Some(same(&upkeep.caches)?);
             report.logs = Some(same(&upkeep.logs)?);
+            let scans = wms_core::TaskQuery { kind: Some("scan".into()), limit: Some(30), ..Default::default() };
+            // The owner may have turned the list of tasks off.
+            let scans = self.core.task_history(viewer, scans).await.map(|(scans, _)| scans).unwrap_or_default();
+            let scan = |t: wms_core::Task| ReportScan {
+                library: t.library.map(|(_, name)| name).unwrap_or_default(),
+                state: t.state.word().to_owned(),
+                files: t.done.unwrap_or(0),
+                seconds: t.ended_at.map_or(0, |end| (end - t.started_at).max(0)),
+                ended_at: t.ended_at.unwrap_or(t.started_at),
+            };
+            report.scans = Some(scans.into_iter().map(scan).collect());
         }
         Ok(report)
     }

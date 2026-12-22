@@ -27,7 +27,7 @@ mod settings;
 mod shows;
 mod tasks;
 mod update;
-mod views;
+mod saved_views;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

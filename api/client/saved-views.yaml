@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 paths:
-  /views:
+  /saved-views:
     get:
       operationId: listSavedViews
-      tags: [views]
+      tags: [savedViews]
       summary: This account's saved views, in its order. Only views of libraries it may open.
       x-witty-auth: user
       responses:
@@ -16,7 +16,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     post:
       operationId: saveView
-      tags: [views]
+      tags: [savedViews]
       summary: Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
       x-witty-auth: user
       requestBody:
@@ -31,10 +31,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedView' }
         default: { $ref: '#/components/responses/Problem' }
-  /views/{viewId}:
+  /saved-views/{viewId}:
     patch:
       operationId: changeSavedView
-      tags: [views]
+      tags: [savedViews]
       summary: Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
       x-witty-auth: user
       parameters:
@@ -53,7 +53,7 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: deleteSavedView
-      tags: [views]
+      tags: [savedViews]
       summary: Delete one of this account's views. Sends the event me.
       x-witty-auth: user
       parameters:

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 use witty_client_api::types::*;
-use wms_api::{Outcome, Problem, server::ViewsApi};
+use wms_api::{Outcome, Problem, server::SavedViewsApi};
 use wms_core as core;
 
 use super::*;
@@ -60,7 +60,7 @@ fn library(id: &str) -> Result<i64, Problem> {
     Ok(id.parse().unwrap_or(0))
 }
 
-impl ViewsApi for App {
+impl SavedViewsApi for App {
     async fn list_saved_views(&self, caller: Caller) -> Outcome<SavedViewList> {
         let views = self.core.saved_views(caller.viewer()?).await.map_err(problem)?;
         Ok(SavedViewList { views: views.into_iter().map(view).collect::<Result<_, _>>()? }.into())

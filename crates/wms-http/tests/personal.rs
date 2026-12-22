@@ -52,11 +52,11 @@ async fn library(server: &Server, admin: &str, name: &str) -> String {
 
 async fn save(server: &Server, token: &str, name: &str, library: &str) -> (StatusCode, Value) {
     let body = json!({"name": name, "libraryId": library, "filter": {"genre": "Drama"}});
-    call(server, "POST", "/views", token, Some(body)).await
+    call(server, "POST", "/saved-views", token, Some(body)).await
 }
 
 async fn names(server: &Server, token: &str) -> Vec<String> {
-    let (status, list) = call(server, "GET", "/views", token, None).await;
+    let (status, list) = call(server, "GET", "/saved-views", token, None).await;
     assert_eq!(status, StatusCode::OK, "{list}");
     let views = list["views"].as_array().unwrap();
     assert!(views.iter().enumerate().all(|(i, v)| v["position"] == i), "{list}");
@@ -70,7 +70,7 @@ async fn a_view_is_saved_changed_pinned_moved_and_deleted() {
     let films = library(&server, &token, "Films").await;
     let body = json!({"name": "  Old favourites ", "libraryId": films,
                       "filter": {"genre": "Sci-Fi & Fantasy", "decade": "1980", "sort": "added", "desc": "1", "year": ""}});
-    let (status, made) = call(&server, "POST", "/views", &token, Some(body)).await;
+    let (status, made) = call(&server, "POST", "/saved-views", &token, Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     assert_eq!(made["name"], "Old favourites");
     assert_eq!(made["pinned"], false);
@@ -82,7 +82,7 @@ async fn a_view_is_saved_changed_pinned_moved_and_deleted() {
     let (_, third) = save(&server, &token, "Third", &films).await;
     assert_eq!(names(&server, &token).await, ["Old favourites", "Second", "Third"]);
 
-    let path = format!("/views/{first}");
+    let path = format!("/saved-views/{first}");
     let change = json!({"name": "Renamed", "filter": {"watched": "no"}, "pinned": true, "position": 2});
     let (status, changed) = call(&server, "PATCH", &path, &token, Some(change)).await;
     assert_eq!(status, StatusCode::OK, "{changed}");
@@ -90,7 +90,7 @@ async fn a_view_is_saved_changed_pinned_moved_and_deleted() {
     assert_eq!((&changed["pinned"], &changed["position"]), (&json!(true), &json!(2)));
     assert_eq!(names(&server, &token).await, ["Second", "Third", "Renamed"]);
     // What is left out stays.
-    let third = format!("/views/{}", third["id"].as_str().unwrap());
+    let third = format!("/saved-views/{}", third["id"].as_str().unwrap());
     let (_, moved) = call(&server, "PATCH", &third, &token, Some(json!({"position": 0}))).await;
     assert_eq!((&moved["name"], &moved["filter"]), (&json!("Third"), &json!({"genre": "Drama"})));
     assert_eq!(names(&server, &token).await, ["Third", "Second", "Renamed"]);
@@ -112,7 +112,7 @@ async fn a_view_is_its_owners_alone_and_a_guest_keeps_none() {
     let (_, adult) = account(&server, &admin, "sam", "adult").await;
     let (_, guest) = account(&server, &admin, "visitor", "guest").await;
     let (_, made) = save(&server, &adult, "Mine", &films).await;
-    let path = format!("/views/{}", made["id"].as_str().unwrap());
+    let path = format!("/saved-views/{}", made["id"].as_str().unwrap());
     for other in [&admin, &guest] {
         assert!(names(&server, other).await.is_empty());
     }
@@ -120,7 +120,7 @@ async fn a_view_is_its_owners_alone_and_a_guest_keeps_none() {
     assert_eq!(call(&server, "DELETE", &path, &admin, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(save(&server, &guest, "Visit", &films).await.0, StatusCode::FORBIDDEN);
     assert_eq!(call(&server, "DELETE", &path, &guest, None).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(call(&server, "GET", "/views", "", None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&server, "GET", "/saved-views", "", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(names(&server, &adult).await, ["Mine"]);
 }
 
@@ -141,12 +141,12 @@ async fn a_kids_view_never_reaches_past_its_limits() {
 
     // The view of a library that's closed now isn't shown, changed or re-pointed.
     assert_eq!(names(&server, &kid).await, ["Open"]);
-    let closed = format!("/views/{}", first["id"].as_str().unwrap());
+    let closed = format!("/saved-views/{}", first["id"].as_str().unwrap());
     assert_eq!(call(&server, "PATCH", &closed, &kid, Some(json!({"pinned": true}))).await.0, StatusCode::NOT_FOUND);
     let (status, refused) = save(&server, &kid, "Peek", &grown).await;
     assert_eq!((status, &refused["field"]), (StatusCode::BAD_REQUEST, &json!("/libraryId")), "{refused}");
-    let (_, list) = call(&server, "GET", "/views", &kid, None).await;
-    let open = format!("/views/{}", list["views"][0]["id"].as_str().unwrap());
+    let (_, list) = call(&server, "GET", "/saved-views", &kid, None).await;
+    let open = format!("/saved-views/{}", list["views"][0]["id"].as_str().unwrap());
     assert_eq!(call(&server, "PATCH", &open, &kid, Some(json!({"libraryId": grown}))).await.0, StatusCode::BAD_REQUEST);
 }
 
@@ -167,7 +167,7 @@ async fn a_views_filter_is_checked() {
         json!({"genre": "x".repeat(101)}),
     ] {
         let body = json!({"name": "Bad", "libraryId": films, "filter": filter});
-        let (status, answer) = call(&server, "POST", "/views", &token, Some(body)).await;
+        let (status, answer) = call(&server, "POST", "/saved-views", &token, Some(body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{filter}: {answer}");
     }
     for name in ["   ".to_owned(), "n".repeat(61)] {

@@ -30,7 +30,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/libtranscode"
 	"github.com/wittywilla/wittymediaserver/internal/licenses"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/mediaextras"
 	"github.com/wittywilla/wittymediaserver/internal/metrics"
@@ -419,8 +418,6 @@ func schemaTypes() map[string]reflect.Type {
 		"ModuleEvent": ty(modmgr.Event{}), "ModuleVersionList": ty(modmgr.VersionList{}), "ModuleVersion": ty(modmgr.VersionInfo{}), "ModuleWithdrawn": ty(wittymodule.Withdrawn{}),
 		"ModuleLibraryType": ty(modmgr.LibraryType{}), "ModuleRef": ty(modmgr.ModuleRef{}), "ModuleSource": ty(modmgr.SourceInfo{}), "ModuleWebBundle": ty(modmgr.WebBundle{}),
 		"LogPage": ty(logging.Page{}), "LogEntry": ty(logging.Record{}), "SystemSummary": ty(SystemSummary{}), "CrashReport": ty(logging.Crash{}), "BundlePreview": ty(logging.BundlePreview{}), "LogModule": ty(LogModule{}), "DiagnoseJob": ty(diagnose.View{}),
-		"GuideChannel": ty(guideChannel{}), "GuideProgramme": ty(guideProgramme{}), "TuneInfo": ty(tuneInfo{}), "GuideHit": ty(guideHit{}), "ChannelAlternative": ty(livetv.Alternative{}),
-		"ChannelSecurity": ty(securityInfo{}), "ChannelBrand": ty(channelBrand{}), "TVReminder": ty(reminderView{}), "ChannelView": ty(channelView{}),
 		"ResetView": ty(resetView{}), "ResetCopy": ty(reset.Copy{}), "ResetRequest": ty(reset.Request{}), "ResetResult": ty(reset.Result{}), "LegalNotice": ty(legal.Notice{}), "LegalSection": ty(legal.Section{}), "LegalService": ty(legal.Service{}),
 		"SDUIDocument": ty(sdui.Document{}), "SDUINode": ty(sdui.Node{}), "SDUICondition": ty(sdui.Condition{}), "SDUIAction": ty(sdui.Action{}), "SDUIFocus": ty(sdui.Focus{}),
 		"SDUIMeta": ty(sdui.Meta{}), "SDUIPatch": ty(sdui.Patch{}), "SDUIDiff": ty(sduiDiff{}), "SDUIPage": ty(sdui.Page{}), "SDUISection": ty(sdui.Section{}),

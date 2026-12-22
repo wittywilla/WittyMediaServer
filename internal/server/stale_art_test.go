@@ -17,7 +17,7 @@ import (
 
 // A film whose poster file was renamed shows the picture beside it, not a broken one.
 func TestARenamedPosterIsNoBrokenPicture(t *testing.T) {
-	h, admin, _, s := tvServer(t)
+	h, admin, _, s := bareServer(t)
 	ctx := context.Background()
 	dir := t.TempDir()
 	lib, err := s.Store.CreateLibrary(ctx, "Films", "movies", []string{dir})
@@ -44,7 +44,7 @@ func TestARenamedPosterIsNoBrokenPicture(t *testing.T) {
 	if err != nil || len(items) != 1 {
 		t.Fatalf("%d %v", len(items), err)
 	}
-	w := tvCall(h, "GET", "/api/items/"+itoa(items[0].ID)+"/poster", admin, "")
+	w := bareCall(h, "GET", "/api/items/"+itoa(items[0].ID)+"/poster", admin, "")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("poster: %d %s %s", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}

@@ -32,7 +32,7 @@ import (
 // uiLanguagePattern: the language of the app's own pages, "de" or "pt-PT".
 var uiLanguagePattern = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 
-var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey", "maxHeight", "audioLanguage", "subtitleLanguage", "uiLanguage",
+var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "maxHeight", "audioLanguage", "subtitleLanguage", "uiLanguage",
 	"serverName", "audioCodec", "lowPower", "saveMetadata", "saveWittyinfo", "episodeView",
 	"hwEncoders", "gpuPathsOff", "directPlay", "qualityMode", "qualityProfile", "x264Preset", "crf", "maxBitrate", "audioBitrate",
 	"ffmpegVideoArgs", "ffmpegOutputArgs", "timeZone", "theme", "brandName", "brandColouring", "brandSpans", "brandMark", "maxSpeed",
@@ -107,7 +107,7 @@ func oneOf(list ...string) func(string) bool {
 }
 
 // secretSettings are masked when read back.
-var secretSettings = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey"}
+var secretSettings = []string{"tmdbKey", "tvdbKey", "tvdbPin"}
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	out, status := s.serverSettingsView(r)
@@ -136,9 +136,6 @@ func (s *Server) serverSettingsView(r *http.Request) (map[string]string, int) {
 	out["theme"] = s.serverTheme(r.Context()) // the look's own until one is chosen
 	out["timeZoneNow"] = time.Local.String()  // the zone the server runs in, which is timeZone's, else the computer's
 	out["timeZoneComputer"] = computerZone
-	if len(s.wittyTVLookPending(r.Context())) > 0 {
-		out[settingWittyTVLookAsk] = "1" // WittyTuner was just installed: the guide's look is to be asked (wittytv_look.go)
-	}
 	if s.timeZoneWaiting(r.Context()) {
 		out["timeZoneRestart"] = "1" // saved, in use once the server starts again
 	}
@@ -197,13 +194,6 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		if err := s.DB.SetSetting(r.Context(), k, v); err != nil {
 			writeErr(w, 500, err.Error())
 			return
-		}
-		if k == "guideKey" {
-			// A key entered again may go to a new site: the first one a link uses it with (api_clone_key.go).
-			if err := s.DB.SetSetting(r.Context(), guideKeyHostSetting, ""); err != nil {
-				writeErr(w, 500, err.Error())
-				return
-			}
 		}
 	}
 	if v, ok := in["gpuPathsOff"]; ok {

@@ -744,11 +744,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	_, _ = s.DB.ExecContext(r.Context(), `DELETE FROM settings WHERE key IN (?, ?)`, streamPrefsKey(id), streamLimitsKey(id))
 	// Modules of API 5 keep their own data about people: they hear of it (host_api.go).
 	s.hostEvents().publish("user.deleted", map[string]int64{"user": id})
-	if s.TV != nil {
-		if err := s.TV.ForgetUser(r.Context(), id); err != nil {
-			s.Log.ErrorContext(r.Context(), "could not hand over a removed account's recordings", "cat", "tv", "err", err)
-		}
-	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 

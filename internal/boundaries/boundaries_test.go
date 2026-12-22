@@ -20,15 +20,12 @@ const internal = "github.com/wittywilla/wittymediaserver/internal/"
 // movable is each package that is to leave the server (docs/plans/module-isolation.md), with
 // what else of the server it may import until then. A package's own folders are always allowed.
 var movable = map[string][]string{
-	"tuner":        {"tuner/mpegts"},
-	"tuner/mpegts": nil, // WittyBroadcast
-	"tuner/xmltv":  nil, // WittyBroadcast
-	"zipsafe":      nil,
-	"hostsandbox":  nil,
-	"archive":      {"hostsandbox", "zipsafe"},
-	"ebook":        nil, // WittyEbook
-	"midi":         nil,
-	"lyrics":       nil,
+	"zipsafe":     nil,
+	"hostsandbox": nil,
+	"archive":     {"hostsandbox", "zipsafe"},
+	"ebook":       nil, // WittyEbook
+	"midi":        nil,
+	"lyrics":      nil,
 }
 
 // Every file counts, tests and other systems' files included, since all of them move.

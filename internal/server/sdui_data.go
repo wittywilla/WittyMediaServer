@@ -676,27 +676,6 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 			all = append(all, sdui.Item{ID: "genre-" + g, Kind: "genre", Title: g, Route: "/library/" + itoa(lib.ID) + "?genre=" + url.QueryEscape(g)})
 		}
 		return page(all, req), nil
-	case "liveNow":
-		return page(rv.channels(src.Bool("favourites"), "", req.Offset+req.Limit+1, true), req), nil
-	case "recordings":
-		if s.TV == nil || !s.mayRecord(rv.r) || !rv.acc.Can(library.FeatureRecordings) {
-			return sdui.SourceResult{}, nil
-		}
-		list, err := s.TV.Recordings(rv.ctx)
-		if err != nil {
-			return sdui.SourceResult{}, err
-		}
-		var all []sdui.Item
-		for _, x := range list {
-			if x.Status != "done" || (!rv.u.IsAdmin && x.UserID != rv.u.ID) {
-				continue
-			}
-			s.recordingRefs(rv.r, x)
-			all = append(all, sdui.Item{ID: "recording-" + itoa(x.ID), Kind: "recording", Title: x.Title, Subtitle: firstNonEmpty(x.Sub, x.Channel), RuntimeSec: float64(x.Stop - x.Start), Icon: "record",
-				Route: "/tv/recordings", Scope: "wittytv", Channel: x.ChannelKey, Programme: x.Programme})
-		}
-		sort.SliceStable(all, func(i, j int) bool { return all[i].ID > all[j].ID })
-		return page(all, req), nil
 	case "albums":
 		if lib == nil {
 			return sdui.SourceResult{}, nil
@@ -796,7 +775,7 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 		}
 		// A group: the one search's index (sdui_search.go), typos and all.
 		group := src.Str("group")
-		if group == "" && lib == nil && (src.Str("in") == "channels" || src.Str("in") == "people") {
+		if group == "" && lib == nil && src.Str("in") == "people" {
 			group = src.Str("in")
 		}
 		if group != "" {
@@ -806,9 +785,6 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 			if src.Str("group") != "" {
 				return sdui.SourceResult{}, nil // the index is still being built
 			}
-		}
-		if src.Str("in") == "channels" {
-			return page(rv.channels(false, term, req.Offset+req.Limit+1, false), req), nil
 		}
 		if src.Str("in") == "people" {
 			return rv.searchPeople(term, req)
@@ -825,54 +801,6 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 		return rv.libraryRows(lib, "title", false, req, term), nil
 	}
 	return sdui.SourceResult{}, nil
-}
-
-// channels are the channels the account may watch, with what is on now and next when asked.
-func (rv *sduiResolver) channels(favouritesOnly bool, search string, limit int, programmes bool) []sdui.Item {
-	s := rv.s
-	if s.Channels == nil || (rv.acc != nil && !rv.acc.LiveTV) {
-		return nil
-	}
-	rows := s.libraryRows(rv.ctx, rv.r)
-	if s.TV != nil && rv.acc.CanWatchChannels("tuner") {
-		rows = append(rows, s.tunerRows(rv.ctx, rv.r)...)
-	}
-	favs, _ := s.Channels.Favourites(rv.ctx, rv.u.ID)
-	search = strings.ToLower(search)
-	var out []sdui.Item
-	for i := range rows {
-		c := &rows[i]
-		if len(out) >= limit {
-			break
-		}
-		if (favouritesOnly && !favs[c.Key]) || (search != "" && !strings.Contains(strings.ToLower(c.Name), search)) || c.Encrypted != "" {
-			continue
-		}
-		it := sdui.Item{ID: c.Key, Kind: "channel", Title: c.Name, Number: c.Number, Subtitle: c.Number, Icon: "live", Route: "/tv/watch/" + c.Key, Scope: "wittytv", Images: map[string]string{}}
-		if strings.HasPrefix(c.Logo, "/api/") {
-			it.Images["logo"] = c.Logo
-		}
-		if programmes {
-			for _, p := range s.rowProgrammes(rv.ctx, c, rv.now, rv.now.Add(3*time.Hour)) {
-				pg := &sdui.Programme{Title: p.Title, Start: p.Start, End: p.End}
-				if p.Start <= rv.now.Unix() && p.End > rv.now.Unix() {
-					it.Now = pg
-					// A channel with no logo shows a frame of what's on now, so its card is never an empty box.
-					if p.ShowID > 0 {
-						it.Images["backdrop"] = "/api/shows/" + itoa(p.ShowID) + "/art/backdrop"
-					} else if p.ItemID > 0 {
-						it.Images["backdrop"] = "/api/items/" + itoa(p.ItemID) + "/backdrop"
-					}
-				} else if p.Start > rv.now.Unix() && it.Next == nil && p.Kind != "slate" && p.Kind != "none" {
-					// A break or nothing at all isn't what a viewer means by "next" (#634): the next programme is.
-					it.Next = pg
-					break
-				}
-			}
-		}
-		out = append(out, it)
-	}
-	return out
 }
 
 // episodes are one season of a show: the one asked for, else the season of the next episode

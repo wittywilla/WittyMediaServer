@@ -32,7 +32,7 @@ type creditsSearch struct {
 // findCreditsAfterScan queues a scanned library's new episodes.
 func (s *Server) findCreditsAfterScan(libraryID int64) {
 	ctx := context.Background()
-	if s.tvSetting(ctx, "tvFindCredits") == "0" || (introDetectPCM == nil && (s.Tools == nil || s.Tools.FFmpeg == "")) {
+	if s.DB.GetSetting(ctx, "tvFindCredits", "1") == "0" || (introDetectPCM == nil && (s.Tools == nil || s.Tools.FFmpeg == "")) {
 		return
 	}
 	q := &s.credits

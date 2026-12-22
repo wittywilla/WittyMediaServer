@@ -47,8 +47,5 @@ func (s *Server) Close() {
 	if t := s.parental.tracker; t != nil {
 		t.Flush(context.Background())
 	}
-	if s.TV != nil {
-		s.TV.Close() // the server closed it already as it stopped; a test's is closed here
-	}
 	s.Tasks.Settle()
 }

@@ -98,9 +98,6 @@ func (s *Server) HostAPI() http.Handler {
 	h("GET "+b+"/audit", s.hostAuditLog)
 	h("GET "+b+"/setup", s.hostSetupState)
 	h("POST "+b+"/setup/{id}", s.hostSetupDone)
-	h("POST "+b+"/tv/guide/{source}", s.hostTVGuide)
-	h("DELETE "+b+"/tv/guide/{source}", s.hostTVGuideDrop)
-	h("GET "+b+"/tv/guide/ids", s.hostTVGuideIDs)
 	h("GET "+b+"/features/{name}", s.hostFeature)
 	h("POST "+b+"/features/{name}/{call}", s.hostFeatureCall)
 	return mux

@@ -393,7 +393,7 @@ func (rv *sduiResolver) activityRows(part string) []sdui.Item {
 	return out
 }
 
-// noticeRows: what this profile may want to know: a reminder that a programme starts soon, and for an
+// noticeRows: what this profile may want to know: and for an
 // administrator a new version of the server. Each says what to do about it in its row's action.
 func (rv *sduiResolver) noticeRows() ([]sdui.Item, error) {
 	var out []sdui.Item
@@ -401,19 +401,6 @@ func (rv *sduiResolver) noticeRows() ([]sdui.Item, error) {
 		if st := rv.s.Update.Status(); st.Latest != nil {
 			out = append(out, sdui.Item{ID: "update", Kind: "view", Title: "Update " + st.Latest.Version, Subtitle: "A new version of the server is ready.", Icon: "download", Badges: []string{"Update"},
 				Route: "/settings/updates"})
-		}
-	}
-	if rv.s.Channels != nil {
-		list, err := rv.s.Channels.Reminders(rv.ctx, rv.u.ID, rv.now.Unix())
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range list {
-			if !rv.s.canSeeChannelKey(rv.r, e.Channel) {
-				continue
-			}
-			out = append(out, sdui.Item{ID: "reminder-" + itoa(e.ID), Kind: "view", Title: e.Title, Subtitle: "On " + time.Unix(e.Start, 0).Format("Mon 3:04 PM"), Icon: "clock",
-				Trailing: "Watch", Route: "/tv/watch/" + e.Channel})
 		}
 	}
 	return out, nil

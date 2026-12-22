@@ -77,8 +77,7 @@ var serverFeatures = []string{
 	// Games, with WittyPlay and the modules beside it; hidden from a profile without games.
 	"game-metadata", "game-controller-profiles", "game-settings", "custom-game-cores", "standalone-emulators",
 	// Live TV, with a tuner or a playlist; hidden from a profile without it.
-	"live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings",
-	"tv-sets", "tv-guide-paging", "tv-catchup", "tv-channel-health", "tv-duplicates", "tv-dvr-rules-2", "tv-programme-info", "tv-recording-refs",
+	"live-tv", "recordings",
 	// Karaoke, canvases and intros, with their helpers.
 	"karaoke-stems", "karaoke-auto", "canvas-generate", "intro-detection",
 	// Switches the owner or a profile's limits turn off: peer to peer, remote control, watch parties.

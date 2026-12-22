@@ -375,6 +375,8 @@ func (m *Manager) closeServices() {
 	}
 }
 
+const tunerID = "wittytuner"
+
 // The permissions each kind of module may be given, if its signed manifest asks. Everything else
 // gets none, so a file that takes over a parser has nowhere to send anything and nothing to run.
 // Only modules this project publishes are listed: a fork or anyone else's gets none of these.
@@ -596,3 +598,16 @@ func (m *Manager) dropService(id string, s *runningService) {
 		delete(m.services, id)
 	}
 }
+
+// VersionInUse is the version of one module in use, or "".
+func (m *Manager) VersionInUse(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.mods[id]; e != nil && e.dir != "" {
+		return e.man.Version
+	}
+	return ""
+}
+
+// failedNow counts something wrong this job saw the helper do against the version.
+func (a *Attached) failedNow(err error) { a.m.failed(a.id, a.e, a.version, &misbehaved{err}) }

@@ -474,80 +474,14 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/share/{token}/file/{id}` | Public, with the link's secret | As above. Item is what the link names, a browser-safe video with no location |
 | `GET /api/share/{token}/hls/{id}/playlist.m3u8` | Public, with the link's secret | As above. Item is what the link names, and a video |
 | `GET /api/share/{token}/hls/{id}/seg/{n}` | Public, with the link's secret | As above. Item is what the link names, and a video. Segment number |
-| `GET /api/guide` | Signed-in | Channels the account may watch. Time range, hours, paging |
-| `GET /api/tv/{key}/tune` | Signed-in | Channel key. Channel visible to the account, enabled, and not encrypted. For a library channel, limits on what is on now |
-| `GET /api/tv/{key}/live/playlist.m3u8` | Signed-in | Channel key. Channel checked again on each request |
-| `GET /api/tv/{key}/live/work` | Signed-in | Channel key. Channel checked again on each request |
-| `GET /api/tv/{key}/live/seg/{name}` | Signed-in | Channel key. Channel checked again on each request. Name is a segment the stream made |
-| `POST /api/tv/{key}/leave` | Signed-in | Channel key. Viewer name of up to 40 characters |
-| `GET /api/tv/settings` | Admin | Nothing further |
-| `PUT /api/tv/settings` | Admin | Known keys. Value checked for each |
 | `PUT /api/libraries/{id}/main` | Admin | A commercials library |
-| `GET /api/channels` | Signed-in | Channels visible to the account. Definitions for admins only |
-| `POST /api/channels` | Admin | Definition validated |
-| `POST /api/channels/preview` | Admin | Definition validated. Day from 0 to 14 |
-| `GET /api/channels/suggestions` | Admin | Nothing further |
-| `GET /api/channels/options` | Admin | Nothing further |
-| `GET /api/channels/new-defaults` | Admin | Nothing further |
-| `POST /api/channels/from-network` | Admin | Network name of up to 200 characters. Definition validated |
-| `POST /api/channels/clone/upload` | Admin | Body up to 200 MB, stored under a random name in the data folder, removed after a week |
-| `POST /api/channels/clone/stations` | Admin | Guide links fetched only from the internet (no local addresses), up to 200 MB; `{key}` filled from the masked guideKey setting, never stored in the channel; a `{key}` link must be `https://`, may not put the key in the host or user name, goes only to the host the key was first used with (reset when the key is entered again; the host isn't a setting the API reads or writes), follows no redirect to another host, and its errors never show the key. TVmaze country two capital letters |
-| `POST /api/channels/clone/import` | Admin | As stations. Body up to 4 MB, at most 1500 slots, 1 to 7 days |
-| `POST /api/channels/clone/candidates` | Admin | Nothing further |
-| `POST /api/channels/networks/refresh` | Admin | Nothing further |
-| `GET /api/channels/networks/refresh` | Admin | Nothing further |
-| `GET /api/channels/{id}` | Admin | Channel exists |
-| `PUT /api/channels/{id}` | Admin | Channel exists. Definition validated |
-| `DELETE /api/channels/{id}` | Admin | Channel exists |
-| `POST /api/channels/{id}/rebuild` | Admin | Channel exists |
-| `POST /api/channels/{id}/reset` | Admin | Channel exists; `startOver` is a boolean. Changes only that channel's schedule and every account's reminders for it |
-| `GET /api/channels/{id}/history` | Admin | Numeric id |
-| `POST /api/channels/{id}/restore` | Admin | Channel and history entry exist |
-| `GET /api/channels/{id}/logo` | Signed-in | Numeric id |
-| `PUT /api/channels/{id}/logo` | Admin | Channel exists. PNG or JPEG of at most 2 MB, 16 to 4096 pixels a side |
-| `DELETE /api/channels/{id}/logo` | Admin | Numeric id |
-| `GET /api/tv/{key}/logo` | Signed-in | Channel key. Account may watch tuner channels, channel enabled. Web address only, internet-only client, pictures only |
-| `GET /api/recordings` | Tuner channels | own, and every account's for an administrator |
-| `POST /api/recordings` | Tuner channels | canRecord: a tuner channel, turned on, visible, clear and not marked not to be recorded; never a library channel. 50 waiting per account, none for an administrator |
-| `DELETE /api/recordings/{id}` | Tuner channels | own, and every account's for an administrator |
-| `GET /api/recording-rules` | Tuner channels | own, and every account's for an administrator |
-| `POST /api/recording-rules` | Tuner channels | canRecord: a tuner channel, turned on, visible, clear and not marked not to be recorded; never a library channel. 20 per account, none for an administrator |
-| `PUT /api/recording-rules/{id}` | Tuner channels | own, and every account's for an administrator. Padding up to an hour before and three after; keep 0 to 1000 |
-| `DELETE /api/recording-rules/{id}` | Tuner channels | own, and every account's for an administrator |
 | `GET /api/diagnose/targets` | Admin | Nothing further |
 | `POST /api/diagnose/storage` | Admin | Targets from the server's own list |
 | `GET /api/diagnose/jobs` | Admin | Nothing further |
 | `GET /api/diagnose/jobs/{id}` | Admin | Job exists |
 | `DELETE /api/diagnose/jobs/{id}` | Admin | Job exists |
 | `GET /api/diagnose/jobs/{id}/report` | Admin | Job exists. Format, redaction |
-| `GET /api/guide/search` | Signed-in | Channels the account may watch, and limits on what they show. 2 to 100 letters, up to two weeks ahead. A few searches at a time |
 | `GET /api/time` | Signed-in | Nothing: the server's clock |
-| `GET /api/tv/favourites` | Signed-in | own |
-| `PUT /api/tv/favourites/{key}` | Signed-in | own. A channel the account may watch. A limit per account |
-| `DELETE /api/tv/favourites/{key}` | Signed-in | own. A channel the account may watch |
-| `GET /api/tv-sets` | Signed-in | own, and sets an administrator shared. Counts only channels the account may watch |
-| `POST /api/tv-sets` | Signed-in | own. Channels the account may watch. Name of 1 to 40 characters, unique. 50 sets and 5000 channels per set. Sharing needs an administrator |
-| `PUT /api/tv-sets/order` | Signed-in | own order, of sets the account sees |
-| `GET /api/tv-sets/{id}` | Signed-in | own, or shared |
-| `PUT /api/tv-sets/{id}` | Signed-in | own; a shared set, an administrator. New channels must be ones the account may watch. Sharing needs an administrator |
-| `POST /api/tv-sets/{id}/channels` | Signed-in | own; a shared set, an administrator. Added channels must be ones the account may watch |
-| `DELETE /api/tv-sets/{id}` | Signed-in | own; a shared set, an administrator |
-| `GET /api/tv/{key}/programme` | Signed-in | Channel key. Channel visible to the account and enabled; for a library channel, limits on what is on then. Credits, trailers and schedule only from what the profile may see |
-| `GET /api/tv/{key}/startover` | Signed-in | Library channel: visible to the profile, start over on (`tvStartOver`), what was on then visible. Tuner channel: as GET /api/tv/{key}/catchup. The stream is named by the account, the player and its quality, so it is the viewer's alone |
-| `GET /api/tv/{key}/timeline` | Signed-in | Library channel visible to the profile. Reads the schedule only |
-| `GET /api/tv/{key}/shift/{viewer}/playlist.m3u8` | Signed-in | Library channel visible to the profile; the stream of this account and player only. A stream token for that channel |
-| `GET /api/tv/{key}/shift/{viewer}/seg/{name}` | Signed-in | As the playlist. Only segment names FFmpeg wrote |
-| `GET /api/tv/{key}/catchup` | Signed-in | Tuner channel key. Tuner channels allowed for the profile; channel visible, enabled and not encrypted; a start within the source's archive |
-| `GET /api/tv/{key}/catchup/{start}/playlist.m3u8` | Signed-in | As GET /api/tv/{key}/catchup. A stream token for that channel |
-| `GET /api/tv/{key}/catchup/{start}/seg/{name}` | Signed-in | As GET /api/tv/{key}/catchup. Only segment names FFmpeg wrote |
-| `GET /api/tv/reminders` | Signed-in | own |
-| `POST /api/tv/reminders` | Signed-in | own. A channel the account may watch. Title of up to 300 characters, a time ahead. A limit per account |
-| `DELETE /api/tv/reminders/{id}` | Signed-in | own |
-| `GET /api/channels/bumpers` | Admin | Nothing further |
-| `GET /api/channels/videos` | Admin | Ids must be numbers; at most 100 libraries and 2000 ids; search cut to 200 characters; a page holds at most 200 |
-| `POST /api/channels/bumpers` | Admin | A video that exists |
-| `POST /api/channels/bumpers/upload` | Admin | Name cleaned, video extension, first bytes checked, never replaces a file. At most 2 GB and 30 minutes. Keeps room free on the disk. Read as a video before it is kept |
-| `DELETE /api/channels/bumpers/item/{id}` | Admin | Bumper exists. A file is deleted only in the bumpers folder |
 | `GET /api/backup` | An admin, or before any account exists this machine or the setup code | Backups kept, what's going on, and a restore waiting. Before any account exists: no folder, schedule or settings |
 | `GET /api/backup/estimate` | Admin | Nothing further |
 | `POST /api/backup/create` | Admin | Known parts, and what each needs. A password of at least 8 characters, if given. One job at a time. The file stays on the server until a download asks for the password |

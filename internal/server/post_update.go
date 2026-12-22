@@ -545,9 +545,6 @@ func (s *Server) RemoveModuleKeepingData(ctx context.Context, id string) (kept [
 	if err != nil {
 		return nil, err
 	}
-	if id == tunerModule {
-		s.forgetWittyTVLook(ctx)
-	}
 	return kept, nil
 }
 

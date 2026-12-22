@@ -1023,3 +1023,25 @@ func (s *Server) handlePurgeMetadata(w http.ResponseWriter, r *http.Request) {
 	s.Scanner.Start(id)
 	writeJSON(w, 200, map[string]any{"deleted": n})
 }
+
+// PUT /api/libraries/{id}/main: whether a commercials library shows in the
+// menus and on Home. WittyTV can use it either way.
+func (s *Server) handleLibraryShowMain(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(r, "id")
+	if !ok {
+		writeErr(w, 400, "bad id")
+		return
+	}
+	var b struct {
+		Show bool `json:"show"`
+	}
+	if err := readJSON(r, &b); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.Store.SetLibraryShowMain(r.Context(), id, b.Show); err != nil {
+		writeErr(w, 404, "no such commercials library")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

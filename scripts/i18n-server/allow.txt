@@ -29,7 +29,6 @@ file internal/uninstall/
 # Packages that are to leave the server (internal/boundaries, docs/plans/module-isolation.md): they may not import the
 # server's i18n, and the generated ones come from the modules' own repositories. Their words are marked where
 # they go.
-file internal/tuner/
 file internal/zipsafe/
 file internal/hostsandbox/
 file internal/archive/

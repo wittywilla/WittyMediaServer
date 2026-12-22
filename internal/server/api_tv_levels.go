@@ -64,37 +64,6 @@ func (s *Server) handleTVSummary(w http.ResponseWriter, r *http.Request) {
 		if len(parts) > 0 {
 			out.Lines = append(out.Lines, strings.Join(parts, ", "))
 		}
-	case "channels":
-		if s.Channels == nil {
-			break
-		}
-		list, err := s.Channels.List(ctx)
-		if err != nil {
-			break
-		}
-		if !u.IsAdmin {
-			a := s.access(r)
-			n := 0
-			for _, c := range list {
-				if s.Channels.Visible(ctx, c, u, a) {
-					n++
-				}
-			}
-			out.Lines = append(out.Lines, plural(n, "channel", "channels"))
-			break
-		}
-		out.Lines = append(out.Lines, plural(len(list), "channel", "channels"))
-		bumpers := 0
-		if libs, err := s.visibleLibraries(ctx, s.access(r)); err == nil {
-			for _, l := range libs {
-				if l.Type == "commercials" {
-					bumpers += l.ItemCount
-				}
-			}
-		}
-		if bumpers > 0 {
-			out.Lines = append(out.Lines, plural(bumpers, "commercial or bumper", "commercials and bumpers"))
-		}
 	case "modules":
 		if !u.IsAdmin || s.Modules == nil {
 			break

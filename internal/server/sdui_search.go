@@ -18,9 +18,8 @@ import (
 // searchFound is one search's result for a page, worked out once however many of
 // the page's sections show a part of it.
 type searchFound struct {
-	key   string
-	res   search.Result
-	chans map[string]sdui.Item // the channels searched, by key
+	key string
+	res search.Result
 }
 
 // searchText is the page's search, with the year its filter bar holds.
@@ -49,12 +48,8 @@ func (rv *sduiResolver) search(text string) (*searchFound, bool) {
 	for _, l := range rv.libraries() {
 		allowed[l.ID] = true
 	}
-	f := &searchFound{key: text, chans: map[string]sdui.Item{}}
+	f := &searchFound{key: text}
 	q := search.Query{Text: text, PerGroup: 40, Library: func(lib int64) bool { return allowed[lib] }}
-	for _, c := range rv.channels(false, "", 5000, false) {
-		f.chans[c.ID] = c
-		q.Extra = append(q.Extra, search.Doc{Group: "channels", Key: c.ID, Title: c.Title})
-	}
 	f.res = idx.Search(q)
 	rv.found = f
 	if !rv.noted && rv.u != nil && strings.TrimSpace(search.Parse(&search.Query{Text: text})) != "" {
@@ -119,12 +114,6 @@ func (rv *sduiResolver) searchItems(f *searchFound, group string, limit int) []s
 	}
 	var out []sdui.Item
 	switch group {
-	case "channels":
-		for _, h := range hits {
-			if c, ok := f.chans[h.Key]; ok {
-				out = append(out, c)
-			}
-		}
 	case "people":
 		found, err := rv.s.Store.VisiblePeople(rv.ctx, ids, rv.acc)
 		if err != nil {

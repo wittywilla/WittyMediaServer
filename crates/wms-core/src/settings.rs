@@ -9,7 +9,8 @@ use crate::{
     Core, Error, clean_name,
     events::Change,
     metadata_settings::{
-        KeptAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange, Switches, header_to_try, kept_agents,
+        AnimeTitles, KeptAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange, header_to_try,
+        kept_agents, shown,
     },
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
@@ -33,8 +34,10 @@ const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
-/// The switches of the metadata sources, as JSON.
-const METADATA: &str = "metadata-sources";
+/// The switches of the metadata sources, under the names and texts the settings table has always had for them.
+const TVMAZE: &str = "tvmaze";
+const WIKIDATA: &str = "wikidata";
+const ANIME_TITLES: &str = "animeTitles";
 /// The custom metadata agents, as JSON, with their keys. A backup treats a setting of this name as a secret, and as
 /// addresses the server asks.
 const AGENTS: &str = "agents";
@@ -256,11 +259,6 @@ fn agents(c: &Connection) -> Result<Vec<KeptAgent>, Error> {
     Ok(get(c, AGENTS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
 }
 
-/// The switches of the metadata sources.
-fn switches(c: &Connection) -> Result<Switches, Error> {
-    Ok(get(c, METADATA)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
-}
-
 impl Settings {
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
         Ok(Settings {
@@ -306,7 +304,12 @@ impl Settings {
                 _ => SyncplayCreate::Everyone,
             },
             playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
-            metadata: MetadataSettings::of(switches(c)?, agents(c)?),
+            metadata: MetadataSettings {
+                tvmaze: get(c, TVMAZE)?.is_none_or(|v| v != "0"),
+                wikidata: get(c, WIKIDATA)?.is_none_or(|v| v != "0"),
+                anime_titles: AnimeTitles::of(get(c, ANIME_TITLES)?.as_deref()),
+                agents: shown(agents(c)?),
+            },
         })
     }
 
@@ -524,12 +527,18 @@ impl Core {
                 set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(change) = change.metadata {
-                let kept = |e: serde_json::Error| Error::Kept(e.to_string());
-                let now = switches(tx)?.changed(&change);
-                set(tx, METADATA, &serde_json::to_string(&now).map_err(kept)?)?;
+                if let Some(on) = change.tvmaze {
+                    set(tx, TVMAZE, one(on))?;
+                }
+                if let Some(on) = change.wikidata {
+                    set(tx, WIKIDATA, one(on))?;
+                }
+                if let Some(titles) = change.anime_titles {
+                    set(tx, ANIME_TITLES, titles.word())?;
+                }
                 if let Some(list) = change.agents {
                     let list = kept_agents(&list, &agents(tx)?)?;
-                    set(tx, AGENTS, &serde_json::to_string(&list).map_err(kept)?)?;
+                    set(tx, AGENTS, &serde_json::to_string(&list).map_err(|e| Error::Kept(e.to_string()))?)?;
                 }
             }
             if let Some(pin) = pin {

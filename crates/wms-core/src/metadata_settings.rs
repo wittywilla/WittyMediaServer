@@ -25,18 +25,23 @@ pub enum AnimeTitles {
     Native,
 }
 
-/// The switches of the built-in sources, as they are kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub(crate) struct Switches {
-    tvmaze: bool,
-    wikidata: bool,
-    anime_titles: AnimeTitles,
-}
+impl AnimeTitles {
+    /// The word it is kept as.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            AnimeTitles::English => "english",
+            AnimeTitles::Romaji => "romaji",
+            AnimeTitles::Native => "native",
+        }
+    }
 
-impl Default for Switches {
-    fn default() -> Self {
-        Switches { tvmaze: true, wikidata: true, anime_titles: AnimeTitles::English }
+    /// Reads that word. Anything else is the usual choice.
+    pub(crate) fn of(word: Option<&str>) -> AnimeTitles {
+        match word {
+            Some("romaji") => AnimeTitles::Romaji,
+            Some("native") => AnimeTitles::Native,
+            _ => AnimeTitles::English,
+        }
     }
 }
 
@@ -170,35 +175,17 @@ pub(crate) fn header_to_try(agent: &MetadataAgentChange, kept: &[KeptAgent]) -> 
     })
 }
 
-impl Switches {
-    pub(crate) fn changed(mut self, change: &MetadataSettingsChange) -> Switches {
-        self.tvmaze = change.tvmaze.unwrap_or(self.tvmaze);
-        self.wikidata = change.wikidata.unwrap_or(self.wikidata);
-        self.anime_titles = change.anime_titles.unwrap_or(self.anime_titles);
-        self
-    }
-}
-
-impl MetadataSettings {
-    pub(crate) fn of(switches: Switches, agents: Vec<KeptAgent>) -> MetadataSettings {
-        let agents = agents
-            .into_iter()
-            .map(|a| MetadataAgent {
-                header_name: a.header.split_once(':').map(|(name, _)| name.trim().to_owned()),
-                id: a.id,
-                name: a.name,
-                url: a.url,
-                kinds: a.kinds,
-                enabled: a.enabled,
-            })
-            .collect();
-        MetadataSettings {
-            tvmaze: switches.tvmaze,
-            wikidata: switches.wikidata,
-            anime_titles: switches.anime_titles,
-            agents,
-        }
-    }
+/// The agents, as people are shown them.
+pub(crate) fn shown(agents: Vec<KeptAgent>) -> Vec<MetadataAgent> {
+    let show = |a: KeptAgent| MetadataAgent {
+        header_name: a.header.split_once(':').map(|(name, _)| name.trim().to_owned()),
+        id: a.id,
+        name: a.name,
+        url: a.url,
+        kinds: a.kinds,
+        enabled: a.enabled,
+    };
+    agents.into_iter().map(show).collect()
 }
 
 #[cfg(test)]
@@ -228,8 +215,8 @@ mod tests {
         }
         let none = kept_agents(&[agent("http://other.lan/{title}", Some(""))], &first).expect("kept");
         assert_eq!(none[0].header, "");
-        let shown = MetadataSettings::of(Switches::default(), same);
-        assert_eq!(shown.agents[0].header_name.as_deref(), Some("X-Key"));
+        let shown = shown(same);
+        assert_eq!(shown[0].header_name.as_deref(), Some("X-Key"));
         assert!(!format!("{shown:?}{:?}", agent("http://x/{title}", Some("X-Key: abc"))).contains("abc"));
     }
 }

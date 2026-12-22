@@ -35,10 +35,15 @@ async fn child() {
         Ok(format!("{} {} {}", cx.confirmed(), cx.away(), cx.sign_in().is_some()))
     };
     let routes = axum::Router::new().route("/clips/{id}", get(clip)).route("/wipe", get(wipe));
-    let m = witty::Module::new().routes(routes).socket("live", |_, mut s: witty::Socket| async move {
+    let m = witty::Module::new().routes(routes).socket("live", |cx: witty::Cx, mut s: witty::Socket| async move {
         let room = s.path("id").unwrap_or_default().to_owned();
         while let Some(m) = s.recv().await {
             if let witty::Message::Text(t) = m {
+                if t == "how" {
+                    let at = cx.reached().map(|r| format!("{}:{}", r.host, r.port)).unwrap_or_default();
+                    s.send(witty::Message::Text(format!("{} {at}", cx.away()))).await?;
+                    continue;
+                }
                 s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
             }
         }
@@ -62,6 +67,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
     );
     let settings = json!({"type": "object", "additionalProperties": false, "properties": {
         "folder": {"type": "string", "default": "/x"},
+        "maps": {"type": "string", "format": "uri", "default": ""},
         "key": {"type": "string", "x-witty-secret": true},
         "speed": {"type": "number", "default": 1, "maximum": 4, "x-witty-scope": "person", "x-witty-page": "play"},
     }});
@@ -71,7 +77,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
         "settingsPages": [{"id": "main", "title": "Echo"}, {"id": "play", "title": "Playing"}],
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "views": {"player": {"root": "web", "title": "Player", "fallback": false, "features": ["fullscreen"],
-            "images": ["https://tiles.example.org"]}},
+            "images": ["https://tiles.example.org"], "imageSettings": ["maps"]}},
         "extends": {"players": [{"mediaKinds": ["clip"], "view": "player"}]}});
     manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
@@ -154,6 +160,7 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert_eq!((m.module.as_str(), m.api.as_str(), m.views[0].name.as_str()), ("echo", "7", "player"));
     assert_eq!((m.views[0].fallback.as_deref(), &m.views[0].features[..]), (None, &[ViewFeature::Fullscreen][..]));
     assert_eq!(m.players[0].media_kinds, ["clip"]);
+    assert_eq!(m.can, ["people"], "there is more than one person, and nothing else is promised");
     assert!(!ids(&all).contains(&"admin".to_owned()), "an administrator's route isn't for everyone");
     assert!(ids(&owner.list_views().await.unwrap()).contains(&"admin".to_owned()));
     assert!(m.operations.iter().any(|o| o.id == "live" && o.socket));
@@ -166,6 +173,20 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert!(rules.starts_with("sandbox allow-scripts; default-src 'none'"), "{rules}");
     assert!(rules.contains(&format!("script-src http://{}{url} ", server.address)), "{rules}");
     assert!(rules.contains("https://tiles.example.org"), "{rules}");
+
+    // An administrator says where else pictures come from: only from the internet, and at once.
+    let everyone = SaveModuleSettingsQuery { scope: ModuleSettingsScope::Server };
+    let maps = |to: &str| ModuleSettingsChange { values: Map::from_iter([("maps".to_owned(), json!(to))]) };
+    let refused =
+        ["http://maps.example.net/x", "https://127.0.0.1/x", "https://localhost/x", "https://a@maps.example.net/"];
+    for bad in refused {
+        assert_eq!(code(owner.save_module_settings("echo", &everyone, &maps(bad)).await), "WM4057", "{bad}");
+    }
+    owner.save_module_settings("echo", &everyone, &maps("https://maps.example.net/a/b.png")).await.unwrap();
+    let (_, headers, _) = get(&server, &url).await;
+    let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(rules.contains("https://tiles.example.org https://maps.example.net;"), "{rules}");
+
     let (status, headers, _) = get(&server, &format!("{url}app.js")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "text/javascript");
@@ -241,15 +262,20 @@ async fn signed_media_and_sockets_reach_the_module_as_the_person() {
     sign(&owner, ViewSignKind::Media, Some("/admin")).await.unwrap();
 
     let url = format!("ws://{}{}", server.address, sign(&ada, ViewSignKind::Socket, live).await.unwrap());
-    let (mut socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
-    socket.send(Message::text("hi")).await.unwrap();
-    let heard = loop {
-        match socket.next().await.unwrap().unwrap() {
-            Message::Text(t) => break t.to_string(),
-            _ => continue,
-        }
-    };
-    assert_eq!(heard, "4: hi");
+    // As a view's frame opens it: from no origin, on the home network all the same.
+    let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(&url).unwrap();
+    request.headers_mut().insert(header::ORIGIN, http::HeaderValue::from_static("null"));
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    for (said, answer) in [("hi", "4: hi".to_owned()), ("how", format!("false {}", server.address))] {
+        socket.send(Message::text(said)).await.unwrap();
+        let heard = loop {
+            match socket.next().await.unwrap().unwrap() {
+                Message::Text(t) => break t.to_string(),
+                _ => continue,
+            }
+        };
+        assert_eq!(heard, answer);
+    }
     let again = tokio_tungstenite::connect_async(&url).await.unwrap_err();
     assert!(again.to_string().contains("403"), "a socket's address works once: {again}");
     // It closes when the person signs out.
@@ -282,10 +308,58 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
     let (status, said) = call(None, false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
+    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
     let (status, said) = call(Some("not the password"), false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
-    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
-    assert_eq!(call(None, false).await.0, StatusCode::FORBIDDEN, "it was for that request alone");
+    assert!(call(None, false).await.1.contains("WM4062"), "it was for that request alone");
+    // An address signed for it would run it without a password.
+    let signed = sign(&server.client().with_token(ada), ViewSignKind::Media, Some("/wipe")).await;
+    assert_eq!(code(signed), "WM4062");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_passwords_for_a_module_count_as_wrong_sign_ins_do() {
+    let (server, _owner, _ada) = start().await;
+    let token = server.token("ada").await;
+    let wipe = async |password: &str| {
+        let r = Request::get(format!("{BASE_PATH}/modules/echo/wipe"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
+            .header("x-wms-confirm-password", password);
+        let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts, String::from_utf8_lossy(&body).into_owned())
+    };
+    let sign_in = async |password: &str| {
+        let with = Credentials {
+            name: "ada".into(),
+            password: Some(password.into_secret()),
+            code: None,
+            device: "test".into(),
+        };
+        server.client().create_session(&with).await
+    };
+    // Tries here and at sign-in add up: five in all are free.
+    for _ in 0..3 {
+        let (parts, said) = wipe("not the password").await;
+        assert!(parts.status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{said}");
+    }
+    for _ in 0..2 {
+        assert_ne!(code(sign_in("not the password").await), "too_many_tries");
+    }
+    // Now even the right one has to wait, in both places, and the module isn't called.
+    let (parts, said) = wipe(PASSWORD).await;
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!((parts.status, &said["code"]), (StatusCode::TOO_MANY_REQUESTS, &json!("WM2013")), "{said}");
+    let wait = said["retryAfter"].as_u64().unwrap();
+    assert_eq!(parts.headers[header::RETRY_AFTER], wait.to_string().as_str());
+    assert_eq!(code(sign_in(PASSWORD).await), "too_many_tries");
+    // After that the right one works in both.
+    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
+    let (parts, said) = wipe(PASSWORD).await;
+    assert_eq!((parts.status, said.as_str()), (StatusCode::OK, "true false true"));
+    // What was wrong from this address stays counted, as after a sign-in.
+    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
+    sign_in(PASSWORD).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -38,6 +38,8 @@ pub(crate) struct Given<'a> {
     /// Whether asking for one of the server's tools also lets it start the other programs installed on the system.
     /// Never for WittyTuner, which would run what an administrator typed, unless the owner allowed that at the server.
     pub(crate) others: bool,
+    /// The socket of the container engine, when one answers.
+    pub(crate) engine: Option<&'a Path>,
     /// Folders the server was started with for this module to read, and only read.
     pub(crate) own_read: &'a [PathBuf],
 }
@@ -69,6 +71,10 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
                 p.run.extend([given.package.join(name)].into_iter().chain(places).filter(|f| f.is_file()));
             }
         }
+    }
+    // Whoever reaches the engine controls the computer: only with the permission for it.
+    if granted("containers").is_some() {
+        p.sockets.extend(given.engine.map(Path::to_owned));
     }
     if granted("native.run").is_some() {
         p.run.extend(given.native.map(Path::to_owned));
@@ -148,6 +154,7 @@ mod tests {
             native: Some(Path::new("/n")),
             tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
             others,
+            engine: Some(Path::new("/run/engine.sock")),
             own_read: &[],
         };
         policy(&m, &granted, "linux-x64", &given)
@@ -166,6 +173,14 @@ mod tests {
         let p = limits(asks, &["network", "programs", "devices"], Some(4000));
         assert_eq!(p.network, Network::Open { tcp: vec![], udp: vec![] });
         assert!(p.tools && p.devices == ["tuner"]);
+    }
+
+    #[test]
+    fn the_container_engine_is_reached_only_with_the_permission() {
+        let asks = json!([{"capability":"containers","why":"It runs one.","images":["registry.example.org/a:1"]}]);
+        assert_eq!(limits(asks.clone(), &[], None).sockets, [PathBuf::from("/run/host.sock")]);
+        let with = limits(asks, &["containers"], None).sockets;
+        assert_eq!(with, [PathBuf::from("/run/host.sock"), PathBuf::from("/run/engine.sock")]);
     }
 
     #[test]

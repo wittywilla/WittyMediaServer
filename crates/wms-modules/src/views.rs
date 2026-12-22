@@ -257,6 +257,8 @@ impl Modules {
                 let why = if kind == "socket" { "isn't a socket" } else { "is a socket, not media" };
                 return Err(Problem::mismatch(format!("{} {why}", op.id)));
             }
+            // An address says who asked, never that they just gave their password.
+            routes::confirmed(routes::confirms(op), None)?;
         }
         let made = [kind, target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
         let lasts = if matches!(what, Use::Book { .. }) { *self.0.book_lasts.get().unwrap_or(&lasts) } else { lasts };
@@ -330,11 +332,37 @@ impl Modules {
         let _ = self.0.book_lasts.set(lasts);
     }
 
-    /// The folder of a view's files, and the origins outside it may show pictures from.
-    pub fn view_folder(&self, id: &str, view: &str) -> Result<(PathBuf, Vec<String>), Problem> {
+    /// The folder of a view's files.
+    pub fn view_folder(&self, id: &str, view: &str) -> Result<PathBuf, Problem> {
         let m = self.module_on(id)?;
         let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
-        Ok((m.dir.join(&v.root), v.images.clone()))
+        Ok(m.dir.join(&v.root))
+    }
+
+    /// The origins outside a view may show pictures from, as they are now: the manifest's, and those of the addresses
+    /// an administrator saved in its `imageSettings`. An address that isn't fine to load from is left out.
+    pub async fn view_pictures(&self, id: &str, view: &str) -> Result<Vec<String>, Problem> {
+        let m = self.module_on(id)?;
+        let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
+        let mut from = v.images.clone();
+        let Some(schema) = m.settings.clone().filter(|_| !v.image_settings.is_empty()) else { return Ok(from) };
+        let (module, asked) = (id.to_owned(), Arc::clone(&schema));
+        let now = self.0.db.read(move |c| data::settings(c, &module, Some(&*asked), None)).await?;
+        for k in &v.image_settings {
+            let Some(address) = now.values.get(k).and_then(Value::as_str) else { continue };
+            let template = crate::host::is_template(&schema, k);
+            for o in witty_manifest::picture_origins(address, template).unwrap_or_default() {
+                if !from.contains(&o) {
+                    from.push(o);
+                }
+            }
+        }
+        Ok(from)
+    }
+
+    /// What this server can do that not every one can, for the views' `hello`.
+    pub async fn can(&self) -> Vec<String> {
+        self.0.can().await
     }
 
     /// Answers a request that came with an address signed for media, whose route may be one for tickets.
@@ -389,6 +417,7 @@ impl Modules {
         if !socket::is_socket(op) {
             return Err(refused("the route isn't a socket any more"));
         }
+        routes::confirmed(routes::confirms(op), None)?;
         let wanted = wanted(&pass.view, op, target)?;
         let slot = m.sockets.slot()?;
         if !self.0.used.first(ticket) {

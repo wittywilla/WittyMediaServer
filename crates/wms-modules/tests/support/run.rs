@@ -112,6 +112,10 @@ impl wms_modules::Server for House {
         Box::pin(async move { Ok(ratings.iter().map(|r| person == 1 || r.value == "PG").collect()) })
     }
 
+    fn unrated_allowed(&self, person: i64, _: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move { Ok(person == 1) })
+    }
+
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
         Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
     }

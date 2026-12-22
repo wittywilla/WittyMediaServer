@@ -5,7 +5,7 @@
 //! over the module's own socket, looks at everything it reads for marks of scrambling, and hands them to FFmpeg from
 //! an address on this computer that only it is told. Anything out of order ends the stream.
 
-use crate::{Inner, Running, asked, transcode::mismatch};
+use crate::{Came, Inner, Running, asked, transcode::mismatch};
 use axum::{
     Router,
     body::{Body, Bytes},
@@ -31,7 +31,6 @@ const READ_TIME: Duration = Duration::from_secs(30);
 const MOST_BYTES: u64 = 128 * 1024 * 1024 * 1024;
 /// How many of the ranges are looked at before anything starts.
 const MOST_SAMPLED: usize = 8;
-const MOST_PATH: usize = 1024;
 
 pub(crate) type Answer<'a> = Pin<Box<dyn Future<Output = Result<Response, Problem>> + Send + 'a>>;
 
@@ -48,20 +47,6 @@ pub(crate) struct Span {
     pub(crate) length: u64,
 }
 
-/// A path of the module's own, and nothing that could lead anywhere else.
-pub(crate) fn check_path(path: &str) -> Result<(), Problem> {
-    let lower = path.to_ascii_lowercase();
-    let bad = path.len() > MOST_PATH
-        || !path.starts_with('/')
-        || path.starts_with("//")
-        || path.contains("..")
-        || path.contains("://")
-        || path.contains(['\\', '#'])
-        || path.chars().any(|c| c.is_control() || c.is_whitespace())
-        || ["%2e", "%2f", "%5c"].iter().any(|e| lower.contains(e));
-    if bad { Err(mismatch("media.route is a path of the module's own, starting with /, without ..")) } else { Ok(()) }
-}
-
 /// Whether the container's packets begin where the block does, as they do all through a clear one. Blank sectors are
 /// let through; anything else that can't be looked at isn't.
 fn begins_well(block: &[u8], transport: bool) -> bool {
@@ -76,7 +61,7 @@ fn begins_well(block: &[u8], transport: bool) -> bool {
 }
 
 fn bad_answer(why: impl Into<String>) -> Problem {
-    Problem::new(502, "WM3006", "The module's bytes can't be used", why.into())
+    Problem::new(502, "WM4063", "The route's bytes can't be read in ranges", why.into())
 }
 
 /// The route, once it has said how long it is.
@@ -106,7 +91,9 @@ async fn read(ask: &dyn Ask, from: u64, to: u64, known: Option<(u64, &str)>) -> 
         if range != format!("bytes {from}-{to}/{length}") || length <= to || length > MOST_BYTES {
             return Err(bad_answer("the Content-Range isn't the one asked for"));
         }
-        let tag = header(header::ETAG).filter(|t| !t.is_empty()).ok_or_else(|| bad_answer("there is no ETag"))?;
+        // A weak one doesn't promise the same bytes.
+        let tag = header(header::ETAG).filter(|t| t.starts_with('"') && t.len() > 2);
+        let tag = tag.ok_or_else(|| bad_answer("there is no strong ETag"))?;
         let tag = tag.to_owned();
         if known.is_some_and(|(l, t)| l != length || t != tag) {
             return Err(bad_answer("the bytes changed while they were read"));
@@ -178,6 +165,12 @@ impl Source {
     /// Hears of it when the source stops being usable. It keeps nothing of the source alive.
     pub(crate) fn watch(&self) -> watch::Receiver<Option<Problem>> {
         self.broken.subscribe()
+    }
+
+    /// Waits until its bytes can't be used any more, and says so in the word a module is told.
+    pub(crate) async fn breaks(&self) -> &'static str {
+        let _ = self.broken.subscribe().wait_for(Option::is_some).await;
+        if self.broken().is_some_and(|p| p.code == "DISC403") { "encrypted" } else { "source" }
     }
 }
 
@@ -273,7 +266,7 @@ pub(crate) struct OwnRoute {
     pub(crate) process: String,
     pub(crate) path: String,
     pub(crate) person: Option<witty_api::module::Person>,
-    pub(crate) session: Option<i64>,
+    pub(crate) came: Came,
 }
 
 impl Ask for OwnRoute {
@@ -283,7 +276,7 @@ impl Ask for OwnRoute {
             let inner = self.inner.upgrade().ok_or_else(gone)?;
             let lease = self.running.processes.get(&self.process).ok_or_else(gone)?.acquire().await?;
             let person = self.person.clone();
-            let asked = asked(&inner, &self.module, &self.running, person, self.session, &self.process, READ_TIME);
+            let asked = asked(&inner, &self.module, &self.running, person, self.came.clone(), &self.process, READ_TIME);
             let request = Request::get(&self.path)
                 .header(header::RANGE, format!("bytes={from}-{to}"))
                 .body(Body::empty())
@@ -319,6 +312,7 @@ mod tests {
                 "length" => range = format!("bytes {from}-{to}/{}", length + 188),
                 "tag" => tag = "\"b\"",
                 "no tag" => tag = "",
+                "weak" => tag = "W/\"a\"",
                 "short" => body.truncate(body.len() - 1),
                 "long" => body.push(0),
                 _ => {}
@@ -343,26 +337,17 @@ mod tests {
         vec![Span { offset: 0, length: n }]
     }
 
-    #[test]
-    fn only_a_path_of_the_modules_own_is_asked() {
-        assert!(check_path("/disc/1/title?n=2").is_ok());
-        for bad in ["", "disc", "//other/x", "http://a/b", "/a/../b", "/a/%2E%2e/b", "/a\\b", "/a b", "/a%2fb", "/a#b"]
-        {
-            assert_eq!(check_path(bad).unwrap_err().code, "WM3002", "{bad:?}");
-        }
-    }
-
     #[tokio::test]
     async fn every_answer_out_of_order_is_refused_at_the_start_and_later() {
         let bytes = sectors(8);
         let n = bytes.len() as u64;
-        let wrongs = ["whole", "redirect", "range", "length", "tag", "no tag", "short", "long"];
+        let wrongs = ["whole", "redirect", "range", "length", "tag", "no tag", "weak", "short", "long"];
         for wrong in wrongs {
             // A new length or tag can only be told apart once the first answer has said what they are.
             if !["length", "tag"].contains(&wrong) {
                 let fake = Fake { bytes: bytes.clone(), wrong: Arc::new(Mutex::new(wrong)) };
                 let got = Source::open(Box::new(fake), &all(n), false).await;
-                assert_eq!(got.err().unwrap().code, "WM3006", "{wrong}");
+                assert_eq!(got.err().unwrap().code, "WM4063", "{wrong}");
             }
             let now = Arc::new(Mutex::new(""));
             let fake = Fake { bytes: bytes.clone(), wrong: now.clone() };

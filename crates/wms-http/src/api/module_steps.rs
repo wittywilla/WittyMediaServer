@@ -9,7 +9,7 @@ use http_body_util::{BodyExt, Limited};
 use serde_json::{Map, Value};
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ModuleStepsApi};
-use wms_modules::{Asker, Came, ModuleCommand, StepRun};
+use wms_modules::{Asker, ModuleCommand, StepRun};
 
 use super::modules::{acting, said, trouble};
 use crate::{App, Caller};
@@ -35,8 +35,8 @@ impl ModuleStepsApi for App {
             StepRun::Nothing => return Err(Problem::not_found().detail("This step has nothing to run.")),
         };
         let locale = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
-        let who = Asker { person: acting(viewer), session: viewer.session, locale: locale.into() };
-        let came = Came { session: Some(viewer.session), away: Some(!caller.origin.home), confirmed: false };
+        let came = caller.came();
+        let who = Asker { person: acting(viewer), came: came.clone(), locale: locale.into() };
         let answer = match modules.step_call(&module_id, &operation).map_err(said)? {
             (Some(command), ..) => {
                 let body =

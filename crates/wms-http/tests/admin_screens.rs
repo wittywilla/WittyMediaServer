@@ -103,6 +103,8 @@ async fn authored(server: &Server, app: &App, token: &str, id: &str) -> Option<w
         capabilities: Vec::new(),
         native_views: Vec::new(),
         params: Default::default(),
+        away: None,
+        reached: None,
     };
     Admin::new(Arc::new(app.clone())).page(&ask, id).await.unwrap()
 }

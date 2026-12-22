@@ -20,13 +20,16 @@ use witty_hostkit::{
 };
 
 /// What a ticket's one capability starts with, before the prefix it is good for.
-const TICKET: &str = "ticket:";
+pub(crate) const TICKET: &str = "ticket:";
+
+/// What the second capability of a player's ticket starts with, before the play it ends with.
+pub(crate) const PLAY: &str = "play:";
 
 /// The longest a ticket lasts, in seconds: 6 hours.
 const LONGEST_TICKET: i64 = 21_600;
 
 /// Whether a path has a step up in it, plain or escaped, which could lead out of a prefix once the module reads it.
-fn climbs(path: &str) -> bool {
+pub(crate) fn climbs(path: &str) -> bool {
     let plain = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
     plain.split(['/', '\\']).any(|p| matches!(p, "." | ".."))
 }
@@ -60,13 +63,18 @@ impl Inner {
         let c = self.signer.verify(ticket).ok().filter(|c| c.module == module)?;
         let prefix = c.capabilities.first()?.strip_prefix(TICKET)?;
         let rest = path.strip_prefix(prefix)?;
+        // A player's ends with what it plays: once the person's time is up, nothing more is read of it.
+        let over = |s: &str| !self.plays_on(s);
+        if c.capabilities.iter().filter_map(|x| x.strip_prefix(PLAY)).any(over) {
+            return None;
+        }
         let under = rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/');
         (under && !climbs(path)).then_some(c.person)
     }
 
-    /// Whoever a call acts for, as the server tells of them now, to go on to another module or another process: what the
-    /// calling module was told leaves out the other modules' switches, and may be from before a change. When the server
-    /// can't tell, neither is the other one asked.
+    /// Whoever a call acts for, as the server tells of them now, to go on to another module or another process: what
+    /// the calling module was told leaves out the other modules' switches, and may be from before a change. When the
+    /// server can't tell, neither is the other one asked.
     pub(crate) async fn person_now(&self, c: &Call) -> Result<Option<Person>, Problem> {
         match &c.person {
             Some(p) => Ok(Some(self.server().await?.person(account(&p.id)?).await?)),
@@ -101,6 +109,8 @@ impl Inner {
             let why = format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id);
             return Err(Problem::mismatch(why));
         }
+        // No person is asked for their password here.
+        routes::confirmed(routes::confirms(op), None)?;
         let name = match routes::process(op) {
             "" => m.manifest.main().unwrap_or("main"),
             n => n,
@@ -120,7 +130,7 @@ impl Inner {
         let person = self.person_now(c).await?;
         let slot = m.sockets.slot()?;
         let lease = m.processes.get(name).ok_or_else(|| gone(name))?.acquire().await?;
-        let mut asked = crate::asked(self, &c.module, &m, person, c.session, name, ROUTE_TIME);
+        let mut asked = crate::asked(self, &c.module, &m, person, c.came(), name, ROUTE_TIME);
         // It lasts for as long as the module keeps it open.
         asked.context.deadline = None;
         let opened = open(lease, slot, &asked, op, &w, m.sockets.limits()).await?;

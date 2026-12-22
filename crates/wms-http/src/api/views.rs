@@ -45,11 +45,12 @@ fn view(name: String, v: witty_manifest::View) -> View {
     }
 }
 
-fn module_views(v: modules::Views) -> ModuleViews {
+fn module_views(v: modules::Views, can: &[String]) -> ModuleViews {
     let m = v.manifest;
     let player = |o: witty_manifest::Opens| ViewPlayer {
         view: o.view,
         media_kinds: o.media_kinds,
+        open: o.open.then_some(true),
         stream: Some(o.stream).filter(|s| !s.is_empty()),
     };
     let reader = |o: witty_manifest::Opens| ViewReader {
@@ -67,6 +68,7 @@ fn module_views(v: modules::Views) -> ModuleViews {
         module: m.id,
         name: m.name,
         api: m.api,
+        can: can.to_vec(),
         views: m.views.into_iter().map(|(name, v)| view(name, v)).collect(),
         players: m.extends.players.into_iter().map(player).collect(),
         readers: m.extends.readers.into_iter().map(reader).collect(),
@@ -97,7 +99,8 @@ impl App {
             !wms_screens::kept_from_channels(viewer, &m.manifest.id)
                 && !wms_screens::kept_from_module(viewer, &m.manifest.categories)
         });
-        Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
+        let can = self.running_modules()?.can().await;
+        Ok(ViewList { modules: all.into_iter().map(|v| module_views(v, &can)).collect() }.into())
     }
 
     pub(super) async fn sign_view(
@@ -237,10 +240,11 @@ impl App {
             return Err(Problem::forbidden());
         }
         self.modules_for(&self.holder(&pass).await?, module)?;
-        let (folder, images) = modules.view_folder(module, view).map_err(said)?;
+        let folder = modules.view_folder(module, view).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
         let reader = modules.is_reader(module, view);
+        let images = modules.view_pictures(module, view).await.map_err(said)?;
         let rules = rules(&authority(request.uri(), request.headers())?, module, view, ticket, &images, reader)?;
         // A package holds no links, but what's opened is still looked at: it has to be in the view's folder.
         let inside = tokio::task::spawn_blocking(move || {
@@ -277,8 +281,7 @@ impl App {
         let viewer = self.holder(&pass).await?;
         self.may_use_module(&viewer, module).await?;
         self.modules_for(&viewer, module)?;
-        let away = self.came_from_away(&parts).await?;
-        let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
+        let came = self.came_signed(&parts, pass.session).await?;
         if matches!(pass.what, Use::Media(_) | Use::Image(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());

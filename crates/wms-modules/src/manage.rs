@@ -538,7 +538,7 @@ fn a_server_in(range: &str) -> Option<String> {
     near.map(|v| v.to_string()).find(|v| range_fits(range, v, None))
 }
 
-/// Whether a permission reaches further than the one agreed to: more hosts, ports or programs.
+/// Whether a permission reaches further than the one agreed to: more hosts, ports, programs or images.
 fn wider(old: &Permission, new: &Permission) -> bool {
     fn more<T: PartialEq>(old: &[T], new: &[T]) -> bool {
         new.iter().any(|n| !old.contains(n))
@@ -547,6 +547,7 @@ fn wider(old: &Permission, new: &Permission) -> bool {
     (!old.any && (new.any || more(&old.hosts, &new.hosts)))
         || more(&old.programs, &new.programs)
         || more(&old.devices, &new.devices)
+        || more(&old.images, &new.images)
         || more(&old.features, &new.features)
         || more(&ports(old), &ports(new))
 }
@@ -1439,7 +1440,7 @@ impl Modules {
                 Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
             }
         }
-        let now = self.build(row, &folders)?;
+        let now = self.build(row, &folders, self.engine_for(row).await)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
             self.0.signer.revoke(&row.id);

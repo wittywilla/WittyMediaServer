@@ -193,6 +193,8 @@ impl ScreensApi for App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params,
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
@@ -234,7 +236,7 @@ impl ScreensApi for App {
         Ok(TvSummary { id: summary_id, lines, addresses }.into())
     }
 
-    async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
+    async fn run_command(&self, caller: Caller, op: String, mut body: CommandRequest) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         if !valid_op(&op) {
             return Err(no_such_command());
@@ -244,6 +246,12 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        let module = op.split_once(':').map(|(module, _)| module);
+        // Before a file is taken, which waits for one try: the app sends the command again with the password.
+        let confirmed = match module {
+            Some(module) => self.confirmed_command(&caller, module, &op, &mut body).await?,
+            None => false,
+        };
         // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
         // deleted when this is done with it.
         let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {
@@ -259,8 +267,8 @@ impl ScreensApi for App {
         let session = viewer.session;
         let mut asked = Vec::new();
         texts_in(&serde_json::to_value(&body).map_err(|e| Problem::internal(&e))?, &mut asked);
-        let answer = match op.split_once(':') {
-            Some((module, _)) => self.module_command(&caller, module, &op, body).await?,
+        let answer = match module {
+            Some(module) => self.module_command(&caller, module, &op, confirmed, body).await?,
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
         };
         let (mut json, language) = self.said(&caller, answer)?;
@@ -736,6 +744,8 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
         capabilities: body.capabilities.unwrap_or_default(),
         native_views: body.native_views.unwrap_or_default(),
         params: body.params.map(params).unwrap_or_default(),
+        away: Some(caller.road.away),
+        reached: caller.road.reached.clone(),
     })
 }
 
@@ -888,6 +898,8 @@ impl App {
             capabilities: Vec::new(),
             native_views: Vec::new(),
             params: BTreeMap::new(),
+            away: Some(caller.road.away),
+            reached: caller.road.reached.clone(),
         };
         let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
         let modules = all

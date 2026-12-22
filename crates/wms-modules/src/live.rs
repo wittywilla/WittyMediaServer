@@ -16,7 +16,7 @@ use crate::{
     server_calls::account,
     transcode::{
         Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, fixed, inside, later, mismatch,
-        none, relative, session_id,
+        none, not_offered, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -32,7 +32,7 @@ use witty_api::{
     Problem,
     host::{
         DiscMedia, PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat,
-        TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
+        TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
 };
 use wms_live::{
@@ -57,13 +57,13 @@ pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
     b.live.is_some()
         || b.stream.is_some()
         || b.feature.is_some()
-        || b.route.is_some()
+        || (b.route.is_some() && b.media.is_none())
         || b.playout.len() > 1
         || b.playout.first().is_some_and(|e| e.slate.is_some())
 }
 
-/// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one from
-/// a tuner: a limit holds for a stream that can't be told from television.
+/// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one
+/// from a tuner: a limit holds for a stream that can't be told from television.
 fn channel_of(b: &TranscodeRequest) -> Option<ChannelKind> {
     if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
         Some(ChannelKind::Tuner)
@@ -78,7 +78,7 @@ fn denied(why: String, fix: &str) -> Problem {
 
 /// A shared copy of the caller, for work that goes on after the call.
 fn keep(c: &Call) -> Call {
-    Call { claims: c.claims.clone(), session: c.session }
+    Call::of(c.claims.clone(), c.came())
 }
 
 impl Inner {
@@ -115,6 +115,21 @@ impl Inner {
             if b.output.as_ref().is_some_and(other) || b.profile == TranscodeRequestProfile::AudioFile {
                 return Err(mismatch("live is a playlist: output hls to stream, and no audio file"));
             }
+        }
+        if b.media.is_some() && b.route.is_some() {
+            return Err(later("media with route as a live stream"));
+        }
+        match b.hdr {
+            Some(TranscodeRequestHdr::Keep) if !recording => {
+                return Err(not_offered("hdr keep: a live picture is made in the normal range"));
+            }
+            Some(TranscodeRequestHdr::Normal) if recording => {
+                return Err(not_offered("hdr normal: a recording is what came, as it came"));
+            }
+            _ => {}
+        }
+        if recording && b.warm == Some(true) {
+            return Err(mismatch("warm is for a stream"));
         }
         let sound = b.profile == TranscodeRequestProfile::AudioHls;
         let convert = b.copy_video == Some(false);
@@ -264,15 +279,14 @@ impl Inner {
             return Err(mismatch("start is 0 or more, and length more than 0"));
         }
         let item = b.item.as_deref().unwrap_or_default();
-        // A route of the module's own in place of files. The request's field comes with the SDK's next pin.
-        let route: Option<&str> = None;
-        let s = match route {
-            Some(path) => {
+        // A route of the module's own in place of files.
+        let s = match &b.route {
+            Some(route) => {
                 if b.file.is_some() {
                     return Err(mismatch("give exactly one of input, file or media.route"));
                 }
                 let me = self.me.upgrade().ok_or_else(|| none("the server"))?;
-                me.route_source(c, item, media, path, start, length).await?
+                me.route_source(c, item, media, route, start, length).await?
             }
             None => self.disc_source(&self.found(c, item).await?, media, start, length)?,
         };
@@ -404,7 +418,7 @@ impl Inner {
     }
 
     /// One of the module's own routes.
-    fn own_route(&self, c: &Call, r: &RouteSource) -> Result<Route, Problem> {
+    pub(crate) fn own_route(&self, c: &Call, r: &RouteSource) -> Result<Route, Problem> {
         let m = self.running(&c.module)?;
         let routes = m.routes.as_ref().ok_or_else(|| mismatch("route: the module has no routes"))?;
         let op = routes.named(&r.operation_id).ok_or_else(|| none(&format!("the route {}", r.operation_id)))?;
@@ -464,7 +478,7 @@ impl Inner {
             };
             // A module that ended it itself was told then.
             if let Some(module) = module {
-                inner.tell_ended(&module, &ended, why);
+                inner.tell_ended(&module, &ended, why.word());
             }
         });
         if !engine.start(Start { id: id.clone(), origin, window, shape, low_power: low, on_end }) {
@@ -487,8 +501,8 @@ impl Inner {
         })
     }
 
-    pub(crate) fn tell_ended(&self, module: &str, session: &str, why: End) {
-        let ended = json!({ "session": session, "reason": why.word() });
+    pub(crate) fn tell_ended(&self, module: &str, session: &str, why: &str) {
+        let ended = json!({ "session": session, "reason": why });
         self.tell(module, witty_api::host::events::TRANSCODE_ENDED, ended);
     }
 
@@ -567,7 +581,7 @@ impl Inner {
             if let Some(inner) = inner.upgrade() {
                 let owned = inner.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&ended);
                 if let Some(o) = owned {
-                    inner.tell_ended(&o.module, &ended, why);
+                    inner.tell_ended(&o.module, &ended, why.word());
                 }
             }
             over.send_replace(true);
@@ -1001,10 +1015,10 @@ enum Of {
 }
 
 /// A route of a module's, read by the host itself as a transport stream.
-struct Route {
+pub(crate) struct Route {
     inner: Weak<Inner>,
     of: Of,
-    path: String,
+    pub(crate) path: String,
 }
 
 impl Route {

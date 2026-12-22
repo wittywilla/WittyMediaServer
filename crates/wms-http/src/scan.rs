@@ -499,11 +499,17 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             return;
         };
         for t in taken {
-            let (item, lib) = (t.item.to_string(), library.to_string());
             if let Err(error) = shared.library.mark_described(t.item, t.module.clone()).await {
                 tracing::warn!(item = t.item, %error, "who describes a title couldn't be kept");
             }
-            match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: t.item.to_string(),
+                library: library.to_string(),
+                kind: t.kind,
+                module_kind: t.module_kind,
+                path: t.path,
+            };
+            match modules.describe(&t.module, &ask, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
                     if let Err(error) = shared.library.apply_description(t.item, said).await {

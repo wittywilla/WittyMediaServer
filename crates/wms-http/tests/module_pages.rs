@@ -75,6 +75,11 @@ async fn child() {
             json!({"id": "c", "kind": "movie", "title": "Loud Harbour", "contentRating": "R"}),
             json!({"id": "d", "kind": "person", "title": "Mira Vale"}),
             json!({"id": 5, "title": ["not a title"]}),
+            // Lists that lead to a title of the library's, or say what they are rated.
+            json!({"id": "e", "kind": "collection", "title": "Storm Nights", "route": "/item/7"}),
+            json!({"id": "f", "kind": "view", "title": "Fog Nights", "playId": "7"}),
+            json!({"id": "g", "kind": "collection", "title": "Hard Nights", "contentRating": "R"}),
+            json!({"id": "h", "kind": "status", "title": "Calm Nights", "images": {"poster": "/api/v2/pictures/7-poster"}}),
         ];
         let items = items.iter().map(|i| i.as_object().unwrap().clone().into_iter().collect()).collect();
         Ok(SourceAnswer { items, total: Some(5), ..Default::default() })
@@ -453,7 +458,8 @@ async fn a_profiles_limits_hold_for_what_a_module_shows() {
     let (status, page) = sam.page("echo-mixed").await;
     let text = page.to_string();
     assert_eq!(status, 200, "{text}");
-    for title in ["Marble Run", "Quiet Harbour", "Loud Harbour", "Mira Vale"] {
+    let lists = ["Storm Nights", "Fog Nights", "Hard Nights"];
+    for title in ["Marble Run", "Quiet Harbour", "Loud Harbour", "Mira Vale", "Calm Nights"].iter().chain(&lists) {
         assert!(text.contains(title), "{title}: {text}");
     }
     assert!(text.contains(r#""state":"error""#) && !text.contains("line 7"), "{text}");
@@ -472,6 +478,9 @@ async fn a_profiles_limits_hold_for_what_a_module_shows() {
     let text = page.to_string();
     assert!(text.contains("Quiet Harbour") && text.contains("Mira Vale"), "{text}");
     assert!(!text.contains("Marble Run") && !text.contains("Loud Harbour"), "{text}");
+    // Nor do lists tell of what is kept from them, by a name or by a picture.
+    assert!(!lists.iter().any(|t| text.contains(t)), "{text}");
+    assert!(text.contains("Calm Nights") && !text.contains("7-poster"), "{text}");
 
     // The page its entry keeps for people who may play games isn't in the menu, and its address says why.
     let (_, menu) = sam.ask("/api/v2/menu", WEB).await;

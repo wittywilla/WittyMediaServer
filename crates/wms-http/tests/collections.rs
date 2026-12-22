@@ -187,6 +187,17 @@ async fn collections_manual_smart_shared_and_owned() {
     assert_eq!(seen.collection.count, 2);
     assert!(!seen.collection.mine);
     assert_eq!(code(owner.add_to_collection(&smart.id, &titles(&two)).await), "invalid");
+    // One with nothing in it for them isn't there at all: what it is called may tell what is kept from them.
+    let secret = owner.create_collection(&CollectionInput { shared: Some(true), ..manual("Secrets") }).await.unwrap();
+    let grown = opened.items[0].id.parse::<i64>().unwrap();
+    owner.add_to_collection(&secret.id, &titles(&ids(&[grown]))).await.unwrap();
+    let told = async |who: &Client| {
+        let all = who.list_collections().await.unwrap().collections;
+        all.into_iter().any(|c| c.name == "Secrets")
+    };
+    assert!(told(&adult).await && !told(&kid).await);
+    assert_eq!(code(kid.get_collection(&secret.id, &open()).await), "not_found");
+    owner.delete_collection(&secret.id).await.unwrap();
     // The rule can be tried before it is saved.
     let preview = owner.preview_collection_rule(&CollectionPreviewInput { rule: rule.clone() }).await.unwrap();
     assert_eq!((preview.count, preview.items.len()), (3, 3));

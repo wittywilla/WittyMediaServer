@@ -26,7 +26,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
 pub use network::Network;
-pub use serve::{MAX_CONNECTIONS, bind, serve};
+pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]

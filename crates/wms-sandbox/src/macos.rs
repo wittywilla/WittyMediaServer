@@ -14,6 +14,15 @@ use std::{
 #[cfg(target_os = "macos")]
 pub(crate) const SANDBOX: &str = "/usr/bin/sandbox-exec";
 
+/// How the check's own program says that it was kept from a socket, and that it wasn't.
+#[cfg(target_os = "macos")]
+pub(crate) const REFUSED: i32 = 0;
+#[cfg(target_os = "macos")]
+pub(crate) const REACHED: i32 = 3;
+
+/// Who answers for names. Without it, a program that may reach any address could find none by its name.
+const NAMES: &str = "/private/var/run/mDNSResponder";
+
 /// Where people's files are. The rest of the system is the same on every Mac, and programs need it to run.
 const PRIVATE: [&str; 5] = ["/Users", "/Volumes", "/private/tmp", "/private/var/folders", "/private/var/root"];
 
@@ -82,22 +91,41 @@ pub(crate) fn profile(policy: &Policy, program: &Path, real: impl Fn(&Path) -> P
     // `(target others)` reads as the same, and let a program signal any of the same account.
     rule(format_args!("(deny signal)(allow signal (target same-sandbox))"));
 
-    if !matches!(policy.network, Network::Open { .. }) {
-        rule(format_args!("(deny network*)"));
-        for p in &policy.write {
-            let p = path(p);
-            rule(format_args!("(allow network-bind network-inbound (local unix-socket (subpath {p})))"));
-            rule(format_args!("(allow network-outbound (remote unix-socket (subpath {p})))"));
-        }
-        for p in &policy.sockets {
-            rule(format_args!("(allow network-outbound (remote unix-socket (literal {})))", path(p)));
-        }
+    // Sockets of other programs are closed whatever network it has.
+    match &policy.network {
+        Network::Open { .. } => rule(format_args!(
+            "(deny network* (remote unix-socket))(deny network-bind network-inbound (local unix-socket))\
+             (allow network-outbound (remote unix-socket (literal {})))",
+            text(NAMES)
+        )),
+        _ => rule(format_args!("(deny network*)")),
     }
+    for p in &policy.write {
+        let p = path(p);
+        rule(format_args!("(allow network-bind network-inbound (local unix-socket (subpath {p})))"));
+        rule(format_args!("(allow network-outbound (remote unix-socket (subpath {p})))"));
+    }
+    for p in &policy.sockets {
+        rule(format_args!("(allow network-outbound (remote unix-socket (literal {})))", path(p)));
+    }
+    let mut out = |port: u16| rule(format_args!("(allow network-outbound (remote tcp \"localhost:{port}\"))"));
     match &policy.network {
         Network::None => {}
-        Network::Proxy(port) => rule(format_args!("(allow network-outbound (remote tcp \"localhost:{port}\"))")),
+        Network::Proxy(port) => out(*port),
+        Network::Listen { proxy, tcp, udp } => {
+            proxy.iter().for_each(|port| out(*port));
+            // Profiles have no ranges. A manifest may list at most 1024 ports.
+            for (kind, ranges) in [("tcp", tcp), ("udp", udp)] {
+                for port in ranges.iter().flat_map(|(a, b)| *a..=*b) {
+                    rule(format_args!("(allow network-bind network-inbound (local {kind} \"*:{port}\"))"));
+                }
+            }
+            if !udp.is_empty() {
+                rule(format_args!("(allow network-outbound (remote udp \"*:*\"))"));
+            }
+        }
         Network::Open { tcp, .. } => {
-            // Profiles have no ranges. Taking calls from others is off unless it was asked for.
+            // Taking calls from others is off unless it was asked for.
             if tcp.is_empty() {
                 rule(format_args!("(deny network-inbound (local tcp \"*:*\"))"));
             }
@@ -106,13 +134,32 @@ pub(crate) fn profile(policy: &Policy, program: &Path, real: impl Fn(&Path) -> P
     b
 }
 
-/// Whether the sandbox still takes a profile like ours, which nothing else would say.
+/// Whether the sandbox still takes profiles like ours, which nothing else would say, and keeps from the sockets of other
+/// programs with every kind of network. This server's own program tries it in each.
 #[cfg(target_os = "macos")]
 pub(crate) fn layers() -> crate::Layers {
-    let program = Path::new("/usr/bin/true");
-    let profile = profile(&Policy { network: Network::Proxy(9), ..Policy::default() }, program, real);
-    let tried = std::process::Command::new(SANDBOX).arg("-p").arg(profile).arg(program).status();
-    if tried.is_ok_and(|s| s.success()) { crate::Layers::ALL } else { crate::Layers::default() }
+    let (Ok(program), Ok(other)) = (std::env::current_exe(), crate::Other::new()) else {
+        return crate::Layers::default();
+    };
+    let ports = vec![(9, 9)];
+    let networks = [
+        Network::None,
+        Network::Proxy(9),
+        Network::Listen { proxy: Some(9), tcp: ports.clone(), udp: ports.clone() },
+        Network::Open { tcp: ports.clone(), udp: ports },
+    ];
+    let mut kept = true;
+    for network in networks {
+        let profile = profile(&Policy { network, ..Policy::default() }, &program, real);
+        let mut tried = std::process::Command::new(SANDBOX);
+        tried.arg("-p").arg(profile).arg(&program).arg(crate::REACH).arg(&other.at);
+        match tried.status().ok().and_then(|s| s.code()) {
+            Some(REFUSED) => {}
+            Some(REACHED) => kept = false,
+            _ => return crate::Layers::default(),
+        }
+    }
+    crate::Layers { sockets: kept, ..crate::Layers::ALL }
 }
 
 #[cfg(test)]
@@ -139,6 +186,22 @@ mod tests {
         let open =
             made(&Policy { network: Network::Open { tcp: vec![], udp: vec![] }, tools: true, ..Policy::default() });
         assert!(!open.contains("(deny network*)") && open.contains("(deny network-inbound"));
+        assert!(open.contains("(deny network* (remote unix-socket))"), "other programs' sockets stay closed: {open}");
         assert!(!open.contains("(deny process-fork)") && open.contains(r#"(subpath "/usr/bin")"#));
+    }
+
+    #[test]
+    fn listening_at_home_opens_the_ports_listed_and_packets_only() {
+        let network = Network::Listen { proxy: Some(4123), tcp: vec![(8009, 8009)], udp: vec![(5000, 5001)] };
+        let p = made(&Policy { network, ..Policy::default() });
+        assert!(p.contains("(deny network*)") && p.contains(r#"(remote udp "*:*")"#), "{p}");
+        assert_eq!(p.matches("(remote tcp ").count(), 1, "TCP goes to the way out and nowhere else: {p}");
+        assert!(p.contains(r#"(remote tcp "localhost:4123")"#));
+        for port in [r#"(local tcp "*:8009")"#, r#"(local udp "*:5000")"#, r#"(local udp "*:5001")"#] {
+            assert!(p.contains(port), "{port}: {p}");
+        }
+        let network = Network::Listen { proxy: None, tcp: vec![(8009, 8009)], udp: vec![] };
+        let p = made(&Policy { network, ..Policy::default() });
+        assert!(!p.contains("(remote tcp ") && !p.contains(" udp "), "{p}");
     }
 }

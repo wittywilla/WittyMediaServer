@@ -52,7 +52,7 @@ async fn updated(ids: &[&str]) -> (TempDir, Modules, AfterUpdate) {
     let before = Modules::open(db.clone(), dir.path(), "0.10.4").await.unwrap();
     before.set_store(wms_modules::OFFICIAL, false, Actor::default()).await.unwrap();
     for id in ids {
-        before.install(&pack(dir.path(), &key, id), &Actor::default()).await.unwrap();
+        before.install_trusted(&pack(dir.path(), &key, id), &Actor::default()).await.unwrap();
         before.set(id, true, Vec::new(), &Actor::default()).await.unwrap();
     }
     assert!(!AfterUpdate::look(before.clone()).await.unwrap().waits().await, "a new server waits for nobody");

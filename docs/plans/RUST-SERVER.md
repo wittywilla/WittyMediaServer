@@ -326,15 +326,17 @@ What a program may do:
 
 - **Read** its package, its data and the system's own files, not people's. **Write** its data folder, its folder for temporary files and the folder of its socket. Nothing it can write can be run.
 - **Use** the folders an administrator picked in its settings, with `files.read` or `files.write`, and no others. It can't pick them itself, and its programs start again when they change.
-- **Start** only the programs it listed, and native files the server checked for it (`native.run`). `tool:` ones let it start what is installed on the system.
-- **Reach** nothing without `network`. With hosts listed, only its way out, which refuses other hosts. With `any`, or `network.listen.lan`, any address, taking calls only on the ports it listed. A module that lists no UDP ports can use any, since receiving a broadcast takes the sender's port.
+- **Start** only the programs it listed, and native files the server checked for it (`native.run`). `tool:` ones let it start the installed programs they name, and no others.
+- **Reach** nothing without `network`. With hosts listed, only its way out, which refuses other hosts. With `any`, any address. `network.listen.lan` takes calls on the ports it listed; its own TCP connections still go only by the way out, and UDP goes to any address.
 - **Talk** to the server's socket, and no other program's.
 - `chmod` by path is refused on Linux, as Landlock can't say whose files it reaches. A module sets the mode as it makes a file.
 
 Limits worth knowing:
 
 - Landlock names a port and not an address, so a module allowed its way out's port could reach that port on another computer. Only macOS can allow it on this computer alone.
-- An older kernel lacks parts: ports before 6.7, signals before 6.12, other programs' sockets before ABI 9. `Launcher::check` tries the box out, the server logs what is missing, and `GET /modules` says it (`unprotected`).
+- An older kernel lacks parts: ports before 6.7, signals before 6.12, other programs' sockets before ABI 9. `Launcher::check` tries the box out before the first module starts. While a part is missing, no module with programs starts, unless an administrator let modules run without that part by its name (`PUT /store/box`, which takes the password and is audited). The health page and `GET /modules` say what is missing and what was let go for as long as it is.
+- Where there is no box at all (Windows and FreeBSD today), only this project's own modules run, and only with every part let go.
+- Before each start the launcher compares the files of the package, and native files, to the digests its publisher signed. A module whose files differ is marked as damaged and stays stopped until it is installed again.
 - macOS can't start one sandbox inside another, so a module there can't box in what it starts itself.
 - **Windows has Unix sockets, but Tokio doesn't support them there,** so the module contract's transport is a named pipe on Windows.
 

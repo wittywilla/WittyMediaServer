@@ -100,23 +100,23 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1324 .go files left** in 95 folders, and go.mod and go.sum.
+**1323 .go files left** in 94 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 72 | 0 | 44 | 262 |
-| library | 291 | 3 | 6 | 5 | 0 | 277 |
+| library | 291 | 3 | 7 | 5 | 0 | 276 |
 | system | 530 | 137 | 211 | 0 | 17 | 165 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **348** | **289** | **5** | **96** | **761** |
+| **All** | **1499** | **348** | **290** | **5** | **96** | **760** |
 
-By kind: route 449 unmatched of 749, setting 154 unmatched of 245, flag 66 unmatched of 233, env 41 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 449 unmatched of 749, setting 153 unmatched of 245, flag 66 unmatched of 233, env 41 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -125,7 +125,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 164 | core | 449 | 104 | 88 | 0 | 177 |  |
-| `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 13 |  |
+| `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 12 |  |
 | `internal/modules` | 85 | core | 44 | 4 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 213 | 21 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 50 | 26 | 103 | 0 | 64 |  |
@@ -218,7 +218,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/trayicon` | 1 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `scripts/corebuilds` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/i18n-server` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/p2p-netsim` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/pack` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/settingsini` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |

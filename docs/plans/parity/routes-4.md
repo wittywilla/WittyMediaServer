@@ -199,7 +199,7 @@ Covers the 183 route lines in routes-part-03 (method, path, file:line) in server
 | RT4-189 | Settings key `menuLanguage`: language of the menus | Free text code; no check and no default | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-190 | Settings key `audioLanguage`: preferred audio language | Free text code; no check and no default | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-191 | Settings key `subtitleLanguage`: preferred subtitle language | Free text code; no check and no default | internal/server/api_admin.go:35 | none | server | todo |  |
-| RT4-192 | Settings key `uiLanguage`: language of the app's own pages | Two-letter code, with a region where the app has one (en, de, pt-PT, pt-BR); empty = each browser's own (the default) | internal/server/api_admin.go:35 | none | server | todo |  |
+| RT4-192 | Settings key `uiLanguage`: language of the app's own pages | Two-letter code, with a region where the app has one (en, de, pt-PT, pt-BR); empty = each browser's own (the default) | internal/server/api_admin.go:35 | none | server | done | crates/wms-http/tests/words.rs: the_language_the_server_is_set_to_wins; only_a_language_there_is_can_be_chosen |
 | RT4-193 | Settings key `serverName`: the name of this server | Up to 80 characters | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-194 | Settings key `audioCodec`: the audio codec when converting | aac or mp3; empty = the default of the encoder | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-195 | Settings key `lowPower`: low-power mode for weak computers | Flag; no check and no default in the settings code (read by the performance code) | internal/server/api_admin.go:35 | none | server | todo |  |

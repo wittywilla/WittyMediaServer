@@ -10,9 +10,7 @@
 //	writeErr(w, 400, i18n.T("That invite has expired."))
 //	s.Home = i18n.F("Devices at home: {where}", "where", where)
 //
-// scripts/i18n-server lists every key (into web/src/i18n/server-keys.json) and fails CI when a sentence a person may
-// read isn't marked, or written where the scanner knows it reaches people (writeErr, Label and Desc fields and the
-// like). Text no person reads (logs, file formats) needs nothing.
+// The list of the keys the web app matches (web/src/i18n/server-keys.json) comes from the Rust server's sources.
 package i18n
 
 import (

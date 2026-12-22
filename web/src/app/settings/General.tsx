@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../../i18n'
+import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
@@ -16,8 +17,11 @@ import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'uiLanguage'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
+
+// Each language as its own speakers write it, so that anyone finds theirs whatever language the page is in.
+const ownName = (code: string) => new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
 // app does for settings that several fields make up.
@@ -51,6 +55,7 @@ export function General() {
     if (draft.adultsManageKids !== saved.adultsManageKids) change.adultsManageKids = draft.adultsManageKids
     if (draft.signInScreen !== saved.signInScreen) change.signInScreen = draft.signInScreen
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
+    if (draft.uiLanguage !== saved.uiLanguage) change.uiLanguage = draft.uiLanguage
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -76,6 +81,10 @@ export function General() {
             <span className="app-name-shown"><BrandMark server={server} /><Brand server={server} /></span>
             <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
             {naming && <NameDialog saved={saved} close={() => setNaming(false)} />}
+          </Row>
+          <Row label={t('Language')} desc={t('For everyone, on every device, and the sign-in page. Titles stay as your files and sources give them.')}>
+            <Select aria-label={t('Language')} value={draft.uiLanguage} onChange={(e) => setDraft({ ...draft, uiLanguage: e.target.value })}
+              options={[{ value: '', label: t('Each device’s own') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: ownName(code) }))]} />
           </Row>
           <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />

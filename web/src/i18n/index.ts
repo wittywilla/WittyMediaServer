@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { UI_LANGUAGES, uiLanguageFor } from '../languages'
 import { fill, formatNumber, isolate, isRtl, lookup, pickForm, templateMatcher, type Catalogue, type Message, type Vars } from './core'
-// The server's counted words (i18n.N in Go): its English for one, to the catalogue key, its English for more.
+// The server's counted words: its English for one, to the catalogue key, its English for more.
 import plurals from './server-plurals.json'
 
 // The app's words in the language the server is set to (the uiLanguage setting, chosen on setup's first screen).
@@ -85,6 +85,16 @@ export function tx(text: string | undefined | null): string {
   if (exact !== text) return exact
   return fromServer(text)
 }
+
+let spoken = false
+/** Says that the server this app is of sends its pages in the app's language already: see said(). */
+export const serverSpeaks = () => { spoken = true }
+
+/**
+ * A text of a page the server made. A server that speaks the app's language has said it already, and only it knows which
+ * of the words are a name ("Music", a library someone called that), so nothing is looked up again.
+ */
+export const said = (text: string | undefined | null): string => (spoken ? text || '' : tx(text))
 
 // Text the server filled in before sending ("Welcome, Ana"): matched against the server catalogue's keys that still
 // have their {names}. Remembered, as the same labels are drawn again and again.

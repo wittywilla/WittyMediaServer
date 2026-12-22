@@ -39,11 +39,11 @@ import { pointerChooser } from '../../ui/pointerChoose'
 import { CardRouteContext } from './cardRoute'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
-import { t, tn, tx, bidi } from '../../i18n'
+import { t, tn, said, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
-setWords(t, tn, tx, bidi)
+setWords(t, tn, tx, bidi, said)
 
 // A card's place in its list, counting the cards not loaded yet, so a reader says "2 of 120" and not "2 of 20".
 // With every card drawn the browser counts them itself.
@@ -134,7 +134,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const { style = '', shape = 'poster' } = p
   const shows = view.shows || []
   const { text, lines } = view
-  const badges = shows.includes('badges') ? (p.badges || []).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{tx(b)}</span>) : []
+  const badges = shows.includes('badges') ? (p.badges || []).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{said(b)}</span>) : []
   // A game's name as the profile prefers it (/me/ui gameTitles), when the card carries the game's other names.
   const [titlePref] = useGameTitlePref()
   const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
@@ -250,13 +250,13 @@ function StateLine({ view }: { view: View }) {
   if (view.state === 'empty') {
     // What the server says: the message, a line of advice, and one button that runs an ordinary action.
     const { emptyHint, emptyAction: go } = (view.node.props || {}) as Titled
-    const hint = tx(emptyHint)
+    const hint = said(emptyHint)
     return (
       <div className="sdui-empty sdui-empty-state">
         {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
         {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}
-        {go && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(go.action, view)}>{tx(go.label)}</button>}
+        {go && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(go.action, view)}>{said(go.label)}</button>}
       </div>
     )
   }
@@ -306,7 +306,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   const by = (dir: number) => { const el = row.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: page.reducedMotion ? 'auto' : 'smooth' }) }
   const chips = view.cardStyle === 'chip'
   // See all is in the row's heading, or is its last card, as the page says: the end of the row says there is more.
-  const all = p.seeAll?.route.startsWith('/') ? { route: p.seeAll.route, label: tx(p.seeAll.label) } : undefined
+  const all = p.seeAll?.route.startsWith('/') ? { route: p.seeAll.route, label: said(p.seeAll.label) } : undefined
   const wideCards = p.card?.shape === 'landscape'
   // focusGrow: the focused card is the large one and the rest stay small; detail: its title, line and actions under the row.
   const grow = p.focusGrow === true && !chips
@@ -858,7 +858,7 @@ function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }
               aria-label={t('Find in the cast and crew')} placeholder={t('Find in the cast and crew')} autoComplete="off" spellCheck={false} disabled={page.inert} />
           </div>
         )}
-        {more && !finding && <button type="button" className="btn sm" data-part="more" data-button="" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{tx(p.more?.label) || t('Show all')}</button>}
+        {more && !finding && <button type="button" className="btn sm" data-part="more" data-button="" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{said(p.more?.label) || t('Show all')}</button>}
       </div>
       {findable && <p className="sdui-credits-found muted" role="status">{finding && !busy ? (found ? t('Matches: {count}', { count: found }) : t('No one in the cast and crew matches “{query}”.', { query: query.trim() })) : ''}</p>}
       {failed ? <StateLine view={view} /> : (
@@ -916,7 +916,7 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
           {seasons.length === 1 && (
-            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{tx(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
+            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{said(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
           )}
           {seasons.length > 1 && (
             <div className="sdui-season-tabs" role="group" aria-label={t('Seasons')}>
@@ -924,9 +924,9 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
                 const on = s.selected === true
                 const count = seasonCount(s)
                 return (
-                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), count, on)}
+                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(said(s.title), count, on)}
                     onClick={() => { if (!on && s.url) page.more(view.id, s.url, true) }}>
-                    <span className="t" data-button={on ? 'main' : ''}>{tx(s.title)}</span>
+                    <span className="t" data-button={on ? 'main' : ''}>{said(s.title)}</span>
                     {count && <span className="sub" aria-hidden="true">{count}</span>}
                   </button>
                 )
@@ -1035,7 +1035,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
           aria-checked={ticked > 0 && ticked < ticks.length ? 'mixed' : ticked === ticks.length} disabled={page.inert} onChange={() => tick(tickAll)} />
-        <span>{tx(view.node.props?.tickAllLabel) || t('Select every track')}</span>
+        <span>{said(view.node.props?.tickAllLabel) || t('Select every track')}</span>
       </label>}
       <ol className="track-list" aria-label={view.label} data-nav-group>
         {waiting ? Array.from({ length: 6 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : songs.map((t, i) => {
@@ -1046,14 +1046,14 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
           return (
             <li key={t.id} className={(on || p.playing ? 'on' : '') + (newDisc ? ' new-disc' : '') + (typeof p.checked === 'boolean' ? ' ticks' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
               {typeof p.checked === 'boolean' && <input type="checkbox" className="sdui-tick tl-tick" checked={p.checked} disabled={page.inert} onChange={() => tick(p.toggle, t)}
-                aria-label={tx(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
+                aria-label={said(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
               <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on || p.playing ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}
                 onKeyDown={p.rename ? (e) => { if (e.key === 'F2') { e.preventDefault(); tick(p.rename, t) } } : undefined}>
                 <span className="tl-n">{(on && playing) || p.playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && p.number ? p.number : ''}</span>
                 <span className="tl-t"><b className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</b>{t.text.subtitle && <span className="muted" data-part="subtitle">{t.text.subtitle}</span>}
                   {t.progress !== undefined && <span className="tl-prog" data-part="progress"><i style={{ width: Math.min(100, t.progress) + '%' }} /></span>}</span>
                 {t.text.duration && <span className="tl-d muted" data-part="duration">{t.text.duration}</span>}
-                {p.note && <span className="tl-note muted" data-part="note">{tx(p.note)}</span>}
+                {p.note && <span className="tl-note muted" data-part="note">{said(p.note)}</span>}
               </button>
             </li>
           )
@@ -1118,20 +1118,20 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
 function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
   const page = usePage()
   const { sort, fields = [] } = view.node.props || {}
-  const said = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: tx(x.label) }))
+  const choices = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: said(x.label) }))
   const first = sort?.options[0]?.value || ''
   return (
     <div className="sdui-filters toolbar" {...drawn(view)} {...stop(view)} role="toolbar" aria-label={view.label} data-nav-group>
       {!!sort?.options.length && (
         <label className="sdui-filter"><span>{t('Sort')}</span>
           <Select inputSize="sm" data-button="" aria-label={t('Sort: {choice}', { choice: choiceOf(sort) })} value={sort.value} disabled={page.inert}
-            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value })} options={said(sort.options)} />
+            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value })} options={choices(sort.options)} />
         </label>
       )}
       {fields.map((f) => (
-        <label className="sdui-filter" key={f.id}><span>{tx(f.label)}</span>
-          <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: tx(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
-            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...said(f.options)]} />
+        <label className="sdui-filter" key={f.id}><span>{said(f.label)}</span>
+          <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: said(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
+            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...choices(f.options)]} />
         </label>
       ))}
       {fields.some((f) => f.value) && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
@@ -1285,7 +1285,7 @@ function NoticeView({ view }: { view: ViewOf<'Notice'> }) {
           {main}
           {/* Dismiss: a second, quieter button after the main one (below it on a phone). It runs its command, and the
               page is asked for again. */}
-          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{tx(dismiss?.label) || t('Dismiss')}</button>}
+          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{said(dismiss?.label) || t('Dismiss')}</button>}
         </div>
       )}
     </div>
@@ -1371,7 +1371,7 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
         </span>
       ) : p.icon ? <span className="sdui-row-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
       {words}
-      {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{tx(b)}</span>)}</span>}
+      {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{said(b)}</span>)}</span>}
       {text.trailing && <span className="muted sdui-row-end" data-part="trailing">{text.trailing}</span>}
       {view.node.action && <span className="sdui-row-go" aria-hidden="true"><IconRight /></span>}
     </Pressable>

@@ -181,11 +181,6 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
-      # Every sentence the server sends people is marked for translation (internal/i18n), and the list of them the web
-      # app's catalogues are checked against is up to date. Untranslated ones are listed; the release's translation pass
-      # runs it with -strict.
-      - name: The server's words go through translation
-        run: go run ./scripts/i18n-server
       # The race detector runs in the race job, in shares on machines of their own. This
       # checks that the shares hold every package and test exactly once.
       - name: Race shares hold every test

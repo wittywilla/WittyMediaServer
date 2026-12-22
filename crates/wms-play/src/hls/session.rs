@@ -985,7 +985,10 @@ impl Session {
         let cmdline = redact_args(&cmd.args);
         tracing::debug!(target: "transcode", session = %id, args = %cmdline, "ffmpeg command");
         let job = Job::new(from, hw, cmd.encoder.clone());
-        let child = Child::spawn(&mgr.cfg.ffmpeg, &cmd.args, true, Stdio::null(), Stdio::piped()).map_err(|e| {
+        // In the stream's folder: FFmpeg puts the init segment beside the playlist only when the playlist's path has a
+        // forward slash in it, which a Windows path needn't, and otherwise wherever it was started.
+        let started = Child::spawn_in(&mgr.cfg.ffmpeg, &cmd.args, &self.dir, true, Stdio::null(), Stdio::piped());
+        let child = started.map_err(|e| {
             tracing::error!(target: "transcode", session = %id, err = %e, args = %cmdline, "ffmpeg could not start");
             HlsError::Spawn(e.to_string())
         })?;

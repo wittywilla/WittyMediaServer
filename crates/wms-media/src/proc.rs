@@ -140,8 +140,34 @@ impl Child {
     /// Starts a program with no window of its own, at low priority when `low` is set. The caller pipes what it wants
     /// through [`Child::inner_mut`]; the program is killed when this is dropped.
     pub fn spawn(program: &Path, args: &[OsString], low: bool, stdout: Stdio, stderr: Stdio) -> Result<Child> {
+        Child::start(program, args, None, low, stdout, stderr)
+    }
+
+    /// The same, started in `folder`: what the program writes without a folder of its own lands there.
+    pub fn spawn_in(
+        program: &Path,
+        args: &[OsString],
+        folder: &Path,
+        low: bool,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Child> {
+        Child::start(program, args, Some(folder), low, stdout, stderr)
+    }
+
+    fn start(
+        program: &Path,
+        args: &[OsString],
+        folder: Option<&Path>,
+        low: bool,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Child> {
         let mut cmd = command(program, args, low);
         cmd.stdout(stdout).stderr(stderr);
+        if let Some(folder) = folder {
+            cmd.current_dir(folder);
+        }
         let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
         if low {
             lower_priority(inner.id());

@@ -319,13 +319,15 @@ impl Call {
 }
 
 /// The most of a refused request's body that is read and dropped before the answer, and the longest that takes.
-const DRAIN_BYTES: usize = 1 << 20;
-const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
+/// Enough for an upload that is a little over its limit to be read to its end, which a sender on the same network
+/// does in well under the time; reading costs no memory, as each piece is dropped.
+const DRAIN_BYTES: usize = 64 << 20;
+const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// An answer to a request whose body wasn't wanted. It is answered while the sender may still be sending, and a
 /// connection that ends with unread data in it is reset by some systems (Windows), which throws the answer away
-/// before the sender has read it. So a little of the body is read first; if more is left than that, the answer says
-/// the connection ends with it, so the sender isn't left mid-send.
+/// before the sender has read it. So the body is read first, as far as the limits above; if more is left than that,
+/// the answer says the connection ends with it, so the sender isn't left mid-send.
 async fn refused(problem: Problem, body: &mut Body) -> Problem {
     let mut left = DRAIN_BYTES;
     let finished = tokio::time::timeout(DRAIN_TIME, async {

@@ -12,8 +12,13 @@ use wms_core as core;
 pub(crate) use metafolder::Meta;
 
 mod accounts;
+mod activity;
 pub(crate) mod backup;
+mod canvas;
+mod collections;
+mod comments;
 mod convert;
+mod creators;
 mod diag;
 pub(crate) use convert::Converts;
 mod fs;
@@ -27,10 +32,15 @@ mod music;
 mod name;
 mod offline;
 mod playback;
+mod queue;
+pub use playback::StartedDisc;
+pub(crate) use playback::{address, protected};
+mod ranged;
 mod scan;
 mod screens;
 mod server;
 mod settings;
+mod stream;
 mod tasks;
 mod update;
 mod wittyinfo;
@@ -89,6 +99,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
 pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     match error {
         wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Stale(current) => Problem::stale_queue(queue::queue(*current)),
+        wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
+            .detail("A queue holds up to 1000 entries."),
         wms_library::Error::Conflict(words) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }
@@ -115,6 +128,14 @@ pub(crate) fn unavailable(what: &str) -> Problem {
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.
 fn number(id: &str) -> Result<i64, Problem> {
     id.parse().map_err(|_| Problem::not_found())
+}
+
+/// Guests look and don't keep anything: lists, likes and follows are for the other profiles.
+fn not_guest(viewer: &wms_core::Viewer) -> Result<(), Problem> {
+    if viewer.account.role == core::Role::Guest {
+        return Err(problem(core::Error::NotAllowed("A guest can't keep lists, likes or follows.")));
+    }
+    Ok(())
 }
 
 fn when(seconds: i64) -> String {

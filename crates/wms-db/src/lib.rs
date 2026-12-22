@@ -8,7 +8,10 @@
 //! this crate has to know about locks.
 
 mod areas;
+mod logged;
 mod migrate;
+
+pub use logged::{failure_level, report};
 
 use std::{
     path::{Path, PathBuf},
@@ -35,7 +38,7 @@ const READERS: usize = 4;
 pub enum Error {
     /// SQLite refused something.
     #[error("the database: {0}")]
-    Sqlite(#[from] rusqlite::Error),
+    Sqlite(rusqlite::Error),
     /// A file or folder couldn't be used.
     #[error("{path}: {source}")]
     Io {
@@ -230,6 +233,13 @@ impl Db {
             Ok(value)
         })
         .await
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(error: rusqlite::Error) -> Self {
+        logged::report(&error);
+        Error::Sqlite(error)
     }
 }
 

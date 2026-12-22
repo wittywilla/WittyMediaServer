@@ -11,6 +11,9 @@ use crate::{Error, Library, items};
 /// Past this share of a title, it counts as watched (0.9's rule).
 pub const WATCHED_SHARE: f64 = 0.92;
 
+/// The most that playing on between two saves counts as time watched: devices save every 10 seconds.
+const MAX_TICK_MS: i64 = 120_000;
+
 /// A start less than this far in begins from the start instead (LIB2-017).
 pub const RESUME_FLOOR_MS: i64 = 60_000;
 
@@ -87,6 +90,13 @@ fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, n
     let watched = input.watched.unwrap_or_else(|| counts_as_watched(position, item.runtime_ms));
     let was_watched = before.is_some_and(|b| b.watched);
     let play_count = before.map_or(0, |b| b.play_count) + i64::from(watched && !was_watched);
+    // Playing on from the last place counts as time watched. A jump (a seek, or a device that was away) doesn't.
+    if let (None, Some(b)) = (input.watched, before.filter(|b| !b.watched)) {
+        let moved = position - b.position_ms;
+        if moved > 0 && moved <= MAX_TICK_MS {
+            crate::activity::log_play(tx, viewer.account.id, item.id, moved as f64 / 1000.0)?;
+        }
+    }
     // Watched titles keep no place: the next play starts at the beginning.
     let position = if watched { 0 } else { position };
     tx.execute(

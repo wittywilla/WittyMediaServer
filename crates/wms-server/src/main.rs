@@ -274,6 +274,24 @@ async fn start(
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
+    // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
+    // it is found, and without it, what a device can play as it is still plays; nothing is converted.
+    let mut find = wms_media::Locate::from_env();
+    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let converting = tokio::spawn({
+        let app = app.clone();
+        let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
+        async move {
+            match wms_media::Tools::locate(find).await {
+                Ok(tools) => app.enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes)),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
+                ),
+            }
+        }
+    });
     if let Some(updater) = updater {
         app = app.updater(updater);
     }
@@ -289,6 +307,7 @@ async fn start(
     };
     wms_http::serve(listener, app.router(), stop).await;
     scanning.abort();
+    converting.abort();
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;

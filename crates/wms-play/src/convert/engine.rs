@@ -1133,6 +1133,11 @@ mod tests {
 
     /// A 3 second muted clip: MPEG-4 video in an AVI, so any recipe has something to do.
     async fn clip(dir: &Path, name: &str) -> Option<(Tools, PathBuf)> {
+        clip_of(dir, name, 3).await
+    }
+
+    /// The same, `seconds` long.
+    async fn clip_of(dir: &Path, name: &str, seconds: u32) -> Option<(Tools, PathBuf)> {
         let tools = test_tools().await?;
         let path = dir.join(name);
         let args = proc::args([
@@ -1143,13 +1148,13 @@ mod tests {
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=320x240:rate=25:duration=3",
+            &format!("testsrc2=size=640x360:rate=25:duration={seconds}"),
             "-f",
             "lavfi",
             "-i",
             "anullsrc=r=44100:cl=stereo",
             "-t",
-            "3",
+            &seconds.to_string(),
             "-c:v",
             "mpeg4",
             "-q:v",
@@ -1169,6 +1174,32 @@ mod tests {
         .await
         .ok()?;
         o.success().then_some((tools, path))
+    }
+
+    /// The drive fills up while a conversion runs: it stops, says there is no room, and leaves the file alone
+    /// (LIB2-115).
+    #[tokio::test]
+    async fn a_drive_that_fills_up_stops_a_running_conversion() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some((tools, path)) = clip_of(dir.path(), "The Paper Lantern (2011).avi", 60).await else { return };
+        let w = world();
+        let eng = Arc::new(Engine::with_timing(tools, None, w.clone(), settings(), quick()));
+        // Plenty of room to begin with, so the check before the start passes; the room goes while it runs.
+        let filler = {
+            let w = w.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                w.free.store(1 << 20, Ordering::SeqCst);
+            })
+        };
+        let began = Instant::now();
+        let r = eng.run(request(&path, Output::Keep), RunControl::new()).await;
+        filler.await.unwrap();
+        let f = &r.files[0];
+        assert!(f.state == FileState::Failed && f.no_room, "{:?} {}", f.state, f.message);
+        // It was stopped part-way, not allowed to finish a minute of film.
+        assert!(began.elapsed() < Duration::from_secs(50));
+        assert!(path.exists() && !swap::work_dir(&path).exists());
     }
 
     fn request(path: &Path, output: Output) -> RunRequest {

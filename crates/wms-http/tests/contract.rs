@@ -66,7 +66,10 @@ fn fits(contract: &Value, operation: &Operation, status: u16, kind: &str, text: 
                 // A stream says only what kind it is here.
                 let told = answer["content"].as_object().is_none_or(|kinds| kinds.contains_key(kind));
                 assert!(told, "{id} answered with {kind:?}, which isn't in the contract");
-                assert_eq!(text, "", "{id} answers with nothing");
+                // Bytes that are the point of the answer (the speed test's zeros) are checked by their own tests.
+                if kind != "application/octet-stream" {
+                    assert_eq!(text, "", "{id} answers with nothing");
+                }
                 return;
             }
         },

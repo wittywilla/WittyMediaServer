@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /collections:
+    get:
+      operationId: listCollections
+      tags: [collections]
+      summary: The collections this account can see, its own and the shared ones, Watch later first.
+      description: How many titles each holds is counted for this account, so a child sees only what its limits allow.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The collections.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createCollection
+      tags: [collections]
+      summary: Make a collection, or a smart playlist that fills itself from a rule.
+      description: An account may have 200. Over that it's a conflict.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/holding:
+    get:
+      operationId: listCollectionsHolding
+      tags: [collections]
+      summary: Which of this account's own collections already hold a title.
+      description: Say item, show or both (a show is a title too); a collection that holds either is named.
+      x-witty-auth: user
+      parameters:
+        - { name: item, in: query, schema: { type: string } }
+        - { name: show, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The collections' ids.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionIds' }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/preview:
+    post:
+      operationId: previewCollectionRule
+      tags: [collections]
+      summary: What a smart playlist's rule would find, before it is saved.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionPreviewInput' }
+      responses:
+        '200':
+          description: The first titles and how many in all, as this account sees them.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionPreview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/watch-later/items:
+    post:
+      operationId: addToWatchLater
+      tags: [collections]
+      summary: Put titles on this account's Watch later list. Only titles it may see are added. Guests can't.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionTitles' }
+      responses:
+        '200':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionAdded' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeFromWatchLater
+      tags: [collections]
+      summary: Take titles off Watch later. Titles that weren't on it are no error. Guests can't.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionTitles' }
+      responses:
+        '204': { description: Taken off. }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/{collectionId}:
+    get:
+      operationId: getCollection
+      tags: [collections]
+      summary: Open a collection, with a page of its titles. A smart playlist is worked out now.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 100 when left out. }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+      responses:
+        '200':
+          description: The collection and a page of what it holds.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionContents' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateCollection
+      tags: [collections]
+      summary: Change a collection. What is left out stays. Watch later is never shared.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionChange' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteCollection
+      tags: [collections]
+      summary: Delete a collection. What it held stays. Watch later can't be deleted.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/{collectionId}/next:
+    get:
+      operationId: getNextInCollection
+      tags: [collections]
+      summary: The title that follows another when a collection is played through.
+      description: Taken in the collection's own order, as this account sees it. Nothing follows the last one, or a title the collection doesn't hold.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+        - { name: after, in: query, required: true, schema: { type: string }, description: The title that was just played. }
+      responses:
+        '200':
+          description: What plays next.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NextInCollection' }
+        default: { $ref: '#/components/responses/Problem' }
+  /collections/{collectionId}/items:
+    post:
+      operationId: addToCollection
+      tags: [collections]
+      summary: Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionTitles' }
+      responses:
+        '200':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionAdded' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeFromCollection
+      tags: [collections]
+      summary: Take titles out of one of your own collections.
+      x-witty-auth: user
+      parameters:
+        - { name: collectionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionTitles' }
+      responses:
+        '204': { description: Taken out. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    CollectionKind:
+      type: string
+      enum: [manual, smart]
+    CollectionRule:
+      type: object
+      description: What a smart playlist asks for. Everything is optional and all of it must hold.
+      additionalProperties: false
+      properties:
+        libraries: { type: array, maxItems: 100, items: { type: integer, format: int64 }, description: Only these libraries. }
+        libraryTypes: { type: array, maxItems: 30, items: { type: string, maxLength: 40 }, description: 'Only libraries of these kinds, such as movies or music.' }
+        genres: { type: array, maxItems: 50, items: { type: string, maxLength: 100 }, description: Any of these genres. }
+        tags: { type: array, maxItems: 50, items: { type: string, maxLength: 100 }, description: Any of these tags. }
+        search: { type: string, maxLength: 200, description: 'Words in the title, the original title or the overview.' }
+        artist: { type: string, maxLength: 200, description: 'An artist, album artist or studio.' }
+        yearFrom: { type: integer, format: int32, minimum: 0 }
+        yearTo: { type: integer, format: int32, minimum: 0 }
+        ratingMin: { type: number }
+        runtimeMinSec: { type: number }
+        runtimeMaxSec: { type: number }
+        watched: { type: string, maxLength: 20, description: 'yes, no or started: what this account has watched. Left out is either.' }
+        liked: { type: boolean, description: Only what this account liked. }
+        addedWithinDays: { type: integer, format: int32, minimum: 0 }
+        sort: { type: string, maxLength: 20, description: 'added (the default), title, year, rating, runtime, random or played.' }
+        desc: { type: boolean }
+        limit: { type: integer, format: int32, minimum: 0, maximum: 500, description: 'At most this many titles. 500 when left out.' }
+        episodes: { type: boolean, description: Episodes too. }
+    Collection:
+      type: object
+      required: [id, ownerId, owner, name, description, kind, shared, mine, count, updatedAt]
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        owner: { type: string, description: Who made it. }
+        mine: { type: boolean, description: Whether it's this account's own. Only its owner (or an administrator) changes it. }
+        name: { type: string }
+        description: { type: string }
+        kind: { $ref: '#/components/schemas/CollectionKind' }
+        rule: { $ref: '#/components/schemas/CollectionRule' }
+        shared: { type: boolean, description: Whether everyone can see it. }
+        system: { type: string, description: "watchlater for an account's Watch later list; left out for the rest." }
+        count: { type: integer, format: int64, description: How many titles it holds that this account may see. }
+        coverId: { type: string, description: A title to take its picture from. }
+        updatedAt: { type: string, format: date-time }
+    CollectionList:
+      type: object
+      required: [collections]
+      properties:
+        collections: { type: array, items: { $ref: '#/components/schemas/Collection' } }
+    CollectionInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        kind: { $ref: '#/components/schemas/CollectionKind' }
+        shared: { type: boolean }
+        rule: { $ref: '#/components/schemas/CollectionRule' }
+    CollectionChange:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        shared: { type: boolean }
+        rule: { $ref: '#/components/schemas/CollectionRule' }
+    NextInCollection:
+      type: object
+      properties:
+        nextId: { type: string, description: Left out when nothing follows. }
+    CollectionIds:
+      type: object
+      required: [ids]
+      properties:
+        ids: { type: array, items: { type: string } }
+    CollectionPreviewInput:
+      type: object
+      additionalProperties: false
+      required: [rule]
+      properties:
+        rule: { $ref: '#/components/schemas/CollectionRule' }
+    CollectionPreview:
+      type: object
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        count: { type: integer, format: int64 }
+    CollectionTitles:
+      type: object
+      description: 'Titles by id. A show is a title too; "show-5" is accepted for 5. At most 2000 in all, and at least one.'
+      additionalProperties: false
+      properties:
+        items: { type: array, maxItems: 2000, items: { type: string, maxLength: 40 } }
+        shows: { type: array, maxItems: 2000, items: { type: string, maxLength: 40 } }
+    CollectionAdded:
+      type: object
+      required: [added, collectionId]
+      properties:
+        added: { type: integer, format: int64, description: How many were new. }
+        collectionId: { type: string }
+    CollectionContents:
+      type: object
+      required: [collection, items, more]
+      properties:
+        collection: { $ref: '#/components/schemas/Collection' }
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        more: { type: boolean, description: 'True when a full page came back, so there may be more.' }

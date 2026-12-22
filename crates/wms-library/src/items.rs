@@ -204,7 +204,7 @@ pub struct Page {
     pub next_cursor: Option<String>,
 }
 
-const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
+pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id)";
 
@@ -212,7 +212,7 @@ fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
+pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     let kind: String = r.get(3)?;
     let pictures: Option<String> = r.get(17)?;
     Ok(Item {
@@ -254,8 +254,9 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
              (SELECT group_concat(value, '|') FROM json_each(p.genres)), \
              (SELECT group_concat(value, '|') FROM json_each(g.genres)))",
     tags: "(SELECT group_concat(value, '|') FROM json_each(i.tags))",
-    // Collections come with LIB-145; until then nothing is in one.
-    in_collections: "0",
+    // A collection lists a title, or the show or season or album it is in.
+    in_collections: "EXISTS (SELECT 1 FROM collection_items l WHERE l.collection_id IN ({ids}) \
+                     AND l.item_id IN (i.id, p.id, g.id))",
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.

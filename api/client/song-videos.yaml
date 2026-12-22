@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /music/songs/{songId}/video:
+    put:
+      operationId: setSongVideo
+      tags: [songVideos]
+      summary: Say by hand which music video is a song's, or that it has none. A match never changes it.
+      description: >-
+        With itemId the video is the song's: whatever else either was tied to is untied. With itemId null or left out
+        the song has no video. 400 when the two aren't a song and a music video.
+      x-witty-auth: admin
+      parameters:
+        - { name: songId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SongVideoChange' }
+      responses:
+        '200':
+          description: The song's video, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SongVideo' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    SongVideoChange:
+      type: object
+      additionalProperties: false
+      properties:
+        itemId: { type: string, description: 'The music video, or null to clear it.' }
+    SongVideo:
+      type: object
+      properties:
+        videoId: { type: string }

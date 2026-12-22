@@ -83,6 +83,7 @@ mod settings;
 mod setup;
 mod share;
 mod shows;
+mod song_videos;
 mod stations;
 mod store;
 pub(crate) use store::TASK as MODULE_TASK;

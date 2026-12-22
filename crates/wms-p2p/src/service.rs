@@ -11,7 +11,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex, OnceLock, PoisonError, RwLock,
-        atomic::{AtomicU16, AtomicU64, Ordering},
+        atomic::{AtomicI64, AtomicU16, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -214,6 +214,8 @@ struct Inner {
     gate: tokio::sync::Mutex<()>,
     run: Mutex<Runtime>,
     devices: RwLock<HashMap<String, Cached>>,
+    /// When the server's key was made, or 0 while it has none.
+    key_made: AtomicI64,
     history: Mutex<History>,
     name: Mutex<String>,
     /// The port the machine's setting forces, or 0.
@@ -263,6 +265,7 @@ impl Service {
     pub async fn start(db: Db, helper: Arc<dyn Helper>) -> Result<Service, Error> {
         db.area(crate::area()).await?;
         let listed = db.read(store::devices).await?;
+        let key_made = db.read(store::key_made).await?;
         let minute = Duration::from_secs(60);
         let inner = Inner {
             db,
@@ -272,6 +275,7 @@ impl Service {
             devices: RwLock::new(
                 listed.into_iter().map(|d| (d.id.clone(), Cached { saved: d.last_seen, device: d })).collect(),
             ),
+            key_made: AtomicI64::new(key_made),
             history: Mutex::new(History::default()),
             name: Mutex::new(String::new()),
             port_override: AtomicU16::new(0),
@@ -955,6 +959,7 @@ impl Service {
                 Ok::<_, Error>(())
             })
             .await?;
+        self.inner.key_made.store(self.inner.db.read(store::key_made).await?, Ordering::Relaxed);
         let kept = self.inner.db.read(store::seed).await?;
         kept.and_then(|text| Seed::parse(&text).ok()).ok_or_else(|| Error::Kept("the connection key".into()))
     }
@@ -985,6 +990,7 @@ impl Service {
                 Ok::<_, Error>(())
             })
             .await?;
+        self.inner.key_made.store(self.inner.db.read(store::key_made).await?, Ordering::Relaxed);
         Ok(self.apply_now().await.err().map(|e| e.to_string()))
     }
 
@@ -1077,6 +1083,12 @@ impl Service {
                     view.pending = true;
                     view.connected = false;
                 }
+                if path.is_empty() && self.left_behind(&c.device) {
+                    view.pending = true;
+                    view.why = "This server has a new connection ID since this device last connected, as after restoring \
+                                a backup made without a password. Invite the device again."
+                        .into();
+                }
                 if path == "public" {
                     view.path.clear();
                     view.why = "It can reach this server only through a public relay, which carries an invite but nothing more. \
@@ -1088,6 +1100,21 @@ impl Service {
             .collect();
         out.sort_by(|a, b| b.device.created_at.cmp(&a.device.created_at).then_with(|| a.device.id.cmp(&b.device.id)));
         out
+    }
+
+    /// Whether a device knows this server only by a key it had before, so that it can't find it from away. That happens
+    /// when the key is changed, and after a restore of a backup made without a password, which can't hold the key.
+    /// Connecting once, having learnt the new ID at home or from an invite, puts it right.
+    fn left_behind(&self, d: &Device) -> bool {
+        let made = self.inner.key_made.load(Ordering::Relaxed);
+        d.created_at < made && d.last_seen < made && (d.last_seen > 0 || d.how == "invite")
+    }
+
+    /// When the server's key was made, and how many devices still wait to be invited again since then, if any do.
+    pub fn to_invite_again(&self) -> Option<(i64, usize)> {
+        let list = self.inner.devices.read().unwrap_or_else(PoisonError::into_inner);
+        let waiting = list.values().filter(|c| self.left_behind(&c.device)).count();
+        (waiting > 0).then(|| (self.inner.key_made.load(Ordering::Relaxed), waiting))
     }
 
     /// One device on the list.

@@ -1405,8 +1405,7 @@
     "by": "RT4-086"
   },
   "route POST /api/fs/pick": {
-    "planned": "system: the system's folder picker",
-    "by": "RT1-128"
+    "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
   },
   "setting libraryHealthSetAside": {
     "planned": "system: setting a health problem aside is one of its fixes",
@@ -1700,12 +1699,10 @@
     "differs": "the variable is now WITTY_DOCKER"
   },
   "env container": {
-    "planned": "system: a container's own variable counts as running in one",
-    "by": "SET-251"
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
   },
   "env TERM_PROGRAM": {
-    "planned": "system: read by the Mac's folder picker",
-    "by": "SET-251"
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
   },
   "event command:play": {
     "covered-by": "sendRemoteCommand, type play + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
@@ -1720,5 +1717,12 @@
   "event wittyconnect cmd:addrs": {
     "covered-by": "wittymediaserver-connect client mode: addrs + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
     "differs": "the line is {\"type\":\"addrs\"}"
+  },
+  "flag wittymediaserver backup --ask-password": {
+    "covered-by": "wittymediaserver backup --ask-password + a_backups_password_can_be_typed, crates/wms-server/tests/cli.rs"
+  },
+  "setting p2pKeyNew": {
+    "covered-by": "Service::to_invite_again, the device list's words and a note to administrators + devices_that_knew_a_lost_key_wait_for_a_new_invite, crates/wms-p2p/src/service/tests.rs + administrators_hear_once_that_devices_must_be_invited_again, crates/wms-server/src/commands/areas.rs",
+    "differs": "worked out from when the key was made, so no setting is kept; it also covers a key changed on purpose"
   }
 }

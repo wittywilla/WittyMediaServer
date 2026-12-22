@@ -609,3 +609,51 @@ fn a_backup_is_made_looked_into_and_restored_from_the_command_line() {
         .expect("runs"));
     assert!(restored.contains("Restored."), "{restored}");
 }
+
+/// A password typed at the terminal, twice when a backup is made. `script` gives the program a terminal.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_backups_password_can_be_typed() {
+    use std::io::Write as _;
+    if std::process::Command::new("script").arg("--version").output().is_err() {
+        eprintln!("skipped: this computer has no `script`");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("folder");
+    in_data(dir.path()).args(["reset-2fa", "nobody"]).output().expect("the program runs");
+    let kept = dir.path().join("kept.zip");
+    let made = in_data(dir.path());
+    let run = format!(
+        "'{}' backup create --parts settings --ask-password -o '{}'",
+        made.get_program().display(),
+        kept.display()
+    );
+    let typed = |second: &str| {
+        let mut terminal = std::process::Command::new("script");
+        for (name, value) in made.get_envs() {
+            match value {
+                Some(value) => terminal.env(name, value),
+                None => terminal.env_remove(name),
+            };
+        }
+        let mut terminal = terminal
+            .args(["-qec", &run, "/dev/null"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("script runs");
+        let mut keys = terminal.stdin.take().expect("input");
+        for line in ["a long enough test password", second] {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            writeln!(keys, "{line}").expect("typed");
+        }
+        let out = terminal.wait_with_output().expect("ends");
+        drop(keys);
+        (out.status.success(), text(&out.stdout))
+    };
+    let (made, said) = typed("another password altogether");
+    assert!(!made && said.contains("aren't the same") && !kept.exists(), "{said}");
+    let (made, said) = typed("a long enough test password");
+    assert!(made && kept.is_file(), "{said}");
+    assert!(!said.contains("test password"), "what is typed isn't shown: {said}");
+}

@@ -159,6 +159,11 @@ pub fn seed(c: &Connection) -> Result<Option<String>, Error> {
     Ok(c.query_row("SELECT seed FROM p2p_identity WHERE id = 1", [], |r| r.get(0)).optional()?)
 }
 
+/// When the server's key was made, or 0 while it has none.
+pub fn key_made(c: &Connection) -> Result<i64, Error> {
+    Ok(c.query_row("SELECT made_at FROM p2p_identity WHERE id = 1", [], |r| r.get(0)).optional()?.unwrap_or(0))
+}
+
 /// An invite waiting for its device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InviteRow {

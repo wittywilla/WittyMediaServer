@@ -16,6 +16,30 @@ pub async fn notifications(db: &Db) -> Result<wms_notify::Service, Error> {
     Ok(wms_notify::Service::new(db.clone()))
 }
 
+/// Tells the administrators, once, when devices that connect from away know this server only by a key it no longer has.
+pub async fn left_behind(db: &Db, p2p: &wms_p2p::Service, notify: &wms_notify::Service) {
+    let Some((made, waiting)) = p2p.to_invite_again() else { return };
+    let mut note = wms_notify::Note::new(wms_notify::Kind::Server, "This server has a new connection ID".into());
+    note.body = format!(
+        "It changes when a backup made without a password is restored, as such a backup can't keep it. Devices that \
+         connect from away and must be invited again: {waiting}."
+    );
+    note.link = "/page/admin%2Fconnect".into();
+    let sent = async {
+        let admins = db
+            .read(|c| {
+                let mut found = c.prepare("SELECT id FROM accounts WHERE role = 'admin'")?;
+                let ids = found.query_map([], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+                Ok::<_, wms_notify::Error>(ids)
+            })
+            .await?;
+        notify.notes().send(&admins, note, &format!("p2pkey:{made}")).await
+    };
+    if let Err(error) = sent.await {
+        tracing::warn!(target: "p2p", %error, "administrators couldn't be told that devices must be invited again");
+    }
+}
+
 /// What the flags, the variables and the config file say about remote access. They outrank what Settings saved.
 fn remote_keys(config: &Config) -> wms_remote::settings::RemoteConfig {
     let proxies: Vec<String> = config.trusted_proxies.iter().map(ToString::to_string).collect();
@@ -165,6 +189,44 @@ mod tests {
         let db = Db::open(folder.path()).unwrap();
         let core = wms_core::Core::new(db.clone()).await.unwrap();
         (folder, db, core)
+    }
+
+    #[tokio::test]
+    async fn administrators_hear_once_that_devices_must_be_invited_again() {
+        let (_folder, db, _core) = rig().await;
+        let notify = notifications(&db).await.unwrap();
+        db.area(wms_p2p::area()).await.unwrap();
+        let ann = db.write(|tx| {
+            tx.execute(
+                "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES ('ann', 'ann', 'admin', '', 1)",
+                [],
+            )?;
+            let ann = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO p2p_devices (id, account_id, name, platform, how, created_at, last_seen, last_path) \
+                 VALUES ('12D3', ?1, 'TV', 'desktop', 'invite', 1000, 2000, 'direct')",
+                [ann],
+            )?;
+            tx.execute("INSERT INTO p2p_identity (id, seed, made_at) VALUES (1, 'x', 3000)", [])?;
+            Ok::<_, wms_db::Error>(ann)
+        });
+        let ann = ann.await.unwrap();
+        let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(wms_p2p::NoHelper));
+        let p2p = p2p.await.unwrap();
+        for _ in 0..2 {
+            left_behind(&db, &p2p, &notify).await;
+        }
+        let told: Vec<(i64, String, String)> = db
+            .read(|c| {
+                let mut q = c.prepare("SELECT account_id, title, body FROM notifications")?;
+                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+                Ok::<_, wms_db::Error>(rows)
+            })
+            .await
+            .unwrap();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!((told[0].0, told[0].1.as_str()), (ann, "This server has a new connection ID"));
+        assert!(told[0].2.ends_with("invited again: 1."), "{}", told[0].2);
     }
 
     /// Remote access named when the server starts is on whatever Settings says, however it was named.

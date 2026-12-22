@@ -292,6 +292,7 @@ async fn start(
         Ok(settings) => p2p.resume(&settings.server_name).await,
         Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
     }
+    commands::areas::left_behind(&db, &p2p, &notify).await;
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }

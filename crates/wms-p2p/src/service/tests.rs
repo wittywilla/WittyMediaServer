@@ -736,6 +736,40 @@ async fn a_new_key_ends_every_invite_and_every_address() {
 }
 
 #[tokio::test]
+async fn devices_that_knew_a_lost_key_wait_for_a_new_invite() {
+    let rig = rig().await;
+    let (ann, _) = account(&rig.db, "ann", "admin").await;
+    let (used, idle) = (a_device(), a_device());
+    rig.service.add_device(ann, &used, "TV", "x").await.unwrap();
+    rig.service.add_device(ann, &idle, "Never connected", "x").await.unwrap();
+    turn_on(&rig).await;
+    assert_eq!(rig.service.to_invite_again(), None);
+    let Rig { service, db, _dir, .. } = rig;
+    drop(service);
+    // A backup without a password was restored: the list is there, the key isn't.
+    db.write(|tx| {
+        tx.execute("UPDATE p2p_devices SET created_at = 1000", [])?;
+        tx.execute("UPDATE p2p_devices SET last_seen = 2000 WHERE name = 'TV'", [])?;
+        tx.execute("DELETE FROM p2p_identity", [])?;
+        Ok::<_, Error>(())
+    })
+    .await
+    .unwrap();
+    let helper = FakeHelper::new();
+    let service = Service::start(db.clone(), Arc::new(helper.clone())).await.unwrap();
+    service.resume("Home").await;
+    let (_, waiting) = service.to_invite_again().unwrap();
+    assert_eq!(waiting, 1, "the one that never connected has nothing to lose");
+    let why = |name: &str| service.devices(ann, false).into_iter().find(|d| d.device.name == name).unwrap().why;
+    assert!(why("TV").contains("Invite the device again"), "{}", why("TV"));
+    assert_eq!(why("Never connected"), "");
+    // It found its way back.
+    service.seen(&used, "direct");
+    assert_eq!(service.to_invite_again(), None);
+    assert_eq!(why("TV"), "");
+}
+
+#[tokio::test]
 async fn the_check_reads_what_the_helper_reported_and_asks_no_one() {
     let rig = rig().await;
     let off = rig.service.status().await.unwrap();

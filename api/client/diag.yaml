@@ -762,16 +762,24 @@ components:
       properties:
         kind: { type: string }
         count: { type: integer, format: int32 }
+    BundleChanged:
+      type: object
+      description: What sanitizing does to one line of the log.
+      required: [before, after]
+      properties:
+        before: { type: string, description: 'As it is in the log, never with a secret in it.' }
+        after: { type: string }
     BundlePreview:
       type: object
       description: What a support bundle would hold.
-      required: [parts, total, sanitized, replaced, leftOut]
+      required: [parts, total, sanitized, replaced, leftOut, changed]
       properties:
         parts: { type: array, items: { $ref: '#/components/schemas/BundlePart' } }
         total: { type: integer, format: int64 }
         sanitized: { type: boolean }
-        replaced: { type: array, items: { $ref: '#/components/schemas/BundleReplaced' } }
+        replaced: { type: array, items: { $ref: '#/components/schemas/BundleReplaced' }, description: 'Counted in the newest lines only.' }
         leftOut: { type: integer, format: int32 }
+        changed: { type: array, items: { $ref: '#/components/schemas/BundleChanged' }, description: 'A few of the newest lines that change.' }
     ClientEvent:
       type: object
       description: One thing that went wrong in an app.

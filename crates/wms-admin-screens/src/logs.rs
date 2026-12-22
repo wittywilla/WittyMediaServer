@@ -4,7 +4,7 @@
 //! Logs and crash reports: what the server has been doing, how much of it is kept, and what went wrong.
 
 use serde_json::json;
-use witty_client_api::types::{CrashList, LogPage, LogSettings, LogSummary};
+use witty_client_api::types::{BundlePreview, CrashList, LogPage, LogSettings, LogSummary};
 use witty_screens::{Item, Page, Props, PropsExt};
 use wms_screens::Ask;
 
@@ -85,6 +85,18 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     ));
     s.push(heading("crash-heading", "Crash reports"));
     s.push(list("crashes", "", "server.logCrashes", json!({}), "No crashes. Good."));
+    s.push(heading("bundle-heading", "A bundle for a bug report"));
+    let holds = |id: &str, days: i32, sanitize: &str| {
+        vec![list(id, "", "server.logBundle", json!({"days": days.to_string(), "sanitize": sanitize}), "")]
+    };
+    s.push(tabs(
+        "bundle",
+        vec![
+            ("bundle-short", "Last 3 days", holds("bundle-short-parts", 3, "true")),
+            ("bundle-long", "Last 14 days", holds("bundle-long-parts", 14, "true")),
+            ("bundle-raw", "With names and addresses", holds("bundle-raw-parts", 3, "false")),
+        ],
+    ));
     s.push(heading("settings-heading", "How the log is kept"));
     s.push(form(
         "settings",
@@ -106,23 +118,17 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                 fact("version", "Server version", &v.version),
                 fact("uptime", "Running for", &span(v.uptime_sec)),
                 fact("folder", "Log folder", &v.log.dir),
-                with_actions(
-                    item(
-                        "bundle",
-                        "A bundle for a bug report",
-                        "The last three days of the log and the crash reports, with paths, addresses and names hidden",
-                    ),
-                    vec![(
-                        "download",
-                        "Download",
-                        download(&format!("{}/logs/bundle", witty_client_api::BASE_PATH), "wittymediaserver-logs.zip"),
-                    )],
-                ),
             ];
             if v.log.dropped > 0 {
                 rows.push(fact("dropped", "Lines lost when it got busy", &v.log.dropped.to_string()));
             }
             rows.into()
+        }
+        "server.logBundle" => {
+            let days = source.text_or("days", "3").parse().unwrap_or(3).clamp(1, 14);
+            let sanitize = source.text_or("sanitize", "true") != "false";
+            let v: BundlePreview = get(backend, &ask.viewer, Read::LogBundle { days, sanitize }).await?;
+            bundle_rows(&v, days).into()
         }
         "server.logLines" => {
             let level = source.text_or("level", "info").to_owned();
@@ -214,4 +220,33 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
         }
         _ => Vec::<Item>::new().into(),
     })
+}
+
+/// What a bundle holds, and what is hidden in it, with the button that makes it.
+fn bundle_rows(v: &BundlePreview, days: i32) -> Vec<Item> {
+    let about = if v.sanitized {
+        "Paths, addresses and names are hidden. Nothing is sent anywhere: you choose who gets it."
+    } else {
+        "Names, addresses and folders stay in it, but never passwords or tokens. Only for someone you trust."
+    };
+    let url = format!("{}/logs/bundle?days={days}&sanitize={}", witty_client_api::BASE_PATH, v.sanitized);
+    let title = format!("{} files, {} before packing", v.parts.len(), bytes(v.total));
+    let mut rows = vec![with_actions(
+        item("make", &title, about),
+        vec![("download", "Download", download(&url, "wittymediaserver-logs.zip"))],
+    )];
+    if v.left_out > 0 {
+        rows.push(fact("left-out", "Older log files left out, as it would get too large", &v.left_out.to_string()));
+    }
+    if !v.replaced.is_empty() {
+        let kinds: Vec<String> = v.replaced.iter().map(|r| format!("{} {}", r.count, r.kind)).collect();
+        rows.push(fact("replaced", "Hidden in the newest lines", &kinds.join(", ")));
+    }
+    rows.extend(v.changed.iter().enumerate().map(|(n, c)| item(&format!("changed-{n}"), &c.after, &c.before)));
+    rows.extend(v.parts.iter().enumerate().map(|(n, p)| {
+        let mut it = item(&format!("part-{n}"), &p.name, &p.description);
+        it.trailing = bytes(p.size);
+        it
+    }));
+    rows
 }

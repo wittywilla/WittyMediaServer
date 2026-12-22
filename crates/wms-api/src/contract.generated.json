@@ -9953,6 +9953,23 @@
           }
         }
       },
+      "BundleChanged": {
+        "type": "object",
+        "description": "What sanitizing does to one line of the log.",
+        "required": [
+          "before",
+          "after"
+        ],
+        "properties": {
+          "before": {
+            "type": "string",
+            "description": "As it is in the log, never with a secret in it."
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
       "BundlePreview": {
         "type": "object",
         "description": "What a support bundle would hold.",
@@ -9961,7 +9978,8 @@
           "total",
           "sanitized",
           "replaced",
-          "leftOut"
+          "leftOut",
+          "changed"
         ],
         "properties": {
           "parts": {
@@ -9981,11 +9999,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BundleReplaced"
-            }
+            },
+            "description": "Counted in the newest lines only."
           },
           "leftOut": {
             "type": "integer",
             "format": "int32"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BundleChanged"
+            },
+            "description": "A few of the newest lines that change."
           }
         }
       },

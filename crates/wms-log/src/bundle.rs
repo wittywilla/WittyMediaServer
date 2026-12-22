@@ -121,6 +121,20 @@ pub struct BundlePart {
     pub size: u64,
 }
 
+/// What sanitizing does to one line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChangedLine {
+    /// The line as it is in the log. Secrets are never in it.
+    pub before: String,
+    /// The line as the bundle holds it.
+    pub after: String,
+}
+
+/// How many of the newest lines a preview reads, how many changed ones it shows, and the most of one it shows.
+const PREVIEW_LINES: usize = 5000;
+const PREVIEW_CHANGED: usize = 6;
+const PREVIEW_WIDTH: usize = 400;
+
 /// What a bundle holds.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BundleSummary {
@@ -134,6 +148,8 @@ pub struct BundleSummary {
     pub replaced: std::collections::BTreeMap<String, usize>,
     /// Log files left out because the size limit was reached.
     pub left_out: usize,
+    /// In a preview: a few lines before and after.
+    pub changed: Vec<ChangedLine>,
 }
 
 struct Source {
@@ -259,12 +275,61 @@ pub fn sanitize_file(
     Ok(s.counts().clone())
 }
 
-/// What a bundle would hold, before making it.
+/// The newest lines of the files, oldest first within each file, up to [`PREVIEW_LINES`].
+fn newest_lines<'a>(paths: impl Iterator<Item = &'a Path>) -> Vec<String> {
+    let mut all = Vec::new();
+    for path in paths {
+        let left = PREVIEW_LINES - all.len();
+        if left == 0 {
+            break;
+        }
+        let Ok(file) = File::open(path) else { continue };
+        let mut last = std::collections::VecDeque::with_capacity(left.min(1024));
+        for line in BufReader::new(file).split(b'\n').map_while(Result::ok) {
+            if last.len() == left {
+                last.pop_front();
+            }
+            last.push_back(String::from_utf8_lossy(&line).trim_end_matches('\r').to_owned());
+        }
+        all.extend(last);
+    }
+    all
+}
+
+/// The start of a line, for a page.
+fn short(line: &str) -> String {
+    match line.char_indices().nth(PREVIEW_WIDTH) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line.to_owned(),
+    }
+}
+
+/// Counts what sanitizing changes in the newest lines, and keeps a few of them as they were and as they'd be.
+fn try_out(opts: &BundleOptions, files: &[PathBuf], sum: &mut BundleSummary) {
+    let Some(mut s) = sanitizer(opts, &[]) else { return };
+    let lines = newest_lines(files.iter().map(PathBuf::as_path));
+    for r in lines.iter().filter_map(|l| crate::record::Record::parse(l)) {
+        s.learn(&r);
+    }
+    for line in &lines {
+        let (before, after) = (redact(line), s.line(line));
+        if sum.changed.len() < PREVIEW_CHANGED && before != after {
+            let pair = ChangedLine { before: short(&before), after: short(&after) };
+            if !sum.changed.contains(&pair) {
+                sum.changed.push(pair);
+            }
+        }
+    }
+    sum.replaced = s.counts().clone();
+}
+
+/// What a bundle would hold, before making it. The counts of what is hidden come from the newest lines only.
 pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSummary {
     let sources = collect(opts, logs, crashes);
     let mut sum = BundleSummary { sanitized: opts.sanitize, ..BundleSummary::default() };
     let limit = if opts.max_logs == 0 { MAX_LOG_BYTES } else { opts.max_logs };
     let mut used = 0;
+    let mut read = Vec::new();
     for s in sources {
         if s.kind == Kind::Log {
             if used + s.size > limit {
@@ -273,6 +338,7 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
             }
             used += s.size;
         }
+        read.push(s.path);
         sum.total += s.size;
         sum.parts.push(BundlePart {
             description: if s.kind == Kind::Log { "A log file".into() } else { "A crash report".into() },
@@ -288,6 +354,7 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
             size: e.data.len() as u64,
         });
     }
+    try_out(opts, &read, &mut sum);
     sum
 }
 
@@ -412,6 +479,19 @@ mod tests {
         assert!(log.contains("[user-1]") && log.contains("[ip-1]"), "{log}");
         let crash = &files["crash/crash-1.txt"];
         assert!(crash.contains("[ip-1]"), "{crash}");
+    }
+
+    #[test]
+    fn a_preview_shows_lines_before_and_after_without_secrets() {
+        let (_d, logs, crashes) = setup();
+        let p = preview(&logs, &crashes, &BundleOptions::default());
+        let line = p.changed.iter().find(|c| c.before.contains("signed in")).expect("the log's line");
+        assert!(line.before.contains("zed") && line.before.contains("198.51.100.4"), "{line:?}");
+        assert!(line.after.contains("[user-1]") && line.after.contains("[ip-1]"), "{line:?}");
+        assert!(p.changed.iter().all(|c| !c.before.contains("abc123secret") && !c.after.contains("abc123secret")));
+        assert!(p.replaced["ip"] >= 2);
+        let raw = preview(&logs, &crashes, &BundleOptions { sanitize: false, ..BundleOptions::default() });
+        assert!(raw.changed.is_empty() && raw.replaced.is_empty());
     }
 
     #[test]

@@ -212,6 +212,10 @@ impl App {
                 value(self.search_log_entries(c, query).await)
             }
             Read::Crashes => value(self.list_crashes(c).await),
+            Read::LogBundle { days, sanitize } => {
+                let query = PreviewLogBundleQuery { days: Some(days), sanitize: Some(sanitize) };
+                value(self.preview_log_bundle(c, query).await)
+            }
             Read::LogSummary => value(self.get_log_summary(c).await),
             Read::System => value(self.get_system(c).await),
             Read::MetricsNow => value(self.get_metrics_now(c, GetMetricsNowQuery::default()).await),

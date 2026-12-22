@@ -28,6 +28,13 @@ pub enum Read {
     },
     /// Crash reports.
     Crashes,
+    /// What the bundle for a bug report would hold.
+    LogBundle {
+        /// How many days back.
+        days: i32,
+        /// Whether names, paths and addresses are hidden.
+        sanitize: bool,
+    },
     /// The server's facts and the room on its drives.
     LogSummary,
     /// What the server runs on.

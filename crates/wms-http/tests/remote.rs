@@ -184,9 +184,25 @@ async fn unencrypted_connections_take_a_warning_accepted_and_the_password() {
     assert!(view.settings.allow_plain_away && view.ended.is_none());
     assert!(view.standing.warning.is_some_and(|w| w.contains("Unencrypted connections")));
     assert!(view.routes.iter().any(|r| r.kind == RemoteRouteKind::Plain));
+    // Someone signs in from away in the clear. Refusing that again ends it, as its token was readable on the way.
+    let clear = server.saying(&[("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "http")]);
+    owner
+        .change_remote(&RemoteChange { trusted_proxies: Some("127.0.0.1".into()), ..Default::default() })
+        .await
+        .unwrap();
+    let sign_in = Credentials {
+        name: "owner".into(),
+        password: Some(PASSWORD.into_secret()),
+        code: None,
+        device: "phone".into(),
+    };
+    let phone = clear.create_session(&sign_in).await.unwrap();
+    assert_eq!(owner.get_remote().await.unwrap().plain_sessions, 1);
     let off = RemoteChange { allow_plain_away: Some(false), ..Default::default() };
     let view = owner.change_remote(&off).await.unwrap();
-    assert_eq!(view.ended, Some(0), "no session was made without encryption");
+    assert_eq!((view.ended, view.plain_sessions), (Some(1), 0));
+    assert_eq!(code(clear.create_session(&sign_in).await), "encrypted_only");
+    assert_eq!(code(server.home().with_token(phone.token).get_me().await), "signed_out");
     assert!(view.standing.warning.is_none());
     assert_eq!(owner.end_plain_sessions().await.unwrap().ended, 0);
 }

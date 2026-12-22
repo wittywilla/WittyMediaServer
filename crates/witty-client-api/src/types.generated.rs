@@ -3470,6 +3470,21 @@ impl Validate for BundleReplaced {
     }
 }
 
+/// What sanitizing does to one line of the log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BundleChanged {
+    /// As it is in the log, never with a secret in it.
+    pub before: String,
+    /// `after`
+    pub after: String,
+}
+
+impl Validate for BundleChanged {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What a support bundle would hold.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BundlePreview {
@@ -3479,11 +3494,13 @@ pub struct BundlePreview {
     pub total: i64,
     /// `sanitized`
     pub sanitized: bool,
-    /// `replaced`
+    /// Counted in the newest lines only.
     pub replaced: Vec<BundleReplaced>,
     /// `leftOut`
     #[serde(rename = "leftOut")]
     pub left_out: i32,
+    /// A few of the newest lines that change.
+    pub changed: Vec<BundleChanged>,
 }
 
 impl Validate for BundlePreview {
@@ -3499,6 +3516,14 @@ impl Validate for BundlePreview {
         let v = &self.replaced;
         {
             let at = &format!("{at}/replaced");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.changed;
+        {
+            let at = &format!("{at}/changed");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }

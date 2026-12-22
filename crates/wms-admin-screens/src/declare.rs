@@ -205,6 +205,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.backupSchedule", "The backup schedule", &[]),
     ("server.backupFolder", "Where backups are kept", &[]),
     ("server.logSummary", "The server's log at a glance", &[]),
+    ("server.logBundle", "What the bundle for a bug report would hold", &["days", "sanitize"]),
     ("server.logLines", "Lines of the log", &["level"]),
     ("server.logCrashes", "Crash reports", &[]),
     ("server.logSettings", "How the log is kept", &[]),

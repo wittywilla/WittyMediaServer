@@ -982,13 +982,23 @@ export interface BundleReplaced {
   count: number
 }
 
+/** What sanitizing does to one line of the log. */
+export interface BundleChanged {
+  /** As it is in the log, never with a secret in it. */
+  before: string
+  after: string
+}
+
 /** What a support bundle would hold. */
 export interface BundlePreview {
   parts: BundlePart[]
   total: number
   sanitized: boolean
+  /** Counted in the newest lines only. */
   replaced: BundleReplaced[]
   leftOut: number
+  /** A few of the newest lines that change. */
+  changed: BundleChanged[]
 }
 
 /** One thing that went wrong in an app. */

@@ -328,12 +328,19 @@ async fn tabs_say_which_is_open_and_draw_only_it() {
 }
 
 #[tokio::test]
-async fn the_log_bundle_is_a_download() {
+async fn the_log_bundle_is_shown_before_it_is_made() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
     let (status, body) = page(&server, &token, "admin/logs").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains(r#""type":"download""#) && body.contains("/api/v2/logs/bundle"), "{body}");
+    assert!(
+        body.contains(r#""type":"download""#) && body.contains("/api/v2/logs/bundle?days=3&sanitize=true"),
+        "{body}"
+    );
+    assert!(body.contains("before packing") && body.contains("Paths, addresses and names are hidden"), "{body}");
+    let (status, body) = page_on_tab(&server, &token, "admin/logs", "bundle-raw").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("days=3&sanitize=false") && body.contains("Only for someone you trust"), "{body}");
 }
 
 #[tokio::test]

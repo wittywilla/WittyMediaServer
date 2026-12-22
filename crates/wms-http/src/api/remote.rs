@@ -311,9 +311,12 @@ impl RemoteApi for App {
         if plain_on {
             tracing::warn!(cat = "remote", by = %by, "unencrypted connections from away are now allowed: passwords, sign-ins and what is watched can be read or changed on the way");
         }
-        let ended = plain_off.then_some(0);
+        let mut ended = None;
         if plain_off {
-            tracing::info!(cat = "remote", by = %by, "unencrypted connections from away are refused again");
+            // Their tokens crossed the internet in the clear, so refusing the connections isn't enough.
+            let count = self.core.end_plain_away(viewer).await.map_err(super::problem)?;
+            tracing::info!(cat = "remote", by = %by, count, "unencrypted connections from away are refused again, and their sessions ended");
+            ended = Some(i32::try_from(count).unwrap_or(i32::MAX));
         }
         if !saved.error.is_empty() {
             tracing::warn!(cat = "remote", error = %saved.error, "could not apply the remote access settings");

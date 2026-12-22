@@ -62,9 +62,13 @@ fn fix_of(keys: &[&str], all_safe: bool) -> RepairFixRequest {
     }
 }
 
-fn damage_module_list(server: &Server) {
+fn leave_a_stopped_install(server: &Server) -> std::path::PathBuf {
+    let left = server.data.join("modules/upload.tmp");
     fs::create_dir_all(server.data.join("modules")).unwrap();
-    fs::write(server.data.join("modules/state.json"), "not json").unwrap();
+    fs::write(&left, "half a module").unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(2 * 3600);
+    fs::File::options().write(true).open(&left).unwrap().set_modified(old).unwrap();
+    left
 }
 
 #[tokio::test]
@@ -141,16 +145,16 @@ async fn fixes_are_applied_by_key_or_every_safe_one() {
     assert_eq!(code(owner.apply_repair_fixes(&fix_of(&[], true)).await), "not_checked");
 
     for by_key in [true, false] {
-        damage_module_list(&server);
+        let left = leave_a_stopped_install(&server);
         owner.run_health_checks(&check_of(&["modules"])).await.unwrap();
         let report = idle(&owner).await.report.unwrap();
-        let found = report.issues.iter().find(|i| i.key == "module-state").expect("the damaged list is found");
+        let found = report.issues.iter().find(|i| i.key == "module-updates").expect("what an install left is found");
         assert!(found.can_fix && found.safety == RepairSafety::Safe);
 
         assert_eq!(code(owner.apply_repair_fixes(&fix_of(&["nothing-like-it"], false)).await), "invalid");
         assert_eq!(code(owner.apply_repair_fixes(&fix_of(&[], false)).await), "nothing_to_fix");
         // A named choice takes the password, and has to be one the issue offers.
-        let mut choice = fix_of(&["module-state"], false);
+        let mut choice = fix_of(&["module-updates"], false);
         choice.option = Some("reinstall".into());
         if by_key {
             assert_eq!(code(owner.apply_repair_fixes(&choice).await), "confirm_needed");
@@ -158,14 +162,14 @@ async fn fixes_are_applied_by_key_or_every_safe_one() {
         }
         assert_eq!(code(owner.apply_repair_fixes(&choice).await), "invalid");
 
-        let fix = if by_key { fix_of(&["module-state"], false) } else { fix_of(&[], true) };
+        let fix = if by_key { fix_of(&["module-updates"], false) } else { fix_of(&[], true) };
         owner.apply_repair_fixes(&fix).await.unwrap();
         let view = idle(&owner).await;
-        let done = view.results.iter().find(|r| r.key == "module-state").unwrap();
+        let done = view.results.iter().find(|r| r.key == "module-updates").unwrap();
         assert!(done.ok && done.copy.is_some(), "{done:?}");
-        assert!(!server.data.join("modules/state.json").exists());
+        assert!(!left.exists());
         // The same checks ran again.
-        assert!(view.report.unwrap().issues.iter().all(|i| i.key != "module-state"));
+        assert!(view.report.unwrap().issues.iter().all(|i| i.key != "module-updates"));
     }
 }
 

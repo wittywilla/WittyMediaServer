@@ -24,13 +24,14 @@ use witty_api::{
     host::{
         ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
         Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
-        HostApi, HostInfo, Item, ItemFacets, ItemPage, ItemReaction, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
-        LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
-        NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
-        PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
-        ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
-        StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest,
-        Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
+        HostApi, HostInfo, Item, ItemFacets, ItemPage, ItemPatch, ItemReaction, Libraries, Library, LibraryEntries,
+        LibraryItemIds, LibraryNew, LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams,
+        ListItemsParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings,
+        PictureMade, Places, PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams,
+        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted,
+        Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
+        StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest,
+        TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};

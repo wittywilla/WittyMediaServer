@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry,
-        LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library,
+        LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -151,7 +151,7 @@ fn wanted(asked: Option<&str>) -> Result<Vec<(String, Vec<String>)>, Problem> {
         return Err(Problem::mismatch(format!("where names more than {MOST_FACETS} facets")));
     }
     all.into_iter()
-        .map(|(name, v)| {
+        .map(|(name, v): (String, Value)| -> Result<(String, Vec<String>), Problem> {
             facet_name(&name)?;
             let values = match &v {
                 Value::Array(all) => all.iter().map(text).collect::<Result<_, _>>()?,

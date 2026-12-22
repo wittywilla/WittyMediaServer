@@ -167,10 +167,13 @@ impl Modules {
             Ok::<_, Error>(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<(i64, String)>, _>>()?)
         });
         let held = read.await?;
-        Ok(held.into_iter().map(|(library, module)| {
-            let running = self.running(&module).is_some();
-            (library, module, running)
-        }).collect())
+        Ok(held
+            .into_iter()
+            .map(|(library, module)| {
+                let running = self.running(&module).is_some();
+                (library, module, running)
+            })
+            .collect())
     }
 
     /// The modules that can be asked to describe items of this kind of library, by id.

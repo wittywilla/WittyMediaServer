@@ -257,7 +257,8 @@ impl Shelves {
             (Some(_), None) => return Ok(None),
             (None, _) => None,
         };
-        let wanted = q.wanted.into_iter().map(|(n, v)| Ok((facet(&n)?, v))).collect::<Result<_, ModuleProblem>>()?;
+        let wanted =
+            q.wanted.into_iter().map(|(n, v)| Ok::<_, ModuleProblem>((facet(&n)?, v))).collect::<Result<_, _>>()?;
         let (limits, lists) = self.asker(q.person).await?;
         let asked = Asked {
             limits,

@@ -84,7 +84,11 @@ impl Library {
     ///
     /// # Errors
     /// The library is gone, or the database can't be read.
-    pub async fn own_discs(&self, library: i64, items: Vec<i64>) -> Result<(String, Vec<(i64, String, String)>), Error> {
+    pub async fn own_discs(
+        &self,
+        library: i64,
+        items: Vec<i64>,
+    ) -> Result<(String, Vec<(i64, String, String)>), Error> {
         let held = self.core.library_for_server(library).await?;
         let kind = held.kind.word().to_owned();
         let folders: Vec<PathBuf> = held.folders.iter().map(PathBuf::from).collect();

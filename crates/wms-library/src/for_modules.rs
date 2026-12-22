@@ -173,11 +173,9 @@ impl ToldFacet {
             ToldFacet::Genre => (Some("json_each(i.genres)"), "CAST(v.value AS TEXT)".into(), None),
             ToldFacet::Tag => (Some("json_each(i.tags)"), "CAST(v.value AS TEXT)".into(), None),
             ToldFacet::Studio => one("json_extract(i.studios, '$[0]')"),
-            ToldFacet::Network => one(
-                "coalesce(nullif(i.extra ->> '$.network', ''), \
+            ToldFacet::Network => one("coalesce(nullif(i.extra ->> '$.network', ''), \
                  CASE WHEN p.kind = 'show' THEN p.extra ->> '$.network' \
-                      WHEN g.kind = 'show' THEN g.extra ->> '$.network' END)",
-            ),
+                      WHEN g.kind = 'show' THEN g.extra ->> '$.network' END)"),
             ToldFacet::Certificate => one("i.content_rating"),
             ToldFacet::Year => one("i.year"),
             ToldFacet::Decade => one("(i.year - i.year % 10)"),
@@ -429,7 +427,7 @@ fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Err
         );
         // The table's argument comes before the conditions'.
         let values: Vec<Sql> = argument.map(Sql::Text).into_iter().chain(args.iter().cloned()).collect();
-        let one = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
+        let one = |r: &Row<'_>| -> wms_db::rusqlite::Result<(String, i64)> { Ok((r.get(0)?, r.get(1)?)) };
         facets.push(c.prepare(&sql)?.query_map(params_from_iter(&values), one)?.collect::<Result<_, _>>()?);
     }
     Ok((all, facets))
@@ -648,8 +646,8 @@ impl Library {
                 ListsOf::Server => vec![],
                 ListsOf::Person { .. } => args.clone(),
             };
-            let row = |r: &Row<'_>| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))
+            let row = |r: &Row<'_>| -> wms_db::rusqlite::Result<(i64, String, i64, String)> {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             };
             let mut q = c.prepare_cached(&sql)?;
             let smart = q.query_map(params_from_iter(&theirs), row)?.collect::<Result<Vec<_>, _>>()?;

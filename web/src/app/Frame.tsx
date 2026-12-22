@@ -15,7 +15,8 @@ import { useChanges } from './events'
 import { toChange, toChoices } from './preferences'
 import { onDialogs, openDialogs } from './views/open'
 import { useSession } from './session'
-import { forgetViews } from './views/catalog'
+import { forgetViews, loadViews, lookAgain } from './views/catalog'
+import { bump, forgetPages } from '../sdui/client'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
@@ -84,6 +85,19 @@ function useChoices() {
   useEffect(() => { syncTilt(tilt) }, [tilt])
 }
 
+/**
+ * Once this person's limits change, what is on the screen is asked for again: the menu, the open page and the open views.
+ * What they may not have any more goes, and modules are told the new limits.
+ */
+function useLimits() {
+  const { http } = useSession()
+  // Read at the start, to know a change by.
+  useEffect(() => { loadViews(http).catch(() => {}) }, [http])
+  useChanges(['me'], () => {
+    lookAgain(http).then((changed) => { if (changed) { forgetPages(); bump() } }, () => {})
+  })
+}
+
 /** The signed-in app: the server's menu (ServerFrame) around the page. */
 export default function Frame({ arrived }: { arrived: boolean }) {
   const { http, me, signOut, refresh } = useSession()
@@ -92,6 +106,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   useChoices()
   // The modules' views are read again once a module changes.
   useChanges(['module'], () => forgetViews(http))
+  useLimits()
   const here = useLocation().pathname
   const go = useNavigate()
   const tv = useTvMode()

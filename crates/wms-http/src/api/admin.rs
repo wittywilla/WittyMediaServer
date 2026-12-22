@@ -257,6 +257,8 @@ impl App {
             Read::Sessions => value(self.list_sessions(c).await),
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
+            Read::ModuleSwitches(id) => value(self.get_module_switches(c, id).await),
+            Read::NewModuleSwitches => value(self.list_new_module_switches(c).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {
@@ -1006,6 +1008,8 @@ impl Backend for App {
                 // A server started without the area says so; anything else is a failure to tell.
                 if p.status() == StatusCode::SERVICE_UNAVAILABLE.as_u16() {
                     Fault::Unavailable(p.words())
+                } else if p.code() == "limits_unreadable" {
+                    Fault::LimitsUnread(p.words())
                 } else {
                     Fault::Failed(p.words())
                 }

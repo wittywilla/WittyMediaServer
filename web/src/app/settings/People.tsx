@@ -8,9 +8,10 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, updateAccount,
-  type Account, type LimitFeature, type Limits, type ModuleSwitches, type Picture, type RatingGuide, type Role,
+  createAccount, deleteAccount, getLimits, getModuleSwitches, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, listNewModuleSwitches, removePassword, resetPassword, resetTwoFactor, setLimits, setModuleSwitches, startLimitsAnew, updateAccount,
+  type Account, type LimitFeature, type Limits, type ModuleSwitches, type ModuleSwitchGroup, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
+import { Failed } from '../api/http'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
 import { PicturePicker, ProfilePicture } from '../profiles'
@@ -139,6 +140,9 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
   // Kids and guests may sign in with a tap at home, with no password.
   const [tap, setTap] = useState(false)
   const tapping = tap && young(role)
+  // What modules add is off for a child until someone turns it on, so all of it is shown here.
+  const switches = useReload(() => listNewModuleSwitches(http))
+  const [switched, setSwitched] = useState<Record<string, boolean>>({})
   const f = useFormState<'name' | 'password'>()
   const min = passwordMin(role)
 
@@ -160,6 +164,9 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
           const { ages, ...others } = await getLimits(http, made.id)
           await setLimits(http, made.id, age === '' ? others : { ...others, ages: { age: Number(age), unrated: ages?.unrated ?? false } })
         }
+        // Every one that was shown is decided on now, also those left off.
+        const chosen = role === 'kids' ? (switches.value?.modules ?? []).flatMap((m) => m.switches).map((s) => ({ id: s.id, off: switched[s.id] ?? s.off })) : []
+        if (chosen.length) await setModuleSwitches(http, made.id, { switches: chosen })
         toast(t('{name} added', { name: shown.trim() || made.name }))
       } catch (e) {
         toast(t('{name} was added, but not everything about it was saved: {why}', { name: made.name, why: why(e) }), { tone: 'danger' })
@@ -189,11 +196,29 @@ export function AddDialog({ close, done }: Close & { done: () => void }) {
           </Field>
           <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
         </>}
+        {role === 'kids' && switches.value?.modules.map((m) => <fieldset key={m.module} className="app-fieldset"><legend>{m.name}</legend>
+          <ModuleTicks module={m} switched={switched} set={(id, off) => setSwitched((was) => ({ ...was, [id]: off }))} />
+        </fieldset>)}
+        {role === 'kids' && !switches.value && switches.failed != null && <LoadFailed what={t('The modules’ switches')} why={why(switches.failed)} retry={switches.reload} />}
         <PicturePicker value={picture} onChange={setPicture} />
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <Actions close={close} busy={f.busy} submit={t('Add')} />
       </form>
     </Dialog>
+  )
+}
+
+/** One module's own switches. */
+function ModuleTicks({ module: m, switched, set }: { module: ModuleSwitchGroup; switched: Record<string, boolean>; set: (id: string, off: boolean) => void }) {
+  return (
+    <>
+      {!m.enabled && <p className="muted">{t('This module is turned off now. What you choose holds once it is on.')}</p>}
+      <div className="app-ticks" role="group" aria-label={t('What this account can do in {module}', { module: m.name })}>
+        {m.switches.map((s) => <Tick key={s.id} checked={!(switched[s.id] ?? s.off)} title={s.label}
+          text={!s.new ? undefined : s.off ? t('New. It is off until you turn it on.') : t('New. It is on until you turn it off.')}
+          onChange={(on) => set(s.id, !on)} />)}
+      </div>
+    </>
   )
 }
 
@@ -350,11 +375,33 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const ready = loaded.value && libraries.value && (switches.value || switches.failed)
   return (
     <Dialog title={t('Limits for {name}', { name })} size="wide" className="set-modal" onClose={close} description={t('What {name} can see. Anything outside these limits doesn’t exist for them: not in lists, searches or counts.', { name })}>
-      {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
+      {loaded.failed instanceof Failed && loaded.failed.code === 'limits_unreadable'
+        ? <StartAnew account={account} name={name} close={close} done={() => { loaded.reload(); switches.reload() }} />
+        : loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
         : <LimitsForm account={account} guide={ratings.value ?? undefined} genres={(titled.value?.genres ?? []).map((g) => g.name)} tags={(filters.value?.tags ?? []).map((x) => x.value)} pinSet={mine.value?.parentsPinSet === true} base={loaded.value!} switches={switches.value ?? undefined} noSwitches={switches.value ? undefined : <LoadFailed what={t('The modules’ switches')} why={why(switches.failed)} retry={switches.reload} />} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
+  )
+}
+
+// Limits that can't be read: everything is refused for the account until someone says plainly to start them anew. The
+// server gives it strict ones, never none, and the form then opens with those.
+function StartAnew({ account, name, close, done }: Close & { account: Account; name: string; done: () => void }) {
+  const { http } = useSession()
+  const f = useFormState<never>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy) return
+    void f.send([], async () => { await startLimitsAnew(http, account.id); toast(t('New limits are set. Look through them now.')); done() })
+  }
+  return (
+    <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
+      <p>{t('The limits saved for {name} can’t be read, so everything is refused for this profile.', { name })}</p>
+      <p>{t('Starting anew gives it strict limits, with every switch of the modules turned off. You can change them right after. What it was limited to before is gone.')}</p>
+      {f.failure && <div className="error" role="alert">{f.failure}</div>}
+      <Actions close={close} busy={f.busy} submit={t('Start the limits anew')} />
+    </form>
   )
 }
 
@@ -463,13 +510,8 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
             onChange={(tuner) => { const next = { library: !channelsLimited || channels.library, tuner }; setChannels(next); setChannelsLimited(!(next.library && next.tuner)) }} />
         </div>}
       </>)}
-      {switches?.modules.map((m) => <Fragment key={m.module}>{group(m.name, <>
-        {!m.enabled && <p className="muted">{t('This module is turned off now. What you choose holds once it is on.')}</p>}
-        <div className="app-ticks" role="group" aria-label={t('What this account can do in {module}', { module: m.name })}>
-          {m.switches.map((s) => <Tick key={s.id} checked={!(switched[s.id] ?? s.off)} title={s.label} text={s.new ? t('New. It is on until you turn it off.') : undefined}
-            onChange={(on) => setSwitched((was) => ({ ...was, [s.id]: !on }))} />)}
-        </div>
-      </>)}</Fragment>)}
+      {switches?.modules.map((m) => <Fragment key={m.module}>{group(m.name,
+        <ModuleTicks module={m} switched={switched} set={(id, off) => setSwitched((was) => ({ ...was, [id]: off }))} />)}</Fragment>)}
       {!!switches?.gone.length && group(t('Modules that aren’t installed'),
         <p className="muted">{tn('{count} switch stays off for when its module is installed again.', '{count} switches stay off for when their modules are installed again.', switches.gone.length)}</p>)}
       {noSwitches}

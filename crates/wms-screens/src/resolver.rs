@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use tokio::runtime::Handle;
 use witty_screens as ws;
-use wms_core::Library;
+use wms_core::{Library, Viewer};
 use wms_words::{Words, isolate};
 
 use crate::{
@@ -21,9 +21,9 @@ use crate::{
 
 /// Makes the address of this server's that a player fetches a stream from outside by.
 pub trait OutsideStreams: Send + Sync {
-    /// The address for this sign-in, or `None` for one that is never fetched. `asked` is what the request said: a host
-    /// named there isn't signed.
-    fn address(&self, session: i64, url: &str, asked: &[&str]) -> Option<String>;
+    /// The address for this sign-in with its limits as they are now, or `None` for one that is never fetched. `asked` is
+    /// what the request said: a host named there isn't signed.
+    fn address(&self, viewer: &Viewer, url: &str, asked: &[&str]) -> Option<String>;
 }
 
 /// Puts this server's address in place of every outside one that a card's `play` names, before the page is drawn: the
@@ -66,7 +66,7 @@ impl Bridge<'_> {
     fn play_here(&self, items: &mut [ws::Item]) {
         let Some(outside) = self.outside else { return };
         let asked: Vec<&str> = self.ask.params.values().map(String::as_str).collect();
-        own_addresses(items, |url| outside.address(self.ask.viewer.session, url, &asked));
+        own_addresses(items, |url| outside.address(&self.ask.viewer, url, &asked));
     }
 }
 

@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 23] = [
+const PAGES: [&str; 24] = [
     "admin/agents",
     "admin/agents/new",
     "admin/settings",
@@ -47,6 +47,7 @@ const PAGES: [&str; 23] = [
     "admin/after-update",
     "admin/data",
     "admin/tasks",
+    "admin/tasks/history",
     "admin/connect",
     "admin/notifications",
 ];
@@ -623,6 +624,60 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
 
     let (status, said) = command(&server, &token, "admin.tasks.housekeeping", "admin/tasks", None, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{said}");
+}
+
+#[tokio::test]
+async fn work_is_held_done_again_and_forgotten_from_the_pages_of_tasks() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let work = |mut progress: wms_core::Progress| async move {
+        progress.stopped().await;
+        Err::<String, _>(wms_core::Unfinished::Cancelled)
+    };
+    let spec = wms_core::TaskSpec {
+        can_pause: true,
+        again: Some("{}".into()),
+        ..wms_core::TaskSpec::new("housekeeping", "Clearing out")
+    };
+    let task = server.core.start_task(spec, work).await.unwrap();
+    let id = json!({"id": task.id.to_string()});
+    let act = async |on: &'static str, op: &'static str, params: Value| {
+        page(&server, &token, on).await;
+        let (status, said) = command(&server, &token, op, on, None, params).await;
+        assert_eq!(status, StatusCode::OK, "{op}: {said}");
+        page(&server, &token, on).await.1
+    };
+    let body = act("admin/tasks", "admin.tasks.pause", id.clone()).await;
+    assert!(body.contains("Paused") && body.contains("admin.tasks.resume"), "{body}");
+    let body = act("admin/tasks", "admin.tasks.resume", id.clone()).await;
+    assert!(body.contains("admin.tasks.pause") && !body.contains("admin.tasks.resume"), "{body}");
+    act("admin/tasks", "admin.tasks.cancel", id.clone()).await;
+    let viewer = server.core.viewer(token.trim_start_matches("Bearer ")).await.unwrap().unwrap();
+    for _ in 0..200 {
+        if server.core.task(&viewer, task.id).await.unwrap().state == wms_core::TaskState::Cancelled {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let history = "admin/tasks/history";
+    act("admin/tasks", "admin.tasks.retry", id.clone()).await;
+    for _ in 0..200 {
+        if !server.core.is_running("housekeeping") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let body = act(history, "admin.tasks.forget", id).await;
+    assert!(!body.contains("Cancelled") && body.contains("Done"), "{body}");
+    let body = act(history, "admin.tasks.clear", json!({})).await;
+    assert!(body.contains("Nothing has run yet."), "{body}");
+
+    // With the history off the regular jobs are still there.
+    let owner = server.sign_in("owner").await;
+    let off = serde_json::from_value(json!({"values": {"activityEnabled": false}})).unwrap();
+    owner.change_settings(&off).await.unwrap();
+    let (_, body) = page(&server, &token, "admin/tasks").await;
+    assert!(body.contains("The history is off") && body.contains("Housekeeping"), "{body}");
 }
 
 #[tokio::test]

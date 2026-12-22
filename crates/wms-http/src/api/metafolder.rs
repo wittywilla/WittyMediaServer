@@ -139,6 +139,7 @@ impl App {
     }
 
     pub(super) async fn meta_export(&self, by: i64, body: api::MetaExportRequest) -> Result<api::MetaJob, Problem> {
+        let again = serde_json::to_string(&body).ok();
         let library = body.library.as_deref().map(number).transpose()?;
         let shared = Arc::clone(&self.scan.shared);
         begin(&shared.meta, "export")?;
@@ -147,7 +148,12 @@ impl App {
         let started = self
             .core
             .start_task(
-                wms_core::TaskSpec { by: Some(by), ..wms_core::TaskSpec::new("metadata", "Writing metadata files") },
+                wms_core::TaskSpec {
+                    by: Some(by),
+                    can_pause: true,
+                    again,
+                    ..wms_core::TaskSpec::new("metadata", "Writing metadata files")
+                },
                 move |progress| async move {
                     let export = me.metafolder_export(library, &shared.meta_dir, &stop);
                     tokio::pin!(export);

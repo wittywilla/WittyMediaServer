@@ -53,6 +53,8 @@ pub enum Read {
     DataLocation,
     /// What the server is doing by itself, and did lately.
     Tasks,
+    /// Finished tasks, the newest first, before this one when there is one.
+    TaskHistory(Option<String>),
     /// The regular jobs of the modules that are on.
     ModuleJobs,
     /// Remote access.

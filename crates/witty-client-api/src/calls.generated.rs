@@ -201,6 +201,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// Which modules don't run on this version, and what can be done about each. installFromStore updates one.
+    pub async fn get_after_update(&self) -> Result<AfterUpdate, Error> {
+        self.send(Method::GET, path(&["server", "after-update"])?, None::<&()>).await
+    }
+
+    /// Look at the stores again, and let everyone in. 409 modules_left while a module still needs a choice.
+    pub async fn finish_after_update(&self) -> Result<AfterUpdate, Error> {
+        self.send(Method::POST, path(&["server", "after-update", "finish"])?, None::<&()>).await
+    }
+
+    /// Leave a module off that has no version for this server yet. It keeps everything it has, and asks again once there is one.
+    pub async fn keep_module_off(&self, module_id: &str) -> Result<AfterUpdate, Error> {
+        self.send(Method::POST, path(&["server", "after-update", "modules", module_id, "keep-off"])?, None::<&()>).await
+    }
+
+    /// Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this.
+    pub async fn remove_unfit_module(&self, module_id: &str) -> Result<RemovedModule, Error> {
+        self.send(Method::POST, path(&["server", "after-update", "modules", module_id, "remove"])?, None::<&()>).await
+    }
+
     /// The backups kept, the folder and schedule, and how the job going is.
     pub async fn get_backup(&self) -> Result<BackupView, Error> {
         self.send(Method::GET, path(&["backup"])?, None::<&()>).await

@@ -18,6 +18,7 @@
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
 
+mod after_update;
 mod data;
 mod events;
 mod fetch;
@@ -27,8 +28,9 @@ mod stores;
 mod transcode;
 mod uploads;
 
+pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use manage::{
-    Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Report, Risk, Run as UpdateRun, Step,
+    Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
@@ -215,6 +217,8 @@ pub(crate) struct Inner {
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Whether nothing waits before it's done again, for tests.
     eager: bool,
+    /// Whether modules only change on disk, as the server isn't running.
+    still: bool,
 }
 
 /// A module that is on.
@@ -276,6 +280,12 @@ fn rows(c: &rusqlite::Connection, id: Option<&str>) -> Result<Vec<Row>, Error> {
     Ok(q.query_map([id], read)?.collect::<Result<_, rusqlite::Error>>()?)
 }
 
+/// The administrators' accounts.
+fn administrators(c: &rusqlite::Connection) -> Result<Vec<i64>, rusqlite::Error> {
+    let mut q = c.prepare_cached("SELECT id FROM accounts WHERE role = 'admin'")?;
+    q.query_map([], |r| r.get(0))?.collect()
+}
+
 impl Modules {
     /// Gives the place the files sent for modules' commands are read from. The host route that serves them to a module
     /// asks it through [`Modules::upload_reader`].
@@ -291,7 +301,12 @@ impl Modules {
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_running(db, folder, version, None).await
+        Self::open_with(db, folder, version, None, false).await
+    }
+
+    /// Opens the modules while no server runs, to install, update and remove them. None of them is started.
+    pub async fn open_still(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
+        Self::open_with(db, folder, version, None, true).await
     }
 
     /// The same, with every process running `command` in place of its package's program: for tests, which run
@@ -302,6 +317,16 @@ impl Modules {
         folder: &Path,
         version: &str,
         command: Option<Vec<String>>,
+    ) -> Result<Modules, Error> {
+        Self::open_with(db, folder, version, command, false).await
+    }
+
+    async fn open_with(
+        db: Db,
+        folder: &Path,
+        version: &str,
+        command: Option<Vec<String>>,
+        still: bool,
     ) -> Result<Modules, Error> {
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
@@ -334,6 +359,7 @@ impl Modules {
             run,
             eager: command.is_some(),
             command,
+            still,
             stores: folder.join("module-stores"),
             before: folder.join("module-data-before"),
             fetcher: fetch::Fetcher::new(version)?,
@@ -349,6 +375,9 @@ impl Modules {
             uploads: RwLock::default(),
         }));
         m.keep_official_store().await?;
+        if still {
+            return Ok(m);
+        }
         let l = socket::Listener::bind(&host)?;
         let weak = Arc::downgrade(&m.0);
         let guard = move |op: &'static Operation, p: &Parts| {

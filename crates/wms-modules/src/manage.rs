@@ -210,6 +210,15 @@ impl Plan {
     }
 }
 
+/// A module installed again, or updated, at the server's own computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Renewed {
+    /// The version there is now.
+    pub version: String,
+    /// Whether it was on and is off now, as it can't do without more than was agreed to.
+    pub off: bool,
+}
+
 /// What a module's update brings that wasn't agreed to.
 #[derive(Debug, Clone)]
 pub struct Pending {
@@ -936,6 +945,30 @@ impl Modules {
         self.bring(staged, Origin { store: Some(plan.store.id), accepted }, by).await
     }
 
+    /// Installs the newest version for this server of a module that is, or was, installed, from its own maker, with what
+    /// it needs. For someone at the server's own computer: there is nobody to ask, so a version that can't do without
+    /// more than was agreed to is off until an administrator turns it on.
+    pub async fn renew(&self, id: &str, by: &Actor) -> Result<Renewed, Error> {
+        self.check().await?;
+        let on = self.get(id).await.is_ok_and(|m| m.enabled);
+        let plan = self.plan(Wanted { module: id.into(), with_needed: true, ..Wanted::default() }).await?;
+        let to = plan.version.clone();
+        let mut now = self.carry_out(plan, by, &|_, _| {}).await?;
+        if now.version != to {
+            let _one = self.0.changing.lock().await;
+            if self.kept(id).await?.is_some_and(|k| k.pending.as_deref() == Some(&to)) {
+                // Only what was agreed to goes along.
+                self.run_version(id, &to, Some(now.version)).await?;
+                let (row, by, version) = (id.to_owned(), by.clone(), to.clone());
+                let write = self.0.db.write(move |tx| note(tx, &row, "updated", Some(&version), &by, None));
+                write.await?;
+                self.start_if_on(id).await?;
+            }
+            now = self.get(id).await?;
+        }
+        Ok(Renewed { version: now.version, off: on && !now.enabled })
+    }
+
     /// Installs the modules a module needs, or says which they are.
     async fn bring_needed(
         &self,
@@ -1207,6 +1240,9 @@ impl Modules {
 
     /// Runs a module: its data first, then every process.
     pub(crate) async fn launch(&self, row: &Row) -> Result<(), Error> {
+        if self.0.still {
+            return Ok(());
+        }
         let now = self.build(row)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
@@ -1482,33 +1518,15 @@ impl Modules {
     /// Fails when libraries, or modules that are on, can't do without this one.
     pub(crate) async fn not_needed(&self, id: &str) -> Result<(), Error> {
         let mine = self.get(id).await?;
-        let mut kinds = Vec::new();
-        for k in self.kinds().await? {
-            if k.module == id {
-                kinds.push(k.id);
-            }
-        }
         for other in self.list().await?.into_iter().filter(|o| o.enabled && o.id != id) {
-            let m = self.manifest(&other.id, &other.version)?;
-            if m.requires.contains_key(id) {
+            if self.manifest(&other.id, &other.version)?.requires.contains_key(id) {
                 return Err(Error::Needed(format!(
                     "{} needs {}. Turn it off or remove it first.",
                     other.name, mine.name
                 )));
             }
-            // Another module looks after that kind too.
-            kinds.retain(|k| !m.declares.library_kinds.iter().any(|t| t.id == *k));
         }
-        if kinds.is_empty() {
-            return Ok(());
-        }
-        let read = self.0.db.read(move |c| {
-            let mut q = c.prepare("SELECT name, kind FROM libraries ORDER BY name")?;
-            let all = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-            let all: Vec<_> = all.collect::<Result<_, _>>()?;
-            Ok::<_, Error>(all.into_iter().filter(|(_, k)| kinds.contains(k)).map(|(n, _)| n).collect::<Vec<_>>())
-        });
-        let libraries = read.await?;
+        let libraries = self.libraries_of(id).await?;
         if libraries.is_empty() {
             return Ok(());
         }
@@ -1519,11 +1537,48 @@ impl Modules {
         )))
     }
 
+    /// The libraries nothing else that is on can look after.
+    async fn libraries_of(&self, id: &str) -> Result<Vec<String>, Error> {
+        let mut kinds = Vec::new();
+        for k in self.kinds().await? {
+            if k.module == id {
+                kinds.push(k.id);
+            }
+        }
+        for other in self.list().await?.into_iter().filter(|o| o.enabled && o.id != id) {
+            let m = self.manifest(&other.id, &other.version)?;
+            // Another module looks after that kind too.
+            kinds.retain(|k| !m.declares.library_kinds.iter().any(|t| t.id == *k));
+        }
+        if kinds.is_empty() {
+            return Ok(kinds);
+        }
+        let read = self.0.db.read(move |c| {
+            let mut q = c.prepare("SELECT name, kind FROM libraries ORDER BY name")?;
+            let all = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            let all: Vec<_> = all.collect::<Result<_, _>>()?;
+            Ok::<_, Error>(all.into_iter().filter(|(_, k)| kinds.contains(k)).map(|(n, _)| n).collect::<Vec<_>>())
+        });
+        read.await
+    }
+
     /// Takes a module off the server. Its data stays for when it comes back, unless `keep_data` is off.
     pub async fn remove(&self, id: &str, keep_data: bool, by: &Actor) -> Result<(), Error> {
         let _one = self.0.changing.lock().await;
-        let was = self.get(id).await?;
         self.not_needed(id).await?;
+        self.remove_now(id, keep_data, by).await
+    }
+
+    /// Takes a module off the server whatever needs it, and keeps its data. Answers the libraries that wait for it.
+    pub(crate) async fn remove_needed(&self, id: &str, by: &Actor) -> Result<Vec<String>, Error> {
+        let _one = self.0.changing.lock().await;
+        let waiting = self.libraries_of(id).await?;
+        self.remove_now(id, true, by).await?;
+        Ok(waiting)
+    }
+
+    async fn remove_now(&self, id: &str, keep_data: bool, by: &Actor) -> Result<(), Error> {
+        let was = self.get(id).await?;
         self.halt(id).await;
         let (row, by) = (id.to_owned(), by.clone());
         let write = self.0.db.write(move |tx| {

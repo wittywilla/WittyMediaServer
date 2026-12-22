@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
-use wms_modules::{Actor, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, StepState, Store, Wanted};
+use wms_modules::{
+    Actor, AfterUpdate, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Situation, StepState, Store, Wanted,
+};
 
 /// The server the modules run on.
 const SERVER: &str = "0.10.0-alpha";
@@ -742,4 +744,68 @@ async fn a_package_that_isnt_what_the_catalogue_says_is_refused() {
     let left: Vec<_> = std::fs::read_dir(s.data.path().join("modules")).unwrap().flatten().collect();
     assert!(left.is_empty(), "nothing is left behind: {left:?}");
     s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_server_running_modules_are_updated_and_nothing_is_started() {
+    let old = |id| Made { server: ">=0.10.0-alpha <0.11.0", ..made(id, "1.0.0") };
+    let new = |id| Made { server: ">=0.11.0", ..made(id, "2.0.0") };
+    let s = Server::with(&[old("one"), old("two"), old("three")]).await;
+    for id in ["one", "two", "three"] {
+        s.install_on(id).await;
+    }
+    let calm = AfterUpdate::look(s.m.clone()).await.unwrap();
+    assert!(!calm.waits().await && calm.standing().await.unwrap().choices.is_empty());
+    s.m.stop().await;
+    // One is ready for the new server, another asks for more than was agreed to, and the last isn't ready.
+    s.shop.offer(&[new("one"), new("two").asks(&["data", "library.read"]), old("three")]);
+
+    let m = Modules::open_still(s.db.clone(), s.data.path(), "0.11.0").await.unwrap();
+    let after = AfterUpdate::look(m.clone()).await.unwrap();
+    assert!(after.waits().await);
+    m.check().await.unwrap();
+    let now = after.standing().await.unwrap();
+    assert_eq!(now.from.as_deref(), Some(SERVER));
+    let seen: Vec<_> = now.choices.iter().map(|c| (c.id.as_str(), c.situation, c.offer.as_deref())).collect();
+    assert_eq!(
+        seen,
+        [
+            ("one", Situation::NeedsUpdate, Some("2.0.0")),
+            ("three", Situation::NotReady, None),
+            ("two", Situation::NeedsUpdate, Some("2.0.0")),
+        ]
+    );
+    assert!(matches!(after.keep_off("one", &by()).await, Err(Error::Invalid(_))), "there's an update to install");
+
+    let got = m.renew("one", &by()).await.unwrap();
+    assert_eq!((got.version.as_str(), got.off), ("2.0.0", false));
+    let got = m.renew("two", &by()).await.unwrap();
+    assert_eq!((got.version.as_str(), got.off), ("2.0.0", true), "nobody agreed to what it asks for now");
+    assert!(m.list().await.unwrap().iter().all(|m| m.state.is_none()), "nothing runs");
+    let now = after.finish(&by()).await.unwrap();
+    assert_eq!(now.left().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["three"]);
+    assert_eq!(after.keep_off("three", &by()).await.unwrap().from, None);
+    assert!(!after.waits().await);
+
+    // The server starts: what is ready runs, and nothing waits any more, however often it starts.
+    let m = open(&s.db, s.data.path(), "0.11.0").await;
+    assert!(!AfterUpdate::look(m.clone()).await.unwrap().waits().await);
+    assert!(m.get("one").await.unwrap().state.is_some());
+    let two = m.get("two").await.unwrap();
+    assert!(!two.enabled && two.state.is_none());
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_module_is_installed_again_with_no_server_running() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+    let manifest = s.data.path().join("modules/one/1.0.0/witty.json");
+    std::fs::remove_file(&manifest).unwrap();
+    let m = Modules::open_still(s.db.clone(), s.data.path(), SERVER).await.unwrap();
+    let got = m.renew("one", &by()).await.unwrap();
+    assert_eq!((got.version.as_str(), got.off), ("1.0.0", false));
+    assert!(manifest.is_file() && m.get("one").await.unwrap().enabled, "it's whole, and on as it was");
+    assert!(matches!(m.renew("nothing-here", &by()).await, Err(Error::Invalid(_))));
 }

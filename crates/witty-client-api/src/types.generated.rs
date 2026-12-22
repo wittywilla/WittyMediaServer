@@ -1925,6 +1925,125 @@ impl Validate for AgeLimit {
     }
 }
 
+/// `AfterUpdate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AfterUpdate {
+    /// Only administrators can use the server for now.
+    pub waiting: bool,
+    /// The version updated from, while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The server's version.
+    pub version: String,
+    /// Every module that is on and doesn't run on this version. Later on there can be some without anyone being kept out.
+    pub modules: Vec<UnfitModule>,
+    /// How many still need a choice.
+    pub left: i32,
+}
+
+impl Validate for AfterUpdate {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `UnfitModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnfitModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The version installed.
+    pub version: String,
+    /// `situation`
+    pub situation: UnfitSituation,
+    /// The version to update to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<String>,
+    /// A version that is here and waits, as it asks for more than was agreed to: agreeToUpdate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
+    /// Why its makers took its version back, or why its store can't be reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// An administrator keeps it off for now, so it doesn't count as left.
+    #[serde(rename = "keptOff")]
+    pub kept_off: bool,
+}
+
+impl Validate for UnfitModule {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.situation;
+        v.validate(&format!("{at}/situation"))?;
+
+        Ok(())
+    }
+}
+
+/// needs-update: there is a version for this server. not-ready: there is none yet. withdrawn: its makers took its version back. offline: its store can't be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnfitSituation {
+    /// `needs-update`
+    #[serde(rename = "needs-update")]
+    NeedsUpdate,
+    /// `not-ready`
+    #[serde(rename = "not-ready")]
+    NotReady,
+    /// `withdrawn`
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
+    /// `offline`
+    #[serde(rename = "offline")]
+    Offline,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UnfitSituation {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NeedsUpdate => "needs-update",
+            Self::NotReady => "not-ready",
+            Self::Withdrawn => "withdrawn",
+            Self::Offline => "offline",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UnfitSituation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of needs-update, not-ready, withdrawn, offline")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemovedModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemovedModule {
+    /// The libraries that wait for it to be installed again, by name.
+    pub waiting: Vec<String>,
+}
+
+impl Validate for RemovedModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `BackupJobKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BackupJobKind {
@@ -10139,6 +10258,10 @@ pub struct ServerInfo {
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    /// True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.
+    #[serde(rename = "afterUpdate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_update: Option<bool>,
 }
 
 impl Validate for ServerInfo {

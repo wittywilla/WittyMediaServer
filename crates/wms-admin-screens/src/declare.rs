@@ -87,6 +87,26 @@ pub const COMMANDS: &[Command] = &[
         "Install the update",
         "Downloads, checks and installs the newest release, then restarts.",
     ),
+    cmd(
+        "admin.afterUpdate.check",
+        "Look for updates again",
+        "Asks the stores again for versions made for this server.",
+    ),
+    cmd(
+        "admin.afterUpdate.update",
+        "Update a module",
+        "Installs the version of a module (params.module) made for this server.",
+    ),
+    cmd(
+        "admin.afterUpdate.keepOff",
+        "Keep a module off",
+        "Leaves a module (params.module) off until there is a version for this server.",
+    ),
+    cmd(
+        "admin.afterUpdate.remove",
+        "Remove a module",
+        "Removes a module (params.module) that doesn't run on this server, and keeps its data.",
+    ),
     cmd("admin.update.installer", "Get the installer", "Downloads the installer of the newest release."),
     cmd(
         "admin.data.move",

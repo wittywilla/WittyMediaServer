@@ -52,6 +52,8 @@ pub struct App {
     setup_from_home: bool,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// What waits for administrators after an update.
+    after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
@@ -137,6 +139,7 @@ impl App {
             network,
             setup_from_home: false,
             modules: None,
+            after_update: None,
             screens,
             updater: None,
             backup: None,
@@ -227,6 +230,19 @@ impl App {
     /// Adds private connections away from home. The service stays idle until the owner turns them on.
     pub fn p2p(self, service: wms_p2p::Service) -> App {
         App { p2p: Some(service), ..self }
+    }
+
+    /// Keeps everyone but administrators out while something waits for them after an update.
+    pub fn after_update(self, after: wms_modules::AfterUpdate) -> App {
+        App { after_update: Some(after), ..self }
+    }
+
+    /// Whether only administrators can use the server.
+    pub(crate) async fn held_up(&self) -> bool {
+        match &self.after_update {
+            Some(after) => after.waits().await,
+            None => false,
+        }
     }
 
     /// Answers for WittyDiagnoser: storage checks, disc checks by the installed modules, and their reports.
@@ -345,6 +361,10 @@ impl Host for App {
         };
         if !allowed {
             return Err(Problem::forbidden());
+        }
+        let admin = viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
+        if operation.auth != Auth::Public && !admin && !api::after_update::always(operation) && self.held_up().await {
+            return Err(api::after_update::held_up());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match =

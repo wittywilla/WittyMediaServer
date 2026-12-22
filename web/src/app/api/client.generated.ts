@@ -492,6 +492,43 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export interface AfterUpdate {
+  /** Only administrators can use the server for now. */
+  waiting: boolean
+  /** The version updated from, while it waits. */
+  from?: string
+  /** The server's version. */
+  version: string
+  /** Every module that is on and doesn't run on this version. Later on there can be some without anyone being kept out. */
+  modules: UnfitModule[]
+  /** How many still need a choice. */
+  left: number
+}
+
+export interface UnfitModule {
+  id: string
+  name: string
+  /** The version installed. */
+  version: string
+  situation: UnfitSituation
+  /** The version to update to. */
+  offer?: string
+  /** A version that is here and waits, as it asks for more than was agreed to: agreeToUpdate. */
+  pending?: string
+  /** Why its makers took its version back, or why its store can't be reached. */
+  why?: string
+  /** An administrator keeps it off for now, so it doesn't count as left. */
+  keptOff: boolean
+}
+
+/** needs-update: there is a version for this server. not-ready: there is none yet. withdrawn: its makers took its version back. offline: its store can't be reached. */
+export type UnfitSituation = 'needs-update' | 'not-ready' | 'withdrawn' | 'offline' | (string & {})
+
+export interface RemovedModule {
+  /** The libraries that wait for it to be installed again, by name. */
+  waiting: string[]
+}
+
 export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
 
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
@@ -2792,6 +2829,8 @@ export interface ServerInfo {
   version?: string
   /** True until the first account exists. */
   setupRequired: boolean
+  /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
+  afterUpdate?: boolean
 }
 
 /** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
@@ -4291,6 +4330,18 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** Which modules don't run on this version, and what can be done about each. installFromStore updates one. */
+export const getAfterUpdate = (http: Http, options?: Options): Promise<AfterUpdate> => http.json('GET', '/server/after-update', undefined, options)
+
+/** Look at the stores again, and let everyone in. 409 modules_left while a module still needs a choice. */
+export const finishAfterUpdate = (http: Http, options?: Options): Promise<AfterUpdate> => http.json('POST', '/server/after-update/finish', undefined, options)
+
+/** Leave a module off that has no version for this server yet. It keeps everything it has, and asks again once there is one. */
+export const keepModuleOff = (http: Http, moduleId: string, options?: Options): Promise<AfterUpdate> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/keep-off`, undefined, options)
+
+/** Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this. */
+export const removeUnfitModule = (http: Http, moduleId: string, options?: Options): Promise<RemovedModule> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/remove`, undefined, options)
 
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)

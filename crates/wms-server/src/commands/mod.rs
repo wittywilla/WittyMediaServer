@@ -303,12 +303,16 @@ fn finish(code: u8) -> Result<Outcome, Error> {
     }
 }
 
-/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it to ask but the files.
+/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it
+/// to ask but the files.
 fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks {
+            module_host: Some(std::sync::Arc::new(update::Reinstall)),
+            ..wms_diag::doctor::Hooks::default()
+        },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),

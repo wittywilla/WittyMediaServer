@@ -42,6 +42,7 @@ const PAGES: [&str; 19] = [
     "admin/logs",
     "admin/health",
     "admin/update",
+    "admin/after-update",
     "admin/data",
     "admin/connect",
     "admin/notifications",

@@ -11,6 +11,7 @@ mod config;
 pub mod diag;
 pub mod features;
 mod gone;
+mod metadata;
 mod update;
 pub mod watch;
 
@@ -41,6 +42,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Find and fix problems with this server's data and install, with the server stopped.
     Doctor(Box<wms_diag::doctor::DoctorArgs>),
+    /// Put titles right by hand: a text file for each, written, checked and applied from a terminal.
+    #[command(subcommand)]
+    Metadata(metadata::MetadataCommand),
     /// Which hardware video encoders this computer has, and whether they work.
     Hardware(wms_diag::hardware::HardwareArgs),
     /// Log files: make a ZIP of recent logs to send when asking for help, or a copy of one log with names removed.
@@ -143,7 +147,6 @@ pub struct Kept {
     /// Says this run hasn't ended; removed when the server stops cleanly, so the next start can tell.
     pub _marker: Option<wms_log::crash::RunMarker>,
     /// How much this computer can take: holds back background work on a small one.
-    #[allow(dead_code, reason = "background work asks it once the server's parts are wired in")]
     pub pace: wms_diag::pace::Pace,
 }
 
@@ -222,6 +225,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             0 => Ok(Outcome::Done),
             code => Err(Error::Exit(code)),
         };
+    }
+    if let Some(Command::Metadata(command)) = &command {
+        return exit(metadata::run(command, &config));
     }
     // These read the database without opening it for writing, so they work beside a running server; what they change
     // waits for its next start.

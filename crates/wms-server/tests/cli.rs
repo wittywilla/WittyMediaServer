@@ -670,3 +670,121 @@ fn a_backups_password_can_be_typed() {
     assert!(made && kept.is_file(), "{said}");
     assert!(!said.contains("test password"), "what is typed isn't shown: {said}");
 }
+
+/// A conversion ends with the server on Linux (LIB2-114): the parent of a started program is killed, and the program
+/// goes with it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_child_program_ends_when_its_parent_is_killed() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    // The shell stands for the server: it starts the program the way the server does, through the program's own shim.
+    let script =
+        format!("{} --wms-exec-child $$ 0 /bin/sleep 300 & echo $!; wait", env!("CARGO_BIN_EXE_wittymediaserver"));
+    let mut parent = Command::new("/bin/sh")
+        .args(["-c", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the stand-in server starts");
+    let mut line = String::new();
+    BufReader::new(parent.stdout.take().expect("its output")).read_line(&mut line).expect("the pid");
+    let child: u32 = line.trim().parse().expect("a pid");
+    let alive = |pid: u32| std::path::Path::new(&format!("/proc/{pid}")).exists();
+    // It has to be running first, as the program and not the shim.
+    let started = std::time::Instant::now();
+    while std::fs::read_to_string(format!("/proc/{child}/comm")).map_or(true, |c| c.trim() != "sleep") {
+        assert!(started.elapsed().as_secs() < 10, "the program never started");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    parent.kill().expect("the parent is killed");
+    let _ = parent.wait();
+    let started = std::time::Instant::now();
+    while alive(child) && started.elapsed().as_secs() < 10 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if alive(child) {
+        // Not left behind, whatever the failure.
+        let _ = Command::new("/bin/kill").arg("-9").arg(child.to_string()).status();
+    }
+    assert!(!alive(child), "the program went on after its parent was killed");
+}
+
+#[test]
+fn titles_are_put_right_by_hand_from_a_terminal() {
+    let dir = tempfile::tempdir().expect("folder");
+    let data = dir.path().join("data");
+    let metadata = |args: &[&str]| {
+        let out = program(dir.path()).arg("metadata").args(args).arg("--data").arg(&data).output().expect("it runs");
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    };
+    // Checking needs no database; the rest says so when there is none.
+    let (code, said, _) = metadata(&["check"]);
+    assert!(code == Some(0) && said.contains("no files in it yet"), "{said}");
+    let (code, _, why) = metadata(&["export"]);
+    assert!(code == Some(1) && why.contains("There's no database"), "{why}");
+    assert!(!data.join("server.db").exists(), "asking makes nothing");
+
+    // A library with one film, as a scan leaves it.
+    let db = wms_db::Db::open(&data).expect("a database");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    // Opened only for the look: the command needs the data folder to itself.
+    let title = || {
+        let db = wms_db::Db::open(&data).expect("the database");
+        let read = db.read(|c| {
+            c.query_row("SELECT title || '/' || coalesce(tagline, '') FROM items", [], |r| r.get::<_, String>(0))
+                .map_err(wms_db::Error::from)
+        });
+        runtime.block_on(read).expect("a title")
+    };
+    runtime.block_on(async {
+        db.area(wms_library::area()).await.expect("the library's tables");
+        db.write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0);
+                 INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at)
+                   VALUES (1, 1, 'movie', 'one', 'Paper Lantern', 'paper lantern', 0, 0);
+                 INSERT INTO media_files (item_id, part, path, size, modified)
+                   VALUES (1, 0, '/films/Paper Lantern.mkv', 1, 1);",
+            )
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .expect("a film");
+    });
+    drop(db);
+
+    let (code, said, why) = metadata(&["export"]);
+    assert!(code == Some(0) && said.contains("1 title: 1 written"), "{said}{why}");
+    let file = find(&data.join("metadata"), "json").expect("the film's file");
+    let written = std::fs::read_to_string(&file).expect("reads");
+    let mut film: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+    film["tagline"] = "Lit by hand".into();
+    std::fs::write(&file, serde_json::to_string_pretty(&film).expect("JSON")).expect("writes");
+
+    let (code, said, _) = metadata(&["apply"]);
+    assert!(code == Some(0) && said.contains("Lit by hand") && said.contains("Nothing has yet"), "{said}");
+    assert_eq!(title(), "Paper Lantern/");
+    let (code, said, why) = metadata(&["apply", "--apply"]);
+    assert!(code == Some(0) && said.contains("1 title changed, 0 files left out."), "{said}{why}");
+    assert_eq!(title(), "Paper Lantern/Lit by hand");
+    let batch = said.split("metadata undo ").nth(1).expect("how to undo").trim().to_owned();
+    let (code, said, why) = metadata(&["undo", &batch]);
+    assert!(code == Some(0) && said.contains("1 title back as before"), "{said}{why}");
+    assert_eq!(title(), "Paper Lantern/");
+
+    std::fs::write(&file, "{ \"title\": ").expect("writes");
+    let (code, said, _) = metadata(&["check"]);
+    assert!(code == Some(1) && said.contains("problem: ") && said.contains("something to fix"), "{said}");
+}
+
+/// The first file with this ending under a folder.
+fn find(folder: &std::path::Path, ending: &str) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+        if path.is_dir() {
+            return find(&path, ending);
+        }
+        let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        (!hidden && path.extension().is_some_and(|e| e == ending)).then_some(path)
+    })
+}

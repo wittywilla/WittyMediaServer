@@ -472,7 +472,7 @@ impl Updater {
     /// Checks two minutes after start and then every 12 hours while `enabled()` says automatic checks are on. It
     /// sleeps until due: nothing wakes in between.
     /// `found` hears of the newer version there is, after every check that knows of one.
-    pub async fn run(&self, enabled: impl Fn() -> bool, found: impl AsyncFn(String)) {
+    pub async fn run<F: Future<Output = ()>>(&self, enabled: impl Fn() -> bool, found: impl Fn(String) -> F) {
         self.run_every(
             Duration::from_secs(2 * 60),
             Duration::from_secs(12 * 60 * 60),
@@ -485,13 +485,13 @@ impl Updater {
 
     /// [`Updater::run`] with its times given: the wait before the first check, the wait between checks, and how long
     /// an answer is reused.
-    pub async fn run_every(
+    pub async fn run_every<F: Future<Output = ()>>(
         &self,
         first: Duration,
         every: Duration,
         reuse: Duration,
         enabled: impl Fn() -> bool,
-        found: impl AsyncFn(String),
+        found: impl Fn(String) -> F,
     ) {
         let mut wait = first;
         loop {

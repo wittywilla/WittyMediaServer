@@ -153,16 +153,20 @@ paths:
       tags: [screens]
       summary: A picture, no bigger than asked for.
       description: >-
-        It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed sizes
-        and answers with the nearest one that isn't bigger, so it can keep what it made. It never enlarges. An id always
-        means the same picture, so apps can keep it for good. The answer is JPEG, or PNG when it has see-through parts.
+        It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed
+        widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can
+        keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture
+        already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures
+        gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the
+        chapter's thumbnailMs, made the first time it is asked for and kept. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
+        sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title
+        the person may not see, or one with no such picture.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: pictureId, in: path, required: true, schema: { type: string } }
-        - { name: width, in: query, required: true, schema: { type: integer, format: int32, minimum: 16, maximum: 3840 } }
-        - { name: height, in: query, required: true, schema: { type: integer, format: int32, minimum: 16, maximum: 3840 } }
+        - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The widest it may be, in real pixels. Clamped to 16..3840.' }
+        - { name: h, in: query, schema: { type: integer, format: int32 }, description: 'The tallest it may be, in real pixels. Clamped to 16..3840.' }
       responses:
         '200':
           description: The picture.

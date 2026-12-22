@@ -75,22 +75,6 @@ paths:
       responses:
         '204': { description: Removed. }
         default: { $ref: '#/components/responses/Problem' }
-  /libraries/{libraryId}/scan:
-    post:
-      operationId: startScan
-      tags: [libraries]
-      summary: Look for new, changed and missing files.
-      x-witty-auth: admin
-      x-witty-status: planned
-      parameters:
-        - { name: libraryId, in: path, required: true, schema: { type: string } }
-      responses:
-        '202':
-          description: Started. Follow it with getTask or the live events.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Task' }
-        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     LibraryKind:

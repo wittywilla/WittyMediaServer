@@ -413,6 +413,17 @@ impl Core {
         read.await
     }
 
+    /// Whether a sign-in (session) is still good: it hasn't been signed out, switched away from or run out. What was
+    /// started under it, such as a playback, ends with it.
+    pub async fn session_alive(&self, session: i64) -> Result<bool, Error> {
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let mut query = c.prepare_cached("SELECT 1 FROM sessions WHERE id = ?1 AND expires_at > ?2")?;
+            Ok::<_, Error>(query.exists(params![session, now])?)
+        });
+        read.await
+    }
+
     /// Notes that a sign-in was just used, from where and how, and whether for video or sound. Written to the
     /// database at most once a minute unless the address, place or way of connecting changed, and the sign-in's
     /// lifetime starts over, unless its token crossed the internet without encryption: then it ends within a day.

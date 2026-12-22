@@ -205,8 +205,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("health_aside", LIBRARY),
     ("describe_kv", LIBRARY),
     ("wittyinfo", LIBRARY),
+    ("beside_files", LIBRARY),
     ("title_removals", LIBRARY),
     ("library_moves", LIBRARY),
+    // How conversions run, each library's rule, what was already tried, and the transcode manager each library goes to.
+    // Without a password the manager's key is left out, and the restore takes neither the connection nor automatic runs.
+    ("convert_config", LIBRARY),
+    ("convert_memo", LIBRARY),
+    ("convert_manager", LIBRARY),
     ("creators", LIBRARY),
     ("creator_items", LIBRARY),
     // What each account watched and looked for.
@@ -240,22 +246,25 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 
 /// Tables that stay out of every backup, for a reason:
 /// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.
-/// - tasks: what ran on this machine, at that time.
+/// - tasks and conversion runs: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
+/// - hashes of files: read again from the files when asked.
 /// - notifications: what this machine had to say about itself, then.
 /// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
+    "convert_runs",
     "migrations",
     "sqlite_sequence",
     "queues",
     "queue_entries",
     "library_scans",
     "watch_answers",
+    "file_hashes",
     "listing_checks",
     "notifications",
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
@@ -332,7 +341,14 @@ pub(crate) fn sources() -> [Source; 8] {
         }
     };
     [
-        Source { part: ARTWORK, prefix: "artwork/", root: |f| f.images.clone(), check: must_be_picture, skip: None },
+        Source {
+            part: ARTWORK,
+            prefix: "artwork/",
+            root: |f| f.images.clone(),
+            check: must_be_picture,
+            // Small copies, thumbnails and copies made for devices are made again when they are asked for.
+            skip: Some(|rel| rel.starts_with("small-") || rel.starts_with("cache/") || rel.starts_with("offline/")),
+        },
         Source { part: SETTINGS, prefix: "branding/", root: data("branding"), check: must_be_picture, skip: None },
         Source {
             part: CHANNELS,

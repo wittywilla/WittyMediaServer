@@ -12,8 +12,8 @@ use super::*;
 use crate::{App, Caller, module_jobs};
 
 impl TasksApi for App {
-    async fn list_tasks(&self, _: Caller) -> Outcome<TaskList> {
-        let tasks = self.core.tasks().await.map_err(problem)?;
+    async fn list_tasks(&self, caller: Caller) -> Outcome<TaskList> {
+        let tasks = self.core.tasks(caller.viewer()?).await.map_err(problem)?;
         Ok(TaskList { tasks: tasks.into_iter().map(task).collect() }.into())
     }
 
@@ -61,8 +61,8 @@ impl TasksApi for App {
         Ok(task(started.map_err(problem)?).into())
     }
 
-    async fn get_task(&self, _: Caller, task_id: String) -> Outcome<Task> {
-        Ok(task(self.core.task(number(&task_id)?).await.map_err(problem)?).into())
+    async fn get_task(&self, caller: Caller, task_id: String) -> Outcome<Task> {
+        Ok(task(self.core.task(caller.viewer()?, number(&task_id)?).await.map_err(problem)?).into())
     }
 
     async fn cancel_task(&self, _: Caller, task_id: String) -> Outcome<()> {

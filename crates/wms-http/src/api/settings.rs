@@ -5,8 +5,9 @@
 
 use serde_json::{Map, Value};
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::SettingsApi};
+use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
+use wms_media::hw;
 
 use super::{name::*, *};
 use crate::{App, Caller};
@@ -35,20 +36,26 @@ async fn table(core: &core::Core) -> Result<Table, core::Error> {
     Ok(Table { values, secrets_set })
 }
 
-async fn view(core: &core::Core) -> Result<Settings, core::Error> {
-    let s = core.settings().await?;
-    let table = table(core).await?;
+async fn view(core: &core::Core) -> Result<Settings, Problem> {
+    let s = core.settings().await.map_err(problem)?;
+    let table = table(core).await.map_err(problem)?;
     let chosen = table.values.get("timeZone").and_then(Value::as_str).unwrap_or("").to_owned();
     let (now, computer) = zone_facts(&chosen);
-    Ok(settings(s, table, now, computer))
+    settings(s, table, now, computer)
 }
 
-fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_computer: String) -> Settings {
+fn settings(
+    s: core::Settings,
+    table: Table,
+    time_zone_now: String,
+    time_zone_computer: String,
+) -> Result<Settings, Problem> {
     let sign_in_screen = match s.sign_in_screen {
         core::SignInScreen::Profiles => SignInScreen::Profiles,
         core::SignInScreen::Names => SignInScreen::Names,
     };
-    Settings {
+    Ok(Settings {
+        playback: same(&s.playback).ok_or_else(|| Problem::internal(&"the playback settings can't be shown"))?,
         name_colouring: s.name_colouring,
         name_spans: s.name_spans.into_iter().map(span).collect(),
         name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
@@ -59,6 +66,19 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
         pairing_pin: s.pairing_pin,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
+        save_metadata: s.save_metadata,
+        save_wittyinfo: s.save_wittyinfo,
+        lyrics_online: s.lyrics_online,
+        offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
+        no_poster: match s.no_poster {
+            "title" => NoPosterChoice::Title,
+            "none" => NoPosterChoice::None,
+            _ => NoPosterChoice::Frame,
+        },
+        tmdb_key_set: s.tmdb_key_set,
+        tvdb_key_set: s.tvdb_key_set,
+        tvdb_pin_set: s.tvdb_pin_set,
+        guide_key_set: s.guide_key_set,
         update_check: s.update_check,
         hw_encoders: s.hw_encoders,
         remote_control: s.remote_control,
@@ -80,7 +100,7 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
         time_zone_now,
         time_zone_computer,
         time_zone_restart: false,
-    }
+    })
 }
 
 fn rated_kind(kind: &str) -> RatedKind {
@@ -95,9 +115,28 @@ fn rated_kind(kind: &str) -> RatedKind {
     }
 }
 
+/// The playback settings to change, with the parts only FFmpeg's side knows checked: its options are held to the list
+/// of those that tune an encoder and nothing else, and the chip's paths to those there are.
+fn playback_change(body: &PlaybackSettingsChange) -> Result<core::PlaybackSettingsChange, Problem> {
+    let refuse =
+        |name: &str, message: String| problem(core::Error::Invalid { field: format!("/playback/{name}"), message });
+    for (name, args) in [("videoArgs", &body.video_args), ("outputArgs", &body.output_args)] {
+        if let Some(args) = args {
+            hw::check_expert_args(&hw::split_args(args)).map_err(|e| refuse(name, format!("{e}.")))?;
+        }
+    }
+    if let Some(off) = &body.gpu_paths_off {
+        let known = wms_play::hw::path_list();
+        if let Some(id) = off.iter().find(|id| known.iter().all(|p| p.id != id.as_str())) {
+            return Err(refuse("gpuPathsOff", format!("There is no way of using the graphics chip called {id:?}.")));
+        }
+    }
+    same(body).ok_or_else(|| Problem::internal(&"the playback settings can't be read"))
+}
+
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
-        Ok(view(&self.core).await.map_err(problem)?.into())
+        Ok(view(&self.core).await?.into())
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
@@ -137,6 +176,22 @@ impl SettingsApi for App {
             pairing_pin: body.pairing_pin,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
+            save_metadata: body.save_metadata,
+            save_wittyinfo: body.save_wittyinfo,
+            lyrics_online: body.lyrics_online,
+            offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
+            no_poster: body.no_poster.map(|n| {
+                match n {
+                    NoPosterChoice::Title => "title",
+                    NoPosterChoice::None => "none",
+                    NoPosterChoice::Frame | NoPosterChoice::Unknown => "frame",
+                }
+                .to_owned()
+            }),
+            tmdb_key: body.tmdb_key.map(text),
+            tvdb_key: body.tvdb_key.map(text),
+            tvdb_pin: body.tvdb_pin.map(text),
+            guide_key: body.guide_key.map(text),
             update_check: body.update_check,
             hw_encoders: body.hw_encoders,
             remote_control: body.remote_control,
@@ -147,13 +202,14 @@ impl SettingsApi for App {
             owner_notice: body.owner_notice,
             owner_contact: body.owner_contact,
             stored,
+            playback: body.playback.as_ref().map(playback_change).transpose()?,
         };
         let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
         if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
             backups.clock_changed();
         }
-        Ok(view(&self.core).await.map_err(problem)?.into())
+        Ok(view(&self.core).await?.into())
     }
 
     async fn get_ratings(&self, _: Caller) -> Outcome<RatingGuide> {

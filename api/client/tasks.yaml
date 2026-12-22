@@ -5,8 +5,8 @@ paths:
     get:
       operationId: listTasks
       tags: [tasks]
-      summary: The work the server is doing and has done lately, the newest first.
-      x-witty-auth: admin
+      summary: The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
+      x-witty-auth: user
       responses:
         '200':
           description: The tasks.
@@ -64,8 +64,8 @@ paths:
     get:
       operationId: getTask
       tags: [tasks]
-      summary: One task.
-      x-witty-auth: admin
+      summary: One task. 404 for a task for administrators only, to anyone else.
+      x-witty-auth: user
       parameters:
         - { name: taskId, in: path, required: true, schema: { type: string } }
       responses:
@@ -104,7 +104,7 @@ components:
       enum: [running, done, failed, cancelled, interrupted]
     Task:
       type: object
-      required: [id, kind, title, state, startedAt]
+      required: [id, kind, title, state, startedAt, adminOnly]
       properties:
         id: { type: string }
         kind: { type: string, description: 'What sort of work, for programs, such as housekeeping.' }
@@ -114,6 +114,18 @@ components:
         detail: { type: string, description: 'What it''s doing now, what it did, or why it failed.' }
         startedAt: { type: string, format: date-time }
         endedAt: { type: string, format: date-time }
+        done: { type: integer, format: int64, description: 'How much it has done, in unit.' }
+        total: { type: integer, format: int64, description: 'How much there is to do, in unit.' }
+        unit: { type: string, description: 'What done and total count: episodes, titles, files.' }
+        by: { type: string, description: 'The account that started it, when a person did.' }
+        library: { $ref: '#/components/schemas/TaskLibrary' }
+        adminOnly: { type: boolean, description: 'Only administrators see it.' }
+    TaskLibrary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
     TaskList:
       type: object
       required: [tasks]

@@ -89,6 +89,11 @@ impl MetadataSource for Repair {
                  match_state = CASE WHEN ?3 THEN 'unmatched' ELSE match_state END WHERE id = ?1",
                 params![id, left, ids.is_empty()],
             )?;
+            tx.execute(
+                "UPDATE item_meta SET provider = '', provider_id = '', mode = 'auto' \
+                 WHERE item_id = ?1 AND provider = ?2",
+                params![id, provider],
+            )?;
             Ok(())
         }))
     }
@@ -234,21 +239,29 @@ fn services(text: &str) -> BTreeMap<String, String> {
 }
 
 fn matches(db: &Connection) -> Sql<Vec<MatchRow>> {
-    let mut statement = db.prepare("SELECT id, title, ids FROM items WHERE ids <> '{}' ORDER BY id")?;
-    let rows = statement
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
-        .collect::<Sql<Vec<_>>>()?;
-    Ok(rows
-        .into_iter()
-        .flat_map(|(id, title, ids)| {
-            services(&ids).into_iter().map(move |(provider, provider_id)| MatchRow {
-                key: format!("{id}/{provider}"),
-                title: title.clone(),
-                provider,
-                provider_id,
-            })
-        })
-        .collect())
+    // The match itself, and every service's id that was learned with it.
+    let mut statement = db.prepare(
+        "SELECT i.id, i.title, i.ids, coalesce(m.provider, ''), coalesce(m.provider_id, '') \
+         FROM items i LEFT JOIN item_meta m ON m.item_id = i.id \
+         WHERE i.ids <> '{}' OR m.provider <> '' OR m.provider_id <> '' ORDER BY i.id",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut found = Vec::new();
+    while let Some(r) = rows.next()? {
+        let (id, title): (i64, String) = (r.get(0)?, r.get(1)?);
+        let (matched, matched_id): (String, String) = (r.get(3)?, r.get(4)?);
+        let mut ids = services(&r.get::<_, String>(2)?);
+        if !(matched.is_empty() && matched_id.is_empty()) {
+            ids.insert(matched, matched_id);
+        }
+        found.extend(ids.into_iter().map(|(provider, provider_id)| MatchRow {
+            key: format!("{id}/{provider}"),
+            title: title.clone(),
+            provider,
+            provider_id,
+        }));
+    }
+    Ok(found)
 }
 
 /// The same place, however it was written. Case counts only where the system's does.

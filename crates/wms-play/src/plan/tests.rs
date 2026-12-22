@@ -668,6 +668,30 @@ fn hevc_hdr() -> MediaInfo {
     i
 }
 
+/// The owner's choices about converted sound: the codec where the device plays it, and the rate of stereo sound.
+#[test]
+fn the_owners_sound_choices_are_followed() {
+    let sound = |device: &str, request: PlanRequest| {
+        let p = plan(&h264_mp4(), &dev(device), &PlanRequest { force_transcode: true, ..request });
+        let a = p.audio.unwrap();
+        (a.action, a.codec, a.channels, a.bitrate_kbps)
+    };
+    let mut no_aac = h264_mp4();
+    let s = no_aac.streams.iter_mut().find(|s| s.kind == wms_media::StreamKind::Audio).unwrap();
+    s.codec = "dts".into();
+    let sound_of = |request: PlanRequest| {
+        let a = plan(&no_aac, &dev("web"), &PlanRequest { force_transcode: true, ..request }).audio.unwrap();
+        (a.codec, a.channels, a.bitrate_kbps)
+    };
+    assert_eq!(sound_of(req()), ("aac".into(), 2, Some(192)));
+    assert_eq!(sound_of(PlanRequest { audio_kbps: 96, ..req() }), ("aac".into(), 2, Some(96)));
+    assert_eq!(sound_of(PlanRequest { mp3_sound: true, ..req() }), ("mp3".into(), 2, Some(192)));
+    // The viewer's own rate wins, and sound the device plays as it is isn't touched by the plan.
+    let own = PlanRequest { choice: Choice::parse("a128"), audio_kbps: 96, ..req() };
+    assert_eq!(sound_of(own).2, Some(128));
+    assert_eq!(sound("web", PlanRequest { mp3_sound: true, ..req() }).0, AudioAction::Copy);
+}
+
 #[test]
 fn tone_map_only_when_needed() {
     let i = hevc_hdr();
@@ -1369,4 +1393,92 @@ fn the_plan_is_json() {
     assert_eq!(j["video"]["action"], "copy");
     let back: Plan = serde_json::from_value(j).unwrap();
     assert_eq!(back, p);
+}
+
+/// LIB2-003: the containers a browser and Android TV play as they are.
+#[test]
+fn a_container_on_the_device_list_plays_directly() {
+    assert_eq!(run(&dev("web"), None, None).method, Method::Direct, "mp4");
+    let webm: Src = |i| {
+        container(i, MKV);
+        video(i).codec = "vp9".into();
+        video(i).codec_tag = String::new();
+        audio0(i).codec = "opus".into();
+    };
+    assert_eq!(run(&dev("web"), Some(webm), None).method, Method::Direct, "webm");
+    let mkv: Src = |i| container(i, MKV);
+    let ts: Src = |i| container(i, "mpegts");
+    for src in [mkv, ts] {
+        assert_eq!(run(&dev("androidtv"), Some(src), None).method, Method::Direct);
+        assert_ne!(run(&dev("web"), Some(src), None).method, Method::Direct);
+    }
+}
+
+/// LIB2-007: a rewrap copies the picture, and converts sound the device has too few channels for.
+#[test]
+fn a_remux_converts_only_sound_that_does_not_fit() {
+    let mut stereo = dev("web");
+    for a in &mut stereo.audio {
+        a.max_channels = Some(2);
+    }
+    let surround: Src = |i| {
+        container(i, MKV);
+        channels(i, 6);
+    };
+    for (device, sound) in [(dev("web"), AudioAction::Copy), (stereo, AudioAction::Convert)] {
+        let p = run(&device, Some(surround), None);
+        assert_eq!(p.method, Method::Remux, "{:?}", p.reasons);
+        assert_eq!(p.video.unwrap().action, VideoAction::Copy);
+        assert_eq!(p.audio.unwrap().action, sound);
+    }
+}
+
+/// LIB2-009 and LIB2-012: what the browser and Android TV presets hold.
+#[test]
+fn the_browser_and_android_presets_hold_what_they_should() {
+    let web = dev("web");
+    assert!(web.subtitles.iter().any(|s| s.format == "webvtt" && s.sidecar == Some(true)));
+    let atv = dev("androidtv");
+    let names: Vec<&str> = atv.containers.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["mp4", "mov", "matroska", "webm", "mpegts"]);
+    let video: Vec<(&str, Option<u8>, u32)> =
+        atv.video.iter().map(|v| (v.codec.as_str(), v.max_bit_depth, v.modes[0].height)).collect();
+    assert_eq!(video, [("h264", Some(8), 2160), ("hevc", Some(10), 2160), ("vp9", Some(10), 2160)]);
+    for format in ["subrip", "ass", "ssa", "mov_text", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "webvtt"] {
+        assert!(atv.subtitles.iter().any(|s| s.format == format && s.embedded == Some(true)), "{format}");
+    }
+    assert!(atv.subtitles.iter().any(|s| s.format == "webvtt" && s.sidecar == Some(true) && s.hls == Some(true)));
+    assert!(atv.hls);
+}
+
+/// LIB2-018: the edges of what a choice may ask for.
+#[test]
+fn a_choice_is_held_to_its_limits() {
+    for (input, want) in [
+        ("h144-b200", "h144-b200"),
+        ("h4320-b400000", "h4320-b400000"),
+        ("h143-b199", ""),
+        ("h4321-b400001", ""),
+        ("a96", "a96"),
+        ("a128", "a128"),
+        ("a160", "a160"),
+        ("a192", "a192"),
+        ("a256", "a256"),
+        ("a320", "a320"),
+        ("a384", "a384"),
+        ("a97", ""),
+        ("c2", "c2"),
+        ("c6", "c6"),
+    ] {
+        assert_eq!(Choice::parse(input).short(), want, "{input}");
+    }
+}
+
+/// LIB2-019: the easy menu's sizes.
+#[test]
+fn the_easy_menu_has_these_sizes() {
+    let menu: Vec<(&str, u32, u32)> = QUALITY_PRESETS.iter().map(|p| (p.name, p.height, p.kbps)).collect();
+    let want =
+        [("4K", 2160, 20000), ("1080p", 1080, 8000), ("720p", 720, 4000), ("480p", 480, 1500), ("360p", 360, 800)];
+    assert_eq!(menu, want);
 }

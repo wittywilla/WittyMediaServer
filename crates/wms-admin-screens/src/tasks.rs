@@ -103,7 +103,7 @@ pub(crate) async fn items(
     backend: &dyn Backend,
     ask: &Ask,
     kind: &str,
-    source: &serde_json::Value,
+    source: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Listing, Fault> {
     if kind == "server.tasksHistory" {
         let before = source.get("before").and_then(serde_json::Value::as_str).map(str::to_owned);

@@ -917,6 +917,8 @@ impl Modules {
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy: Policy::of(&manifest, name),
                 helper,
+                // Where there's a sandbox, the command goes through it.
+                sandbox: None,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {

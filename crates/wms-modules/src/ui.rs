@@ -106,6 +106,8 @@ pub struct Found {
     pub total: Option<i64>,
     /// How the person has chosen to see them, over the section's own props.
     pub options: BTreeMap<String, Value>,
+    /// What these show is changing now: ask again after this many seconds. 0: it isn't.
+    pub refresh_sec: i64,
 }
 
 /// Who asks a module for something from a page, and in what language.
@@ -285,6 +287,12 @@ impl Modules {
             let answer = client.ui_source(source, &body).await?;
             found.total = answer.total.or(found.total);
             found.options.extend(answer.options);
+            // The soonest any of them asks for.
+            let again = answer.refresh_sec.filter(|s| *s > 0);
+            found.refresh_sec = again.map_or(found.refresh_sec, |s| match found.refresh_sec {
+                0 => s,
+                before => before.min(s),
+            });
             for item in answer.items {
                 if (offset..end).contains(&seen) {
                     found.items.push(Value::Object(item.into_iter().collect()));

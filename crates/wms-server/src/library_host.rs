@@ -367,7 +367,7 @@ impl Catalogue for Shelves {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
             let edit = Edit { title: change.title, year: change.year, fields: change.fields };
-            self.library.edit_item(n, edit).await.map_err(of("item", &id))
+            self.library.edit_for_module(n, edit).await.map_err(of("item", &id))
         })
     }
 

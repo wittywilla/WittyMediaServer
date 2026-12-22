@@ -238,11 +238,11 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
     let film = add(&w.db, &[("movie", "Paper Lanterns", None, None)]).await[0];
     let set = |name: &str, v| [(name.to_owned(), v)].into();
     let first = Edit { title: Some("The Lanterns".into()), year: Some(1999), fields: set("tv.seen", true.into()) };
-    w.library.edit_item(film, first).await.unwrap();
+    w.library.edit_for_module(film, first).await.unwrap();
     let second = Edit { fields: set("tv.seen", serde_json::Value::Null), ..Edit::default() };
     let one = Asked { ids: Some(vec![film]), limit: 1, ..Asked::default() };
     assert_eq!(w.library.told(one.clone()).await.unwrap()[0].fields["tv.seen"], true);
-    w.library.edit_item(film, second).await.unwrap();
+    w.library.edit_for_module(film, second).await.unwrap();
     let told = w.library.told(one).await.unwrap().remove(0);
     assert_eq!((told.title.as_str(), told.sort_title.as_str(), told.year), ("The Lanterns", "lanterns", Some(1999)));
     assert!(told.fields.is_empty(), "a null takes a field away");

@@ -12,7 +12,7 @@ use std::{
 
 use witty_manifest::{Manifest, Provide};
 
-use crate::{Error, Modules, Row, granted, rows};
+use crate::{Error, Modules, Row, channels, granted, rows};
 
 /// The feature `name` as a module with these grants offers it, if it does.
 pub(crate) fn offered<'a>(m: &'a Manifest, grants: &[String], name: &str) -> Option<&'a Provide> {
@@ -28,9 +28,10 @@ fn offers<'a>(m: &'a Manifest, grants: &[String]) -> impl Iterator<Item = &'a Pr
     m.provides.iter().filter(allowed)
 }
 
-/// Whether a version is in a range. No range is any version.
-pub(crate) fn fits(range: &str, version: &str) -> bool {
-    range.is_empty() || witty_manifest::fits(range, version) == Some(true)
+/// Whether a feature a module offers is in a range. No range is any version, and one that is a date is by the line of
+/// the module.
+pub(crate) fn fits(range: &str, by: &Manifest, offered: &Provide) -> bool {
+    range.is_empty() || channels::range_fits(range, &offered.version, by.said_line())
 }
 
 /// A module that is on, and what it was allowed.
@@ -62,7 +63,7 @@ pub(crate) fn held_back(on: &[On]) -> BTreeMap<String, String> {
                 let why = m.manifest.uses.iter().filter(|u| !u.optional).find_map(|u| {
                     let needs = format!("needs {} {}", u.name, u.range);
                     match in_use.get(u.name.as_str()) {
-                        Some((_, p)) if fits(&u.range, &p.version) => None,
+                        Some((by, p)) if fits(&u.range, by, p) => None,
                         Some((by, p)) => Some(format!("{needs}, and {} offers {}", by.name, p.version)),
                         None => Some(format!("{}, which no module in use offers", needs.trim_end())),
                     }

@@ -43,8 +43,8 @@ impl Inner {
                 .fix("Name it in the features of features.use in witty.json's permissions."));
         }
         let range = caller.manifest.uses.iter().find(|u| u.name == name).map(|u| u.range.as_str());
-        let usable = |p: &Provide| range.is_none_or(|r| fits(r, &p.version));
-        let found = all.values().find(|m| offered(m, name).is_some_and(usable)).cloned();
+        let usable = |by: &Running, p: &Provide| range.is_none_or(|r| fits(r, &by.manifest, p));
+        let found = all.values().find(|m| offered(m, name).is_some_and(|p| usable(m, p))).cloned();
         found.ok_or_else(|| match range {
             Some(r) if all.values().any(|m| offered(m, name).is_some()) => {
                 missing(format!("shared feature {name:?} here in a version that fits {r}"))

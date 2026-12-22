@@ -10,7 +10,7 @@ use http::StatusCode;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
-use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
+use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
@@ -74,7 +74,7 @@ impl wms_screens::Modules for ModulePages {
             let params: BTreeMap<String, Value> = filters.chain(own).collect();
             let who = asker(&ask.viewer, &ask.locale);
             let found = self.0.source(module, name, &who, params, (req.offset, req.limit)).await;
-            let found = found.map_err(|e| SourceError::Failed(e.to_string()))?;
+            let found = found.map_err(|e| SourceError::Said(e.to_string()))?;
             let country = self.1.settings().await.map(|s| s.rating_country).ok();
             let sent = found.items.len();
             // One item that can't be read costs that item, not the section.
@@ -90,7 +90,7 @@ impl wms_screens::Modules for ModulePages {
                 })
                 .collect();
             if read.is_empty() && sent > 0 {
-                return Err(SourceError::Failed("This module answered what can't be shown.".into()));
+                return Err(SourceError::Said("This module answered what can't be shown.".into()));
             }
             let mut items = read;
             items.retain(|item| may_see(&ask.viewer.limits, item, country));
@@ -98,7 +98,8 @@ impl wms_screens::Modules for ModulePages {
             let total = found.total.filter(|_| items.len() == sent);
             let total = total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
             let options = found.options.into_iter().collect();
-            Ok(SourceResult { items, more: found.more, total, options, ..SourceResult::default() })
+            let refresh_sec = found.refresh_sec;
+            Ok(SourceResult { items, more: found.more, total, options, refresh_sec, ..SourceResult::default() })
         })
     }
 

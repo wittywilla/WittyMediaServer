@@ -493,7 +493,13 @@ impl Core {
     /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
     /// keeps the [`Playing`], tells it as they send, and stops when [`Playing::ended`] does.
     pub async fn start_playing(&self, viewer: &Viewer) -> Result<Playing, Error> {
-        self.start_playing_for(viewer.account.id, &viewer.limits).await
+        let started = self.start_playing_for(viewer.account.id, &viewer.limits).await;
+        if let Err(Error::ScreenTime(verdict)) = &started
+            && let Some(reason) = verdict.reason
+        {
+            viewer.was_refused(crate::Refused::Time(reason));
+        }
+        started
     }
 
     /// The same for an account by its number, with its limits as they are now: for what the server plays for someone
@@ -508,9 +514,6 @@ impl Core {
         let verdict = rules.verdict(&now, usage);
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
-            if let Some(reason) = verdict.reason {
-                viewer.was_refused(crate::Refused::Time(reason));
-            }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }
         self.tick(account).await;

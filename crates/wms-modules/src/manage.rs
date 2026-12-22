@@ -24,7 +24,7 @@ use witty_hostkit::{
     package::{self, SIGNATURE},
     withdrawals::{Severity, withdrawn},
 };
-use witty_manifest::{Manifest, Permission, fits};
+use witty_manifest::{Manifest, Permission, release::Server};
 use wms_update::version::{self, Channel, channel_of, shown};
 use wms_words::{counted, isolate};
 
@@ -532,7 +532,7 @@ fn a_server_in(range: &str) -> Option<String> {
         };
         [Some(v), Some(after), before].into_iter().flatten()
     });
-    near.map(|v| v.to_string()).find(|v| fits(range, v) == Some(true))
+    near.map(|v| v.to_string()).find(|v| range_fits(range, v, None))
 }
 
 /// Whether a permission reaches further than the one agreed to: more hosts, ports or programs.
@@ -1036,7 +1036,7 @@ impl Modules {
         if package.size > LARGEST {
             return Err(Error::Invalid(format!("{} {} is larger than a module may be.", module.name, chosen.version)));
         }
-        let line = chosen.extra.get("line").and_then(|l| l.as_str()).map(str::to_owned);
+        let line = chosen.line.clone();
         let version = chosen.version.clone();
         Ok(Plan { version, line, store, module, package, accept, with_needed, channel, moving })
     }
@@ -1077,7 +1077,7 @@ impl Modules {
         }
         // A store needn't say what the data has to be, and the package always does.
         let format = if plan.moving { self.kept(&id).await?.and_then(|k| k.format) } else { None };
-        if let Some(why) = format.and_then(|has| Shape::unpacked(&staged.0.dir, m).refuses(has)) {
+        if let Some(why) = format.and_then(|has| Shape::of(m).refuses(has)) {
             let wait = Wait::data(&plan.version, why);
             self.hold_back(&id, &wait).await?;
             return Err(Error::Invalid(wait.words));
@@ -1124,8 +1124,8 @@ impl Modules {
         let there = self.list().await?;
         let have = |id: &str, range: &str| {
             let fit = |t: &Installed| {
-                let line = channels::line_in(&self.folder(id, &t.version));
-                range_fits(range, &t.version, line.as_deref())
+                let m = self.manifest(id, &t.version);
+                m.is_ok_and(|m| range_fits(range, &t.version, m.said_line()))
             };
             there.iter().any(|t| t.id == id && fit(t))
         };
@@ -1163,21 +1163,21 @@ impl Modules {
         let (root, mut version, platform) = (self.0.root.clone(), self.0.version.clone(), platform());
         let another_server = accept.contains(&Risk::Server);
         let work = move || {
-            // The package is checked against a numbered version, so a server named by its date gives one of its line.
-            if another_server || channel_of(&version).is_dated() {
-                let range = package::Package::open(&file).and_then(|mut p| p.manifest()).map_err(said)?.server;
-                if server_fits(&range, &version) {
-                    if channel_of(&version).is_dated() {
-                        version = channels::on_line(&range, version::LINE).unwrap_or(version);
-                    }
-                } else if another_server {
-                    let bad = || Error::Package(format!("the servers it's for can't be read: {range}"));
-                    version = a_server_in(&range).ok_or_else(bad)?;
-                }
+            let m = package::Package::open(&file).and_then(|mut p| p.manifest()).map_err(said)?;
+            // An administrator accepted that it's for another server: then it's checked against one of those.
+            if another_server && !server_fits(&m.server, &version) {
+                let bad = || Error::Package(format!("the servers it's for can't be read: {}", m.server));
+                version = a_server_in(&m.server).ok_or_else(bad)?;
             }
+            let line = Some(version::LINE).filter(|_| channel_of(&version).is_dated());
             let scratch = tempfile::Builder::new().prefix(".in-").tempdir_in(&root)?;
-            let host = package::Host { version: &version, api: witty_schemas::API, platform: &platform };
-            let done = package::install(&file, key.as_deref(), &host, scratch.path(), withdrawals.as_ref());
+            let server = Server { version: &version, line, api: witty_schemas::API };
+            let host = package::Host { server, platform: &platform };
+            // Its channel, its number and the data that is there were looked at when it was chosen, and are again
+            // before it's used. Here it's only taken for what it is.
+            let channel = channel_of(&m.version).word().parse().map_err(Error::Package)?;
+            let choice = package::Choice { channel, installed: None, data: None };
+            let done = package::install(&file, key.as_deref(), &host, scratch.path(), &choice, withdrawals.as_ref());
             Ok((done.map_err(said)?, scratch))
         };
         blocking(work).await
@@ -2239,7 +2239,7 @@ mod tests {
     fn a_server_that_fits_a_range_is_found() {
         for range in [">=0.12.0", ">=0.9.0 <0.10.0", "^0.8.2", "<0.9.0", ">0.11.3", "~1.2.3"] {
             let v = a_server_in(range).unwrap_or_else(|| panic!("{range}"));
-            assert_eq!(fits(range, &v), Some(true), "{v} in {range}");
+            assert!(range_fits(range, &v, None), "{v} in {range}");
         }
         assert_eq!(a_server_in("whatever"), None);
     }

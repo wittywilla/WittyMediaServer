@@ -10,13 +10,12 @@
 //!
 //! Builds of work in progress are named by their date, so what they fit is told by their release line, `X.Y`.
 
-use std::{cmp::Ordering, collections::BTreeSet, path::Path};
+use std::{cmp::Ordering, collections::BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use witty_hostkit::catalog;
-use witty_manifest::{Manifest, fits};
+use witty_manifest::{Manifest, release::fits};
 use wms_update::version::{self, Channel, channel_of, shown};
 
 use crate::{
@@ -29,35 +28,12 @@ use crate::{
 /// Whether a version is in a range. A build named by its date is by its release line `line`: the range has to have room
 /// for some version of that line.
 pub(crate) fn range_fits(range: &str, version: &str, line: Option<&str>) -> bool {
-    if channel_of(version).is_dated() {
-        line.is_some_and(|line| on_line(range, line).is_some())
-    } else {
-        fits(range, version) == Some(true)
-    }
+    fits(range, version, line) == Some(true)
 }
 
 /// Whether a server of version `server` is in a range. One named by its date is by its release line.
 pub(crate) fn server_fits(range: &str, server: &str) -> bool {
     range_fits(range, server, Some(version::LINE))
-}
-
-/// A version of the line `X.Y` that is in a range, when there is one. A range begins at one of its ends or right after
-/// it, or before the whole line, so only those are tried.
-pub(crate) fn on_line(range: &str, line: &str) -> Option<String> {
-    let (major, minor) = line.split_once('.')?;
-    let (major, minor): (u64, u64) = (major.parse().ok()?, minor.parse().ok()?);
-    let ends = range.split(' ').map(|p| p.trim_start_matches(['^', '~', '<', '>', '=']));
-    let ends = ends.filter_map(|p| semver::Version::parse(p).ok());
-    let ends = ends.filter(|v| (v.major, v.minor) == (major, minor)).flat_map(|v| {
-        let after = if v.pre.is_empty() {
-            format!("{major}.{minor}.{}-alpha", v.patch.saturating_add(1))
-        } else {
-            format!("{v}.0")
-        };
-        [v.to_string(), after]
-    });
-    let mut all = std::iter::once(format!("{major}.{minor}.0-alpha")).chain(ends);
-    all.find(|v| fits(range, v) == Some(true))
 }
 
 /// The shape of the data a build works with.
@@ -72,13 +48,12 @@ pub(crate) struct Shape {
 impl Shape {
     /// What a catalogue says of a version. Nothing when it doesn't.
     pub(crate) fn listed(v: &catalog::Version) -> Option<Shape> {
-        let data = v.extra.get("data")?;
-        Some(Shape { format: number(&data["format"])?, migrates_from: number(&data["migratesFrom"]) })
+        v.data.map(|d| Shape { format: d.format, migrates_from: Some(d.migrates_from) })
     }
 
-    /// What an unpacked version says.
-    pub(crate) fn unpacked(dir: &Path, m: &Manifest) -> Shape {
-        Shape { format: data_format(m), migrates_from: number(&said_in(dir)["data"]["migratesFrom"]) }
+    /// What a version itself says.
+    pub(crate) fn of(m: &Manifest) -> Shape {
+        Shape { format: data_format(m), migrates_from: m.keeps().map(|d| d.migrates_from) }
     }
 
     /// Why a build of this shape can't open data of another, when it can't.
@@ -91,21 +66,6 @@ impl Shape {
             None
         }
     }
-}
-
-fn number(v: &Value) -> Option<u32> {
-    u32::try_from(v.as_u64()?).ok()
-}
-
-/// The manifest of an unpacked version as it was written, with what this SDK doesn't read yet.
-fn said_in(dir: &Path) -> Value {
-    let text = std::fs::read(dir.join(witty_manifest::FILE)).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
-}
-
-/// The release line an unpacked version says it's of, as one named by its date does.
-pub(crate) fn line_in(dir: &Path) -> Option<String> {
-    said_in(dir)["line"].as_str().map(str::to_owned)
 }
 
 /// Why a module hasn't moved to the channel chosen for it.
@@ -556,6 +516,8 @@ impl Modules {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
     use crate::manage::{Refusal, Warning};
 
@@ -623,7 +585,6 @@ mod tests {
             ("^0.9.0", false),
             ("whatever", false),
         ] {
-            assert_eq!(on_line(range, "0.10").is_some(), fits, "{range}");
             assert_eq!(range_fits(range, "2026.12.22-testing.1", Some("0.10")), fits, "{range}");
         }
         assert!(!range_fits(">=0.1.0", "2026.12.22-testing.1", None), "one that doesn't say its line fits nothing");
@@ -728,14 +689,13 @@ mod tests {
     #[test]
     fn a_catalogue_says_the_shape_of_the_data() {
         let version = |more: Value| {
-            let mut v = serde_json::json!({"version": "1.0.0", "api": "7", "server": ">=0.10.0-alpha",
+            let mut v = serde_json::json!({"version": "1.0.0", "channel": "stable", "api": "7", "server": ">=0.10.0-alpha",
                 "status": "stable", "capabilities": [], "published": "2026-12-01T10:00:00Z", "packages": []});
             v["data"] = more;
             serde_json::from_value::<catalog::Version>(v).expect("it is one")
         };
         let said = Shape::listed(&version(serde_json::json!({"format": 3, "migratesFrom": 2})));
         assert_eq!(said, Some(Shape { format: 3, migrates_from: Some(2) }));
-        assert_eq!(Shape::listed(&version(serde_json::json!({"format": 3}))).map(|s| s.migrates_from), Some(None));
         assert_eq!(Shape::listed(&version(Value::Null)), None);
     }
 }

@@ -357,7 +357,7 @@ impl Library {
     }
 
     /// Changes an item's name, year and module fields. Scans keep what was set here.
-    pub async fn edit_item(&self, id: i64, change: Edit) -> Result<(), Error> {
+    pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<(), Error> {
         let now = crate::now();
         let library = self.db.write(move |tx| edit(tx, id, &change, now)).await?;
         self.items_changed(library, &[id]);

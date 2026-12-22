@@ -191,7 +191,7 @@ pub(crate) fn with_actions(mut it: Item, actions: Vec<(&str, &str, Action)>) -> 
             id: id.into(),
             label: label.into(),
             action: Some(action),
-            glyph: String::new(),
+            ..Default::default()
         })
         .collect();
     it

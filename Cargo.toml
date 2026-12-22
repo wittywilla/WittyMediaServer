@@ -163,7 +163,6 @@ tokio-util = { version = "0.7", default-features = false, features = ["compat"] 
 futures = { version = "0.3", default-features = false, features = ["std"] }
 # Reading and building web addresses with form encoding (wms-net itself uses http::Uri)
 url = "2"
-percent-encoding = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 

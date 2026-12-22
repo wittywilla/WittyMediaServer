@@ -845,7 +845,7 @@ impl Screens {
                 let titles = self.0.titles.as_ref().ok_or(Error::NotFound)?;
                 let s = titles.subject(ask).await.map_err(|e| match e {
                     SourceError::NotFound => Error::NotFound,
-                    SourceError::Failed(m) => Error::Failed(m),
+                    SourceError::Failed(m) | SourceError::Said(m) => Error::Failed(m),
                 })?;
                 if s.library != 0 {
                     vars.insert("library".into(), s.library.to_string());

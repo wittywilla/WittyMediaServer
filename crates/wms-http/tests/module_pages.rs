@@ -43,6 +43,7 @@ async fn child() {
             next: (to < 7).then(|| format!("row-{to}")),
             total: Some(7),
             options: [("look".to_owned(), json!("calm"))].into(),
+            ..Default::default()
         })
     }
     /// What the module reads as its settings, for whoever asks.

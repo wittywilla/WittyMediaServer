@@ -196,7 +196,7 @@ fn only(library: Option<&str>) -> Result<Option<i64>, Problem> {
 
 impl App {
     /// What converts, or why there is nothing to convert with.
-    async fn converter(&self) -> Result<(Arc<Engine>, Arc<ConvertHooks>), Problem> {
+    async fn convert_tools(&self) -> Result<(Arc<Engine>, Arc<ConvertHooks>), Problem> {
         let ready = self.scan.shared.convert_ready().await;
         ready.cloned().ok_or_else(|| unavailable("FFmpeg isn't available here, so nothing can be converted."))
     }
@@ -218,7 +218,7 @@ impl App {
         library_id: i64,
         body: api::ConversionStart,
     ) -> Result<api::ConversionStarted, Problem> {
-        let (engine, hooks) = self.converter().await?;
+        let (engine, hooks) = self.convert_tools().await?;
         let (found, block) = self.conversion_library(library_id).await?;
         let mut ask = RunAsk {
             library: library_id,
@@ -286,7 +286,7 @@ impl App {
 
 impl ConversionsApi for App {
     async fn get_conversion_options(&self, _: Caller) -> Outcome<api::ConversionOptions> {
-        let (engine, _) = self.converter().await?;
+        let (engine, _) = self.convert_tools().await?;
         let env = engine.env(self.saves_beside().await?).await;
         let made = |software: &str, codec: &str| {
             let codec = format!("{codec}_");
@@ -410,7 +410,7 @@ impl ConversionsApi for App {
         library_id: String,
         body: api::ConversionTry,
     ) -> Outcome<api::ConversionPreview> {
-        let (engine, _) = self.converter().await?;
+        let (engine, _) = self.convert_tools().await?;
         let id = number(&library_id)?;
         let rule = self.conversion_library(id).await?.1.rule;
         let policy = recipe(body.policy.as_ref(), &rule.policy)?;
@@ -437,7 +437,7 @@ impl ConversionsApi for App {
         library_id: String,
         body: api::ConversionTry,
     ) -> Outcome<api::ConversionSample> {
-        let (engine, hooks) = self.converter().await?;
+        let (engine, hooks) = self.convert_tools().await?;
         let id = number(&library_id)?;
         let rule = self.conversion_library(id).await?.1.rule;
         let policy = recipe(body.policy.as_ref(), &rule.policy)?;
@@ -501,19 +501,19 @@ impl ConversionsApi for App {
     }
 
     async fn undo_conversion(&self, _: Caller, file_id: String) -> Outcome<()> {
-        let (engine, hooks) = self.converter().await?;
+        let (engine, hooks) = self.convert_tools().await?;
         self.library.convert_undo(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
         Ok(().into())
     }
 
     async fn use_converted_copy(&self, _: Caller, file_id: String) -> Outcome<()> {
-        let (engine, hooks) = self.converter().await?;
+        let (engine, hooks) = self.convert_tools().await?;
         self.library.convert_use_copy(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
         Ok(().into())
     }
 
     async fn delete_conversion_leftover(&self, _: Caller, file_id: String) -> Outcome<()> {
-        let (engine, _) = self.converter().await?;
+        let (engine, _) = self.convert_tools().await?;
         self.library.convert_delete_leftover(&engine, number(&file_id)?).await.map_err(library_problem)?;
         Ok(().into())
     }

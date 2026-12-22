@@ -67,10 +67,10 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-059 | 767 | Settings | Notifications: choose kinds | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |
 | CSP-060 | 768 | Settings | Personal colour picker on phone, tablet and Mac: system colour picker per colour | server |  | todo | |
 | CSP-061 | 773 | Settings | Recording options (keep, start early, end late) | module WittyTV |  | todo | |
-| CSP-062 | 781 | Settings | Server settings on the server's website | server |  | todo | |
+| CSP-062 | 781 | Settings | Server settings on the server's website | server |  | done | crates/wms-http/tests/admin_screens.rs: every_page_renders_for_an_administrator_and_passes_the_page_checker; settings_are_saved_through_the_same_handler_as_the_api (pages `admin/settings` and the ones it lists, in every app) |
 | CSP-063 | 789 | Settings | Show or hide settings TV-only rows | sdk |  | todo | |
 | CSP-064 | 790 | Settings | Signed-in devices | server | you/devices | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |
-| CSP-065 | 798 | Settings | Version tag | server |  | todo | |
+| CSP-065 | 798 | Settings | Version tag | server |  | done | crates/wms-http/tests/admin_screens.rs: work_in_the_background_is_followed_and_stopped_from_its_page (`admin/settings` ends with the version, whose name says alpha or beta) |
 | CSP-066 | 801 | Settings | Your colours (personal theme colours): change any theme colour just for you, gro | server |  | todo | |
 | CSP-067 | 830 | Notifications | Bell list | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: every_you_page_renders_for_each_kind_of_account_and_passes_the_checker (you/notifications) |
 | CSP-068 | 831 | Notifications | Choose what you are told about | server | you/notifications, admin/notifications | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications |

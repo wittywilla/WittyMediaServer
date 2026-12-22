@@ -582,6 +582,9 @@ async fn the_single_settings_are_saved_from_their_pages() {
 async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
+    let (_, index) = page(&server, &token, "admin/settings").await;
+    assert!(index.contains("admin%2Ftasks"), "{index}");
+    assert!(index.contains(concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION"))), "{index}");
     let (_, body) = page(&server, &token, "admin/tasks").await;
     assert!(body.contains("Nothing is running.") && body.contains("Housekeeping"), "{body}");
 

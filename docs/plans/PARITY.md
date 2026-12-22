@@ -69,8 +69,8 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| [client-pages](parity/client-pages.md) | 92 | 51 | 18 | 23 | 0 | 0 |
-| **All** | **5,142** | **2,150** | **562** | **2,420** | **10** | **3 (1 done)** |
+| [client-pages](parity/client-pages.md) | 92 | 53 | 18 | 21 | 0 | 0 |
+| **All** | **5,142** | **2,152** | **562** | **2,418** | **10** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

@@ -30,7 +30,7 @@ use witty_hostkit::{
 };
 use witty_manifest::{Manifest, SettingsPage};
 
-use crate::{Modules, ROUTE_TIME, Running, asked, data, rows, schema};
+use crate::{Actor, Modules, ROUTE_TIME, Running, asked, data, rows, schema};
 
 /// How long an address for a view's files, or for media, works.
 pub const FILES: Duration = Duration::from_secs(3600);
@@ -343,17 +343,18 @@ impl Modules {
         Ok(Sheet { schema, pages, values, set })
     }
 
-    /// Changes a module's settings, `account`'s own or the server's: all of these, or none.
+    /// Changes a module's settings, `account`'s own or the server's: all of these, or none. `by` is who asked.
     pub async fn change_sheet(
         &self,
         id: &str,
         account: Option<i64>,
         values: BTreeMap<String, Value>,
+        by: Actor,
     ) -> Result<Sheet, Problem> {
         let (schema, _) = self.installed_schema(id).await?;
         match account {
             Some(a) => self.0.set_person_settings(id, schema, a, values).await?,
-            None => self.0.set_settings(id, schema, values).await?,
+            None => self.0.set_settings(id, schema, values, Some(by)).await?,
         }
         self.sheet(id, account).await
     }

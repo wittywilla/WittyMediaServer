@@ -621,6 +621,14 @@ async fn a_file_is_held_until_its_sender_decides() {
     // Straight from a file, only its own maker's newer versions go in.
     let f = send(made("one", "2.0.0"), &s.shop.maker);
     assert!(matches!(s.m.install(f.path(), &by()).await, Err(Error::Package(_))));
+    // Back to the first maker is agreed to the same way, and then its store counts again.
+    let held = s.m.hold(send(made("one", "0.9.5"), &s.shop.maker)).await.unwrap();
+    assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Key]);
+    let now = s.m.install_held(&held.token, BTreeSet::from([Risk::Key]), &by()).await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("0.9.5", false));
+    s.m.check().await.unwrap();
+    assert!(!s.m.offers().await.unwrap()[0].other_maker);
+    assert_eq!(s.managed("one").await.latest.as_deref(), Some("1.0.0"));
     s.m.stop().await;
 }
 

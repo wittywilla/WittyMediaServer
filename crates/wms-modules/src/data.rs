@@ -21,6 +21,11 @@ use witty_api::{
     host::{StoreList, StoreValue},
 };
 
+use crate::{
+    Error,
+    manage::{Actor, note},
+};
+
 /// The longest key of the store, in bytes.
 pub const MOST_KEY: usize = 128;
 /// The largest value of the store, as JSON, in bytes: 64 KiB.
@@ -34,13 +39,19 @@ const PAGE: usize = 100;
 
 /// Why something couldn't be kept: the database, or what the module asked.
 pub(crate) enum Failed {
-    Db(crate::Error),
+    Db(Error),
     Said(Problem),
 }
 
 impl From<wms_db::Error> for Failed {
     fn from(e: wms_db::Error) -> Self {
         Failed::Db(e.into())
+    }
+}
+
+impl From<Error> for Failed {
+    fn from(e: Error) -> Self {
+        Failed::Db(e)
     }
 }
 
@@ -159,6 +170,7 @@ pub(crate) fn set_settings(
     module: &str,
     schema: Option<&Schema>,
     changed: &BTreeMap<String, Value>,
+    by: Option<&Actor>,
 ) -> Result<(), Failed> {
     if changed.is_empty() {
         return Ok(());
@@ -188,6 +200,9 @@ pub(crate) fn set_settings(
                  ON CONFLICT (module, key) DO UPDATE SET value = ?3, secret = ?4",
                 params![module, k, v.to_string(), s.is_secret(k)],
             )?;
+        }
+        if let Some(by) = by.filter(|_| s.is_secret(k)) {
+            note(tx, module, if v.is_null() { "secret-removed" } else { "secret-set" }, None, by, Some(k))?;
         }
     }
     Ok(())
@@ -240,6 +255,23 @@ fn write(all: &mut BTreeMap<String, Value>, changed: &BTreeMap<String, Value>) {
             all.insert(k.clone(), v.clone());
         }
     }
+}
+
+/// Keeps the secrets among these out of the log from now on.
+pub(crate) fn hide_secrets(schema: Option<&Schema>, changed: &BTreeMap<String, Value>) {
+    let secrets = changed.iter().filter(|(k, _)| schema.is_some_and(|s| s.is_secret(k)));
+    secrets.filter_map(|(_, v)| v.as_str()).for_each(wms_log::redact::add_secret);
+}
+
+/// Keeps the secrets that modules were given before out of the log, as the server starts.
+pub(crate) fn hide_kept(c: &Connection) -> Result<(), Error> {
+    let mut q = c.prepare("SELECT value FROM module_settings WHERE secret")?;
+    for value in q.query_map([], |r| r.get::<_, String>(0))? {
+        if let Ok(Value::String(secret)) = serde_json::from_str(&value?) {
+            wms_log::redact::add_secret(&secret);
+        }
+    }
+    Ok(())
 }
 
 /// A secret an administrator entered: a setting the schema marks secret. Anything else isn't a secret.

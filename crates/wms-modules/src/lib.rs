@@ -477,6 +477,7 @@ impl Modules {
             uploads: RwLock::default(),
         }));
         m.keep_official_store().await?;
+        m.0.db.read(data::hide_kept).await?;
         m.end_cut_off_run().await?;
         if still {
             return Ok(m);
@@ -758,10 +759,10 @@ impl Modules {
 
     /// Changes a module's settings for the server, as an administrator does, secrets among them. A null takes a value
     /// away, so its default applies again. The module hears which changed (`settings.changed`).
-    pub async fn set_settings(&self, id: &str, values: BTreeMap<String, Value>) -> Result<(), Error> {
+    pub async fn set_settings(&self, id: &str, values: BTreeMap<String, Value>, by: &Actor) -> Result<(), Error> {
         let row = self.get(id).await?;
         let s = schema(&self.0.root.join(id).join(&row.version), &self.manifest(id, &row.version)?)?;
-        self.0.set_settings(id, s.map(Arc::new), values).await.map_err(|f| match f {
+        self.0.set_settings(id, s.map(Arc::new), values, Some(by.clone())).await.map_err(|f| match f {
             data::Failed::Db(e) => e,
             data::Failed::Said(p) => Error::Invalid(p.detail),
         })

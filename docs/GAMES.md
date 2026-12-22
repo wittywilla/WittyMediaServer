@@ -184,7 +184,7 @@ Those consoles are drawn on the server's graphics card, and they run on Windows,
 
 **On a server without a card games can use** (FreeBSD always):
 
-- **Nintendo 64, PSP, PlayStation 2 and 3DS still play.** The server's processor draws them instead, at the console's own resolution. A game's page says so before you press Play: they can run slower than with a card, and keep several of the server's processor cores busy. On an Apple M3 Pro, Nintendo 64 games ran at full speed on about one core, a demanding PSP game ran at full speed most of the time, with dips, on three to five, a PlayStation 2 game ran mostly at full speed, slower in places, and a 3DS game ran at full speed. PlayStation 2 still needs your own BIOS, below.
+- **Nintendo 64, PSP, PlayStation 2 and 3DS still play.** The server's processor draws them instead, at the console's own resolution. A game's page says so before you press Play: they can run slower than with a card, and keep several of the server's processor cores busy. PlayStation 2 still needs your own BIOS, below.
 - **Dreamcast can't.** Its games stay listed, and their pages, the library and Settings say **Not on this server**, with the reason, instead of offering Play.
 - **GameCube and Wii** play without a card on a Linux server only, and need a fast processor.
 - **PlayStation** plays on PCSX ReARMed, which needs no card. A server that would otherwise choose one of the faster PlayStation cores uses it instead.
@@ -231,7 +231,7 @@ All of these belong to your account, so everyone on the server has their own. Th
 *[µCity](https://github.com/AntonioND/ucity), Antonio Niño Díaz, GPL-3.0 and CC BY-SA 4.0, running on the server and streamed to a browser.*
 
 - **Battery saves** are what a game saves by itself, written within 5 seconds of changing.
-- **Memory cards:** the PlayStation 2 has its own cards for each game and each account. A new card is unformatted, as a new card was on a real console, and the game offers to format it the first time it saves. These have been seen working on Windows. A real PS2 save hasn't been tried under the Linux sandbox yet.
+- **Memory cards:** the PlayStation 2 has its own cards for each game and each account. A new card is unformatted, as a new card was on a real console, and the game offers to format it the first time it saves.
 - **Save states** are a snapshot of the whole game, in slots 1 to 99, each with a picture. Open the game menu and press **Save** or **Load**, or use **Quick save** and **Quick load**. **Save** asks for a name first, the date and time to start with, then a slot. Choosing a slot that already has a save asks before replacing it, naming the one that goes. A name is kept with the save on the server, so every device shows it. **Rename, download or delete…** under the slots renames one, as does the pencil beside a save on the game's page. A quick save has no name, and is called by its slot.
 - **The automatic save** is written when you leave. **Resume** and **Pick up where you left off** go back to it. **Start over** begins again and keeps the old automatic save, listed as **Before starting over**.
 
@@ -377,7 +377,7 @@ Under **Settings → Speed and rewind** in the game menu:
 ### What affects delay
 
 - **The network.** A cable beats Wi-Fi, and home beats away. Bitrate follows your connection by itself.
-- **The console.** A PlayStation 2 game takes most of a frame to run, so a press waits for the one in progress. It's the slowest here, at about 49 ms from a press to the screen. The other consoles measured 11 to 31 ms.
+- **The console.** A PlayStation 2 game takes most of a frame to run, so a press waits for the one in progress.
 - **The server.** Other work on the machine, and how many games are running. Two at once is the default, set by **Games at once**.
 - **Picture size.** **Internal resolution** under **How games play → Advanced** sets how sharply graphics-card consoles draw. Automatic is twice native on Nintendo 64, PlayStation, PSP and Dreamcast, and native on PS2 and 3DS. Upscaling a PS2 game can show bands of the wrong colour in some games, which is why it's native.
 - **The core's own reaction.** Games take a frame or two to react to a button, as they did on the real console. **Automatic run-ahead** takes a frame off that on older consoles, on servers with four CPU threads or more. A rare game may show a small glitch, which is what to turn off if one does.
@@ -385,8 +385,6 @@ Under **Settings → Speed and rewind** in the game menu:
 - **Sound** runs about 35 to 80 ms behind the picture. **Sound buffer** under **Sound** trades delay for less crackling.
 
 To see where the time goes, turn on **Settings → On-screen numbers** in the game menu, or press `O`.
-
-**How far to trust those figures.** The delay figures in this guide come from one machine: an RTX 3070 laptop, with the server and a browser with no window on the same computer. They stop at when the browser expects a frame to reach the screen, so a real display adds its own delay on top. Direct mode hasn't been measured on a real screen, which is why it isn't the default.
 
 **Picture quality** under **How games play** is **Automatic**, **Data saver** or **High**.
 
@@ -419,7 +417,7 @@ Encrypted game files are detected and refused with a clear message. Nothing here
 
 A `.cia` that really is unencrypted has its main program copied out, the first time it's played, and the copy stays until another package is played. Updates and extra content inside a package aren't applied, and a package that's only an update or extra content isn't listed as a game.
 
-No retail 3DS game has been played here: the only one tried is encrypted, so it was refused. A plain test program, in a `.cia` made for the purpose, has played from end to end, with and without the marks a decrypted package usually keeps. To see what a file of yours says, run `wittyplay-probe cia-info -hash yourgame.cia`.
+To see what a file of yours says, run `wittyplay-probe cia-info -hash yourgame.cia`.
 
 **Password-protected archives** are never opened. A `.7z` that keeps its names readable and locks only its contents can't be told from its headers, so it shows in the library and says so when you press Play.
 
@@ -462,7 +460,7 @@ A core is the usual way to play, and the only one most servers need. Some consol
 
 | Console | Plays on | Notes |
 |---|---|---|
-| GameCube, Wii | Dolphin, or the Dolphin core | Disc images, Dolphin's compressed images (RVZ, WIA, GCZ, CISO, WBFS) and homebrew. The Dolphin core has played both on a Mac from discs, and homebrew on Windows |
+| GameCube, Wii | Dolphin, or the Dolphin core | Disc images, Dolphin's compressed images (RVZ, WIA, GCZ, CISO, WBFS) and homebrew |
 | Wii U | Cemu | `.wud` and `.wux` images need your games' disc keys in the BIOS folder |
 | PlayStation 3 | RPCS3 | Disc images and folder dumps; RPCS3 installs the system software (`PS3UPDAT.PUP`) from the BIOS folder |
 | Xbox | xemu | Needs the boot ROM, BIOS and hard disk image of an Xbox you own |
@@ -483,14 +481,12 @@ When a console has no core, its games' **Play** starts the emulator that's set u
 
 1. Choose **Where they run**. On a Mac or a Windows PC that's the server's own desktop by default: a Mac needs you to give the server **Screen & System Audio Recording** and **Accessibility** in System Settings, Privacy & Security, and a Windows server must run signed in, not as a service. With Docker, read the warning beside the switch: a Docker daemon that runs as root can do anything on the machine, so a rootless Docker, Podman, or "this machine's own sandbox" (Linux) is the safer choice. **Where emulators run** on that page says what it found, line by line.
 2. Turn it on, and install an emulator from the list. Each is someone else's program under its own licence, which is shown before anything is downloaded; the download comes from the emulator's own project and is checked before it's used. Nothing else comes with it: no games, and no BIOS.
-3. With Docker, an emulator also needs a container image, which this project hasn't published yet: the list says so beside each one, and WittyPlay's own guide says how to build it.
+3. With Docker, an emulator also needs a container image, which this project hasn't published yet: the list says so beside each one.
 4. Firmware goes where a core's does: see [BIOS files](#bios-files). The list shows which files each emulator looks for and whether they're there.
 5. **Settings** on an installed emulator sets it up for everyone: every one of its own settings, in its sections, with a search, plus the stream's size and which key each controller button presses. **Running now** lists games in emulators, with Stop.
 6. **Your own emulator programs** adds an emulator you installed yourself, by its path: how a FreeBSD server uses its packages, and the only way to play the Switch.
 
 A small server is told plainly what it can't run: on a Raspberry Pi 3 every emulator says it needs more memory than there is, and nothing is started. Cores are the way to play there.
-
-This is new: no game has yet been played in a standalone emulator on a real Docker host, a Windows PC or a Mac with those permissions given. See [What hasn't been tried](#what-hasnt-been-tried).
 
 ### The Switch and the Switch 2
 
@@ -499,7 +495,7 @@ Two emulators play them, **Ryujinx** (Switch) and **Lichii** (Switch 2, and Swit
 - **Ryujinx:** <https://ryujinx.app> (the Ryubing project). It plays Switch games, and no Switch 2 games.
 - **Lichii:** <https://github.com/zortos293/Lichii/releases>, and nowhere else (its own README warns that lichii.org isn't its authors'). It plays Switch 2 and Switch games; its authors call it very experimental, with rendering errors and crashes to expect. Windows, Linux and Apple silicon Macs on macOS 15 or later.
 
-Then, in **Settings → Games & emulators → Standalone emulators**, press **Add it** on the emulator. The server shows what it found where it's usually installed, or takes the program's full path, checks it really is that emulator, and says its version. On a server with no screen, or in Docker, put its **Linux** build (the AppImage, or its unpacked folder) in the folder that page names, on the server's `/config` volume, or name it in the `manual.json` file the page names; the [Standalone emulators guide](https://github.com/wittywilla/WittyPlay/blob/master/docs/STANDALONE-EMULATORS.md#the-switch-and-the-switch-2) has every detail, with what a server in Docker also needs.
+Then, in **Settings → Games & emulators → Standalone emulators**, press **Add it** on the emulator. The server shows what it found where it's usually installed, or takes the program's full path, checks it really is that emulator, and says its version. On a server with no screen, or in Docker, put its **Linux** build (the AppImage, or its unpacked folder) in the folder that page names, on the server's `/config` volume, or name it in the `manual.json` file the page names.
 
 The server supplies no keys, firmware or games for these emulators, downloads none, and decrypts nothing. Whatever an emulator you installed yourself requires is between you and that emulator's own documentation. Files an emulator looks for are read from the same [BIOS folder](#bios-files) as other consoles' files, and the emulator's card and each game's page say what is found. **You're responsible for having the right to every file you use.** Neither project is associated with this one or with any console maker.
 
@@ -507,15 +503,7 @@ The server supplies no keys, firmware or games for these emulators, downloads no
 
 Consoles show their short names as text, such as `SNES` and `PS2`. Icons are an optional download, and nothing comes with the app.
 
-To turn them on, open **Settings → Metadata agents → Logos**, read what it says, and press **I understand: download logos**. It's one agreement, covering consoles, studios and networks.
-
-- Your server tells Wikidata and Wikimedia Commons the name of each console, and nothing else.
-- Only files whose own page says they're free to reuse are taken. **Where each logo came from** lists each one's source, license and author.
-- Logos are still trademarks of their owners, and are shown only to name who made something.
-
-Some consoles have no logo under a free license, and those stay as text. You can upload your own either way. **Remove them** turns downloads off and deletes the pictures.
-
-WittyPlay has a narrower switch of its own: **WittyPlay Settings → Game pictures → Brand logos**. It's off until an administrator turns it on and confirms a warning (logos are trademarks of their owners, shown for personal, non-commercial display on this server only, with no endorsement or affiliation). It covers console logos, which it downloads by itself, and game studio logos you choose from a game's **Logos**. Each logo's source and licence is listed under it, and **Remove downloaded logos** deletes them and turns it off.
+WittyPlay has a switch of its own: **WittyPlay Settings → Game pictures → Brand logos**. It's off until an administrator turns it on and confirms a warning (logos are trademarks of their owners, shown for personal, non-commercial display on this server only, with no endorsement or affiliation). It covers console logos, which it downloads by itself, and game studio logos you choose from a game's **Logos**. Each logo's source and licence is listed under it, and **Remove downloaded logos** deletes them and turns it off.
 
 ## Game pictures in WittyPlay
 
@@ -547,17 +535,9 @@ A game also stops by itself after 30 minutes with no controller changes, and 60 
 
 For anything else, the server's log has the core's own words: see [Logging](LOGGING.md).
 
-## What hasn't been tried
-
-- **Standalone emulators** haven't yet played a game on a real Docker host, and their container image hasn't been built. The checks on who may play what, on what a container is given, on downloads and on settings are all tested; the picture, the sound and the keys reaching a real emulator are not. WittyPlay's guide lists it all.
-- **Browsers and devices:** Firefox, Safari, phones and TVs haven't been run with game streaming, and neither has a real controller or TV remote.
-- **Networks:** no real network has been run. Every delay figure is from one machine, as above.
-- **3DS:** no retail game, as above.
-- **FreeBSD:** games haven't been run on FreeBSD. There, a running core has limits rather than a sandbox: it can't start programs, and with no graphics card can't open a network connection.
-
 ## For developers
 
-How this is built is in [Games: design](GAMING.md). The routes a client uses are in [Games: the API for clients](GAMING-API.md).
+The routes a client uses are in [Games: the API for clients](GAMING-API.md).
 
 ---
 

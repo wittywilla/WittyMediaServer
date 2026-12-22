@@ -40,7 +40,7 @@ A dual-core or quad-core Intel or AMD from the last ten years, 4 GB or more: an 
 - **Works well:** everything a Pi does, quicker; first scans of a few thousand titles in minutes.
 - **Converting video:** one 1080p film converted on the processor takes a bit over one core for as long as it plays. A dual-core manages one viewer; a quad-core two. **A processor with Intel Quick Sync** (almost every Intel since 2012, including Celeron, Pentium and N100) or an AMD with a graphics part converts in hardware instead, several streams at once, and the server uses it by itself when it's there ([Transcoding](TRANSCODING.md#hardware-encoders)).
 - **Karaoke separation** on the processor took 65 seconds for a four-minute song on the 14-core laptop, so expect a few minutes a song on a dual or quad core; the quick version needs nothing from the server: the web player makes it as the song plays.
-- **Games:** older consoles, Nintendo 64 and PSP are drawn by the processor; GameCube and Wii too on a Linux server, at a heavy cost; PlayStation 2, Dreamcast and 3DS need a graphics card ([Gaming](GAMING.md#without-a-graphics-card)).
+- **Games:** older consoles, Nintendo 64 and PSP are drawn by the processor; GameCube and Wii too on a Linux server, at a heavy cost; PlayStation 2, Dreamcast and 3DS need a graphics card ([Gaming](GAMING.md)).
 
 ## A NAS
 
@@ -70,7 +70,7 @@ On the two-core, 3 GB container, with no graphics card:
 | | Measured |
 |---|---|
 | Memory, idle, no libraries | 36 to 65 MB, depending on the run (about 60 MB most often) |
-| Memory, idle, after scanning the 2,000 items | 74 MB (68 MB once Go has handed back what it can); Go's own data, 10 MB |
+| Memory, idle, after scanning the 2,000 items | 74 MB |
 | Memory at its highest while scanning | 72 to 80 MB |
 | Processor while idle | 0.04 % of one core, waking about 400 times a minute |
 | Start-up | 0.16 s on a new data folder, 0.07 s after |
@@ -88,7 +88,6 @@ On the two-core, 3 GB container, with no graphics card:
 Every pull request is measured against budgets, so these figures can't quietly get worse:
 
 - **The web app:** what a first visit to each kind of page downloads (`web/bundle-budget.json`, checked by `web/scripts/bundle-budget.mjs`).
-- **The server:** idle memory after a scan, a scan's speed, what the main pages cost, and how long a converted stream takes to start, on two processors (`scripts/perf/budget.json`, checked by `scripts/perf -budget`).
 
 A change that goes over fails the check and says which figure and by how much. [Performance](PERFORMANCE.md#budgets) says what to do then.
 

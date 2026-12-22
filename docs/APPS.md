@@ -62,7 +62,7 @@ Get it from the [WittyMediaClient releases page](https://github.com/wittywilla/W
 | Arch and relatives | `wittymediaclient-<version>-linux-amd64.pacman` |
 | Linux with Flatpak or snap | `wittymediaclient-<version>-linux-amd64.flatpak`, `wittymediaclient-<version>-linux-amd64.snap` |
 | Any other Linux | `wittymediaclient-<version>-linux-amd64.AppImage` |
-| FreeBSD, amd64 | `wittymediaclient-<version>-freebsd-amd64.pkg`. It uses FreeBSD's own Electron, which `pkg` installs with it |
+| FreeBSD, amd64 | `wittymediaclient-<version>-freebsd-amd64.pkg` |
 | Plasma Bigscreen | The `.deb`, `.rpm`, `.pacman` or `.flatpak` for its distribution |
 | Android phone, tablet or TV | `wittymediaclient-<version>-android-universal.apk`, or the smaller one for its processor (ARM or x86) |
 | iPhone or iPad | `wittymediaclient-<version>-ios.ipa`, installed with AltStore, SideStore or Sideloadly |

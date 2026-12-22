@@ -402,34 +402,37 @@ fn clear_copy(to: &Path, made: bool) {
 
 // ---------------------------------------------------------------- answering while it copies
 
-/// Answers on the server's port while the data is copied; it stops when dropped.
+/// Answers on the server's port while the data is copied; it stops when dropped. [`MovingNotice::stop`] gives the open
+/// port back, so the server carries on with the same one: were it closed in between, another program could take it, and
+/// whoever is watching the move would be turned away.
 pub struct MovingNotice {
     stop: Arc<AtomicBool>,
     addr: Option<SocketAddr>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    thread: Option<std::thread::JoinHandle<TcpListener>>,
 }
 
-/// Answers on `addr` while the data folder is copied: how many bytes are done at `/api/v2/data-location/progress`, and
-/// a plain "back soon" with 503 everywhere else. If the port can't be had, nothing answers, and the move goes on.
-pub fn show_moving(addr: SocketAddr, progress: Arc<Progress>) -> MovingNotice {
-    let Ok(listener) = TcpListener::bind(addr) else {
+/// Answers on `listener` while the data folder is copied: how many bytes are done at `/api/v2/data-location/progress`, and
+/// a plain "back soon" with 503 everywhere else. Without one (the port can't be had), nothing answers, and the move goes on.
+pub fn show_moving(listener: Option<TcpListener>, progress: Arc<Progress>) -> MovingNotice {
+    let ready = listener.and_then(|l| Some((l.local_addr().ok()?, l.set_nonblocking(false).ok().map(|()| l)?)));
+    let Some((bound, listener)) = ready else {
         return MovingNotice { stop: Arc::default(), addr: None, thread: None };
     };
-    let bound = listener.local_addr().ok();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     let thread = std::thread::spawn(move || {
         // Blocks in accept: nothing runs between requests. Stopping connects once to wake it.
-        for stream in listener.incoming() {
+        loop {
+            let stream = listener.accept();
             if flag.load(Ordering::SeqCst) {
-                return;
+                return listener;
             }
-            if let Ok(stream) = stream {
+            if let Ok((stream, _)) = stream {
                 let _ = answer(stream, &progress);
             }
         }
     });
-    MovingNotice { stop, addr: bound, thread: Some(thread) }
+    MovingNotice { stop, addr: Some(bound), thread: Some(thread) }
 }
 
 impl MovingNotice {
@@ -438,21 +441,26 @@ impl MovingNotice {
         self.addr
     }
 
-    /// Stops answering, so the server can listen on the port.
-    pub fn stop(self) {}
+    /// Stops answering, and gives the port back still open, ready for tokio (it doesn't block). Whoever connects from
+    /// here on waits for the server to answer.
+    pub fn stop(mut self) -> Option<TcpListener> {
+        self.halt().filter(|l| l.set_nonblocking(true).is_ok())
+    }
+
+    fn halt(&mut self) -> Option<TcpListener> {
+        self.stop.store(true, Ordering::SeqCst);
+        let (mut wake, thread) = (self.addr?, self.thread.take()?);
+        if wake.ip().is_unspecified() {
+            wake.set_ip(if wake.is_ipv4() { [127, 0, 0, 1].into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
+        }
+        let _ = TcpStream::connect_timeout(&wake, Duration::from_secs(2));
+        thread.join().ok()
+    }
 }
 
 impl Drop for MovingNotice {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let (Some(addr), Some(thread)) = (self.addr, self.thread.take()) {
-            let mut wake = addr;
-            if wake.ip().is_unspecified() {
-                wake.set_ip(if wake.is_ipv4() { [127, 0, 0, 1].into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
-            }
-            let _ = TcpStream::connect_timeout(&wake, Duration::from_secs(2));
-            let _ = thread.join();
-        }
+        self.halt();
     }
 }
 
@@ -619,7 +627,7 @@ mod tests {
         let progress = Arc::new(Progress::default());
         progress.total.store(10, Ordering::Relaxed);
         progress.done.store(4, Ordering::Relaxed);
-        let notice = show_moving("127.0.0.1:0".parse().unwrap(), progress);
+        let notice = show_moving(Some(TcpListener::bind("127.0.0.1:0").unwrap()), progress);
         let addr = notice.addr().unwrap();
         let base = format!("http://{addr}");
         let p = crate::probe::http_get(&base, "/api/v2/data-location/progress", Duration::from_secs(2)).unwrap();
@@ -627,7 +635,11 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&p.body), r#"{"moving":true,"done":4,"total":10}"#);
         let other = crate::probe::http_get(&base, "/", Duration::from_secs(2)).unwrap();
         assert_eq!(other.status, 503);
-        notice.stop();
-        assert!(TcpListener::bind(addr).is_ok(), "the port is free again");
+        // The server gets the same port, never closed: someone who connects before it answers is only kept waiting.
+        let listener = notice.stop().expect("the port comes back open");
+        assert_eq!(listener.local_addr().unwrap(), addr);
+        let _early = TcpStream::connect(addr).expect("still open");
+        listener.set_nonblocking(false).unwrap();
+        listener.accept().expect("and the server's now");
     }
 }

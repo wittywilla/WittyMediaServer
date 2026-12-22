@@ -21,7 +21,7 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
-pub use areas::{Area, Rebuild, bring_up, build_at, core_area};
+pub use areas::{Area, Rebuild, build, core_area, newest};
 pub use rusqlite;
 
 /// The database's file in the data folder.

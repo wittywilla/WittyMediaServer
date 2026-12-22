@@ -34,7 +34,7 @@ pub struct Ask {
 }
 
 /// Every feature a profile can be kept from.
-const FEATURES: [Feature; 10] = [
+const FEATURES: [Feature; 11] = [
     Feature::Games,
     Feature::Recordings,
     Feature::Downloads,
@@ -45,6 +45,7 @@ const FEATURES: [Feature; 10] = [
     Feature::Away,
     Feature::EditProfile,
     Feature::EditLayout,
+    Feature::Activity,
 ];
 
 /// adult, kids or guest. An administrator is an adult.

@@ -176,7 +176,7 @@ components:
       enum: [standard, robust]
     SyncplayCreate:
       type: string
-      description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
+      description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. everyone until it is changed.'
       enum: [everyone, adults, admins]
     ActivityViewers:
       type: string

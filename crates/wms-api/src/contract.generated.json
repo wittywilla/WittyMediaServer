@@ -6940,6 +6940,56 @@
         }
       }
     },
+    "/items/{itemId}/frame": {
+      "get": {
+        "operationId": "getItemFrame",
+        "tags": [
+          "frames"
+        ],
+        "summary": "The picture of a video at a moment, for choosing where a loop begins and ends.",
+        "description": "A JPEG made with FFmpeg and kept, at the second asked for (to a tenth; past the end, the last second). width is in pixels, 480 when left out, and comes at the server's own widths. 404 is a title the person may not see, one that isn't a film, an episode or a video, or a server without FFmpeg.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frame.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/fs": {
       "get": {
         "operationId": "listFolder",
@@ -15088,6 +15138,58 @@
         }
       }
     },
+    "/modules/menus": {
+      "get": {
+        "operationId": "listModuleMenus",
+        "tags": [
+          "moduleMenus"
+        ],
+        "summary": "The menu entries modules add, for this person, in their language.",
+        "description": "In the order the modules were installed. Entries of the admin menu, and those marked admin, only go to administrators. A module this person's limits keep them from has none of its entries. Ask again when the modules change (the module.changed event).",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleMenuList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/actions": {
+      "get": {
+        "operationId": "listModuleActions",
+        "tags": [
+          "moduleMenus"
+        ],
+        "summary": "The buttons modules add to titles and libraries, and the controls they add to the player, for this person.",
+        "description": "By the same rules as listModuleMenus.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The actions and the controls.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleActionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/setup/module-steps/{moduleId}/{stepId}/run": {
       "post": {
         "operationId": "runModuleStep",
@@ -17316,6 +17418,139 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/photos/{itemId}/file": {
+      "delete": {
+        "operationId": "deletePhotoFile",
+        "tags": [
+          "photos"
+        ],
+        "summary": "Delete a photo, or a video in a photo library, with its files.",
+        "description": "For an administrator, or an adult for what they sent into the library themselves; never a child or a guest. 403 delete_off while the server's allowDeletingFiles setting is off, which it is to begin with. 409 for a title that isn't in a photo library, for a read-only library, and when the library's folder can't be reached. Files move to the library folder's #recycle folder when it has one, and are otherwise deleted for good.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/photos/{itemId}/rotate": {
+      "post": {
+        "operationId": "rotatePhoto",
+        "tags": [
+          "photos"
+        ],
+        "summary": "Turn a photo by quarter turns. The file isn't written again; the pictures the server makes are turned.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoRotate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How it stands now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoRotation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/neighbours": {
+      "get": {
+        "operationId": "getItemNeighbours",
+        "tags": [
+          "photos"
+        ],
+        "summary": "The titles before and after one, in the order of the place it is seen.",
+        "description": "Only titles this account may see. 404 when the title isn't in the place asked about. Photos, and what else a photo library holds, go by the date they were taken unless another sort is asked for; other titles by title.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "library (when left out): what lies beside it in its library. album: and an id: what that title holds. collection: and an id: that collection, in its own order, where sort and descending count for nothing."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/NeighbourSort"
+            }
+          },
+          {
+            "name": "descending",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The titles beside it. One that isn't there is left out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemNeighbours"
                 }
               }
             }
@@ -19982,6 +20217,64 @@
         }
       }
     },
+    "/screens/{screenId}/diff": {
+      "post": {
+        "operationId": "diffRenderedScreen",
+        "tags": [
+          "screen-diff"
+        ],
+        "summary": "What changed on a page since the render the app has.",
+        "description": "The page is rendered as renderScreen does, with the same body. 304 when it is still the one `since` names. When the server still has that render, the answer is {etag, patches}, WittyScreens' Patches from it to the page now. Otherwise it is {etag, document}, the whole page. Only the account's own recent renders are kept.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "screenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "description": "The entity tag of the render the app has.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The patches, or the whole page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/screens/{screenId}": {
       "post": {
         "operationId": "renderScreen",
@@ -20263,7 +20556,7 @@
           "screens"
         ],
         "summary": "Arrange the main menu. Only what the menu allows is kept.",
-        "description": "For everyone takes an administrator. Sends the event me, or server for everyone.",
+        "description": "For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields, personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with a group's name of up to 40 characters) and menuStyle (side, top or both). getMenuPersonal answers them too, and for me also inForce: the ones to go by, the person's own or else everyone's.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -22049,6 +22342,52 @@
         "responses": {
           "204": {
             "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs/{songId}/video": {
+      "put": {
+        "operationId": "setSongVideo",
+        "tags": [
+          "songVideos"
+        ],
+        "summary": "Say by hand which music video is a song's, or that it has none. A match never changes it.",
+        "description": "With itemId the video is the song's: whatever else either was tied to is untied. With itemId null or left out the song has no video. 400 when the two aren't a song and a music video.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongVideoChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The song's video, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongVideo"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -24221,7 +24560,7 @@
           "titlemedia"
         ],
         "summary": "The untouched file of a photo or a video, to keep. Range requests are answered.",
-        "description": "Takes the downloads feature (403 without it). Away from home, a file above the limits set for watching there is refused (403). A video counts against the account's screen time.",
+        "description": "Takes the downloads feature (403 without it). Away from home, a video above the limits set for watching there, or whose size can't be told, is refused (403). A video counts against the account's screen time.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -26890,7 +27229,7 @@
       },
       "LimitFeature": {
         "type": "string",
-        "description": "Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, and editLayout rearranging pages for itself.",
+        "description": "Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch history and year in review.",
         "enum": [
           "games",
           "recordings",
@@ -26901,7 +27240,8 @@
           "remoteControl",
           "away",
           "editProfile",
-          "editLayout"
+          "editLayout",
+          "activity"
         ]
       },
       "TimeRules": {
@@ -35917,6 +36257,10 @@
           "song": {
             "$ref": "#/components/schemas/MusicLinkSide"
           },
+          "songId": {
+            "type": "string",
+            "description": "The id of the song it is tied to; the same as song.id."
+          },
           "syncMs": {
             "type": "integer",
             "format": "int64"
@@ -37342,7 +37686,8 @@
           "nfo",
           "artwork",
           "unreadable",
-          "endsearly"
+          "endsearly",
+          "modules"
         ]
       },
       "HealthFixKind": {
@@ -37410,7 +37755,7 @@
           },
           "target": {
             "type": "string",
-            "description": "item or show."
+            "description": "item, show or library."
           },
           "id": {
             "type": "string"
@@ -38157,6 +38502,10 @@
           "design"
         ],
         "properties": {
+          "scale": {
+            "type": "number",
+            "description": "How big its writing is against the usual size."
+          },
           "id": {
             "type": "string"
           },
@@ -38214,6 +38563,10 @@
           "theme": {
             "type": "object",
             "description": "WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24)."
+          },
+          "scale": {
+            "type": "number",
+            "description": "How big its writing is against the usual size, 0.8 to 1.5; 1 when left out."
           }
         }
       },
@@ -38581,12 +38934,47 @@
           "screenTime": {
             "$ref": "#/components/schemas/ScreenTime"
           },
+          "stream": {
+            "$ref": "#/components/schemas/MyStreamCap"
+          },
           "parentsPinSet": {
             "type": "boolean"
           },
           "pinToLeave": {
             "type": "boolean",
             "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "MyStreamCap": {
+        "type": "object",
+        "description": "The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each. Left out altogether when there is none.",
+        "properties": {
+          "maxHeight": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxBitrateKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Picture and sound together."
+          },
+          "away": {
+            "$ref": "#/components/schemas/MyAwayCap"
+          }
+        }
+      },
+      "MyAwayCap": {
+        "type": "object",
+        "description": "The most away from home, when that is less than at home.",
+        "properties": {
+          "maxHeight": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxBitrateKbps": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -38605,7 +38993,10 @@
           "away",
           "editProfile",
           "editLayout",
-          "liveTv"
+          "liveTv",
+          "tunerChannels",
+          "libraryChannels",
+          "activity"
         ],
         "properties": {
           "games": {
@@ -38644,9 +39035,21 @@
           "editLayout": {
             "type": "boolean"
           },
+          "activity": {
+            "type": "boolean",
+            "description": "See its own watch history and year in review."
+          },
           "liveTv": {
             "type": "boolean",
+            "description": "Watch channels of any kind: tunerChannels or libraryChannels."
+          },
+          "tunerChannels": {
+            "type": "boolean",
             "description": "Watch channels from tuners and internet TV."
+          },
+          "libraryChannels": {
+            "type": "boolean",
+            "description": "Watch channels made from the server's libraries."
           }
         }
       },
@@ -40395,6 +40798,217 @@
           }
         }
       },
+      "ModuleEntryRun": {
+        "type": "object",
+        "description": "What picking an entry does. Exactly one of the three is given.",
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "type": "string",
+            "description": "Open this view of the module."
+          },
+          "page": {
+            "type": "string",
+            "description": "Open this page."
+          },
+          "command": {
+            "type": "string",
+            "description": "Run this command (runCommand), as module:op."
+          }
+        }
+      },
+      "ModuleMenuPlace": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "account",
+          "add"
+        ]
+      },
+      "ModuleMenu": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "menu",
+          "id",
+          "label",
+          "admin",
+          "run"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "menu": {
+            "$ref": "#/components/schemas/ModuleMenuPlace"
+          },
+          "id": {
+            "type": "string",
+            "description": "The entry's own id within its module."
+          },
+          "label": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean",
+            "description": "Whether only administrators get it."
+          },
+          "run": {
+            "$ref": "#/components/schemas/ModuleEntryRun"
+          }
+        }
+      },
+      "ModuleMenuList": {
+        "type": "object",
+        "required": [
+          "menus"
+        ],
+        "properties": {
+          "menus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleMenu"
+            }
+          }
+        }
+      },
+      "ModuleActionOn": {
+        "type": "string",
+        "enum": [
+          "item",
+          "library"
+        ]
+      },
+      "ModuleAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "id",
+          "label",
+          "admin",
+          true,
+          "mediaKinds",
+          "libraryKinds",
+          "run"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "on": {
+            "$ref": "#/components/schemas/ModuleActionOn"
+          },
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of title it is for; empty for any."
+          },
+          "libraryKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of library it is for; empty for any."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "A question to ask before it runs."
+          },
+          "run": {
+            "$ref": "#/components/schemas/ModuleEntryRun"
+          }
+        }
+      },
+      "ModuleControlPlace": {
+        "type": "string",
+        "enum": [
+          "bar",
+          "menu"
+        ]
+      },
+      "ModulePlayerControl": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "id",
+          "label",
+          "admin",
+          "place",
+          "mediaKinds",
+          "run"
+        ],
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "place": {
+            "$ref": "#/components/schemas/ModuleControlPlace"
+          },
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of title it is for; empty for any."
+          },
+          "run": {
+            "$ref": "#/components/schemas/ModuleEntryRun"
+          }
+        }
+      },
+      "ModuleActionList": {
+        "type": "object",
+        "required": [
+          "actions",
+          "playerControls"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleAction"
+            }
+          },
+          "playerControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModulePlayerControl"
+            }
+          }
+        }
+      },
       "ModuleStepRan": {
         "type": "object",
         "properties": {
@@ -40455,9 +41069,25 @@
           "summary",
           "enabled",
           "asks",
-          "grants"
+          "grants",
+          "builtOn",
+          "usedBy"
         ],
         "properties": {
+          "builtOn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the modules it depends on."
+          },
+          "usedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the installed modules that depend on it."
+          },
           "id": {
             "type": "string"
           },
@@ -41071,6 +41701,10 @@
           },
           "loudness": {
             "$ref": "#/components/schemas/MusicLoudness"
+          },
+          "videoId": {
+            "type": "string",
+            "description": "The music video it is tied to (getMusicLinks), when the person may see it."
           }
         }
       },
@@ -43001,6 +43635,57 @@
           }
         }
       },
+      "PhotoRotate": {
+        "type": "object",
+        "required": [
+          "degrees"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "degrees": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -270,
+            "maximum": 270,
+            "description": "How far to turn it from how it stands, clockwise: a multiple of 90."
+          }
+        }
+      },
+      "PhotoRotation": {
+        "type": "object",
+        "required": [
+          "rotation"
+        ],
+        "properties": {
+          "rotation": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far it now stands turned clockwise from its file: 0, 90, 180 or 270."
+          }
+        }
+      },
+      "NeighbourSort": {
+        "type": "string",
+        "enum": [
+          "title",
+          "added",
+          "released",
+          "rating",
+          "runtime",
+          "taken"
+        ]
+      },
+      "ItemNeighbours": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "next": {
+            "$ref": "#/components/schemas/Item"
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -43610,10 +44295,36 @@
           "source": {
             "$ref": "#/components/schemas/PlaybackSource"
           },
+          "ladder": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackRung"
+            },
+            "description": "The conversions this viewer could ask for with quality (h720-b4000), largest first: none with more lines than the file itself has, held to what the viewer may be sent. Left out when nothing can be converted."
+          },
           "maxSpeedPercent": {
             "type": "integer",
             "format": "int32",
             "description": "The fastest this may be played, in hundredths of the usual speed. Offer no faster one."
+          }
+        }
+      },
+      "PlaybackRung": {
+        "type": "object",
+        "required": [
+          "height",
+          "bitrateKbps"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lines, of a 16:9 picture: a wider one comes out shorter."
+          },
+          "bitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Picture and sound together, at most."
           }
         }
       },
@@ -44179,7 +44890,9 @@
           "index",
           "codec",
           "default",
-          "forced"
+          "forced",
+          "sdh",
+          "commentary"
         ],
         "properties": {
           "index": {
@@ -44205,6 +44918,14 @@
           },
           "forced": {
             "type": "boolean"
+          },
+          "sdh": {
+            "type": "boolean",
+            "description": "For the hard of hearing: marked so in the file, or its title says SDH or CC."
+          },
+          "commentary": {
+            "type": "boolean",
+            "description": "A commentary: marked so in the file, or its title says so."
           },
           "url": {
             "type": "string",
@@ -44342,6 +45063,10 @@
           "theme": {
             "type": "object",
             "description": "What to change, of WittyScreens' ThemeFile: name, description, scheme, seeds, overrides, radius, shape, type (display, body and mono families, and weights) and tvTheme. What is left out stays; in seeds, overrides, shape and type too. null takes a value out, so it is worked out again. Any other name is 422."
+          },
+          "scale": {
+            "type": "number",
+            "description": "How big its writing is against the usual size, 0.8 to 1.5. It stays when left out."
           }
         }
       },
@@ -45416,6 +46141,10 @@
           "v": {
             "type": "integer",
             "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "description": "The command's id, made by the server: every command on a device's channel has one, and the device answers with it. Not sent by a controller (one that is sent is replaced)."
           },
           "type": {
             "type": "string"
@@ -47529,7 +48258,8 @@
           "id",
           "api",
           "setupRequired",
-          "uiLanguage"
+          "uiLanguage",
+          "features"
         ],
         "properties": {
           "product": {
@@ -47589,6 +48319,13 @@
           "afterUpdate": {
             "type": "boolean",
             "description": "True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What this server can do right now, so an app can hide the rest: liveTv, recordings, games, downloads, sharing, watchParties, remote, karaoke, lyrics and midi. A name an app doesn't know is ignored. It says nothing about what one profile may do (getMyLimits). Empty until the server is set up, and while only administrators can use it."
           }
         }
       },
@@ -48103,7 +48840,7 @@
       },
       "SyncplayCreate": {
         "type": "string",
-        "description": "Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.",
+        "description": "Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. everyone until it is changed.",
         "enum": [
           "everyone",
           "adults",
@@ -49109,6 +49846,24 @@
           }
         }
       },
+      "SongVideoChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "The music video, or null to clear it."
+          }
+        }
+      },
+      "SongVideo": {
+        "type": "object",
+        "properties": {
+          "videoId": {
+            "type": "string"
+          }
+        }
+      },
       "StationStart": {
         "type": "object",
         "additionalProperties": false,
@@ -49232,6 +49987,28 @@
           }
         }
       },
+      "StoreScreenshot": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "caption": {
+            "type": "string"
+          }
+        }
+      },
       "StoreModule": {
         "type": "object",
         "required": [
@@ -49244,9 +50021,17 @@
           "fingerprint",
           "otherMaker",
           "versions",
-          "newest"
+          "newest",
+          "screenshots"
         ],
         "properties": {
+          "screenshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreScreenshot"
+            },
+            "description": "Pictures of it, https addresses on the store's own host, in the order to show them."
+          },
           "id": {
             "type": "string"
           },
@@ -50291,7 +51076,7 @@
       },
       "SyncPolicy": {
         "type": "string",
-        "description": "Who may play, pause and seek: the host only, or everyone.",
+        "description": "Who may play, pause and seek: the host only (a new room that doesn't say), or everyone.",
         "enum": [
           "host",
           "everyone"
@@ -50822,7 +51607,9 @@
           "startedAt",
           "adminOnly",
           "canPause",
-          "canRetry"
+          "canRetry",
+          "canResume",
+          "canCancel"
         ],
         "properties": {
           "id": {
@@ -50890,6 +51677,18 @@
           "canRetry": {
             "type": "boolean",
             "description": "Whether it ended unfinished and this account can have it done again."
+          },
+          "canResume": {
+            "type": "boolean",
+            "description": "Whether it is paused and this account can let it go on."
+          },
+          "canCancel": {
+            "type": "boolean",
+            "description": "Whether it is running or paused and this account can stop it."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What to do about a task that failed, when the task knows."
           }
         }
       },

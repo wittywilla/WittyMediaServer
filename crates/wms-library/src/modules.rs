@@ -67,6 +67,42 @@ impl Library {
             .await
     }
 
+    /// Keeps that this module's `scanDescribe` is being asked about the item.
+    pub async fn mark_described(&self, item: i64, module: String) -> Result<(), Error> {
+        self.db
+            .write(move |tx| {
+                let sql = "UPDATE items SET described_by = json_insert(coalesce(described_by, '[]'), '$[#]', ?2)
+                           WHERE id = ?1 AND NOT EXISTS
+                             (SELECT 1 FROM json_each(coalesce(items.described_by, '[]')) WHERE value = ?2)";
+                tx.execute(sql, params![item, module])?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Sets or clears the play route for a module. One that doesn't own the item (`owns`: it identified it or holds its
+    /// library) only does when it was asked to describe it and there is no route or the one it set. False: refused.
+    pub async fn set_module_route(
+        &self,
+        item: i64,
+        route: Option<String>,
+        module: String,
+        owns: bool,
+    ) -> Result<bool, Error> {
+        let write = self.db.write(move |tx| {
+            let sql = "UPDATE items SET play_route = ?1, route_by = CASE WHEN ?1 IS NOT NULL THEN ?2 END
+                       WHERE id = ?3 AND (?4 OR ((play_route IS NULL OR route_by = ?2) AND EXISTS
+                         (SELECT 1 FROM json_each(coalesce(items.described_by, '[]')) WHERE value = ?2)))
+                       RETURNING library_id";
+            let changed: Option<i64> =
+                tx.query_row(sql, params![route, module, item, owns], |r| r.get(0)).optional()?;
+            Ok::<_, Error>(changed)
+        });
+        let Some(library) = write.await? else { return Ok(false) };
+        self.items_changed(library, &[item]).await;
+        Ok(true)
+    }
+
     /// Sets or clears the item's play route. Whether the module may set it is the caller's check.
     pub async fn set_play_route(&self, item: i64, route: Option<String>) -> Result<(), Error> {
         let write = self.db.write(move |tx| {

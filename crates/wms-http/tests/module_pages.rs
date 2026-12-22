@@ -14,7 +14,9 @@ use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
-use witty_client_api::types::{AgeLimit, LimitFeature, Limits, NewAccount, Role};
+use witty_client_api::types::{
+    AgeLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount, Role,
+};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;

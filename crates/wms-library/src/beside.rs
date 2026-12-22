@@ -115,6 +115,42 @@ impl Library {
             .await
     }
 
+    /// The item made of the file at this path.
+    pub async fn item_at(&self, path: String) -> Result<Option<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let sql = "SELECT item_id FROM media_files WHERE path = ?1";
+                Ok::<_, Error>(c.query_row(sql, [path], |r| r.get(0)).optional()?)
+            })
+            .await
+    }
+
+    /// Where an item's first file, or its folder, is.
+    pub async fn item_path(&self, item: i64) -> Result<Option<String>, Error> {
+        self.db
+            .read(move |c| {
+                let sql = "SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1";
+                Ok::<_, Error>(c.query_row(sql, [item], |r| r.get(0)).optional()?)
+            })
+            .await
+    }
+
+    /// Refuses to write beside an item of a library that is read-only.
+    async fn may_write_beside(&self, item: i64) -> Result<(), Error> {
+        let library = self
+            .db
+            .read(move |c| {
+                let sql = "SELECT library_id FROM items WHERE id = ?1";
+                Ok::<_, Error>(c.query_row(sql, [item], |r| r.get::<_, i64>(0)).optional()?)
+            })
+            .await?
+            .ok_or(Error::NotFound)?;
+        if self.switches(library).await?.read_only {
+            return Err(Error::Conflict("The library is read-only.".into()));
+        }
+        Ok(())
+    }
+
     /// Writes a file beside an item. A new file is created; a file this module wrote is replaced; any other file that is
     /// already there is a [`Error::Conflict`].
     pub async fn beside_put(
@@ -131,6 +167,7 @@ impl Library {
         if body.len() > MAX_BESIDE_BYTES {
             return Err(Error::invalid("body", "A file beside an item may hold at most 8 MiB."));
         }
+        self.may_write_beside(item).await?;
         let dir = self.item_folder(item).await?;
         let path = dir.join(name);
         let mine = self.wrote(&path, module).await?;
@@ -150,7 +187,12 @@ impl Library {
                 Err(_) => false,
             };
             let part = dir.join(format!(".{}.wms-part", name));
-            std::fs::write(&part, &body).map_err(|e| Error::Conflict(format!("The file couldn't be written: {e}")))?;
+            // A new file of its own: a link left at this name is never written through.
+            let _ = std::fs::remove_file(&part);
+            let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&part);
+            written
+                .and_then(|mut f| std::io::Write::write_all(&mut f, &body))
+                .map_err(|e| Error::Conflict(format!("The file couldn't be written: {e}")))?;
             let done = if exists {
                 std::fs::rename(&part, &target)
             } else {
@@ -180,12 +222,21 @@ impl Library {
             .await
     }
 
-    /// Reads a file beside an item that the patterns allow, whoever wrote it.
-    pub async fn beside_get(&self, patterns: &BesidePatterns, item: i64, name: &str) -> Result<Vec<u8>, Error> {
+    /// Reads a file this module wrote beside an item. Any other is [`Error::NotFound`].
+    pub async fn beside_get(
+        &self,
+        module: &str,
+        patterns: &BesidePatterns,
+        item: i64,
+        name: &str,
+    ) -> Result<Vec<u8>, Error> {
         if !patterns.allows(name) {
             return Err(not_allowed(name));
         }
         let path = self.item_folder(item).await?.join(name);
+        if !self.wrote(&path, module).await? {
+            return Err(Error::NotFound);
+        }
         tokio::task::spawn_blocking(move || {
             let md = std::fs::symlink_metadata(&path).map_err(|_| Error::NotFound)?;
             if !md.is_file() {
@@ -212,6 +263,7 @@ impl Library {
         if !patterns.allows(name) {
             return Err(not_allowed(name));
         }
+        self.may_write_beside(item).await?;
         let path = self.item_folder(item).await?.join(name);
         let mine = self.wrote(&path, module).await?;
         let target = path.clone();

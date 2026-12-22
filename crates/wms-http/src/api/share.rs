@@ -167,7 +167,13 @@ impl App {
     }
 
     /// A shared picture that only FFmpeg reads, such as a phone's HEIC. What can't be read isn't there.
-    async fn foreign_picture(&self, shares: &Shares, source: PathBuf, width: Option<i64>) -> Result<PathBuf, Problem> {
+    async fn foreign_picture(
+        &self,
+        shares: &Shares,
+        source: PathBuf,
+        width: Option<i64>,
+        turn: u32,
+    ) -> Result<PathBuf, Problem> {
         let engine = self.engine.get().ok_or_else(Problem::not_found)?;
         let input = wms_pictures::foreign_input(&source).ok_or_else(Problem::not_found)?;
         let _turn = self.shared_streams.picture_turn.acquire().await.map_err(|e| Problem::internal(&e))?;
@@ -186,7 +192,7 @@ impl App {
             tracing::debug!(%error, "a shared picture can't be read");
             return Err(Problem::not_found());
         }
-        shares.picture_from(source, made, width).await.map_err(share_problem)
+        shares.picture_from(source, made, width, turn).await.map_err(share_problem)
     }
 
     /// The stream of a shared video, started when it isn't there. Everyone with the link shares it.
@@ -322,7 +328,7 @@ impl ShareApi for App {
         let (shares, link) = self.shared(&caller, &secret).await?;
         let width = query.w.map(i64::from);
         let path = match shares.picture(&link, number(&item_id)?, width).await {
-            Err(wms_share::Error::Foreign(source)) => self.foreign_picture(shares, source, width).await?,
+            Err(wms_share::Error::Foreign(source, turn)) => self.foreign_picture(shares, source, width, turn).await?,
             made => made.map_err(share_problem)?,
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();

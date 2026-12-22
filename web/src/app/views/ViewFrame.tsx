@@ -15,7 +15,10 @@ import { useNavigate } from 'react-router-dom'
 import { language, t } from '../../i18n'
 import { ROUTES } from '../../sdui/routes'
 import { useDevice } from '../../sdui/useDevice'
+import { ask } from '../../ui/Overlay'
 import { toast, type ToastOptions } from '../../ui/Toast'
+import { confirmed, confirmHeaders, CONFIRM_NEEDED, type Confirm } from '../modules/confirm'
+import { usePasswordAsk } from '../modules/PasswordAsk'
 import {
   getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, saveProgress,
   signViewAddress, type ModuleViews, type View,
@@ -34,7 +37,7 @@ import { why } from '../words'
 import {
   badResult, BridgeError, buildHello, createBridge, fillRoute, findOperation, isBinaryType, isBytes, misfit, pagePath, platformOf,
   themeFrom, viewPath, wholeAddress, isBackKeyName, readerInfo, readerOf, sizeFromRange, type Bridge, type ControlParams, type Handlers,
-  type Problem, type Reading, type Theme,
+  type Problem, type Reading, type Theme, type ViewAnswer,
 } from './bridge'
 
 /**
@@ -47,8 +50,25 @@ export const handedBack = new WeakSet<Event>()
 export type ViewControl = {
   /** The person went back: true when the view handled it (within a second), and the page stays. */
   back: () => Promise<boolean>
-  /** A player's key (play, pause and the rest): true when the view handled it (within a second). */
-  control: (c: ControlParams) => Promise<boolean>
+  /** A player's key (play, pause and the rest): true when the view handled it, 'refused' when it can't now. */
+  control: (c: ControlParams) => Promise<ViewAnswer>
+  /** Before closing it: asks stop (once, however often asked meanwhile). False when the view can't stop yet. */
+  stop: () => Promise<boolean>
+}
+
+/** Whether the person's close may go on: a view that can't stop yet is closed only when they say so. */
+export async function mayClose(control: { readonly current: ViewControl | null }): Promise<boolean> {
+  const view = control.current
+  if (!view) return true
+  const stopped = await view.stop()
+  // Gone meanwhile: there is nothing left to close.
+  if (control.current !== view) return false
+  if (stopped) return true
+  const anyway = await ask({
+    title: t('Close it anyway?'), body: t('This view can’t stop yet. Closing it now may lose what it is saving.'),
+    confirm: t('Close anyway'), danger: true,
+  })
+  return anyway && control.current === view
 }
 
 type Props = {
@@ -131,6 +151,34 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const port = useRef<MessagePort | null>(null)
   const [height, setHeight] = useState<number | null>(null)
   const { src, renewed, failed: unsigned } = useViewAddress(http, module, view)
+  const password = usePasswordAsk(module.name || module.module)
+  // Whether the view in the frame has said hello: only then is it asked anything before it is closed.
+  const greeted = useRef(false)
+  const stopping = useRef<Promise<ViewAnswer> | null>(null)
+  const [finishing, setFinishing] = useState(false)
+  const [self] = useState<{ current: ViewControl }>(() => {
+    const control = (c: ControlParams): Promise<ViewAnswer> => {
+      if (c.action !== 'stop') return bridge.current?.ask('control', c) ?? Promise.resolve(false)
+      if (stopping.current) return stopping.current
+      if (!bridge.current) return Promise.resolve(false)
+      // Shown only when it takes a moment.
+      const show = window.setTimeout(() => setFinishing(true), 300)
+      const asked = bridge.current.ask('control', c).finally(() => {
+        window.clearTimeout(show)
+        stopping.current = null
+        setFinishing(false)
+      })
+      stopping.current = asked
+      return asked
+    }
+    return {
+      current: {
+        back: async () => (await (bridge.current?.ask('back') ?? Promise.resolve(false))) !== false,
+        control,
+        stop: async () => !greeted.current || (await control({ action: 'stop' })) !== 'refused',
+      },
+    }
+  })
   // The person's settings of the module changed somewhere else (the app's settings page, another device): the view hears them.
   useChanges(['moduleSettings'], () => {
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
@@ -177,6 +225,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       hello: async () => {
         const { me: who, device: d, params: opened, renewed: again } = live.current
         if (!who) throw new BridgeError({ status: 401, code: 'signed_out', title: t('Nobody is signed in') })
+        greeted.current = true
         return buildHello({
           module: live.current.module, view: name(),
           // After a renewed address the view starts again: it gets the place as it is now, not as it was opened.
@@ -203,22 +252,30 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
             body = JSON.stringify(p.body)
           }
         }
-        let answer: Response
-        try {
-          answer = await fetch(`${BASE}/modules/${seg(id())}${fillRoute(op.path, p.path, p.query)}`, { method: op.method.toUpperCase(), headers, body, credentials: 'same-origin' })
-        } catch {
-          throw new BridgeError({ status: 0, code: 'unreachable', title: t('Can’t reach your server.') })
+        // The password, when the route asks for it, goes in this request's headers only.
+        const send = async (confirm?: Confirm): Promise<unknown> => {
+          let answer: Response
+          try {
+            answer = await fetch(`${BASE}/modules/${seg(id())}${fillRoute(op.path, p.path, p.query)}`, {
+              method: op.method.toUpperCase(), headers: confirm ? { ...headers, ...confirmHeaders(confirm) } : headers, body, credentials: 'same-origin',
+            })
+          } catch {
+            throw new BridgeError({ status: 0, code: 'unreachable', title: t('Can’t reach your server.') })
+          }
+          if (!answer.ok) {
+            const problem = await problemFrom(answer)
+            noteRefusal(problem.status ?? answer.status, problem.code)
+            throw new BridgeError(problem)
+          }
+          if (answer.status === 204) return null
+          const type = answer.headers.get('Content-Type')
+          if (isBinaryType(type)) return answer.arrayBuffer()
+          if (/json/i.test(type ?? '')) return answer.json()
+          return answer.text()
         }
-        if (!answer.ok) {
-          const problem = await problemFrom(answer)
-          noteRefusal(problem.status ?? answer.status, problem.code)
-          throw new BridgeError(problem)
-        }
-        if (answer.status === 204) return null
-        const type = answer.headers.get('Content-Type')
-        if (isBinaryType(type)) return answer.arrayBuffer()
-        if (/json/i.test(type ?? '')) return answer.json()
-        return answer.text()
+        return confirmed(p.confirm, send, password.ask,
+          (e) => e instanceof BridgeError && e.problem.code === CONFIRM_NEEDED,
+          () => new BridgeError({ status: 403, code: CONFIRM_NEEDED, title: t('It needs your password.') }))
       },
       socket: (p) => sign('socket', p),
       media: (p) => sign('media', p),
@@ -258,7 +315,10 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       resize: (p) => setHeight(p.height),
       key: (name) => {
         // Escape and Back leave the view (or its dialog), as the app's Back would, without asking the view again.
-        if (isBackKeyName(name)) { setTimeout(() => live.current.onClose(undefined)); return }
+        if (isBackKeyName(name)) {
+          setTimeout(() => { void mayClose(self).then((yes) => { if (yes) live.current.onClose(undefined) }) })
+          return
+        }
         const again = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
         handedBack.add(again)
         setTimeout(() => document.dispatchEvent(again))
@@ -292,7 +352,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
         return now
       },
     }
-  }, [http])
+  }, [http, password.ask, self])
 
   // Each load of the frame gets a port of its own: a view that loads again starts over.
   const connect = useCallback(() => {
@@ -300,6 +360,9 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
     if (!win) return
     bridge.current?.end()
     port.current?.close()
+    // A view that starts over asked for nothing.
+    password.cancel()
+    greeted.current = false
     const channel = new MessageChannel()
     const mine = channel.port1
     const b = createBridge(handlers, ({ message, transfer }) => mine.postMessage(message, transfer))
@@ -309,7 +372,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
     win.postMessage({ witty: 7 }, '*', [channel.port2])
     // Keys go to the view at once, so a remote or a keyboard drives it.
     frame.current?.focus()
-  }, [handlers])
+  }, [handlers, password.cancel])
 
   useEffect(() => () => {
     bridge.current?.end()
@@ -320,12 +383,9 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
 
   useEffect(() => {
     if (!control) return
-    control.current = {
-      back: () => bridge.current?.ask('back') ?? Promise.resolve(false),
-      control: (c) => bridge.current?.ask('control', c) ?? Promise.resolve(false),
-    }
+    control.current = self.current
     return () => { control.current = null }
-  }, [control])
+  }, [control, self])
 
   // Told to the view: the look when it changes, and whether the page is seen.
   useEffect(() => {
@@ -364,6 +424,8 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   if (!src) return <Spinner />
   // A tab stop of its own, so a dialog's held focus can reach it (a11y.tsx counts only what has one).
   return (
+    <>
+    <div role="status">{finishing && <p className="muted">{t('Finishing…')}</p>}</div>
     <iframe
       ref={frame}
       className={'view-frame' + (fill ? ' fill' : '')}
@@ -377,5 +439,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       tabIndex={0}
       style={!fill && height !== null ? { height } : undefined}
     />
+    {password.dialog}
+    </>
   )
 }

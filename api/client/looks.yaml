@@ -417,6 +417,7 @@ components:
       additionalProperties: false
       required: [id, name, scheme, builtin, own, size, design]
       properties:
+        scale: { type: number, description: 'How big its writing is against the usual size.' }
         id: { type: string }
         name: { type: string }
         description: { type: string }
@@ -435,6 +436,7 @@ components:
       properties:
         for: { $ref: '#/components/schemas/PersonalFor' }
         theme: { type: object, description: 'WittyScreens'' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24).' }
+        scale: { type: number, description: 'How big its writing is against the usual size, 0.8 to 1.5; 1 when left out.' }
     ColoursSet:
       type: object
       additionalProperties: false

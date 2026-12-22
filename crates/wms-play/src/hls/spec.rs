@@ -409,6 +409,8 @@ mod tests {
             default: false,
             forced: false,
             accessibility: false,
+            hearing_impaired: false,
+            commentary: false,
             video: None,
             audio: None,
             filename: None,

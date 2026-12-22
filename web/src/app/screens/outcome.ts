@@ -7,7 +7,7 @@ type Node = { type: string; id?: string; state?: string; children?: Node[] }
 const any = (n: Node, is: (n: Node) => boolean): boolean => is(n) || !!n.children?.some((c) => any(c, is))
 
 /** Home with libraries but no featured title and no row besides the libraries themselves. */
-export const emptyHome = (root: Node): boolean => !any(root, (n) => n.type === 'Hero' || n.type === 'Grid' || (n.type === 'Shelf' && n.id !== 'libraries'))
+export const emptyHome = (root: Node): boolean => !any(root, (n) => n.type === 'Hero' || n.type === 'Grid' || n.type === 'WidgetGrid' || (n.type === 'Shelf' && n.id !== 'libraries'))
 
 /** A search that was made and found nothing: the server draws a row only for what it found. */
 export const noResults = (root: Node, q: string | undefined): boolean => (q?.trim().length ?? 0) >= 2 && !any(root, (n) => n.type === 'Shelf' || n.type === 'Grid' || n.type === 'List')

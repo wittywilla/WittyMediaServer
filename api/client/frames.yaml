@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/frame:
+    get:
+      operationId: getItemFrame
+      tags: [frames]
+      summary: The picture of a video at a moment, for choosing where a loop begins and ends.
+      description: >-
+        A JPEG made with FFmpeg and kept, at the second asked for (to a tenth; past the end, the last second). width is
+        in pixels, 480 when left out, and comes at the server's own widths. 404 is a title the person may not see, one
+        that isn't a film, an episode or a video, or a server without FFmpeg.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: at, in: query, required: true, schema: { type: number } }
+        - { name: width, in: query, required: false, schema: { type: integer, format: int32 } }
+      responses:
+        '200':
+          description: The frame.
+          content:
+            image/jpeg: {}
+        default: { $ref: '#/components/responses/Problem' }

@@ -79,8 +79,14 @@ impl PlayingExtraApi for App {
 
     async fn change_theme(&self, caller: Caller, theme_id: String, body: ThemeChange) -> Outcome<ThemeSummary> {
         let viewer = caller.viewer()?;
+        let asked = body.scale.map(|s| wms_core::theme_scale(Some(s))).transpose().map_err(problem)?;
+        let had = self.core.theme_scales(Some(viewer)).await.map_err(problem)?.get(&theme_id).copied().unwrap_or(1.0);
         let theme = self.screens.change_theme(viewer, &theme_id, body.theme).await.map_err(screen_problem)?;
-        Ok(looks::summary(theme)?.into())
+        let scale = asked.unwrap_or(had);
+        if scale != had {
+            self.core.set_theme_scale(viewer, &theme_id, scale).await.map_err(problem)?;
+        }
+        Ok(looks::summary(theme, scale)?.into())
     }
 
     async fn get_everyone_placements(

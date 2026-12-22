@@ -17,7 +17,7 @@ use witty_client_api::types::{
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};
 use wms_core::ArrangedFor;
-use wms_library::{self as lib, ItemKind, StillOf};
+use wms_library::{self as lib, ItemKind, PictureStore, StillOf};
 use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, sniff};
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
 
@@ -26,6 +26,29 @@ use crate::{App, Caller};
 
 /// The biggest picture file sent whole.
 const MAX_SENT: u64 = 64 << 20;
+
+/// The file to send for a picture asked at a size: a smaller copy, made once and kept, when the picture is bigger.
+pub(super) fn sized_copy(
+    store: &PictureStore,
+    location: &str,
+    at: PathBuf,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Option<PathBuf> {
+    // The size it can be sent at is decided from its header.
+    let opened = std::fs::File::open(&at).ok()?;
+    // Not a picture that can be measured (a drawing, or one that can't be read): sent as it is, if it is a picture at
+    // all, which the caller checks.
+    let Ok(header) = read_header(std::io::BufReader::new(opened)) else { return Some(at) };
+    let ask = fit_width(header.width, header.height, width, height)?;
+    if ask >= header.width {
+        return Some(at);
+    }
+    match store.small(location, ask).ok()? {
+        SmallCopy::Made(path) => Some(path),
+        SmallCopy::Original => Some(at),
+    }
+}
 
 impl ScreensApi for App {
     async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
@@ -224,29 +247,27 @@ impl ScreensApi for App {
                 .flatten()
                 .ok_or_else(none)?
             }
-            Some(location) => {
+            Some(found) => {
+                let mut location = found.location;
+                // A cover inside a song is taken out first; the file is inside the library, as `item_picture` saw.
+                if found.embedded {
+                    let (images, ffmpeg) = (scan.online().images.clone(), scan.ffmpeg());
+                    location = tokio::task::spawn_blocking(move || {
+                        lib::song_cover(&images, std::path::Path::new(&location), ffmpeg.as_ref())
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or_else(none)?;
+                }
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();
-                // The size it can be sent at is decided from its header; the copy is made once and kept.
-                tokio::task::spawn_blocking(move || -> Option<PathBuf> {
-                    let opened = std::fs::File::open(&at).ok()?;
-                    // Not a picture that can be measured (a drawing, or one that can't be read): sent as it is, if
-                    // it is a picture at all, which is checked below.
-                    let Ok(header) = read_header(std::io::BufReader::new(opened)) else { return Some(at) };
-                    let ask = fit_width(header.width, header.height, ask_width, height)?;
-                    if ask >= header.width {
-                        return Some(at);
-                    }
-                    match store.small(&location, ask).ok()? {
-                        SmallCopy::Made(path) => Some(path),
-                        SmallCopy::Original => Some(at),
-                    }
-                })
-                .await
-                .ok()
-                .flatten()
-                .ok_or_else(none)?
+                tokio::task::spawn_blocking(move || sized_copy(&store, &location, at, ask_width, height))
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
             None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {

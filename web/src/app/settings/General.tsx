@@ -16,7 +16,7 @@ import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'musicInfoOnline'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
@@ -54,6 +54,7 @@ export function General() {
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
     if (draft.pairingPin !== saved.pairingPin) change.pairingPin = draft.pairingPin
     if (draft.ratingCountry !== saved.ratingCountry) change.ratingCountry = draft.ratingCountry
+    if (draft.musicInfoOnline !== saved.musicInfoOnline) change.musicInfoOnline = draft.musicInfoOnline
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -101,6 +102,11 @@ export function General() {
           <Row label={t('Country')} desc={t('Whose age ratings titles are given, and how letters such as M are read. Age limits go by them.')}>
             <Select aria-label={t('Country')} value={draft.ratingCountry} disabled={!ratings.value} onChange={(e) => setDraft({ ...draft, ratingCountry: e.target.value })}
               options={(ratings.value?.countries ?? [{ code: draft.ratingCountry, name: draft.ratingCountry }]).map((c) => ({ value: c.code, label: countryName(c) })).sort((a, b) => a.label.localeCompare(b.label))} />
+          </Row>
+        </Section>
+        <Section title={t('Music')}>
+          <Row label={t('Look artists up online')} desc={t('When on, the names of artists in your music are sent to Wikipedia, to show a short biography and a picture. Off, nothing is sent.')}>
+            <Switch label={t('Look artists up online')} checked={draft.musicInfoOnline} onChange={(v) => setDraft({ ...draft, musicInfoOnline: v })} />
           </Row>
         </Section>
         {failure && <div className="error" role="alert">{failure}</div>}

@@ -129,12 +129,20 @@ fn side_data_type(sd: &Value) -> &str {
 pub fn parse_ffprobe(json: &[u8], path: Option<&Path>) -> Result<MediaInfo> {
     let raw: RawProbe = serde_json::from_slice(json).map_err(|e| MediaError::BadOutput(e.to_string()))?;
     let name_stereo = path.and_then(|p| p.file_name()).and_then(|n| stereo_from_file_name(&n.to_string_lossy()));
-    let format_tags = tag_map(&raw.format.tags);
+    let mut format_tags = tag_map(&raw.format.tags);
     let mut encrypted = format_tags.keys().any(|k| is_encryption_word(k));
     let mut streams = Vec::with_capacity(raw.streams.len());
     for s in &raw.streams {
         let (info, enc) = convert_stream(s, name_stereo);
         encrypted |= enc;
+        // Ogg and Opus keep their volume correction on the sound, not on the file.
+        if info.kind == StreamKind::Audio {
+            for (key, value) in tag_map(&s.tags) {
+                if key.starts_with("replaygain_") || key.starts_with("r128_") {
+                    format_tags.entry(key).or_insert(value);
+                }
+            }
+        }
         streams.push(info);
     }
     let chapters = raw
@@ -653,6 +661,15 @@ mod tests {
 
     fn parse(json: &str) -> MediaInfo {
         parse_ffprobe(json.as_bytes(), None).unwrap()
+    }
+
+    #[test]
+    fn volume_correction_on_the_sound_is_kept_with_the_files_tags() {
+        let json = br#"{"streams":[{"index":0,"codec_type":"audio","codec_name":"opus",
+            "tags":{"R128_TRACK_GAIN":"-1280","title":"Not this"}}],"format":{"format_name":"ogg"}}"#;
+        let info = parse_ffprobe(json, None).unwrap();
+        assert_eq!(info.tags.get("r128_track_gain").map(String::as_str), Some("-1280"));
+        assert!(!info.tags.contains_key("title"));
     }
 
     #[test]

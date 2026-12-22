@@ -6,8 +6,10 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod artist_facts;
 mod beside;
 mod browse;
+mod browse_music;
 mod categories;
 mod collections;
 mod comments;
@@ -26,9 +28,11 @@ mod logos;
 mod lyrics;
 mod matching;
 mod modules;
+mod music_files;
 mod music_links;
 mod next;
 mod options;
+mod people;
 mod playing;
 mod progress;
 mod queue;
@@ -43,10 +47,14 @@ mod wittyinfo_play;
 use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
+};
+pub use browse_music::{
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, Listing, MusicHome, Song, SongQuery, SongSort, SongView,
 };
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
@@ -76,7 +84,7 @@ pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use lyrics::{
-    Found as LyricsFound, Line as LyricLine, MAX_BYTES as MAX_LYRICS_BYTES, Song, Words, best_match,
+    Found as LyricsFound, Line as LyricLine, MAX_BYTES as MAX_LYRICS_BYTES, Song as LyricsSong, Words, best_match,
     decode as decode_lyrics, parse as parse_lyrics,
 };
 pub use matching::{
@@ -84,8 +92,10 @@ pub use matching::{
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
 pub use modules::ItemModules;
+pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
+pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
@@ -229,6 +239,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0015_convert_files.sql"),
     include_str!("../migrations/0016_categories.sql"),
     include_str!("../migrations/0017_videos.sql"),
+    include_str!("../migrations/0020_browse.sql"),
 ];
 
 /// Seconds since 1970.

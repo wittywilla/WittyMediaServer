@@ -1612,6 +1612,69 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, with_query(path(&["modules", module_id, "settings"])?, query)?, Some(body)).await
     }
 
+    /// Albums, filtered and sorted.
+    pub async fn list_music_albums(&self, query: &ListMusicAlbumsQuery) -> Result<MusicAlbumPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "albums"])?, query)?, None::<&()>).await
+    }
+
+    /// Artists, by name.
+    pub async fn list_music_artists(&self, query: &ListMusicArtistsQuery) -> Result<MusicArtistPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "artists"])?, query)?, None::<&()>).await
+    }
+
+    /// Songs of an album, an artist, a view or everything, a page at a time.
+    pub async fn list_music_songs(&self, query: &ListMusicSongsQuery) -> Result<MusicSongPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs"])?, query)?, None::<&()>).await
+    }
+
+    /// The music front page: its shelves and counts.
+    pub async fn get_music_home(&self, query: &GetMusicHomeQuery) -> Result<MusicHome, Error> {
+        self.send(Method::GET, with_query(path(&["music", "home"])?, query)?, None::<&()>).await
+    }
+
+    /// The ids of the songs this account likes, newest first.
+    pub async fn list_liked_songs(&self, query: &ListLikedSongsQuery) -> Result<MusicLikes, Error> {
+        self.send(Method::GET, with_query(path(&["music", "likes"])?, query)?, None::<&()>).await
+    }
+
+    /// An artist's page.
+    pub async fn get_music_artist(&self, artist_id: &str) -> Result<MusicArtistDetail, Error> {
+        self.send(Method::GET, path(&["music", "artists", artist_id])?, None::<&()>).await
+    }
+
+    /// An artist's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_music_artist_photo_path(
+        &self,
+        artist_id: &str,
+        query: &GetMusicArtistPhotoQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["music", "artists", artist_id, "photo"])?, query)
+    }
+
+    /// Booklets and notes kept beside a song.
+    pub async fn list_song_extras(&self, song_id: &str) -> Result<MusicExtraList, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "extras"])?, None::<&()>).await
+    }
+
+    /// One of those files.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_song_extra_path(&self, song_id: &str, query: &GetSongExtraQuery) -> Result<String, Error> {
+        with_query(path(&["music", "songs", song_id, "extras", "file"])?, query)
+    }
+
+    /// How to play a song at the same level as others.
+    pub async fn get_song_loudness(&self, song_id: &str) -> Result<MusicLoudness, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "loudness"])?, None::<&()>).await
+    }
+
+    /// A song and others like it.
+    pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
+    }
+
     /// The sizes a title can be kept offline in, and how big each would be.
     pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
         self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
@@ -1632,6 +1695,23 @@ impl<T: Transport> Client<T> {
     /// Extend the licence of the copies a device holds.
     pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
         self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
+    }
+
+    /// Find people in the cast and crew by name.
+    pub async fn search_people(&self, query: &SearchPeopleQuery) -> Result<PeopleList, Error> {
+        self.send(Method::GET, with_query(path(&["people"])?, query)?, None::<&()>).await
+    }
+
+    /// A person and what they were in.
+    pub async fn get_person(&self, person_id: &str) -> Result<PersonDetail, Error> {
+        self.send(Method::GET, path(&["people", person_id])?, None::<&()>).await
+    }
+
+    /// A person's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
+        with_query(path(&["people", person_id, "photo"])?, query)
     }
 
     /// Say what this device can play, and get the best way to play the title on it.

@@ -441,6 +441,8 @@ pub struct Scan {
     lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
+    /// What looks artists and people up, keeping their pictures with the rest of the artwork.
+    online: wms_library::Online,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// For tests: a check waits on this before it reads anything, so a test can hold one open.
     pub(crate) check_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
@@ -474,6 +476,8 @@ impl Scan {
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let modules = Arc::new(OnceLock::new());
         let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
+        let mut online = wms_library::Online::new(Arc::clone(&fetch), images.clone());
+        online.ffmpeg = ffmpeg.clone();
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
@@ -509,6 +513,7 @@ impl Scan {
             shared,
             lyrics_dir: metadata_dir.join("lyrics"),
             pictures,
+            online,
             check: Mutex::new(None),
             check_gate: Mutex::new(None),
             suggest_gate: Mutex::new(None),
@@ -584,6 +589,11 @@ impl Scan {
     /// The pictures served: the image cache, small copies and video stills.
     pub(crate) fn pictures(&self) -> &PictureStore {
         &self.pictures
+    }
+
+    /// How artists and people are looked up.
+    pub(crate) fn online(&self) -> &wms_library::Online {
+        &self.online
     }
 
     /// The same, to take onto a blocking thread.

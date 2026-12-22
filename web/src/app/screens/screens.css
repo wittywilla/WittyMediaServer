@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The Manage button lies over the page's top, at its end, and takes no room of its own. */
 .screen-manage { position: relative; z-index: 3; display: flex; justify-content: flex-end; align-items: flex-start; block-size: 0; }
 .screen-manage > * { margin-block-start: var(--sp-3); margin-inline-end: var(--sp-3); }

@@ -19,7 +19,7 @@ import './browse.css'
 export const SHELVED = ['movies', 'shows', 'anime', 'discs', 'videos']
 const ROW = 20
 
-export function LibraryShelves({ library, name, search, children }: { library: string; name: string; search: string; children: ReactNode }) {
+export function LibraryShelves({ library, name, search, tools, children }: { library: string; name: string; search: string; tools?: ReactNode; children: ReactNode }) {
   const { http } = useSession()
   const { value, failed } = useReload(() => getBrowseShelves(http, { library }))
   const here = '/library/' + encodeURIComponent(library)
@@ -35,6 +35,7 @@ export function LibraryShelves({ library, name, search, children }: { library: s
       <div className="br-tools">
         <h1><bdi>{name}</bdi></h1>
         <LinkButton size="sm" variant="ghost" to={here + '?view=all'}>{t('All titles')}</LinkButton>
+        {tools}
       </div>
       <Continue library={library} />
       {categories.map((c) => <Shelf key={c.key} library={library} genre={c.name} count={c.count} all={to('genre', c.name)} />)}

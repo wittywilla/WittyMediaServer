@@ -7014,6 +7014,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "witty-client-api",
+ "witty-engine",
  "witty-screens",
  "wittymediaserver-tray",
  "wms-admin-screens",
@@ -7035,6 +7036,7 @@ dependencies = [
  "wms-together",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]
@@ -7129,8 +7131,10 @@ name = "wms-modules"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "jiff",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -7150,6 +7154,7 @@ dependencies = [
  "wms-db",
  "wms-guard",
  "wms-media",
+ "wms-net",
  "wms-notify",
  "wms-play",
  "zip",

@@ -1536,6 +1536,8 @@ export interface LibraryInput {
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
+  /** What it lets the module do, in plain words. */
+  means: string
   /** Why the module says it needs it. */
   why: string
   /** Whether the module works without it. */
@@ -2942,6 +2944,242 @@ export interface NameMark {
   text?: string
 }
 
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+
+/** Why a version can't be installed here at all. */
+export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | (string & {})
+
+export type ModuleReleaseStatus = 'stable' | 'beta' | 'experimental' | 'incomplete' | (string & {})
+
+export interface ModuleWarning {
+  risk: ModuleRisk
+  /** What it is, in plain words. */
+  detail: string
+}
+
+export interface StoreVersion {
+  version: string
+  status: ModuleReleaseStatus
+  /** As the store says it, RFC 3339. */
+  publishedAt: string
+  /** Markdown. */
+  changelog?: string
+  /** Of the package for this system, in bytes. */
+  size?: number
+  /** What it asks for. */
+  capabilities: string[]
+  refused?: ModuleRefusal
+  warnings: ModuleWarning[]
+}
+
+export interface StoreModule {
+  id: string
+  /** The id of the store. */
+  store: string
+  name: string
+  summary: string
+  categories: string[]
+  /** Where its releases are, as owner/name. */
+  repo: string
+  /** Of the key that signs it, to compare by eye. */
+  fingerprint: string
+  /** The version installed. */
+  installed?: string
+  /** Whether what is installed is signed by someone else. */
+  otherMaker: boolean
+  versions: StoreVersion[]
+}
+
+export interface PendingUpdate {
+  version: string
+  asks: ModuleAsk[]
+  /** Which of them are new, or reach further than was agreed to. */
+  new: string[]
+}
+
+export interface FailedVersion {
+  version: string
+  why: string
+}
+
+export interface ManagedModule {
+  id: string
+  /** The version to go back to. */
+  previous?: string
+  pending?: PendingUpdate
+  /** A newer version that can be installed. */
+  latest?: string
+  /** Whether it stays at its version. */
+  pinned: boolean
+  autoUpdate: boolean
+  /** The id of the store it came from. Left out for a file. */
+  store?: string
+  accepted: ModuleRisk[]
+  /** Whether it was made for another version of the server, and stays off until it is updated. */
+  needsUpdate: boolean
+  /** Why its makers took this version back, when they did. */
+  withdrawn?: string
+  /** Versions that kept failing here. */
+  failed: FailedVersion[]
+}
+
+export interface ModuleStore {
+  id: string
+  name: string
+  url: string
+  /** Whether it is this project's own. */
+  official: boolean
+  /** Whether it may be on the home network. */
+  private: boolean
+  enabled: boolean
+  fingerprint: string
+  checkedAt?: string
+  /** Why the last look failed. What it said before is still used. */
+  problem?: string
+}
+
+export interface ModuleStoreList {
+  stores: ModuleStore[]
+}
+
+export interface StoreOverview {
+  modules: StoreModule[]
+  installed: ManagedModule[]
+  stores: ModuleStore[]
+}
+
+export interface StoreInstall {
+  /** From this store. Otherwise the one it came from, or the first that offers it. */
+  store?: string
+  /** Otherwise the newest that nothing has to be accepted for. */
+  version?: string
+  accept?: ModuleRisk[]
+  /** Whether to install the modules it needs too. */
+  withNeeded?: boolean
+}
+
+export interface ModuleStoreAddress {
+  url: string
+  /** Whether it may be on the home network. */
+  private?: boolean
+}
+
+export interface NewModuleStore {
+  name: string
+  url: string
+  /** The key from the preview, as ed25519: and base64. */
+  key: string
+  private?: boolean
+}
+
+export interface ModuleStoreChange {
+  enabled: boolean
+}
+
+export interface ModuleStorePreview {
+  key: string
+  fingerprint: string
+  /** The names of what it offers. */
+  modules: string[]
+}
+
+export interface ModuleUpdatesChange {
+  pinned?: boolean
+  autoUpdate?: boolean
+}
+
+export interface UpdateAgreement {
+  grants: string[]
+}
+
+export interface PageFailure {
+  /** The version the page came from. */
+  version: string
+  why: string
+}
+
+export interface ModuleNotices {
+  /** Empty when the module has none. */
+  text: string
+}
+
+export interface ModuleEvent {
+  id: number
+  at: string
+  /** Left out when it is about a store. */
+  module?: string
+  /** Such as installed, updated, went-back or failed. */
+  what: string
+  version?: string
+  /** Whoever did it. Left out when the server did. */
+  actor?: string
+  detail?: string
+}
+
+export interface ModuleEventList {
+  events: ModuleEvent[]
+}
+
+export interface ModuleKind {
+  id: string
+  /** An administrator's name for it, or the module's. */
+  label: string
+  moduleLabel: string
+  /** The id of the module. */
+  module: string
+  /** Whether the module is on. */
+  enabled: boolean
+}
+
+export interface ModuleKindList {
+  kinds: ModuleKind[]
+}
+
+export interface KindName {
+  /** Empty for the module's own name. */
+  label: string
+}
+
+/** How a module did. waiting: the new version is here, and waits for someone to agree to what it asks for. */
+export type UpdateStepState = 'queued' | 'working' | 'done' | 'waiting' | 'failed' | 'undone' | (string & {})
+
+export interface UpdateStep {
+  module: string
+  name: string
+  from: string
+  to: string
+  state: UpdateStepState
+  /** Why it failed. */
+  detail?: string
+}
+
+export interface UpdateRun {
+  startedAt: string
+  endedAt?: string
+  steps: UpdateStep[]
+}
+
+export interface UpdateRunAnswer {
+  run?: UpdateRun
+}
+
+export interface ModuleUpload {
+  /** Names it for the hour it waits. */
+  token: string
+  id: string
+  name: string
+  version: string
+  summary: string
+  fingerprint: string
+  asks: ModuleAsk[]
+  warnings: ModuleWarning[]
+}
+
+export interface UploadInstall {
+  accept?: ModuleRisk[]
+}
+
 export interface SyncplayInfo {
   /** Whether the server has watch parties on. */
   enabled: boolean
@@ -3645,6 +3883,32 @@ export const LIMITS = {
   NameMark: {
     text: { maxLength: 8 },
   },
+  StoreInstall: {
+    store: { maxLength: 64 },
+    version: { maxLength: 64 },
+    accept: { maxItems: 8 },
+  },
+  ModuleStoreAddress: {
+    url: { minLength: 1, maxLength: 500 },
+  },
+  NewModuleStore: {
+    name: { minLength: 1, maxLength: 60 },
+    url: { minLength: 1, maxLength: 500 },
+    key: { minLength: 1, maxLength: 100 },
+  },
+  UpdateAgreement: {
+    grants: { maxItems: 64 },
+  },
+  PageFailure: {
+    version: { minLength: 1, maxLength: 64 },
+    why: { maxLength: 2000 },
+  },
+  KindName: {
+    label: { maxLength: 60 },
+  },
+  UploadInstall: {
+    accept: { maxItems: 8 },
+  },
   SyncRoomDraft: {
     items: { minItems: 1, maxItems: 200 },
     index: { minimum: 0 },
@@ -3864,6 +4128,22 @@ export interface GetPictureQuery {
 /** What `uploadForCommand` can be asked. */
 export interface UploadForCommandQuery {
   action: string
+}
+
+/** What `removeModule` can be asked. */
+export interface RemoveModuleQuery {
+  /** Whether its data stays, for when it comes back. It does unless this says not. */
+  keepData?: boolean
+}
+
+/** What `listModuleEvents` can be asked. */
+export interface ListModuleEventsQuery {
+  /** Only this module. */
+  module?: string
+  /** Only what came before the event with this id. */
+  before?: number
+  /** At most this many, 200 otherwise. */
+  limit?: number
 }
 
 /** What `getSyncRoom` can be asked. */
@@ -4598,6 +4878,97 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
+export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)
+
+/** Look at every store in use now. A look less than a minute old is used again. A version taken back as unsafe is turned off. */
+export const checkStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('POST', '/store/check', undefined, options)
+
+/** Install a module from a store, or another version of it, in the background. 409 risky or needs_modules when there is something to agree to first. */
+export const installFromStore = (http: Http, moduleId: string, body: StoreInstall, options?: Options): Promise<Task> => http.json('POST', `/store/modules/${segment(moduleId)}/install`, body, options)
+
+/** Update every module that has a newer version and isn't pinned, in the background. */
+export const updateAllModules = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/update-all', undefined, options)
+
+/** How each module did the last time every module was updated, or does now. */
+export const getUpdateRun = (http: Http, options?: Options): Promise<UpdateRunAnswer> => http.json('GET', '/store/run', undefined, options)
+
+/** Forget the last run. What it did stays. */
+export const forgetUpdateRun = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/store/run', undefined, options)
+
+/** Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session. */
+export const undoUpdateRun = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/run/undo', undefined, options)
+
+/** Where modules come from. */
+export const listModuleStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('GET', '/store/stores', undefined, options)
+
+/** Add a store, after previewModuleStore. The key has to be the one its catalogue is signed with. Takes a confirmed session. */
+export const addModuleStore = (http: Http, body: NewModuleStore, options?: Options): Promise<ModuleStore> => http.json('POST', '/store/stores', body, options)
+
+/** Look at a store without adding it: what it offers, and the key it's signed with. One on the home network takes a confirmed session. */
+export const previewModuleStore = (http: Http, body: ModuleStoreAddress, options?: Options): Promise<ModuleStorePreview> => http.json('POST', '/store/stores/preview', body, options)
+
+/** Use a store, or not. */
+export const setModuleStore = (http: Http, storeId: string, body: ModuleStoreChange, options?: Options): Promise<ModuleStore> => http.json('PUT', `/store/stores/${segment(storeId)}`, body, options)
+
+/** Remove a store. Modules that came from it stay. This project's own can only be turned off. */
+export const removeModuleStore = (http: Http, storeId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/stores/${segment(storeId)}`, undefined, options)
+
+/** Look at one store now. */
+export const checkModuleStore = (http: Http, storeId: string, options?: Options): Promise<ModuleStore> => http.json('POST', `/store/stores/${segment(storeId)}/check`, undefined, options)
+
+/** Remove a module. 409 needed when libraries or modules that are on can't do without it. */
+export const removeModule = (http: Http, moduleId: string, query?: RemoveModuleQuery, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}${search(query)}`, undefined, options)
+
+/** Keep a module at its version, or let it update itself. */
+export const setModuleUpdates = (http: Http, moduleId: string, body: ModuleUpdatesChange, options?: Options): Promise<ManagedModule> => http.json('PUT', `/store/installed/${segment(moduleId)}/updates`, body, options)
+
+/** Go back to the version before. It stays there until it is unpinned. */
+export const rollBackModule = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/rollback`, undefined, options)
+
+/** Agree to what a waiting update asks for, and run it. */
+export const agreeToUpdate = (http: Http, moduleId: string, body: UpdateAgreement, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/pending`, body, options)
+
+/** Let a waiting update go. The next update offers it again. */
+export const declineUpdate = (http: Http, moduleId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}/pending`, undefined, options)
+
+/** Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session. */
+export const takeBackAcceptance = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('DELETE', `/store/installed/${segment(moduleId)}/accepted`, undefined, options)
+
+/** Say that a module's page failed in this browser. Three from administrators in a day, and the version makes way for the one before. */
+export const reportModulePage = (http: Http, moduleId: string, body: PageFailure, options?: Options): Promise<void> => http.none('POST', `/store/installed/${segment(moduleId)}/reports`, body, options)
+
+/**
+ * A module's icon.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleIconPath = (moduleId: string): string => `/store/installed/${segment(moduleId)}/icon`
+
+/** A module's icon. */
+export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/** The licences of a module, and of what it is made of. */
+export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)
+
+/** What happened to modules and stores, and who did it, the latest first. */
+export const listModuleEvents = (http: Http, query?: ListModuleEventsQuery, options?: Options): Promise<ModuleEventList> => http.json('GET', `/store/audit${search(query)}`, undefined, options)
+
+/** The kinds of library that installed modules add. */
+export const listModuleKinds = (http: Http, options?: Options): Promise<ModuleKindList> => http.json('GET', '/store/kinds', undefined, options)
+
+/** Call a kind of library something else. */
+export const nameModuleKind = (http: Http, kind: string, body: KindName, options?: Options): Promise<ModuleKindList> => http.json('PUT', `/store/kinds/${segment(kind)}/label`, body, options)
+
+/** Send a package (.wmod), to be looked at before it's installed. */
+export const uploadModule = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/store/uploads', undefined, options)
+
+/** Let a package that was sent go. */
+export const discardUpload = (http: Http, token: string, options?: Options): Promise<void> => http.none('DELETE', `/store/uploads/${segment(token)}`, undefined, options)
+
+/** Install a package that was sent. 409 risky when there is something to accept first. */
+export const installUpload = (http: Http, token: string, body: UploadInstall, options?: Options): Promise<Module> => http.json('POST', `/store/uploads/${segment(token)}/install`, body, options)
 
 /** What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations. */
 export const getSyncplay = (http: Http, options?: Options): Promise<SyncplayInfo> => http.json('GET', '/syncplay', undefined, options)

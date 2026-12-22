@@ -28,6 +28,7 @@ mod remote_control;
 mod screens;
 mod server;
 mod settings;
+mod store;
 mod syncplay;
 mod tasks;
 mod update;

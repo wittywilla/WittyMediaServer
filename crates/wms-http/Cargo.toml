@@ -51,6 +51,8 @@ wms-web.workspace = true
 
 [dev-dependencies]
 wittymediaserver-tray = { path = "../wittymediaserver-tray" }
+witty-engine.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }
 hyper = { workspace = true, features = ["client"] }
 rustls.workspace = true

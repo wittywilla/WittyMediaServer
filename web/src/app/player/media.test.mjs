@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, isHls, playFromSearch, playPath, progressOf, soundOnly, streamFromSearch, streamPath, streamPlayback, streamRoute } from './media.ts'
+import { clock, isHls, playedElsewhere, playFromSearch, playPath, progressOf, soundOnly, streamFromSearch, streamPath, streamPlayback, streamRoute } from './media.ts'
 
 test('HLS is told by its type', () => {
   assert.equal(isHls({ mimeType: 'application/vnd.apple.mpegurl' }), true)
@@ -64,4 +64,14 @@ test('a stream plays as it is: HLS when its address says so, no session, place o
   assert.ok(isHls(p))
   assert.deepEqual([p.id, p.positionMs, p.audioTracks.length, p.subtitleTracks.length], ['', 0, 0, 0])
   assert.equal(isHls(streamPlayback('/api/v2/s/clip.mp4')), false)
+})
+
+test('a disc is played by its module’s page; a route beside an address is only information', () => {
+  assert.equal(playedElsewhere({ url: '', route: '/play/disc/wittydvd/7' }), '/play/disc/wittydvd/7')
+  assert.equal(playedElsewhere({ url: '', route: '/play/disc/wittydvd/7?start=menu' }), '/play/disc/wittydvd/7?start=menu')
+  assert.equal(playedElsewhere({ url: '/api/v2/stream/x', route: '/play/disc/wittydvd/7' }), undefined)
+  assert.equal(playedElsewhere({ url: '/api/v2/stream/x' }), undefined)
+  for (const route of ['/api/modules/wittydvd/discs/7/play', '//elsewhere.example/play/disc/a/b', '/play/disc/../x/y', 'https://elsewhere.example', '/play/disc/a']) {
+    assert.equal(playedElsewhere({ url: '', route }), null, route)
+  }
 })

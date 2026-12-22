@@ -15,7 +15,7 @@ import type { Http } from '../api/http'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
+import { clock, isHls, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { isBackKey } from '../../ui/spatial'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
@@ -66,6 +66,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
   const current = useRef<Playback | null>(null)
   const lastSave = useRef(0)
+  const gone = useRef(false)
 
   // Asks the server for the title at a place, with the tracks chosen, and plays the answer.
   const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}) => {
@@ -73,6 +74,13 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     const was = current.current
     try {
       const p = itemId ? await startPlayback(http, itemId, { device: thisDevice(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
+      const page = playedElsewhere(p)
+      if (page !== undefined) {
+        // Nothing was started, so there is nothing to stop and no place to keep.
+        if (page && !gone.current) view.handOver(page)
+        else if (!page) setFailed(new Error(t('This app can’t play this disc yet.')))
+        return
+      }
       if (was?.id) void stopPlayback(http, was.id).catch(() => {})
       current.current = p
       setPlayback(p)
@@ -101,12 +109,14 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   // The title and the first answer; when it goes, the server is told it stopped and where it got to.
   useEffect(() => {
     let on = true
+    gone.current = false
     // Held here: the ref is already empty when the player is taken down, and the place would be lost.
     const v = video.current
     if (itemId) getItem(http, itemId).then((i) => { if (on) setItem(i) }, () => {})
     void start(atMs)
     return () => {
       on = false
+      gone.current = true
       if (v && itemId && current.current) void saveProgress(http, itemId, progressOf(v.currentTime, v.duration)).catch(() => {})
       if (current.current?.id) void stopPlayback(http, current.current.id).catch(() => {})
       current.current = null

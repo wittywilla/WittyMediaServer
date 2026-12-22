@@ -76,3 +76,12 @@ test('the kind is kept as the player is docked and expanded', () => {
 test('the same id of another kind is another player', () => {
   assert.notEqual(heldKey({ ...disc, kind: 'video' }), heldKey(disc))
 })
+
+test('a player that gave its title over goes with the page, unless the new page’s own took its place', () => {
+  const film = { kind: 'media', id: '7', route: '/play/7', to: '/play/7' }
+  const at = run(idle(film.route), { type: 'register', held: film, path: film.route })
+  assert.equal(hostReducer(at, { type: 'route', path: disc.route, drop: heldKey(film) }).held, null)
+  const taken = run(at, { type: 'register', held: disc, path: disc.route }, { type: 'route', path: disc.route, drop: heldKey(film) })
+  assert.equal(taken.held, disc)
+  assert.equal(taken.docked, false)
+})

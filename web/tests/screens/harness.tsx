@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 // The app's styles, in the order main.tsx has them.
 import '../../src/pages/setup/setup.css'
 import '../../src/pages/pair.css'
@@ -331,6 +331,8 @@ function silence(): string {
 const play = HTMLMediaElement.prototype.play
 HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { this.muted = true; this.volume = 0; return play.call(this) }
 
+function DiscPage() { const go = useNavigate(); return <button id="disc" onClick={() => go(-1)}>disc</button> }
+
 // sduiPlay: a play action's page, /play/:item, through the app's player and the playback routes of a fake server.
 // It plays (muted silence), changes the sound track (asked for again where it got to, the first stopped), goes back
 // to the page (the bar in the corner) and stops (the second stopped, the place kept). Answers what went wrong.
@@ -407,6 +409,27 @@ async function sduiPlay() {
   await until('Stop did not stop the playback', () => calls.some((c) => c.method === 'DELETE' && c.path === '/api/v2/playbacks/p2'))
   await until('Stop did not keep the place', () => calls.some((c) => c.method === 'PUT' && c.path === '/api/v2/items/42/progress'))
   if (document.querySelector('.ap')) wrong.push('the player is still there after Stop')
+  // A disc: the server answers with the module's page and has started nothing. The player gives way to that page in one
+  // go, tells the server nothing, and Back goes to where the person was rather than to the player again.
+  calls.length = 0
+  playing = (path, method, _body, json) => {
+    calls.push({ method, path })
+    if (method === 'GET') return json({ id: '43', libraryId: '1', kind: 'movie', title: 'Test disc', addedAt: '2026-01-01T00:00:00Z' })
+    return json({ id: 'd1', method: 'direct', reasons: [], url: '', mimeType: '', route: '/play/disc/wittydvd/43', positionMs: 0, audioTracks: [], subtitleTracks: [] })
+  }
+  flushSync(() => root.render(
+    <MemoryRouter key={++n} initialEntries={['/', '/play/43']} initialIndex={1}>
+      <SessionProvider waiting={() => <p id="waiting" />}>
+        <PlayerHost><Routes><Route path="/" element={<p id="home" />} /><Route path="play/:item" element={<PlayRoute />} /><Route path="play/disc/:module/:item" element={<DiscPage />} /></Routes></PlayerHost>
+      </SessionProvider>
+    </MemoryRouter>,
+  ))
+  await until('a disc did not open its module’s page', () => !!document.querySelector('#disc') && !document.querySelector('.ap'))
+  await new Promise((r) => setTimeout(r, 100))
+  const told = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`).join()
+  if (told !== 'POST /api/v2/items/43/playback') wrong.push(`opening a disc told the server: ${told}`)
+  press('#disc')
+  await until('Back from a disc did not go to where the person was', () => !!document.querySelector('#home') && !document.querySelector('.ap'))
   playing = null
   URL.revokeObjectURL(wav)
   return { wrong, calls: calls.map((c) => `${c.method} ${c.path}`) }

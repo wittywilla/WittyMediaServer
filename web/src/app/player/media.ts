@@ -7,6 +7,16 @@ import type { ItemKind, Playback, Track } from '../api/client.generated'
 /** HLS needs hls.js where the browser doesn't play it itself. */
 export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeType)
 
+/**
+ * A title a module plays (a disc, with its menus) is answered with that module's page in place of an address to play:
+ * the server has started nothing. `page` is the page when it is one of this app's; null is a route this app can't open.
+ * undefined: an ordinary answer. A route beside an address is only information.
+ */
+export function playedElsewhere(p: Pick<Playback, 'url'> & { route?: string }): string | null | undefined {
+  if (p.url || !p.route) return undefined
+  return /^\/play\/disc\/[\w.-]+\/[^/?#\\]+(\?[^#]*)?$/.test(p.route) ? p.route : null
+}
+
 /** Kinds with no picture to show: the player shows the title and its cover. The contract has `track` (music) today;
  * kinds the server adds later for sound (audiobooks, podcasts, radio) are matched by name until it says so itself. */
 export const soundOnly = (kind: ItemKind | undefined) => !!kind && (kind === 'track' || /audio|song|podcast|radio/i.test(kind))

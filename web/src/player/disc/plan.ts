@@ -103,11 +103,20 @@ export function eyeRects(mode: 'sbs' | 'ou', W: number, H: number): [Rect, Rect]
 }
 
 /**
- * Whether where `ttn` got to is the person's place in this disc: only the main title's is, so menus, trailers and extras
- * save nothing. A series disc whose episodes are titles of their own has one place for all of them, so none is kept:
- * one episode's end would mark the whole disc watched. Episodes that are parts of one title (play all) keep theirs.
+ * A series disc's episodes that are titles of their own, each once, in viewing order: these keep a place each. None
+ * when there is one title or none, as for episodes that are parts of one title (play all), which keep the film's.
+ */
+export function seriesTitles(episodes: readonly number[]): number[] {
+  const own = [...new Set(episodes)]
+  return own.length > 1 ? own.slice(0, 99) : []
+}
+
+/**
+ * Whether where `ttn` got to is the person's place in this disc as a whole: only the main title's is, so menus, trailers
+ * and extras save nothing. An episode of a series disc keeps a place of its own instead (seriesTitles): one episode's
+ * end would otherwise mark the whole disc watched.
  */
 export function savesProgress(main: number | undefined, ttn: number, episodes: readonly number[]): boolean {
   if (main == null || ttn !== main) return false
-  return !(episodes.includes(main) && new Set(episodes).size > 1)
+  return !seriesTitles(episodes).includes(main)
 }

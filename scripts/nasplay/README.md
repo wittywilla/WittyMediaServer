@@ -3,7 +3,7 @@
 `nasplay.py` plays an item from a server running in a container the way a player does, at a
 playback rate, and records what a viewer would see: how long it took to start, every stall and
 how long it lasted, how long each segment took to arrive, and how far ahead of the player the
-server's conversion stayed (by looking in the stream's folder inside the container).
+server's conversion stayed (the server's own figure, `GET /api/v2/playbacks/{id}/work`).
 
 Two players:
 
@@ -27,7 +27,7 @@ python3 scripts/nasplay/nasplay.py play --title "Some Film" --rate 2 -v
 player asks as the web app does from a browser that can't play HEVC, so HEVC and 10-bit files are
 converted. Each run prints one JSON line: `result` (`end`, or why it stopped), `reached` and `of`,
 `stalls` and `stallSec`, `startup`, `waitMax` and `waitAvg` per segment, and `leadMin` and
-`leadAvg`, the server's lead in seconds of the film (negative: the player waited for it).
+`leadAvg`, the server's lead in seconds of the film.
 
 `--until <seconds>` stops after that much of the film (counted as the end); `--expect direct|remux|transcode`
 fails at once if the server decides otherwise, so a check means what it says; `--fail-on-stall` exits 1 on

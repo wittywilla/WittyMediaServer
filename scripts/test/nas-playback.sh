@@ -35,7 +35,7 @@ for client in hlsjs exo-new; do
 done
 if [ $fails -gt 0 ]; then
   echo "-- server log (transcode)"
-  docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -40
+  docker logs "$name" 2>&1 | tail -40
   exit 1
 fi
 echo "ok: played to the end at 2x with no stall, in both players"
@@ -54,7 +54,7 @@ for clip in "Kilo|direct" "Oslo|remux"; do
 done
 if [ $fails -gt 0 ]; then
   echo "-- server log (playback)"
-  docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -40
+  docker logs "$name" 2>&1 | tail -40
   exit 1
 fi
 echo "ok: direct and remux played at 1x, 1.5x, 2x and 3x with no stall"
@@ -69,7 +69,7 @@ fi
 ids=$(python3 - "$NASPLAY_STATE" <<'PY'
 import json, sys, urllib.request
 st = json.load(open(sys.argv[1]))
-r = urllib.request.Request(st['url'] + '/api/items?limit=50&kind=video', headers={'Authorization': 'Bearer ' + st['token']})
+r = urllib.request.Request(st['url'] + '/api/v2/items?limit=100&kind=movie', headers={'Authorization': 'Bearer ' + st['token']})
 items = json.load(urllib.request.urlopen(r))['items']
 print(' '.join(str(i['id']) for i in items if i["title"] in ("Kilo", "Lima")))
 PY
@@ -95,7 +95,7 @@ fi
 start_ids=$(python3 - "$NASPLAY_STATE" <<'PY'
 import json, sys, urllib.request
 st = json.load(open(sys.argv[1]))
-r = urllib.request.Request(st['url'] + '/api/items?limit=50&kind=video', headers={'Authorization': 'Bearer ' + st['token']})
+r = urllib.request.Request(st['url'] + '/api/v2/items?limit=100&kind=movie', headers={'Authorization': 'Bearer ' + st['token']})
 items = json.load(urllib.request.urlopen(r))['items']
 print(' '.join(str(i['id']) for i in items if i["title"] in ("Mike", "Nova", "Oslo", "Pluto")))
 PY
@@ -104,7 +104,7 @@ PY
 echo "== Starts: picture at once, sound in step"
 WV_BROWSER=$browser WMS_URL=http://127.0.0.1:$PORT WMS_TOKEN=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$NASPLAY_STATE") \
   AVSTART_STARTS=0,37.3,seek:30 node web/scripts/test-avstart.mjs $start_ids || {
-  echo "-- server log (transcode)"; docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -30; exit 1; }
+  echo "-- server log (transcode)"; docker logs "$name" 2>&1 | tail -30; exit 1; }
 
 # Leaving a converted film by going to another address ends its conversion (web/scripts/test-leave.mjs):
 # FFmpeg went on converting it for 90 s, or for good, while the next film waited for the processor. Pluto
@@ -113,7 +113,7 @@ echo "== Leaving a film ends its conversion"
 leave_id=$(python3 - "$NASPLAY_STATE" <<'PY'
 import json, sys, urllib.request
 st = json.load(open(sys.argv[1]))
-r = urllib.request.Request(st['url'] + '/api/items?limit=50&kind=video', headers={'Authorization': 'Bearer ' + st['token']})
+r = urllib.request.Request(st['url'] + '/api/v2/items?limit=100&kind=movie', headers={'Authorization': 'Bearer ' + st['token']})
 print(next((str(i['id']) for i in json.load(urllib.request.urlopen(r))['items'] if i["title"] == "Pluto"), ''))
 PY
 )
@@ -124,7 +124,7 @@ stream=$(sed -n 's/^stream //p' <<<"$leave_out")
 still=$(docker top "$name" -eo pid,args 2>/dev/null | grep '[f]fmpeg' | grep -c -- "$stream")
 if [ -z "$stream" ] || [ "$still" != 0 ]; then
   echo "FAIL: FFmpeg still converting the film 12 s after its page went (stream ${stream:-unknown})"
-  docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -15
+  docker logs "$name" 2>&1 | tail -15
   exit 1
 fi
 echo "ok:   its conversion ended when the page went"

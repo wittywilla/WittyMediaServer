@@ -1,28 +1,133 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A title's canvas: the short looping clip behind its page. It is a file beside the media, or else one cut from the
-//! title's own video by an administrator's task, kept once and removed with the title. Either is served with ranges and
-//! a tag.
+//! A title's canvas: the short looping clip behind its page. One cut from a video by an administrator's task or sent by
+//! an administrator is kept by the server; else the one that lies beside the media counts, then one put in the metadata
+//! folder. Served with ranges and a tag. What the server keeps goes with its title.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
-use wms_api::Outcome;
-use wms_core::Viewer;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use wms_api::{Outcome, rt::Upload};
 use wms_core::{TaskSpec, Unfinished};
 use wms_library::ItemKind;
 use wms_play::canvas;
-use wms_scan::music::canvas_mime;
+use wms_scan::music::extras;
 
 use super::*;
 use crate::{App, Caller};
 
-/// The longest a canvas beside the media may be: a whole film someone named `canvas.mp4` is not one.
-const LONGEST_BESIDE_MS: i64 = 60_000;
+/// How long what the metadata folder holds is believed.
+const FOLDER_FOR: Duration = Duration::from_secs(60);
+/// How many clips are remembered.
+const REMEMBERED: usize = 512;
+/// The shortest part of a clip that can loop.
+const MIN_LOOP_MS: i64 = 500;
+/// A half-made file this old was left by an earlier run.
+const LEFT_BEHIND: Duration = Duration::from_secs(6 * 3600);
+
+/// What was found out about canvases, kept so a page that asks again costs nothing.
+#[derive(Debug, Default)]
+pub(crate) struct Canvases {
+    /// The metadata folder's, by item, and when it was read.
+    folder: Mutex<Option<(Instant, HashMap<i64, PathBuf>)>>,
+    /// What each clip is, by its path and tag.
+    clips: Mutex<HashMap<(PathBuf, String), Clip>>,
+}
+
+/// What a clip is.
+#[derive(Debug, Clone, Default)]
+struct Clip {
+    mime: Option<&'static str>,
+    duration_ms: Option<i64>,
+    size: Option<(i32, i32)>,
+}
+
+/// A canvas that was found.
+struct Found {
+    path: PathBuf,
+    source: CanvasSource,
+    bytes: u64,
+    /// Its length and date: another clip has another.
+    tag: String,
+    clip: Clip,
+}
+
+impl Found {
+    fn refused(&self) -> Option<CanvasRefusal> {
+        let longest = i64::from(extras::MAX_CANVAS_SECONDS) * 1000;
+        if self.bytes > extras::MAX_CANVAS_SIDECAR {
+            Some(CanvasRefusal::TooBig)
+        } else if self.clip.mime.is_none() {
+            Some(CanvasRefusal::NotVideo)
+        } else if self.clip.duration_ms.is_some_and(|ms| ms > longest) {
+            Some(CanvasRefusal::TooLong)
+        } else {
+            None
+        }
+    }
+}
+
+fn no_canvas() -> Problem {
+    Problem::not_found().detail("This title has no canvas.")
+}
+
+fn needs_kind() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas").detail("Only songs and videos have one.")
+}
+
+/// Writes what is sent to `to`, a piece at a time; nothing is left there when it fails.
+async fn receive(mut body: Upload, to: &Path) -> Result<(), Problem> {
+    let write = async {
+        let mut file = tokio::fs::File::create(to).await.map_err(|e| Problem::internal(&e))?;
+        while let Some(piece) = body.chunk().await? {
+            file.write_all(&piece).await.map_err(|e| Problem::internal(&e))?;
+        }
+        file.flush().await.map_err(|e| Problem::internal(&e))
+    };
+    let written = write.await;
+    if written.is_err() {
+        let _ = tokio::fs::remove_file(to).await;
+    }
+    written
+}
+
+/// The first bytes of a file, which say what it is.
+async fn head(path: &Path) -> Vec<u8> {
+    let mut head = Vec::with_capacity(4096);
+    if let Ok(file) = tokio::fs::File::open(path).await {
+        let _ = file.take(4096).read_to_end(&mut head).await;
+    }
+    head
+}
+
+/// What to cut a canvas from, and how.
+struct CutFrom {
+    item: i64,
+    title: String,
+    by: i64,
+    video: PathBuf,
+    runtime_ms: u64,
+    start_ms: Option<i64>,
+    duration_ms: Option<i32>,
+    crossfade: Option<bool>,
+    /// The video was sent for this and goes when the canvas is cut.
+    sent: Option<Sent>,
+}
+
+/// A file that was sent, removed when nothing needs it any more, however that came about.
+struct Sent(PathBuf);
+
+impl Drop for Sent {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
 
 /// The kinds that have a canvas.
 fn has_canvas(kind: ItemKind) -> bool {
@@ -42,54 +147,31 @@ fn machine() -> canvas::Machine {
     }
 }
 
-/// A file as it is now: its path, size and date.
-type AsRead = (PathBuf, u64, i64);
-
-/// How long each canvas beside the media is, kept by its path, size and date so that a player asking for pieces of one
-/// doesn't have it read again each time.
-static LENGTHS: Mutex<Option<HashMap<AsRead, i64>>> = Mutex::new(None);
-
 impl App {
-    /// Whether a file beside the media is short enough to loop behind a page. One whose length can't be read is taken.
-    async fn short_enough(&self, path: &Path) -> bool {
-        let Ok(meta) = tokio::fs::metadata(path).await else { return false };
-        let key = (path.to_path_buf(), meta.len(), wms_library::mtime_secs(path));
-        let held = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|m| m.get(&key).copied());
-        let length = match held {
-            Some(length) => length,
-            None => {
-                let Some(Ok(probe)) = self.scan.probe(path).await else { return true };
-                let length = probe.duration_ms.unwrap_or(0);
-                let mut lengths = LENGTHS.lock().unwrap_or_else(PoisonError::into_inner);
-                let lengths = lengths.get_or_insert_default();
-                if lengths.len() >= 256 {
-                    lengths.clear();
-                }
-                lengths.insert(key, length);
-                length
-            }
-        };
-        length <= LONGEST_BESIDE_MS
-    }
-
-    /// The canvas of a title the viewer may see: the file beside the media, or else the one cut here (LIB-104).
-    async fn canvas_of(&self, viewer: &Viewer, item: i64) -> Result<Option<PathBuf>, Problem> {
-        let target = self.library.item(viewer, item).await.map_err(library_problem)?;
-        if !has_canvas(target.kind) {
-            return Ok(None);
-        }
-        if let Some(beside) = self.library.canvas_beside(viewer, item).await.map_err(library_problem)?
-            && self.short_enough(&beside).await
-        {
-            return Ok(Some(beside));
-        }
-        let Ok(cut) = self.canvas_file(item) else { return Ok(None) };
-        Ok(tokio::fs::try_exists(&cut).await.unwrap_or(false).then_some(cut))
-    }
-
-    /// Where a title's canvas is kept.
-    fn canvas_file(&self, item: i64) -> Result<PathBuf, Problem> {
+    /// Where a title's canvas is kept once the server made it.
+    fn canvas_made(&self, item: i64) -> Result<PathBuf, Problem> {
         Ok(self.engine()?.canvas_dir.join(format!("{item}.mp4")))
+    }
+
+    /// Where the server may keep a title's canvas: made here, or sent as either kind of video.
+    fn canvas_kept(&self, item: i64) -> Vec<(PathBuf, CanvasSource)> {
+        let Ok(engine) = self.engine() else { return Vec::new() };
+        let sent = extras::CANVAS_EXTS.iter().map(|ext| (format!("{item}.sent{ext}"), CanvasSource::Uploaded));
+        std::iter::once((format!("{item}.mp4"), CanvasSource::Made))
+            .chain(sent)
+            .map(|(name, source)| (engine.canvas_dir.join(name), source))
+            .collect()
+    }
+
+    /// Removes what the server keeps for a title, but for `keep`. Whether there was anything.
+    async fn canvas_forget(&self, item: i64, keep: Option<&Path>) -> bool {
+        let mut any = false;
+        for (path, _) in self.canvas_kept(item) {
+            if Some(path.as_path()) != keep {
+                any |= tokio::fs::remove_file(&path).await.is_ok();
+            }
+        }
+        any
     }
 
     /// Removes the canvases of titles that are gone (LIB-104: they go with their title). Cheap: it looks at the folder,
@@ -100,13 +182,14 @@ impl App {
         let mut found = Vec::new();
         while let Ok(Some(entry)) = dir.next_entry().await {
             let name = entry.file_name().to_string_lossy().into_owned();
-            match name.strip_suffix(".mp4").and_then(|n| n.parse::<i64>().ok()) {
-                Some(id) => found.push((id, entry.path())),
-                // What an earlier run left half-made.
-                None if name.ends_with(".tmp.mp4") => {
+            if name.contains(".tmp") {
+                // What an earlier run left half-made. A newer one may be being made now.
+                let old = entry.metadata().await.ok().and_then(|m| m.modified().ok()?.elapsed().ok());
+                if old.is_some_and(|age| age > LEFT_BEHIND) {
                     let _ = tokio::fs::remove_file(entry.path()).await;
                 }
-                None => {}
+            } else if let Some(id) = name.split('.').next().and_then(|n| n.parse::<i64>().ok()) {
+                found.push((id, entry.path()));
             }
         }
         if found.is_empty() {
@@ -121,55 +204,252 @@ impl App {
         }
     }
 
-    pub(super) async fn canvas_info(&self, caller: Caller, item_id: String) -> Outcome<Canvas> {
-        let viewer = caller.viewer()?;
-        let item = number(&item_id)?;
-        let none =
-            Canvas { available: false, size_bytes: None, duration_ms: None, width: None, height: None, url: None };
-        let Some(path) = self.canvas_of(viewer, item).await? else { return Ok(none.into()) };
-        let Ok(meta) = tokio::fs::metadata(&path).await else { return Ok(none.into()) };
-        let probed = self.scan.probe(&path).await.and_then(Result::ok);
-        let video = probed.as_ref().and_then(|p| p.video()).and_then(|v| v.video.as_ref().map(|f| (f.width, f.height)));
-        Ok(Canvas {
-            available: true,
-            size_bytes: Some(i64::try_from(meta.len()).unwrap_or(i64::MAX)),
-            duration_ms: probed.as_ref().and_then(|p| p.duration_ms),
-            width: video.map(|(w, _)| i32::try_from(w).unwrap_or(0)),
-            height: video.map(|(_, h)| i32::try_from(h).unwrap_or(0)),
-            url: Some(format!("{}/items/{item}/canvas/file", witty_client_api::BASE_PATH)),
+    /// The canvas someone put in the metadata folder for a title.
+    async fn canvas_in_folder(&self, item: i64) -> Option<PathBuf> {
+        if let Ok(held) = self.canvases.folder.lock()
+            && let Some((read, found)) = held.as_ref()
+            && read.elapsed() < FOLDER_FOR
+        {
+            return found.get(&item).cloned();
         }
-        .into())
+        let dir = self.scan.shared.meta_dir.clone();
+        let found = tokio::task::spawn_blocking(move || extras::canvases_in_folder(&dir)).await.ok()?;
+        let mine = found.get(&item).cloned();
+        if let Ok(mut held) = self.canvases.folder.lock() {
+            *held = Some((Instant::now(), found));
+        }
+        mine
+    }
+
+    /// What a clip is: from its first bytes, and from FFmpeg when there is one.
+    async fn clip_of(&self, path: &Path, tag: &str) -> Clip {
+        let key = (path.to_owned(), tag.to_owned());
+        if let Some(known) = self.canvases.clips.lock().ok().and_then(|c| c.get(&key).cloned()) {
+            return known;
+        }
+        let mime = extras::video_ext(&head(path).await).map(extras::canvas_mime);
+        let mut clip = Clip { mime, ..Clip::default() };
+        if mime.is_some()
+            && let Ok(engine) = self.engine()
+            && let Ok(probed) = engine.tools.probe(path).await
+        {
+            clip.duration_ms = probed.duration_ms;
+            clip.size = probed
+                .video()
+                .and_then(|v| v.video.as_ref())
+                .map(|f| (i32::try_from(f.width).unwrap_or(0), i32::try_from(f.height).unwrap_or(0)));
+        }
+        if let Ok(mut clips) = self.canvases.clips.lock() {
+            if clips.len() >= REMEMBERED {
+                clips.clear();
+            }
+            clips.insert(key, clip.clone());
+        }
+        clip
+    }
+
+    /// A title's canvas: what the server keeps, then what lies beside the media, then what is in the metadata folder.
+    async fn canvas_of(&self, item: i64, kind: ItemKind) -> Result<Option<Found>, Problem> {
+        if !has_canvas(kind) {
+            return Ok(None);
+        }
+        let ordinary = async |path: &Path| tokio::fs::symlink_metadata(path).await.ok().filter(|m| m.is_file());
+        let mut found = None;
+        for (path, source) in self.canvas_kept(item) {
+            if let Some(meta) = ordinary(&path).await {
+                found = Some((path, source, meta));
+                break;
+            }
+        }
+        if found.is_none()
+            && let Some(path) = self.library.canvas_beside(item).await.map_err(library_problem)?
+            && let Some(meta) = ordinary(&path).await
+        {
+            found = Some((path, CanvasSource::Beside, meta));
+        }
+        if found.is_none()
+            && let Some(path) = self.canvas_in_folder(item).await
+            && let Some(meta) = ordinary(&path).await
+        {
+            found = Some((path, CanvasSource::Folder, meta));
+        }
+        let Some((path, source, meta)) = found else { return Ok(None) };
+        let nanos = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        let tag = format!("\"{:x}-{:x}\"", meta.len(), nanos.map_or(0, |d| d.as_nanos()));
+        let clip = self.clip_of(&path, &tag).await;
+        Ok(Some(Found { path, source, bytes: meta.len(), tag, clip }))
+    }
+
+    async fn canvas_answer(&self, caller: &Caller, item: i64) -> Outcome<Canvas> {
+        let viewer = caller.viewer()?;
+        let title = self.library.item(viewer, item).await.map_err(library_problem)?;
+        let playing = self.core.settings().await.map_err(problem)?.playback;
+        let can_make = viewer.is_admin()
+            && has_canvas(title.kind)
+            && self.engine().is_ok_and(|e| !canvas::encoders(&e.tools).is_empty());
+        let mut out = Canvas {
+            available: false,
+            source: None,
+            mime: None,
+            size_bytes: None,
+            duration_ms: None,
+            width: None,
+            height: None,
+            url: None,
+            loop_start_ms: None,
+            loop_end_ms: None,
+            refused: None,
+            limited: (!caller.origin.home && (playing.remote_max_kbps > 0 || playing.remote_max_height > 0))
+                .then_some(true),
+            can_make: viewer.is_admin().then_some(can_make),
+        };
+        let Some(found) = self.canvas_of(item, title.kind).await? else { return Ok(out.into()) };
+        out.refused = found.refused();
+        if out.refused.is_some() {
+            return Ok(out.into());
+        }
+        let part = self.library.canvas_loop(item, found.tag.clone()).await.map_err(library_problem)?;
+        out.available = true;
+        out.source = Some(found.source);
+        out.mime = found.clip.mime.map(str::to_owned);
+        out.size_bytes = Some(i64::try_from(found.bytes).unwrap_or(i64::MAX));
+        out.duration_ms = found.clip.duration_ms;
+        (out.width, out.height) = (found.clip.size.map(|s| s.0), found.clip.size.map(|s| s.1));
+        out.url = Some(format!("{}/items/{item}/canvas/file", witty_client_api::BASE_PATH));
+        (out.loop_start_ms, out.loop_end_ms) = (part.map(|p| p.0), part.map(|p| p.1));
+        Ok(out.into())
+    }
+
+    pub(super) async fn canvas_info(&self, caller: Caller, item_id: String) -> Outcome<Canvas> {
+        self.canvas_answer(&caller, number(&item_id)?).await
     }
 
     pub(super) async fn canvas_file_answer(&self, caller: Caller, item_id: String) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let item = number(&item_id)?;
-        let none = || Problem::not_found().detail("This title has no canvas.");
-        let Ok(Some(path)) = self.canvas_of(viewer, item).await else { return Err(none()) };
-        let meta = tokio::fs::metadata(&path).await.map_err(|_| none())?;
-        let mime = canvas_mime(&path.to_string_lossy());
-        // What changes the answer: the clip's own length and date.
-        let tag = format!("\"{:x}-{:x}\"", meta.len(), wms_library::mtime_secs(&path));
+        let title = self.library.item(viewer, item).await.map_err(|_| no_canvas())?;
+        // What the canvas's own answer wouldn't name isn't sent either.
+        let found = self.canvas_of(item, title.kind).await?.filter(|f| f.refused().is_none()).ok_or_else(no_canvas)?;
         let held = caller.if_none_match.as_deref().unwrap_or_default();
         let mut headers = http::HeaderMap::new();
-        headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
-        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
+        headers.insert(header::ETAG, HeaderValue::from_str(&found.tag).map_err(|e| Problem::internal(&e))?);
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        // A file from a media folder is only ever a video to the browser.
+        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+        if held.split(',').any(|t| t.trim().trim_start_matches("W/") == found.tag) {
             return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
         }
-        let mut response = super::ranged::serve(&path, mime, caller.range(), None, None).await?;
+        let mime = found.clip.mime.unwrap_or("video/mp4");
+        let mut response = super::ranged::serve(&found.path, mime, caller.range(), None, None).await?;
         response.headers_mut().extend(headers);
         Ok(response.into())
     }
 
     pub(super) async fn canvas_delete(&self, _: Caller, item_id: String) -> Outcome<()> {
-        let item = number(&item_id)?;
-        let none =
-            || Problem::not_found().detail("This title has no canvas cut here. One beside the media is removed there.");
-        // A server that can't convert video has cut none.
-        let path = self.canvas_file(item).map_err(|_| none())?;
-        tokio::fs::remove_file(&path).await.map_err(|_| none())?;
+        if !self.canvas_forget(number(&item_id)?, None).await {
+            return Err(Problem::not_found().detail(
+                "This server keeps no canvas for this title. One beside the media is removed from its folder.",
+            ));
+        }
         Ok(().into())
+    }
+
+    /// A new half-made file in the canvases' folder.
+    async fn canvas_tmp(&self, item: i64) -> Result<PathBuf, Problem> {
+        let dir = self.engine()?.canvas_dir.clone();
+        tokio::fs::create_dir_all(&dir).await.map_err(|e| Problem::internal(&e))?;
+        let mut mark = [0u8; 8];
+        getrandom::fill(&mut mark).map_err(|e| Problem::internal(&e))?;
+        Ok(dir.join(format!("{item}.{:016x}.tmp", u64::from_ne_bytes(mark))))
+    }
+
+    pub(super) async fn canvas_upload(&self, caller: Caller, item_id: String, body: Upload) -> Outcome<Canvas> {
+        let item = number(&item_id)?;
+        let title = self.library.item(caller.viewer()?, item).await.map_err(library_problem)?;
+        if !has_canvas(title.kind) {
+            return Err(needs_kind());
+        }
+        let sent = Sent(self.canvas_tmp(item).await?);
+        receive(body, &sent.0).await?;
+        let Some(ext) = extras::video_ext(&head(&sent.0).await) else {
+            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_video", "That isn't a canvas")
+                .detail("A canvas is an MP4 or a WebM video."));
+        };
+        let probed = self.engine()?.tools.probe(&sent.0).await.ok();
+        let Some(probed) = probed.filter(|p| p.video().is_some()) else {
+            return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That video can't be read"));
+        };
+        if probed.duration_ms.is_some_and(|ms| ms > i64::from(extras::MAX_CANVAS_SECONDS) * 1000) {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "too_long", "That video is too long")
+                .detail("A canvas is at most 60 seconds. Cut one from it instead."));
+        }
+        let to = self.engine()?.canvas_dir.join(format!("{item}.sent{ext}"));
+        tokio::fs::rename(&sent.0, &to).await.map_err(|e| Problem::internal(&e))?;
+        self.canvas_forget(item, Some(&to)).await;
+        self.canvas_answer(&caller, item).await
+    }
+
+    pub(super) async fn canvas_loop_set(
+        &self,
+        caller: Caller,
+        item_id: String,
+        part: Option<CanvasLoop>,
+    ) -> Outcome<Canvas> {
+        let item = number(&item_id)?;
+        let title = self.library.item(caller.viewer()?, item).await.map_err(library_problem)?;
+        let part = match part {
+            None => None,
+            Some(part) => {
+                let found = self.canvas_of(item, title.kind).await?.filter(|f| f.refused().is_none());
+                let found = found.ok_or_else(no_canvas)?;
+                let bad = |field: &str, why: &str| {
+                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "That part can't loop").detail(why).field(field)
+                };
+                if part.start_ms < 0 || part.end_ms - part.start_ms < MIN_LOOP_MS {
+                    return Err(bad("/startMs", "It has to be at least half a second."));
+                }
+                if found.clip.duration_ms.is_some_and(|ms| part.end_ms > ms) {
+                    return Err(bad("/endMs", "It has to end inside the clip."));
+                }
+                Some((found.tag, part.start_ms, part.end_ms))
+            }
+        };
+        self.library.set_canvas_loop(item, part).await.map_err(library_problem)?;
+        self.canvas_answer(&caller, item).await
+    }
+
+    pub(super) async fn canvas_cut_upload(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: CutCanvasFromUploadQuery,
+        body: Upload,
+    ) -> Outcome<Task> {
+        let viewer = caller.viewer()?;
+        let item = number(&item_id)?;
+        let title = self.library.item(viewer, item).await.map_err(library_problem)?;
+        if !has_canvas(title.kind) {
+            return Err(needs_kind());
+        }
+        let sent = Sent(self.canvas_tmp(item).await?);
+        receive(body, &sent.0).await?;
+        let probed = self.engine()?.tools.probe(&sent.0).await.ok().filter(|p| p.video().is_some());
+        let Some(probed) = probed else {
+            return Err(Problem::new(StatusCode::CONFLICT, "no_video", "That isn't a video")
+                .detail("A canvas is cut from a video."));
+        };
+        self.canvas_cut(CutFrom {
+            item,
+            title: title.title,
+            by: viewer.account.id,
+            video: sent.0.clone(),
+            runtime_ms: probed.duration_ms.and_then(|ms| u64::try_from(ms).ok()).unwrap_or(0),
+            start_ms: query.start_ms,
+            duration_ms: query.duration_ms,
+            crossfade: query.crossfade,
+            sent: Some(sent),
+        })
+        .await
     }
 
     pub(super) async fn canvas_make(&self, caller: Caller, item_id: String, body: CanvasRequest) -> Outcome<Task> {
@@ -177,10 +457,8 @@ impl App {
         let item = number(&item_id)?;
         let target = self.library.item(&viewer, item).await.map_err(library_problem)?;
         if !has_canvas(target.kind) {
-            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That has no canvas")
-                .detail("Only songs and videos have one."));
+            return Err(needs_kind());
         }
-        let engine = self.engine()?.clone();
         let source_id = match body.from_id.as_deref() {
             Some(other) => number(other)?,
             None => item,
@@ -195,37 +473,56 @@ impl App {
             return Err(Problem::new(StatusCode::CONFLICT, "no_video", "That isn't a video")
                 .detail("A canvas is cut from a video. For a song, name its music video in fromId."));
         }
+        self.canvas_cut(CutFrom {
+            item,
+            title: target.title,
+            by: viewer.account.id,
+            video: PathBuf::from(&source.path),
+            runtime_ms: (source.runtime_sec * 1000.0) as u64,
+            start_ms: body.start_ms,
+            duration_ms: body.duration_ms,
+            crossfade: body.crossfade,
+            sent: None,
+        })
+        .await
+    }
+
+    /// Starts the task that cuts a canvas.
+    async fn canvas_cut(&self, from: CutFrom) -> Outcome<Task> {
+        let CutFrom { item, title, by, video: path, runtime_ms, start_ms, duration_ms, crossfade, sent } = from;
+        let engine = self.engine()?.clone();
         let encoders = canvas::encoders(&engine.tools);
         if encoders.is_empty() {
             return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_encoder", "This server can't make one")
                 .detail("Its FFmpeg has no H.264 encoder."));
         }
         let shape = canvas::shape(machine());
-        let duration_ms = body.duration_ms.map_or(shape.duration_ms, |d| u64::try_from(d).unwrap_or(0));
+        let duration_ms = duration_ms.map_or(shape.duration_ms, |d| u64::try_from(d).unwrap_or(0));
         if !(canvas::MIN_MS..=canvas::MAX_MS).contains(&duration_ms) {
             return Err(
                 Problem::new(StatusCode::BAD_REQUEST, "invalid", "That length can't be made").field("/durationMs")
             );
         }
-        let runtime_ms = (source.runtime_sec * 1000.0) as u64;
         // By default a quarter of the way in: past the logos and titles, before any ending.
-        let start_ms = body.start_ms.map_or(runtime_ms / 4, |s| u64::try_from(s).unwrap_or(0));
-        let fade = body.crossfade.unwrap_or(true);
+        let start_ms = start_ms.map_or(runtime_ms / 4, |s| u64::try_from(s).unwrap_or(0));
+        let fade = crossfade.unwrap_or(true);
         let cut = canvas::Cut { start_ms, duration_ms, fade, crop: None };
         if runtime_ms > 0 && start_ms + cut.needs_ms() > runtime_ms {
             return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The clip has to fit inside the video")
                 .field("/startMs"));
         }
-        let out = self.canvas_file(item)?;
-        let path = PathBuf::from(&source.path);
+        let out = self.canvas_made(item)?;
+        let app = self.clone();
         let spec = TaskSpec {
-            by: Some(viewer.account.id),
+            by: Some(by),
             key: Some(item.to_string()),
-            ..TaskSpec::new("canvas", format!("Making a canvas for {}", target.title))
+            ..TaskSpec::new("canvas", format!("Making a canvas for {title}"))
         };
         let started = self
             .core
             .start_task(spec, move |progress| async move {
+                // A video that was sent stays until this is over, however it ends.
+                let _sent = sent;
                 // One at a time, and after what is playing: it's background work.
                 let _turn = engine.canvas_turn.acquire().await;
                 progress.check()?;
@@ -257,6 +554,7 @@ impl App {
                 match made {
                     Ok(()) => {
                         tokio::fs::rename(&tmp, &out).await.map_err(|e| Unfinished::Failed(e.to_string()))?;
+                        app.canvas_forget(item, Some(&out)).await;
                         Ok("Made".to_owned())
                     }
                     Err(canvas::Error::Cancelled) => {

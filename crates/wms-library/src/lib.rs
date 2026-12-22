@@ -14,6 +14,7 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
+mod extras;
 mod items;
 mod links;
 mod logos;
@@ -47,6 +48,7 @@ pub use describe::listings::{ListedService, ListingSettings};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::watching::{Here, NoOffers, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use items::{Item, ItemKind, Page, Query, Sort};
@@ -193,6 +195,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
     include_str!("../migrations/0013_module_files.sql"),
+    include_str!("../migrations/0014_canvas_markers.sql"),
 ];
 
 /// Seconds since 1970.

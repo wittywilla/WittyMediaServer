@@ -110,11 +110,13 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// What a listening run is told: stop when the server does, and wait for people being served.
-    pub(crate) fn listening(&self) -> wms_library::Listening {
+    /// What a listening run is told: stop when the server does or the run's own task is cancelled, and wait for people
+    /// being served.
+    pub(crate) fn listening(self: &Arc<Self>, progress: &wms_core::Progress) -> wms_library::Listening {
         let asked = Arc::clone(&self.busy);
+        let (shared, progress) = (Arc::clone(self), progress.clone());
         wms_library::Listening {
-            stop: Arc::clone(&self.work.stop),
+            stop: Arc::new(move || shared.work.stop.load(Ordering::SeqCst) || progress.check().is_err()),
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
         }
     }
@@ -215,18 +217,18 @@ impl Shared {
     }
 
     async fn listen_to(
-        &self,
+        self: &Arc<Self>,
         library: i64,
         ffmpeg: &Path,
         progress: &wms_core::Progress,
     ) -> Result<(), wms_library::Error> {
-        let run = self.listening();
+        let run = self.listening(progress);
         let shows = self.library.shows_to_listen(library).await?;
         let total = i64::try_from(shows.len()).unwrap_or(i64::MAX);
         for (n, show) in shows.into_iter().enumerate() {
             // Told only when there is something to listen to, so a task that finds nothing leaves no history.
             progress.report_count(i64::try_from(n).unwrap_or(i64::MAX), total, "shows");
-            if !self.take_listening().await {
+            if (run.stop)() || !self.take_listening().await {
                 return Ok(());
             }
             let done = self.library.find_intros(show, None, ffmpeg.to_path_buf(), &run, &|| {}).await;
@@ -286,7 +288,9 @@ impl ScanHooks for Describing {
     }
 
     async fn finished(&self, library: i64) {
-        self.0.find_credits_after_scan(library);
+        if self.0.core.settings().await.is_ok_and(|s| s.find_credits) {
+            self.0.find_credits_after_scan(library);
+        }
         self.0.match_music_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.

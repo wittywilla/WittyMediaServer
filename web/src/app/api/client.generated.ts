@@ -1746,6 +1746,52 @@ export interface ListedService {
   titles: number
 }
 
+export interface WatchOffers {
+  here?: WatchHere
+  /** The region that was asked about, two letters. */
+  region: string
+  /** What someone may already pay for first, then free, with adverts, to rent and to buy. */
+  groups: WatchGroup[]
+  /** The page that lists the offers, to open in a browser. */
+  link?: string
+  /** The credit the source asks for. Show it wherever the offers are. */
+  credit?: string
+  reason?: WatchReason
+}
+
+/** Why there are no offers: the owner has listings off, there is no key for the service, the title isn't matched, or the service couldn't be asked now. */
+export type WatchReason = 'off' | 'noKey' | 'notMatched' | 'unavailable' | (string & {})
+
+export interface WatchHere {
+  /** The film, or the show. */
+  itemId: string
+  title: string
+  /** The best of the copies, such as 1080p or Blu-ray. */
+  quality?: string
+  copies: WatchCopy[]
+}
+
+export interface WatchCopy {
+  itemId: string
+  label?: string
+  quality?: string
+  sizeBytes: number
+}
+
+export interface WatchGroup {
+  kind: WatchKind
+  services: WatchService[]
+}
+
+export type WatchKind = 'subscription' | 'free' | 'ads' | 'rent' | 'buy' | (string & {})
+
+export interface WatchService {
+  key: string
+  name: string
+  /** Its logo at the source. */
+  logo?: string
+}
+
 export interface ListingStatus {
   enabled: boolean
   /** Two letters. */
@@ -2425,12 +2471,53 @@ export type PlaybackKind = 'music' | 'film' | 'episode' | 'clip' | 'recording' |
 
 export interface Canvas {
   available: boolean
+  source?: CanvasSource
+  /** video/mp4 or video/webm. */
+  mime?: string
   sizeBytes?: number
   durationMs?: number
   width?: number
   height?: number
   /** Where the clip is, for getCanvasFile. */
   url?: string
+  /** Where the part to loop starts. Left out, all of it loops. */
+  loopStartMs?: number
+  loopEndMs?: number
+  refused?: CanvasRefusal
+  /** This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person's data on it. */
+  limited?: boolean
+  /** For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload). */
+  canMake?: boolean
+}
+
+/** made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder. */
+export type CanvasSource = 'made' | 'uploaded' | 'beside' | 'folder' | (string & {})
+
+/** Why a clip that was found isn't used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn't an MP4 or a WebM. */
+export type CanvasRefusal = 'tooBig' | 'tooLong' | 'notVideo' | (string & {})
+
+export interface CanvasLoop {
+  startMs: number
+  endMs: number
+}
+
+export interface ItemMarkers {
+  segments: PlaybackSegment[]
+  /** Some of them were set by hand, so resetMarkers changes something. */
+  manual: boolean
+}
+
+export interface MarkersEdit {
+  segments: MarkerEdit[]
+}
+
+export interface MarkerEdit {
+  kind: SegmentKind
+  startMs: number
+  /** Left out, it runs to the end of the title. */
+  endMs?: number
+  action?: SegmentAction
+  label?: string
 }
 
 export interface CanvasRequest {
@@ -2792,6 +2879,8 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
+  /** Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set. */
+  findCredits: boolean
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
@@ -2840,6 +2929,8 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
+  /** Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set. */
+  findCredits?: boolean
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
@@ -3413,6 +3504,18 @@ export const LIMITS = {
     countdownSec: { minimum: 0 },
     showAtMs: { minimum: 0 },
   },
+  CanvasLoop: {
+    startMs: { minimum: 0 },
+    endMs: { minimum: 500 },
+  },
+  MarkersEdit: {
+    segments: { maxItems: 200 },
+  },
+  MarkerEdit: {
+    startMs: { minimum: 0 },
+    endMs: { minimum: 1 },
+    label: { maxLength: 200 },
+  },
   CanvasRequest: {
     startMs: { minimum: 0 },
     durationMs: { minimum: 2000, maximum: 15000 },
@@ -3732,6 +3835,21 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
+/** What `getWatchOffers` can be asked. */
+export interface GetWatchOffersQuery {
+  /** Two letters. Left out, the region of the listings. */
+  region?: string
+}
+
+/** What `findWatchOffers` can be asked. */
+export interface FindWatchOffersQuery {
+  tmdbId: string
+  /** The number is a show's. Left out, a film's. */
+  show?: boolean
+  /** Two letters. Left out, the region of the listings. */
+  region?: string
+}
+
 /** What `listMusicVideos` can be asked. */
 export interface ListMusicVideosQuery {
   search?: string
@@ -3901,6 +4019,16 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `cutCanvasFromUpload` can be asked. */
+export interface CutCanvasFromUploadQuery {
+  /** Where in the video the clip starts. Left out, a quarter of the way in. */
+  startMs?: number
+  /** How long the clip is. Left out, what this machine makes. */
+  durationMs?: number
+  /** Blend the end into the start. On when left out. */
+  crossfade?: boolean
 }
 
 /** What `stopPlayback` can be asked. */
@@ -4443,6 +4571,12 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
 /** Whether streaming listings are on, for which region, and which services list titles here. */
 export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
 
+/** Where a title can be watched: its copies here, and the services that have it. */
+export const getWatchOffers = (http: Http, itemId: string, query?: GetWatchOffersQuery, options?: Options): Promise<WatchOffers> => http.json('GET', `/items/${segment(itemId)}/watch-offers${search(query)}`, undefined, options)
+
+/** Where a title that may not be here can be watched, by its TMDB number. */
+export const findWatchOffers = (http: Http, query: FindWatchOffersQuery, options?: Options): Promise<WatchOffers> => http.json('GET', `/listings/offers${search(query)}`, undefined, options)
+
 /** Turn streaming listings on or off, or change the region. */
 export const setListings = (http: Http, body: ListingChoice, options?: Options): Promise<ListingStatus> => http.json('PUT', '/listings/settings', body, options)
 
@@ -4706,8 +4840,29 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove the canvas cut here for a title. A file beside the media is never removed. */
+/** Remove the canvas this server keeps for a title, made or uploaded. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
+
+/** Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds. */
+export const uploadCanvas = (http: Http, itemId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Canvas> => http.upload('PUT', `/items/${segment(itemId)}/canvas`, body, contentType, options).then(async (r) => (await r.json()) as Canvas)
+
+/** Cut a canvas from a video that is sent, as a task that can be watched and cancelled. */
+export const cutCanvasFromUpload = (http: Http, itemId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: CutCanvasFromUploadQuery, options?: Options): Promise<Task> => http.upload('POST', `/items/${segment(itemId)}/canvas/source${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as Task)
+
+/** Set the part of a title's canvas that loops. */
+export const setCanvasLoop = (http: Http, itemId: string, body: CanvasLoop, options?: Options): Promise<Canvas> => http.json('PUT', `/items/${segment(itemId)}/canvas/loop`, body, options)
+
+/** Loop all of a title's canvas again. */
+export const clearCanvasLoop = (http: Http, itemId: string, options?: Options): Promise<Canvas> => http.json('DELETE', `/items/${segment(itemId)}/canvas/loop`, undefined, options)
+
+/** Where a title's intro, recap, credits, adverts and other marked parts are. */
+export const getMarkers = (http: Http, itemId: string, options?: Options): Promise<ItemMarkers> => http.json('GET', `/items/${segment(itemId)}/markers`, undefined, options)
+
+/** Mark a title's parts by hand, in place of what was set by hand before. */
+export const setMarkers = (http: Http, itemId: string, body: MarkersEdit, options?: Options): Promise<ItemMarkers> => http.json('PUT', `/items/${segment(itemId)}/markers`, body, options)
+
+/** Forget what was marked by hand, so the title's other sources speak again. */
+export const resetMarkers = (http: Http, itemId: string, options?: Options): Promise<ItemMarkers> => http.json('DELETE', `/items/${segment(itemId)}/markers`, undefined, options)
 
 /**
  * The canvas clip, in pieces when a Range header asks for them.

@@ -6255,6 +6255,231 @@ impl Validate for ListedService {
     }
 }
 
+/// `WatchOffers`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchOffers {
+    /// `here`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here: Option<WatchHere>,
+    /// The region that was asked about, two letters.
+    pub region: String,
+    /// What someone may already pay for first, then free, with adverts, to rent and to buy.
+    pub groups: Vec<WatchGroup>,
+    /// The page that lists the offers, to open in a browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The credit the source asks for. Show it wherever the offers are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<WatchReason>,
+}
+
+impl Validate for WatchOffers {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.here {
+            v.validate(&format!("{at}/here"))?;
+        }
+        let v = &self.groups;
+        {
+            let at = &format!("{at}/groups");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.reason {
+            v.validate(&format!("{at}/reason"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Why there are no offers: the owner has listings off, there is no key for the service, the title isn't matched, or the service couldn't be asked now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WatchReason {
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// `noKey`
+    #[serde(rename = "noKey")]
+    NoKey,
+    /// `notMatched`
+    #[serde(rename = "notMatched")]
+    NotMatched,
+    /// `unavailable`
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl WatchReason {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NoKey => "noKey",
+            Self::NotMatched => "notMatched",
+            Self::Unavailable => "unavailable",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for WatchReason {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, noKey, notMatched, unavailable")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `WatchHere`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchHere {
+    /// The film, or the show.
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// The best of the copies, such as 1080p or Blu-ray.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    /// `copies`
+    pub copies: Vec<WatchCopy>,
+}
+
+impl Validate for WatchHere {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.copies;
+        {
+            let at = &format!("{at}/copies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `WatchCopy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchCopy {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `quality`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+}
+
+impl Validate for WatchCopy {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WatchGroup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchGroup {
+    /// `kind`
+    pub kind: WatchKind,
+    /// `services`
+    pub services: Vec<WatchService>,
+}
+
+impl Validate for WatchGroup {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.services;
+        {
+            let at = &format!("{at}/services");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `WatchKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WatchKind {
+    /// `subscription`
+    #[serde(rename = "subscription")]
+    Subscription,
+    /// `free`
+    #[serde(rename = "free")]
+    Free,
+    /// `ads`
+    #[serde(rename = "ads")]
+    Ads,
+    /// `rent`
+    #[serde(rename = "rent")]
+    Rent,
+    /// `buy`
+    #[serde(rename = "buy")]
+    Buy,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl WatchKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Subscription => "subscription",
+            Self::Free => "free",
+            Self::Ads => "ads",
+            Self::Rent => "rent",
+            Self::Buy => "buy",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for WatchKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of subscription, free, ads, rent, buy")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `WatchService`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchService {
+    /// `key`
+    pub key: String,
+    /// `name`
+    pub name: String,
+    /// Its logo at the source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+}
+
+impl Validate for WatchService {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ListingStatus`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListingStatus {
@@ -9305,6 +9530,12 @@ impl Validate for PlaybackKind {
 pub struct Canvas {
     /// `available`
     pub available: bool,
+    /// `source`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<CanvasSource>,
+    /// video/mp4 or video/webm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
     /// `sizeBytes`
     #[serde(rename = "sizeBytes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9322,10 +9553,226 @@ pub struct Canvas {
     /// Where the clip is, for getCanvasFile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Where the part to loop starts. Left out, all of it loops.
+    #[serde(rename = "loopStartMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_start_ms: Option<i64>,
+    /// `loopEndMs`
+    #[serde(rename = "loopEndMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_end_ms: Option<i64>,
+    /// `refused`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<CanvasRefusal>,
+    /// This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person's data on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limited: Option<bool>,
+    /// For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload).
+    #[serde(rename = "canMake")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_make: Option<bool>,
 }
 
 impl Validate for Canvas {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.source {
+            v.validate(&format!("{at}/source"))?;
+        }
+        if let Some(v) = &self.refused {
+            v.validate(&format!("{at}/refused"))?;
+        }
+        Ok(())
+    }
+}
+
+/// made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CanvasSource {
+    /// `made`
+    #[serde(rename = "made")]
+    Made,
+    /// `uploaded`
+    #[serde(rename = "uploaded")]
+    Uploaded,
+    /// `beside`
+    #[serde(rename = "beside")]
+    Beside,
+    /// `folder`
+    #[serde(rename = "folder")]
+    Folder,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CanvasSource {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Made => "made",
+            Self::Uploaded => "uploaded",
+            Self::Beside => "beside",
+            Self::Folder => "folder",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CanvasSource {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of made, uploaded, beside, folder")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Why a clip that was found isn't used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn't an MP4 or a WebM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CanvasRefusal {
+    /// `tooBig`
+    #[serde(rename = "tooBig")]
+    TooBig,
+    /// `tooLong`
+    #[serde(rename = "tooLong")]
+    TooLong,
+    /// `notVideo`
+    #[serde(rename = "notVideo")]
+    NotVideo,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl CanvasRefusal {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TooBig => "tooBig",
+            Self::TooLong => "tooLong",
+            Self::NotVideo => "notVideo",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for CanvasRefusal {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of tooBig, tooLong, notVideo")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `CanvasLoop`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasLoop {
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// `endMs`
+    #[serde(rename = "endMs")]
+    pub end_ms: i64,
+}
+
+impl Validate for CanvasLoop {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.start_ms;
+        check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
+
+        let v = &self.end_ms;
+        check::range(*v, Some(500), None, &format!("{at}/endMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `ItemMarkers`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemMarkers {
+    /// `segments`
+    pub segments: Vec<PlaybackSegment>,
+    /// Some of them were set by hand, so resetMarkers changes something.
+    pub manual: bool,
+}
+
+impl Validate for ItemMarkers {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.segments;
+        {
+            let at = &format!("{at}/segments");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MarkersEdit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkersEdit {
+    /// `segments`
+    pub segments: Vec<MarkerEdit>,
+}
+
+impl Validate for MarkersEdit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.segments;
+        check::count(v.len(), None, Some(200), &format!("{at}/segments"))?;
+        {
+            let at = &format!("{at}/segments");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MarkerEdit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkerEdit {
+    /// `kind`
+    pub kind: SegmentKind,
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// Left out, it runs to the end of the title.
+    #[serde(rename = "endMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<i64>,
+    /// `action`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<SegmentAction>,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Validate for MarkerEdit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.start_ms;
+        check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
+
+        if let Some(v) = &self.end_ms {
+            check::range(*v, Some(1), None, &format!("{at}/endMs"))?;
+        }
+        if let Some(v) = &self.action {
+            v.validate(&format!("{at}/action"))?;
+        }
+        if let Some(v) = &self.label {
+            check::length(v, None, Some(200), &format!("{at}/label"))?;
+        }
         Ok(())
     }
 }
@@ -10796,6 +11243,9 @@ pub struct Settings {
     /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
     #[serde(rename = "saveWittyinfo")]
     pub save_wittyinfo: bool,
+    /// Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set.
+    #[serde(rename = "findCredits")]
+    pub find_credits: bool,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     pub no_poster: NoPosterChoice,
@@ -11025,6 +11475,10 @@ pub struct SettingsChange {
     #[serde(rename = "saveWittyinfo")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_wittyinfo: Option<bool>,
+    /// Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set.
+    #[serde(rename = "findCredits")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub find_credits: Option<bool>,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12798,6 +13252,51 @@ impl Validate for SearchItemsQuery {
     }
 }
 
+/// What `getWatchOffers` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetWatchOffersQuery {
+    /// Two letters. Left out, the region of the listings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+}
+
+impl Validate for GetWatchOffersQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.region {
+            check::length(v, None, Some(2), &format!("{at}/region"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `findWatchOffers` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindWatchOffersQuery {
+    /// `tmdbId`
+    #[serde(rename = "tmdbId")]
+    pub tmdb_id: String,
+    /// The number is a show's. Left out, a film's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<bool>,
+    /// Two letters. Left out, the region of the listings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+}
+
+impl Validate for FindWatchOffersQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tmdb_id;
+        check::length(v, None, Some(10), &format!("{at}/tmdbId"))?;
+
+        if let Some(v) = &self.region {
+            check::length(v, None, Some(2), &format!("{at}/region"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What `listMusicVideos` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -13299,6 +13798,35 @@ impl Validate for ListLogoCandidatesQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.q {
             check::length(v, None, Some(200), &format!("{at}/q"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `cutCanvasFromUpload` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CutCanvasFromUploadQuery {
+    /// Where in the video the clip starts. Left out, a quarter of the way in.
+    #[serde(rename = "startMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<i64>,
+    /// How long the clip is. Left out, what this machine makes.
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    /// Blend the end into the start. On when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossfade: Option<bool>,
+}
+
+impl Validate for CutCanvasFromUploadQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.start_ms {
+            check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
+        }
+        if let Some(v) = &self.duration_ms {
+            check::range(i64::from(*v), Some(2000), Some(15000), &format!("{at}/durationMs"))?;
         }
         Ok(())
     }

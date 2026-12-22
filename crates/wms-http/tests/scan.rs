@@ -787,3 +787,119 @@ async fn an_administrator_starts_stops_and_follows_the_search_for_suggested_matc
     assert_eq!((done.done, done.total, done.found), (2, 2, 2), "{done:?}");
     assert!(server.library.suggestion_count(id).await.unwrap() >= 2);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn episodes_are_listened_to_one_run_at_a_time_and_a_cancelled_run_leaves_the_next_free() {
+    let Ok(mut tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await else { return };
+    // An FFmpeg that waits to be let go before it hears an episode, says which it was given, and can read none.
+    let bin = tempfile::tempdir().unwrap();
+    let (log, go) = (bin.path().join("heard"), bin.path().join("go"));
+    tools.ffmpeg = bin.path().join("ffmpeg");
+    wms_media::proc::write_program(
+        &tools.ffmpeg,
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in *5512*) echo \"$*\" >> '{}'; n=0; while [ ! -e '{}' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexit 1\n",
+            log.display(),
+            go.display()
+        ),
+    )
+    .unwrap();
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    let listen = |on: bool| SettingsChange { find_credits: Some(on), ..Default::default() };
+    assert!(!owner.change_settings(&listen(false)).await.unwrap().find_credits);
+
+    let folder = tempfile::tempdir().unwrap();
+    let season = folder.path().join("Harbour Tales").join("Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    let episode = |n: u32| {
+        let file = std::fs::File::create(season.join(format!("Harbour Tales S01E0{n}.mkv"))).unwrap();
+        file.set_len(6 * 1024 * 1024).unwrap();
+    };
+    episode(1);
+    episode(2);
+    let folders = vec![folder.path().to_string_lossy().into_owned()];
+    let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders };
+    let library = owner.create_library(&library).await.unwrap().id;
+    finished(&owner, &library).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let show = owner.list_items(&query).await.unwrap().items[0].id.clone();
+    let heard = || std::fs::read_to_string(&log).unwrap_or_default();
+    let until = async |what: &str, done: &dyn Fn() -> bool| {
+        for _ in 0..600 {
+            if done() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what}");
+    };
+    let ended = async || {
+        for _ in 0..600 {
+            let tasks = owner.list_tasks().await.unwrap().tasks;
+            let task = tasks.into_iter().find(|t| t.kind == "intros").unwrap();
+            if task.state != TaskState::Running {
+                return task;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the run did not end");
+    };
+
+    let all = IntroRequest { season: None };
+    let started = owner.detect_intros(&show, &all).await.unwrap();
+    assert_eq!((started.episodes, started.seasons), (2, 1));
+    until("nothing was listened to", &|| !heard().is_empty()).await;
+    assert_eq!(code(owner.detect_intros(&show, &all).await), "conflict", "one run at a time");
+    let running = owner.list_tasks().await.unwrap().tasks.into_iter().find(|t| t.kind == "intros").unwrap();
+    owner.cancel_task(&running.id).await.unwrap();
+    std::fs::write(&go, "").unwrap();
+    assert_eq!(ended().await.state, TaskState::Cancelled);
+
+    // Another run starts as if nothing happened, and episodes that can't be read don't end it.
+    owner.detect_intros(&show, &all).await.unwrap();
+    let task = ended().await;
+    assert_eq!(task.state, TaskState::Done, "{task:?}");
+    assert!(task.detail.as_deref().is_some_and(|d| d.starts_with("2 episodes heard")), "{task:?}");
+
+    // With the setting on, a scan that finds a new episode has it listened to.
+    owner.change_settings(&listen(true)).await.unwrap();
+    assert!(!heard().contains("S01E03"));
+    episode(3);
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    until("the new episode was not listened to", &|| heard().contains("S01E03")).await;
+}
+
+#[tokio::test]
+async fn where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see() {
+    let services = serde_json::json!({"results": {"US": {"link": "https://www.themoviedb.org/movie/77/watch",
+        "flatrate": [{"provider_id": 1, "provider_name": "Kite Plus", "display_priority": 1}],
+        "rent": [{"provider_id": 2, "provider_name": "Shop", "display_priority": 2}]}}});
+    let fetch = wms_metadata::FixtureFetch::default().json("/movie/77/watch/providers", services);
+    let server = Server::start_describing(fetch).await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let film = owner.list_items(&query).await.unwrap().items[0].id.clone();
+    let here = GetWatchOffersQuery::default();
+    let by_number = |n: &str| FindWatchOffersQuery { tmdb_id: n.into(), show: None, region: None };
+
+    // Listings are off: what is here is still said.
+    let got = owner.get_watch_offers(&film, &here).await.unwrap();
+    assert_eq!((got.reason, got.groups.len()), (Some(WatchReason::Off), 0));
+    assert_eq!(got.here.unwrap().item_id, film);
+    assert_eq!(code(kid.get_watch_offers(&film, &here).await), "not_found", "what a child may not see is not there");
+
+    let key = SettingsChange { tmdb_key: Some("a-key-for-the-test".into_secret()), ..Default::default() };
+    owner.change_settings(&key).await.unwrap();
+    let accepted = Some(owner.get_listings().await.unwrap().statements);
+    owner.set_listings(&ListingChoice { enabled: true, region: "US".into(), accepted }).await.unwrap();
+    let got = owner.find_watch_offers(&by_number("77")).await.unwrap();
+    let kinds: Vec<_> = got.groups.iter().map(|g| (g.kind, g.services[0].name.as_str())).collect();
+    assert_eq!(kinds, [(WatchKind::Subscription, "Kite Plus"), (WatchKind::Rent, "Shop")]);
+    assert!(got.here.is_none() && got.reason.is_none() && got.credit.is_some());
+    assert_eq!(code(owner.find_watch_offers(&by_number("7x")).await), "invalid");
+}

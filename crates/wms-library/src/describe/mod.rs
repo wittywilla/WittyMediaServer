@@ -33,6 +33,7 @@ pub mod nfo_out;
 pub mod pictures;
 pub(crate) mod run;
 pub(crate) mod store;
+pub mod watching;
 
 pub use credits::StoredCredit;
 pub use run::DescribeReport;

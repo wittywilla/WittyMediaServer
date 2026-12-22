@@ -26,6 +26,10 @@ pub struct Marker {
     pub end_ms: i64,
     /// Where it came from: `file`, `chapters`, `detected` or `manual`.
     pub source: String,
+    /// Its name, when it has one.
+    pub label: String,
+    /// What the player does with it: `button`, `auto`, `mark`, or nothing for the way of its kind.
+    pub action: String,
 }
 
 impl Library {
@@ -34,11 +38,18 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut q = c.prepare(
-                    "SELECT kind, start_ms, end_ms, source FROM markers WHERE item_id = ? AND end_ms > start_ms
+                    "SELECT kind, start_ms, end_ms, source, label, action FROM markers WHERE item_id = ? AND end_ms > start_ms
                      ORDER BY start_ms, kind",
                 )?;
                 let rows = q.query_map([item], |r| {
-                    Ok(Marker { kind: r.get(0)?, start_ms: r.get(1)?, end_ms: r.get(2)?, source: r.get(3)? })
+                    Ok(Marker {
+                        kind: r.get(0)?,
+                        start_ms: r.get(1)?,
+                        end_ms: r.get(2)?,
+                        source: r.get(3)?,
+                        label: r.get(4)?,
+                        action: r.get(5)?,
+                    })
                 })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)
             })

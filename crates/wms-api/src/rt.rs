@@ -286,7 +286,10 @@ impl Call {
             body: self.body,
             limit,
             read: 0,
-            by: tokio::time::Instant::now() + self.operation.body_time(),
+            // A big file needs longer than a form: a minute more for each 8 MB it may hold.
+            by: tokio::time::Instant::now()
+                + self.operation.body_time()
+                + Duration::from_secs((limit as u64 >> 23) * 60),
         })
     }
 

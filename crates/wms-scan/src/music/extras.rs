@@ -235,6 +235,45 @@ pub fn canvas_candidates(media: &Path, is_dir: bool, show_dir: Option<&Path>) ->
     out
 }
 
+/// How many entries of the metadata folder are looked at for canvases.
+const MAX_FOLDER_ENTRIES: usize = 20_000;
+
+/// The canvases someone put in the metadata folder by hand, by the item each is for: `<anything> [item-12]-canvas.mp4`,
+/// in it, in a library's folder or in a show's folder inside that. Only ordinary files count.
+pub fn canvases_in_folder(root: &Path) -> std::collections::HashMap<i64, PathBuf> {
+    fn item_of(name: &str) -> Option<i64> {
+        let low = name.to_ascii_lowercase();
+        let stem = CANVAS_EXTS.iter().find_map(|ext| low.strip_suffix(ext))?.strip_suffix("]-canvas")?;
+        stem[stem.rfind("[item-")? + 6..].parse().ok()
+    }
+    let mut found = std::collections::HashMap::new();
+    let mut seen = 0;
+    let mut folders = vec![(root.to_owned(), 0)];
+    while let Some((dir, depth)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for e in entries.flatten() {
+            seen += 1;
+            if seen > MAX_FOLDER_ENTRIES {
+                return found;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            // What the entry is without following it: a link is neither a file nor a folder here.
+            let Ok(kind) = e.file_type() else { continue };
+            if name.starts_with('.') {
+                continue;
+            }
+            if kind.is_dir() && depth < 2 {
+                folders.push((e.path(), depth + 1));
+            } else if kind.is_file()
+                && let Some(id) = item_of(&name)
+            {
+                found.entry(id).or_insert_with(|| e.path());
+            }
+        }
+    }
+    found
+}
+
 /// One part found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stem {
@@ -551,5 +590,22 @@ mod tests {
         assert_eq!(video_ext(b"\0\0\0\x18ftypmp42"), Some(".mp4"));
         assert_eq!(audio_ext(b"fLaC...."), Some(".flac"));
         assert_eq!(canvas_mime("x.WEBM"), "video/webm");
+    }
+
+    #[test]
+    fn a_canvas_in_the_metadata_folder_is_known_by_its_items_number() {
+        let d = tempfile::tempdir().unwrap();
+        let deep = d.path().join("Films").join("A show");
+        std::fs::create_dir_all(deep.join("too deep")).unwrap();
+        for name in
+            ["Film [item-12]-canvas.mp4", "Film [item-13]-canvas.txt", "Film-canvas.mp4", ".x [item-14]-canvas.mp4"]
+        {
+            std::fs::write(d.path().join("Films").join(name), "x").unwrap();
+        }
+        std::fs::write(deep.join("Episode [item-7]-Canvas.WEBM"), "x").unwrap();
+        std::fs::write(deep.join("too deep").join("E [item-8]-canvas.mp4"), "x").unwrap();
+        let mut found: Vec<i64> = canvases_in_folder(d.path()).into_keys().collect();
+        found.sort_unstable();
+        assert_eq!(found, [7, 12]);
     }
 }

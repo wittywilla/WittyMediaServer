@@ -70,6 +70,8 @@ pub struct App {
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     /// How routes of modules are read, for the streams that come from one.
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
+    /// What is known of the canvases found, so a page that asks again costs nothing.
+    canvases: Arc<api::Canvases>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
@@ -140,6 +142,7 @@ impl App {
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine: Arc::default(),
             module_reader: Arc::default(),
+            canvases: Arc::default(),
             modules: None,
             updater: None,
             backup: None,

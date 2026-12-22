@@ -29,6 +29,7 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
+        find_credits: s.find_credits,
         offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
@@ -105,6 +106,7 @@ impl SettingsApi for App {
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
+            find_credits: body.find_credits,
             offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {

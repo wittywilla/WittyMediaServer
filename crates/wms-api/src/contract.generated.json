@@ -4294,6 +4294,104 @@
         }
       }
     },
+    "/items/{itemId}/watch-offers": {
+      "get": {
+        "operationId": "getWatchOffers",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where a title can be watched: its copies here, and the services that have it.",
+        "description": "An episode or a season answers for its show. The services are asked only when the owner turned listings on; what is here is answered either way.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2
+            },
+            "description": "Two letters. Left out, the region of the listings."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where it can be watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOffers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/listings/offers": {
+      "get": {
+        "operationId": "findWatchOffers",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where a title that may not be here can be watched, by its TMDB number.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "tmdbId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 10
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "The number is a show's. Left out, a film's."
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2
+            },
+            "description": "Two letters. Left out, the region of the listings."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where it can be watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOffers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/listings/settings": {
       "put": {
         "operationId": "setListings",
@@ -7491,7 +7589,8 @@
         "tags": [
           "playback"
         ],
-        "summary": "Remove the canvas cut here for a title. A file beside the media is never removed.",
+        "summary": "Remove the canvas this server keeps for a title, made or uploaded.",
+        "description": "One that lies beside the media or in the metadata folder stays and is shown from then on: it is removed from its folder. 404 when the server keeps none.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -7511,6 +7610,313 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "put": {
+        "operationId": "uploadCanvas",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds.",
+        "description": "It replaces one made or uploaded before. What it is, is told from the file itself.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 31457280,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/canvas/source": {
+      "post": {
+        "operationId": "cutCanvasFromUpload",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Cut a canvas from a video that is sent, as a task that can be watched and cancelled.",
+        "description": "For a video the library doesn't have, such as a clip on a phone. It is written to the disk as it arrives, at most 2 GB, and removed once the canvas is cut.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2147483647,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Where in the video the clip starts. Left out, a quarter of the way in."
+          },
+          {
+            "name": "durationMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 2000,
+              "maximum": 15000
+            },
+            "description": "How long the clip is. Left out, what this machine makes."
+          },
+          {
+            "name": "crossfade",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Blend the end into the start. On when left out."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The task that makes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/canvas/loop": {
+      "put": {
+        "operationId": "setCanvasLoop",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Set the part of a title's canvas that loops.",
+        "description": "At least half a second, inside the clip. It belongs to the clip there is now; another clip starts whole.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4096,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasLoop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearCanvasLoop",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Loop all of a title's canvas again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/markers": {
+      "get": {
+        "operationId": "getMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Where a title's intro, recap, credits, adverts and other marked parts are.",
+        "description": "Each kind comes from the most trusted source that has it: the title's .wittyinfo, what an administrator set, a .skip.json or .edl beside the file, the season's or show's .wittyinfo, the file's chapters, then what listening found. startPlayback answers the same.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The marked parts, in order of time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Mark a title's parts by hand, in place of what was set by hand before.",
+        "description": "No scan changes them. A kind that isn't given still comes from the other sources.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 65536,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkersEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The marked parts as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Forget what was marked by hand, so the title's other sources speak again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The marked parts as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/items/{itemId}/canvas/file": {
@@ -7520,7 +7926,7 @@
           "playback"
         ],
         "summary": "The canvas clip, in pieces when a Range header asks for them.",
-        "description": "An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is fetched again.",
+        "description": "An MP4 or a WebM. The device keeps it and asks with its tag before showing it again, so a changed one is seen at once and an unchanged one costs no data.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -7537,8 +7943,7 @@
           "200": {
             "description": "The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.",
             "content": {
-              "video/mp4": {},
-              "video/webm": {}
+              "video/*": {}
             }
           },
           "default": {
@@ -15006,6 +15411,146 @@
           }
         }
       },
+      "WatchOffers": {
+        "type": "object",
+        "required": [
+          "region",
+          "groups"
+        ],
+        "properties": {
+          "here": {
+            "$ref": "#/components/schemas/WatchHere"
+          },
+          "region": {
+            "type": "string",
+            "description": "The region that was asked about, two letters."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchGroup"
+            },
+            "description": "What someone may already pay for first, then free, with adverts, to rent and to buy."
+          },
+          "link": {
+            "type": "string",
+            "description": "The page that lists the offers, to open in a browser."
+          },
+          "credit": {
+            "type": "string",
+            "description": "The credit the source asks for. Show it wherever the offers are."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WatchReason"
+          }
+        }
+      },
+      "WatchReason": {
+        "type": "string",
+        "description": "Why there are no offers: the owner has listings off, there is no key for the service, the title isn't matched, or the service couldn't be asked now.",
+        "enum": [
+          "off",
+          "noKey",
+          "notMatched",
+          "unavailable"
+        ]
+      },
+      "WatchHere": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "title",
+          "copies"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "The film, or the show."
+          },
+          "title": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string",
+            "description": "The best of the copies, such as 1080p or Blu-ray."
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchCopy"
+            }
+          }
+        }
+      },
+      "WatchCopy": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "sizeBytes"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WatchGroup": {
+        "type": "object",
+        "required": [
+          "kind",
+          "services"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WatchKind"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchService"
+            }
+          }
+        }
+      },
+      "WatchKind": {
+        "type": "string",
+        "enum": [
+          "subscription",
+          "free",
+          "ads",
+          "rent",
+          "buy"
+        ]
+      },
+      "WatchService": {
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string",
+            "description": "Its logo at the source."
+          }
+        }
+      },
       "ListingStatus": {
         "type": "object",
         "required": [
@@ -17174,6 +17719,13 @@
           "available": {
             "type": "boolean"
           },
+          "source": {
+            "$ref": "#/components/schemas/CanvasSource"
+          },
+          "mime": {
+            "type": "string",
+            "description": "video/mp4 or video/webm."
+          },
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
@@ -17193,6 +17745,131 @@
           "url": {
             "type": "string",
             "description": "Where the clip is, for getCanvasFile."
+          },
+          "loopStartMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where the part to loop starts. Left out, all of it loops."
+          },
+          "loopEndMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/CanvasRefusal"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person's data on it."
+          },
+          "canMake": {
+            "type": "boolean",
+            "description": "For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload)."
+          }
+        }
+      },
+      "CanvasSource": {
+        "type": "string",
+        "description": "made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder.",
+        "enum": [
+          "made",
+          "uploaded",
+          "beside",
+          "folder"
+        ]
+      },
+      "CanvasRefusal": {
+        "type": "string",
+        "description": "Why a clip that was found isn't used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn't an MP4 or a WebM.",
+        "enum": [
+          "tooBig",
+          "tooLong",
+          "notVideo"
+        ]
+      },
+      "CanvasLoop": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 500
+          }
+        }
+      },
+      "ItemMarkers": {
+        "type": "object",
+        "required": [
+          "segments",
+          "manual"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackSegment"
+            }
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Some of them were set by hand, so resetMarkers changes something."
+          }
+        }
+      },
+      "MarkersEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segments"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/MarkerEdit"
+            }
+          }
+        }
+      },
+      "MarkerEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "startMs"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Left out, it runs to the end of the title."
+          },
+          "action": {
+            "$ref": "#/components/schemas/SegmentAction"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       },
@@ -18236,6 +18913,7 @@
           "ratingCountry",
           "saveMetadata",
           "saveWittyinfo",
+          "findCredits",
           "noPoster",
           "offlineCacheGb",
           "tmdbKeySet",
@@ -18296,6 +18974,10 @@
           "saveWittyinfo": {
             "type": "boolean",
             "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
+          },
+          "findCredits": {
+            "type": "boolean",
+            "description": "Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set."
           },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"
@@ -18423,6 +19105,10 @@
           "saveWittyinfo": {
             "type": "boolean",
             "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
+          },
+          "findCredits": {
+            "type": "boolean",
+            "description": "Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set."
           },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"

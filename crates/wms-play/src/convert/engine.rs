@@ -1724,8 +1724,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
             ww.playing.store(true, Ordering::SeqCst);
         });
-        let mut req = request(&path, Output::Keep);
-        let r = eng.run(req, RunControl::new()).await;
+        let r = eng.run(request(&path, Output::Keep), RunControl::new()).await;
         flip.await.unwrap();
         // Either it finished before the play started (fast machine) or it waited and gave up: never both files changed.
         let f = &r.files[0];

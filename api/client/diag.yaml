@@ -360,8 +360,251 @@ paths:
             text/event-stream:
               schema: { type: string }
         default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/targets:
+    get:
+      operationId: listDiagnoserTargets
+      tags: [diagnoser]
+      summary: The folders a storage check can look at, each with the id that chooses it.
+      description: >-
+        Each library's folders, then the server's own folders (data, transcode, cache, images and logs). A check is
+        only ever pointed at one of these by its id, never at a path.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The folders.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserTargets' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/storage:
+    post:
+      operationId: checkStorage
+      tags: [diagnoser]
+      summary: Start a storage check of some folders, chosen by their ids from listDiagnoserTargets.
+      description: >-
+        It reads and walks; it never writes in or around a library folder. The write test writes one small file in one
+        of the server's own folders and removes it. One check runs at a time: 429 with Retry-After when too many are
+        waiting.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageCheck' }
+      responses:
+        '202':
+          description: Queued. Follow it with getDiagnoserJob.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserJob' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/disc:
+    post:
+      operationId: checkDisc
+      tags: [diagnoser]
+      summary: Start a check of a disc folder or disc image, by the installed module that reads that kind of disc.
+      description: >-
+        Pick the path with listFolder and discs. The server only works out what kind of disc it is; the module that
+        claims that kind checks it. 422 not_a_disc when the path holds no disc, 422 no_checker when no installed
+        module checks that kind. 429 with Retry-After when too many checks are waiting.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscCheck' }
+      responses:
+        '202':
+          description: Queued. Follow it with getDiagnoserJob.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserJob' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/jobs:
+    get:
+      operationId: listDiagnoserJobs
+      tags: [diagnoser]
+      summary: The checks running and waiting, then the saved reports, newest first, without their findings.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The checks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserJobList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/jobs/{jobId}:
+    get:
+      operationId: getDiagnoserJob
+      tags: [diagnoser]
+      summary: One check, with what it has found so far.
+      x-witty-auth: admin
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: The check.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserJob' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: cancelDiagnoserJob
+      tags: [diagnoser]
+      summary: Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished.
+      description: What it found before it stopped is kept as its report.
+      x-witty-auth: admin
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: The check, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserJob' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/jobs/{jobId}/report:
+    get:
+      operationId: getDiagnoserReport
+      tags: [diagnoser]
+      summary: A check's report. One still running gives what it has so far. Never kept by a cache.
+      x-witty-auth: admin
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: redact, in: query, schema: { type: boolean }, description: 'Take out file names, labels and paths, to share it.' }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiagnoserReport' }
+        default: { $ref: '#/components/responses/Problem' }
+  /diagnoser/jobs/{jobId}/report/text:
+    get:
+      operationId: getDiagnoserReportText
+      tags: [diagnoser]
+      summary: A check's report as plain text, to read or paste. Never kept by a cache.
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: redact, in: query, schema: { type: boolean }, description: 'Take out file names, labels and paths, to share it.' }
+        - { name: download, in: query, schema: { type: boolean }, description: 'Send it as a file to save.' }
+      responses:
+        '200':
+          description: The report.
+          content:
+            text/plain:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    DiagnoserRole:
+      type: string
+      description: What a folder is to the server.
+      enum: [library, data, transcode, cache, images, logs]
+    DiagnoserTarget:
+      type: object
+      required: [id, role, name, path]
+      properties:
+        id: { type: string, description: 'What chooses it in checkStorage.' }
+        role: { $ref: '#/components/schemas/DiagnoserRole' }
+        name: { type: string, description: 'What to call it.' }
+        path: { type: string }
+        libraryId: { type: string, description: 'For a library folder, its library.' }
+    DiagnoserTargets:
+      type: object
+      required: [targets]
+      properties:
+        targets: { type: array, items: { $ref: '#/components/schemas/DiagnoserTarget' }, description: 'The libraries'' folders first, then the server''s own.' }
+    StorageCheck:
+      type: object
+      required: [targets]
+      properties:
+        targets: { type: array, minItems: 1, maxItems: 64, items: { type: string, maxLength: 100 }, description: 'Ids from listDiagnoserTargets.' }
+        readTest: { type: boolean, description: 'Measure how fast it reads.' }
+        writeTest: { type: boolean, description: 'Try a small write, only in the server''s own folders.' }
+        walk: { type: boolean, description: 'Go through every file.' }
+    DiscCheck:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1, maxLength: 4096, description: 'A disc folder or disc image, as listFolder gives it.' }
+        crawl: { type: boolean, description: 'Follow every title and menu, not only the main ones.' }
+        damage: { type: boolean, description: 'Read every sector, to find damage.' }
+    DiagnoserKind:
+      type: string
+      enum: [storage, disc]
+    DiagnoserState:
+      type: string
+      enum: [queued, running, done, cancelled]
+    DiagnoserSeverity:
+      type: string
+      description: 'Worst first: problem, warn, info, ok.'
+      enum: [problem, warn, info, ok]
+    DiagnoserOptions:
+      type: object
+      description: The parts that were asked for. Each is there only for the kind of check that has it.
+      properties:
+        readTest: { type: boolean }
+        writeTest: { type: boolean }
+        walk: { type: boolean }
+        crawl: { type: boolean }
+        damage: { type: boolean }
+    DiagnoserCounts:
+      type: object
+      required: [problem, warn, info, ok]
+      properties:
+        problem: { type: integer, format: int32 }
+        warn: { type: integer, format: int32 }
+        info: { type: integer, format: int32 }
+        ok: { type: integer, format: int32 }
+    DiagnoserFinding:
+      type: object
+      required: [severity, title]
+      properties:
+        severity: { $ref: '#/components/schemas/DiagnoserSeverity' }
+        title: { type: string }
+        what: { type: string, description: 'What was found.' }
+        fix: { type: string, description: 'What to do about it.' }
+        details: { type: array, items: { type: string } }
+        names: { type: array, items: { type: string }, description: 'File names, at most 50. Left out of a redacted report.' }
+        more: { type: integer, format: int32, description: 'How many more names there were.' }
+        target: { type: string, description: 'The folder or disc it is about.' }
+    DiagnoserReport:
+      type: object
+      required: [id, kind, state, subject, options, queued, counts, findings, redacted]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/DiagnoserKind' }
+        state: { $ref: '#/components/schemas/DiagnoserState' }
+        subject: { type: string, description: 'What was checked, in a few words.' }
+        label: { type: string, description: 'The name of what was checked. Left out of a redacted report.' }
+        checkedBy: { type: string, description: 'For a disc, the module that checked it.' }
+        options: { $ref: '#/components/schemas/DiagnoserOptions' }
+        version: { type: string, description: 'The server version that made it.' }
+        queued: { type: string, format: date-time }
+        started: { type: string, format: date-time }
+        finished: { type: string, format: date-time }
+        worst: { $ref: '#/components/schemas/DiagnoserSeverity' }
+        counts: { $ref: '#/components/schemas/DiagnoserCounts' }
+        findings: { type: array, items: { $ref: '#/components/schemas/DiagnoserFinding' }, description: 'Worst first. Empty in a list.' }
+        dropped: { type: integer, format: int32, description: 'Findings left out past the limit.' }
+        redacted: { type: boolean, description: 'Names were taken out of this copy.' }
+    DiagnoserJob:
+      type: object
+      required: [report, fraction, saved]
+      properties:
+        report: { $ref: '#/components/schemas/DiagnoserReport' }
+        phase: { type: string, description: 'Which part is under way.' }
+        fraction: { type: number, description: 'How far along, from 0 to 1.' }
+        position: { type: integer, format: int32, description: 'For a waiting check, its place in the queue: 1 is next.' }
+        saved: { type: boolean, description: 'Its report is saved and can be downloaded.' }
+    DiagnoserJobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs: { type: array, items: { $ref: '#/components/schemas/DiagnoserJob' } }
     LogCategory:
       type: object
       description: An area of the log with a level of its own.
@@ -395,14 +638,24 @@ components:
         name: { type: string }
         size: { type: integer, format: int64 }
         modified: { type: string, format: date-time }
+    LogTopic:
+      type: object
+      description: Something a module can log in more detail.
+      required: [id, label]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        description: { type: string }
     LogModule:
       type: object
       description: How one module is logged, and what it wrote lately.
       required: [id, topics, lines, warnings, errors]
       properties:
         id: { type: string }
+        name: { type: string, description: 'What it is called, while it is on.' }
         level: { type: string, description: 'Its own level, when it has one.' }
-        topics: { type: array, items: { type: string } }
+        topics: { type: array, items: { type: string }, description: The advanced options that are on. }
+        offers: { type: array, items: { $ref: '#/components/schemas/LogTopic' }, description: 'The advanced options it has, while it is on.' }
         lines: { type: integer, format: int64 }
         warnings: { type: integer, format: int64 }
         errors: { type: integer, format: int64 }
@@ -519,16 +772,24 @@ components:
       properties:
         kind: { type: string }
         count: { type: integer, format: int32 }
+    BundleChanged:
+      type: object
+      description: What sanitizing does to one line of the log.
+      required: [before, after]
+      properties:
+        before: { type: string, description: 'As it is in the log, never with a secret in it.' }
+        after: { type: string }
     BundlePreview:
       type: object
       description: What a support bundle would hold.
-      required: [parts, total, sanitized, replaced, leftOut]
+      required: [parts, total, sanitized, replaced, leftOut, changed]
       properties:
         parts: { type: array, items: { $ref: '#/components/schemas/BundlePart' } }
         total: { type: integer, format: int64 }
         sanitized: { type: boolean }
-        replaced: { type: array, items: { $ref: '#/components/schemas/BundleReplaced' } }
+        replaced: { type: array, items: { $ref: '#/components/schemas/BundleReplaced' }, description: 'Counted in the newest lines only.' }
         leftOut: { type: integer, format: int32 }
+        changed: { type: array, items: { $ref: '#/components/schemas/BundleChanged' }, description: 'A few of the newest lines that change.' }
     ClientEvent:
       type: object
       description: One thing that went wrong in an app.
@@ -821,14 +1082,123 @@ components:
         volumes: { type: array, items: { $ref: '#/components/schemas/VolumeNow' } }
         net: { type: array, items: { $ref: '#/components/schemas/NetworkNow' } }
         process: { $ref: '#/components/schemas/ProcessNow' }
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleNow' } }
+        streams:
+          type: array
+          items: { $ref: '#/components/schemas/StreamNow' }
+          description: 'Who is watching or listening to what. Without the whole machine only the account''s own.'
+        transcodes: { $ref: '#/components/schemas/TranscodesNow' }
+    ModuleNow:
+      type: object
+      description: An installed module and how it stands.
+      required: [id, name, version, enabled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        enabled: { type: boolean }
+        trouble: { type: string, description: 'What is wrong with it, in words to show.' }
+    TranscodesNow:
+      type: object
+      description: How busy the converting is.
+      required: [active, max]
+      properties:
+        active: { type: integer, format: int32 }
+        max: { type: integer, format: int32, description: 'How many the server runs at once.' }
+    StreamMethod:
+      type: string
+      enum: [direct, remux, transcode, live]
+      description: 'How a stream is sent: as the file is, in another container, converted, or as it is broadcast.'
+    StreamNow:
+      type: object
+      description: Someone playing something. The file's place on the server is never told.
+      required: [id, accountId, account, home, title, method, reasons, sendingKbps, bytes, startedAt]
+      properties:
+        id: { type: string, description: 'Its name in the statistics. It is not the playback''s id.' }
+        accountId: { type: string }
+        account: { type: string }
+        device: { type: string }
+        home: { type: boolean, description: 'Whether the device is on the home network.' }
+        itemId: { type: string }
+        title: { type: string }
+        method: { $ref: '#/components/schemas/StreamMethod' }
+        reasons: { type: array, items: { type: string }, description: 'Why it isn''t sent as it is: the codes of the playback''s reasons.' }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        fileKbps: { type: integer, format: int64, description: 'What the file needs, on average.' }
+        sendingKbps: { type: integer, format: int64, description: 'What is going out now.' }
+        bytes: { type: integer, format: int64, description: 'What was sent so far.' }
+        startedAt: { type: integer, format: int64 }
     ReportLibrary:
       type: object
       description: A library this account may open.
-      required: [id, name, kind]
+      required: [id, name, kind, items, bytes, missing]
       properties:
         id: { type: string }
         name: { type: string }
         kind: { type: string }
+        items: { type: integer, format: int64, description: 'Titles with a file, of what this account may see.' }
+        bytes: { type: integer, format: int64 }
+        missing: { type: integer, format: int64, description: 'Titles whose file is gone.' }
+        lastScanAt: { type: integer, format: int64 }
+    ReportAmount:
+      type: object
+      description: How many of something, and how big they are together.
+      required: [name, items, bytes]
+      properties:
+        name: { type: string }
+        items: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+    ReportDuplicate:
+      type: object
+      description: A title that is there more than once.
+      required: [title, copies, bytes, wastedBytes]
+      properties:
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        copies: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        wastedBytes: { type: integer, format: int64 }
+    ReportDuplicates:
+      type: object
+      description: Films and videos that are there more than once.
+      required: [groups, wastedBytes, top]
+      properties:
+        groups: { type: integer, format: int64 }
+        wastedBytes: { type: integer, format: int64, description: 'What would be left over if only the largest of each stayed.' }
+        top: { type: array, items: { $ref: '#/components/schemas/ReportDuplicate' }, description: 'The ones that waste the most, up to fifty.' }
+    ReportSavings:
+      type: object
+      description: A rough idea of what converting videos in older formats could save.
+      required: [items, bytes, estimatedBytes]
+      properties:
+        items: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        estimatedBytes: { type: integer, format: int64, description: 'An estimate, and a screen should say so.' }
+    ReportWatched:
+      type: object
+      description: One title and how long it has been played.
+      required: [itemId, title, seconds, people]
+      properties:
+        itemId: { type: string }
+        title: { type: string }
+        seconds: { type: integer, format: int64 }
+        people: { type: integer, format: int64 }
+    ReportSent:
+      type: object
+      description: How much one account was sent over the last thirty days.
+      required: [accountId, account, bytes]
+      properties:
+        accountId: { type: string }
+        account: { type: string }
+        bytes: { type: integer, format: int64 }
+    ReportPeak:
+      type: object
+      description: The most streams there have been at once.
+      required: [streams, at]
+      properties:
+        streams: { type: integer, format: int32 }
+        at: { type: integer, format: int64 }
     ReportDatabase:
       type: object
       description: The size of the server's database.
@@ -853,13 +1223,34 @@ components:
         hour: { type: integer, format: int64 }
         warnings: { type: integer, format: int64 }
         errors: { type: integer, format: int64 }
+    ReportScan:
+      type: object
+      description: A finished scan of a library.
+      required: [library, state, files, seconds, endedAt]
+      properties:
+        library: { type: string, description: The library's name. }
+        state: { type: string, description: 'How it ended: done, failed, cancelled or interrupted.' }
+        files: { type: integer, format: int64, description: How many files it looked at. }
+        seconds: { type: integer, format: int64, description: How long it took. }
+        endedAt: { type: integer, format: int64 }
     MetricsReport:
       type: object
-      description: The libraries and the server's upkeep.
-      required: [generatedAt, libraries]
+      description: >-
+        What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and
+        without the whole machine the most watched titles are the account's own.
+      required: [generatedAt, libraries, kinds, codecs, resolutions, mostWatched]
       properties:
         generatedAt: { type: integer, format: int64 }
         libraries: { type: array, items: { $ref: '#/components/schemas/ReportLibrary' } }
+        kinds: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'By kind of title, largest first.' }
+        codecs: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'Videos by codec, largest first.' }
+        resolutions: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'Videos by picture size, largest first.' }
+        mostWatched: { type: array, items: { $ref: '#/components/schemas/ReportWatched' } }
+        duplicates: { $ref: '#/components/schemas/ReportDuplicates' }
+        savings: { $ref: '#/components/schemas/ReportSavings' }
+        sent: { type: array, items: { $ref: '#/components/schemas/ReportSent' } }
+        peak: { $ref: '#/components/schemas/ReportPeak' }
         database: { $ref: '#/components/schemas/ReportDatabase' }
         caches: { type: array, items: { $ref: '#/components/schemas/ReportCache' } }
         logs: { type: array, items: { $ref: '#/components/schemas/ReportLogHour' } }
+        scans: { type: array, items: { $ref: '#/components/schemas/ReportScan' }, description: 'The latest scans, the newest first.' }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     https::{HttpsConfig, HttpsMode},
-    net::{Policy, parse_nets},
+    net::{Policy, Where, parse_nets},
 };
 
 /// The setting's name in the database.
@@ -284,16 +284,13 @@ impl RemoteSettings {
 }
 
 /// The start-up keys that outrank the setting: a flag, a variable or the config file.
-#[derive(Debug, Clone, Default, PartialEq, Eq, clap::Args)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RemoteConfig {
     /// Allow connections from outside the home network; normally set in Settings.
-    #[arg(long = "remote-access", env = "WITTY_REMOTE_ACCESS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
     pub remote_access: Option<bool>,
     /// Reverse proxies whose X-Forwarded-For is believed, as addresses or networks, comma separated.
-    #[arg(long = "trusted-proxies", env = "WITTY_TRUSTED_PROXIES", value_name = "LIST")]
     pub trusted_proxies: Option<String>,
     /// The address people use from away, `https://` only. Setting it also turns remote access on.
-    #[arg(skip)]
     pub public_url: Option<String>,
 }
 
@@ -353,6 +350,14 @@ impl NetState {
             String::new()
         };
         NetState { on: cfg.enabled || forced, forced, policy, public_url, public_host, cap_bits, cap_tag, cfg }
+    }
+
+    /// The most a response to someone at `place` is sent at, in bits per second, for [`crate::throttle`]; 0 is no
+    /// limit. At home there is none. Away, it is the limit plus a quarter: streams made to the limit can't go over it
+    /// anyway, players need to get ahead of what they show, and a file asked for directly still can't be fetched
+    /// faster than the owner allowed.
+    pub fn send_rate(&self, place: Where) -> u64 {
+        if place.at_home() || self.cap_bits == 0 { 0 } else { self.cap_bits.saturating_add(self.cap_bits / 4) }
     }
 
     /// What the encrypted port should be doing: off unless remote access is on and HTTPS chosen.

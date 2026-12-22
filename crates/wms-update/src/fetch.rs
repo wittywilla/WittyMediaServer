@@ -18,6 +18,9 @@ use crate::{
 
 /// The largest release list read.
 const MAX_FEED_BYTES: u64 = 2 << 20;
+/// How many releases one question brings, and how many questions one look asks at most.
+pub(crate) const PAGE: usize = 20;
+const MOST_PAGES: usize = 10;
 
 /// A repository's releases, unless nothing changed.
 #[derive(Debug)]
@@ -109,11 +112,21 @@ impl Fetcher {
         serde_json::from_slice(&bytes).map_err(|e| Error::Unreadable(format!("The release can't be read: {e}")))
     }
 
-    /// A repository's releases, newest first as GitHub gives them.
-    pub async fn releases(&self, repo: &str) -> Result<Vec<GhRelease>, Error> {
-        let url = format!("{}/repos/{repo}/releases?per_page=20", self.api_base);
-        let res = self.get(&url, Some("application/vnd.github+json")).await?;
-        parse_list(&read_limited(res, MAX_FEED_BYTES, &url).await?)
+    /// A repository's releases, newest first as GitHub gives them, a page at a time until `enough` says so. A channel
+    /// with a build every night fills whole pages with what the others don't follow.
+    pub async fn releases(&self, repo: &str, enough: impl Fn(&[GhRelease]) -> bool) -> Result<Vec<GhRelease>, Error> {
+        let mut found = Vec::new();
+        for page in 1..=MOST_PAGES {
+            let url = format!("{}/repos/{repo}/releases?per_page={PAGE}&page={page}", self.api_base);
+            let res = self.get(&url, Some("application/vnd.github+json")).await?;
+            let list = parse_list(&read_limited(res, MAX_FEED_BYTES, &url).await?)?;
+            let last = list.len() < PAGE;
+            found.extend(list);
+            if last || enough(&found) {
+                break;
+            }
+        }
+        Ok(found)
     }
 
     /// A repository's releases unless they are unchanged since the answer that carried `etag`. An unchanged answer

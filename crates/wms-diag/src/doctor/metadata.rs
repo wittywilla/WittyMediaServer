@@ -4,9 +4,8 @@
 //! The metadata checks: library folders, titles whose files have gone, artwork, matches, duplicates, and the NFO and
 //! metadata files beside the media.
 //!
-//! The library folders are read from the real schema. The tables of titles, artwork and matches belong to the
-//! metadata area, which isn't built yet, so those checks go through [`MetadataSource`]: the metadata area implements
-//! it over its tables, and until then [`NoMetadata`] says there is nothing to look at.
+//! The library folders are read here. The tables of titles, artwork and matches belong to the library, so those checks
+//! go through [`MetadataSource`], which the library implements over its tables.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -18,9 +17,11 @@ use std::{
 use regex_lite::Regex;
 use wms_db::rusqlite::{Connection, Transaction};
 
+use wms_words::counted;
+
 use super::{
-    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity, count_of, data::open_write,
-    env::OpenError, not_checked, safety::older_than, size_words,
+    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity, data::open_write, env::OpenError,
+    not_checked, number, safety::older_than, size_words,
 };
 
 /// One title, as the checks need it.
@@ -73,7 +74,7 @@ pub struct DuplicateSet {
 
 /// Where the metadata area's data is read and fixed. Every method has a default that finds nothing, so a source
 /// only implements what it has. A fix gets the transaction the doctor opened and the keys the source gave out.
-pub trait MetadataSource: Send + Sync {
+pub trait MetadataSource: std::fmt::Debug + Send + Sync {
     /// The source has its tables in this database.
     fn available(&self, _db: &Connection) -> bool {
         false
@@ -121,7 +122,7 @@ pub trait MetadataSource: Send + Sync {
     }
 }
 
-/// The source for a build without the metadata area: nothing to look at.
+/// The source where there is no library: nothing to look at.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoMetadata;
 
@@ -191,7 +192,7 @@ pub(super) fn checks() -> Vec<Check> {
 /// Runs a metadata check on the database, or says what to say instead. There being no database is no finding, and a
 /// damaged one is the data check's to report: reading through it could say anything, so nothing is concluded.
 fn with_meta(env: &DoctorEnv, what: &str, needs_source: bool, f: impl FnOnce(&Connection) -> Vec<Issue>) -> Vec<Issue> {
-    let key = format!("meta:{what}");
+    let key = format!("meta:{}", what.trim_start_matches("Not checked: "));
     if let Some(why) = env.damaged() {
         // "no database yet" is a new install, which is nothing to wait for.
         if why == "there's no database yet" {
@@ -237,13 +238,13 @@ fn root_away(p: &str) -> Option<&'static str> {
 }
 
 fn check_library_roots(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "library folders", false, |c| {
+    with_meta(env, "Not checked: library folders", false, |c| {
         let roots = match library_roots(c) {
             Ok(r) => r,
             Err(e) => {
                 return not_checked(
                     "library-folders:failed",
-                    "library folders",
+                    "Not checked: library folders",
                     format!("The list couldn't be read: {e}."),
                 );
             }
@@ -325,9 +326,13 @@ fn roots_here(c: &Connection) -> Result<HashMap<i64, Vec<String>>, wms_db::rusql
 }
 
 fn check_missing_files(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "files of titles", true, |c| {
+    with_meta(env, "Not checked: files of titles", true, |c| {
         let failed = |e: String| {
-            not_checked("missing-files:failed", "files of titles", format!("The list couldn't be read: {e}."))
+            not_checked(
+                "missing-files:failed",
+                "Not checked: files of titles",
+                format!("The list couldn't be read: {e}."),
+            )
         };
         let here = match roots_here(c) {
             Ok(h) => h,
@@ -361,7 +366,7 @@ fn check_missing_files(env: &DoctorEnv) -> Vec<Issue> {
             if stopped {
                 return not_checked(
                     "missing-files:partial",
-                    "every title's file",
+                    "Not checked: every title's file",
                     format!(
                         "It looked at {seen} files and stopped there, to keep from running for too long. Nothing it looked at has gone."
                     ),
@@ -373,7 +378,7 @@ fn check_missing_files(env: &DoctorEnv) -> Vec<Issue> {
             Issue::new("missing-files", Severity::Warn, Safety::Safe, "Some titles' files have gone")
                 .count(keys.len())
                 .names(names)
-                .what(format!("{} that aren't in a folder that is there.", count_of(keys.len(), "title has a file", "titles have files")))
+                .what(counted("{count} title has a file that aren't in a folder that is there.", "{count} titles have files that aren't in a folder that is there.", number(keys.len())))
                 .fix("Hides them, as a scan would. Nothing is deleted: they come back with everything known about them if the files return.")
                 .data(FixData::Keys(keys)),
         ]
@@ -391,19 +396,23 @@ fn write_with(env: &DoctorEnv, work: impl FnOnce(&Transaction) -> Result<(), Str
 fn fix_missing_files(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<String, FixError> {
     let FixData::Keys(keys) = &issue.data else { return Err(FixError::said("run the check again first")) };
     write_with(env, |tx| env.metadata.set_missing(tx, keys))?;
-    Ok(format!("{} hidden until the files come back.", count_of(keys.len(), "title was", "titles were")))
+    Ok(counted(
+        "{count} title was hidden until the files come back.",
+        "{count} titles were hidden until the files come back.",
+        number(keys.len()),
+    ))
 }
 
 // --------------------------------------------------------------- artwork that has gone
 
 fn check_art_refs(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "artwork of titles", true, |c| {
+    with_meta(env, "Not checked: artwork of titles", true, |c| {
         let refs = match env.metadata.art_refs(c) {
             Ok(r) => r,
             Err(e) => {
                 return not_checked(
                     "artwork-refs:failed",
-                    "artwork of titles",
+                    "Not checked: artwork of titles",
                     format!("The list couldn't be read: {e}."),
                 );
             }
@@ -444,7 +453,7 @@ fn check_art_refs(env: &DoctorEnv) -> Vec<Issue> {
             Issue::new("artwork-refs", Severity::Warn, Safety::Safe, "Some titles point at artwork that has gone")
                 .count(gone.len())
                 .names(names)
-                .what(format!("{} missing from the artwork folder, so those titles show a blank.", count_of(gone.len(), "picture is", "pictures are")))
+                .what(counted("{count} picture is missing from the artwork folder, so those titles show a blank.", "{count} pictures are missing from the artwork folder, so those titles show a blank.", number(gone.len())))
                 .fix("Clears the broken reference, so the next refresh or scan fetches a new picture. Nothing that exists is touched.")
                 .data(FixData::Keys(gone)),
         ]
@@ -454,9 +463,10 @@ fn check_art_refs(env: &DoctorEnv) -> Vec<Issue> {
 fn fix_art_refs(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<String, FixError> {
     let FixData::Keys(keys) = &issue.data else { return Err(FixError::said("run the check again first")) };
     write_with(env, |tx| env.metadata.clear_art_refs(tx, keys))?;
-    Ok(format!(
-        "{} cleared. A refresh fetches new pictures.",
-        count_of(keys.len(), "broken reference was", "broken references were")
+    Ok(counted(
+        "{count} broken reference was cleared. A refresh fetches new pictures.",
+        "{count} broken references were cleared. A refresh fetches new pictures.",
+        number(keys.len()),
     ))
 }
 
@@ -464,23 +474,24 @@ fn fix_art_refs(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<St
 
 const ORPHAN_AGE: Duration = Duration::from_secs(24 * 3600);
 
-/// Only pictures named for what they are, that nothing but a reference can reach: an upload, a title's cover, and a
-/// frame from its video. The rest are left alone: `r-` files are kept by web address, and the thumbnails are small
-/// copies named by what they're copied from, made again as needed. Other folders aren't looked in.
+/// Only pictures named for what they are, that nothing but a reference can reach: a picture that was fetched or
+/// uploaded, a title's cover, and a frame from its video. The rest are left alone: `r-` files are kept by web address,
+/// and the thumbnails are small copies named by what they're copied from, made again as needed. Other folders aren't
+/// looked in.
 fn check_art_orphans(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "unused artwork", true, |c| {
+    with_meta(env, "Not checked: unused artwork", true, |c| {
         let Ok(entries) = fs::read_dir(&env.images) else { return vec![] };
         let used = match env.metadata.used_artwork(c) {
             Ok(u) => u,
             Err(e) => {
                 return not_checked(
                     "artwork-orphans:failed",
-                    "unused artwork",
+                    "Not checked: unused artwork",
                     format!("The list couldn't be read: {e}."),
                 );
             }
         };
-        let Ok(orphanable) = Regex::new(r"^(up|agent|a|b|cd|thumb|game)-[0-9a-zA-Z_-]+\.(jpg|jpeg|png|webp|gif)$")
+        let Ok(orphanable) = Regex::new(r"^(pic|up|agent|a|b|cd|thumb|game)-[0-9a-zA-Z_-]+\.(jpg|jpeg|png|webp|gif)$")
         else {
             return vec![];
         };
@@ -508,8 +519,12 @@ fn check_art_orphans(env: &DoctorEnv) -> Vec<Issue> {
                 .count(files.len())
                 .names(names)
                 .what(format!(
-                    "{} in the artwork folder, {}, belonging to no title.",
-                    count_of(files.len(), "picture", "pictures"),
+                    "{} · {}",
+                    counted(
+                        "{count} picture belonging to no title is in the artwork folder.",
+                        "{count} pictures belonging to no title are in the artwork folder.",
+                        number(files.len()),
+                    ),
                     size_words(size)
                 ))
                 .fix("Moves them to the safety copy, which is removed in time. You can't tell they've gone.")
@@ -523,7 +538,11 @@ fn fix_art_orphans(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Resu
     for p in files {
         ctx.remove(env, p)?;
     }
-    Ok(format!("{} moved to the safety copy.", count_of(files.len(), "unused picture was", "unused pictures were")))
+    Ok(counted(
+        "{count} unused picture was moved to the safety copy.",
+        "{count} unused pictures were moved to the safety copy.",
+        number(files.len()),
+    ))
 }
 
 // --------------------------------------------------------------- broken matches
@@ -540,10 +559,16 @@ fn match_shape(provider: &str) -> Option<Regex> {
 }
 
 fn check_matches(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "matches", true, |c| {
+    with_meta(env, "Not checked: matches", true, |c| {
         let rows = match env.metadata.matches(c) {
             Ok(r) => r,
-            Err(e) => return not_checked("matches:failed", "matches", format!("The list couldn't be read: {e}.")),
+            Err(e) => {
+                return not_checked(
+                    "matches:failed",
+                    "Not checked: matches",
+                    format!("The list couldn't be read: {e}."),
+                );
+            }
         };
         let (mut bad, mut lines) = (vec![], vec![]);
         for m in rows {
@@ -570,7 +595,7 @@ fn check_matches(env: &DoctorEnv) -> Vec<Issue> {
             Issue::new("matches", Severity::Warn, Safety::Careful, "Some matches are broken")
                 .count(bad.len())
                 .details(lines)
-                .what(format!("{} matched to something that can't exist, so looking them up fails.", count_of(bad.len(), "title is", "titles are")))
+                .what(counted("{count} title is matched to something that can't exist, so looking them up fails.", "{count} titles are matched to something that can't exist, so looking them up fails.", number(bad.len())))
                 .fix("Forgets the broken match, so the next scan or refresh looks the title up afresh. What you typed and locked stays.")
                 .data(FixData::Keys(bad)),
         ]
@@ -580,17 +605,21 @@ fn check_matches(env: &DoctorEnv) -> Vec<Issue> {
 fn fix_matches(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<String, FixError> {
     let FixData::Keys(keys) = &issue.data else { return Err(FixError::said("run the check again first")) };
     write_with(env, |tx| env.metadata.forget_matches(tx, keys))?;
-    Ok(format!("{} forgotten.", count_of(keys.len(), "broken match was", "broken matches were")))
+    Ok(counted("{count} broken match was forgotten.", "{count} broken matches were forgotten.", number(keys.len())))
 }
 
 // --------------------------------------------------------------- listed twice
 
 fn check_duplicates(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "duplicates", true, |c| {
+    with_meta(env, "Not checked: duplicates", true, |c| {
         let set = match env.metadata.duplicates(c) {
             Ok(s) => s,
             Err(e) => {
-                return not_checked("duplicates:failed", "duplicates", format!("The list couldn't be read: {e}."));
+                return not_checked(
+                    "duplicates:failed",
+                    "Not checked: duplicates",
+                    format!("The list couldn't be read: {e}."),
+                );
             }
         };
         let mut out = vec![];
@@ -602,9 +631,10 @@ fn check_duplicates(env: &DoctorEnv) -> Vec<Issue> {
                 Issue::new("duplicates:same", Severity::Warn, Safety::Careful, "The same file or show is listed twice")
                     .count(n)
                     .names(names)
-                    .what(format!(
-                        "{} the same place as another one in the same library.",
-                        count_of(n, "entry names", "entries name")
+                    .what(counted(
+                        "{count} entry names the same place as another one in the same library.",
+                        "{count} entries name the same place as another one in the same library.",
+                        number(n),
                     ))
                     .fix("Merges them: watch progress and episodes move to the older entry, and the second one goes.")
                     .data(FixData::Keys(pairs)),
@@ -648,7 +678,7 @@ fn fix_duplicates(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<
     let pairs: Vec<(String, String)> =
         flat.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].clone(), c[1].clone())).collect();
     write_with(env, |tx| env.metadata.merge_duplicates(tx, &pairs))?;
-    Ok(format!("{} merged.", count_of(pairs.len(), "duplicate was", "duplicates were")))
+    Ok(counted("{count} duplicate was merged.", "{count} duplicates were merged.", number(pairs.len())))
 }
 
 // --------------------------------------------------------------- NFO and sidecar files
@@ -795,10 +825,16 @@ pub fn sidecar_problem(path: &str, bytes: &[u8]) -> String {
 }
 
 fn check_sidecars(env: &DoctorEnv) -> Vec<Issue> {
-    with_meta(env, "NFO files", true, |c| {
+    with_meta(env, "Not checked: NFO files", true, |c| {
         let here = match roots_here(c) {
             Ok(h) => h,
-            Err(e) => return not_checked("nfo-files:failed", "NFO files", format!("The list couldn't be read: {e}.")),
+            Err(e) => {
+                return not_checked(
+                    "nfo-files:failed",
+                    "Not checked: NFO files",
+                    format!("The list couldn't be read: {e}."),
+                );
+            }
         };
         let deadline = Instant::now() + SIDECAR_TIME_LIMIT;
         let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -849,7 +885,11 @@ fn check_sidecars(env: &DoctorEnv) -> Vec<Issue> {
             true
         });
         if let Err(e) = walked {
-            return not_checked("nfo-files:failed", "NFO files", format!("The list couldn't be read: {e}."));
+            return not_checked(
+                "nfo-files:failed",
+                "Not checked: NFO files",
+                format!("The list couldn't be read: {e}."),
+            );
         }
         if bad.is_empty() {
             return vec![];
@@ -858,10 +898,7 @@ fn check_sidecars(env: &DoctorEnv) -> Vec<Issue> {
             Issue::new("nfo-files", Severity::Warn, Safety::Manual, "Some NFO or metadata files can't be read")
                 .count(bad.len())
                 .details(bad.clone())
-                .what(format!(
-                    "{} ignored. These are your own files, and nothing here changes them.",
-                    count_of(bad.len(), "file beside your media has a mistake, so it's", "files beside your media have mistakes, so they're")
-                ))
+                .what(counted("{count} file beside your media has a mistake, so it's ignored. These are your own files, and nothing here changes them.", "{count} files beside your media have mistakes, so they're ignored. These are your own files, and nothing here changes them.", number(bad.len())))
                 .fix("Open the file and fix the line named.")
                 .steps([
                     "Open the file in a text editor and go to the line named. Most often it's a stray & (write &amp;) or a tag that was never closed.",

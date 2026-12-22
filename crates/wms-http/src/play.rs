@@ -27,6 +27,8 @@ use wms_play::{
     plan::{Limits, StreamMode, smallest, split_total_kbps},
 };
 
+use crate::watching::{self, Stream, Watching};
+
 /// What the server needs to convert video: FFmpeg, and a folder to work in.
 #[derive(Debug, Clone)]
 pub struct Playback {
@@ -114,18 +116,27 @@ pub(crate) struct PlayRules {
     pub video_args: Vec<String>,
     /// The owner's own output options.
     pub output_args: Vec<String>,
+    /// A weak computer: the least work wherever there's a choice.
+    pub low_power: bool,
+}
+
+/// The preset, the constant quality and the rate of the sound that these settings come to.
+fn quality_of(p: &wms_core::PlaybackSettings) -> (&'static str, u32, u32) {
+    let easy = p.quality_mode == QualityMode::Easy;
+    match p.quality_profile {
+        _ if easy && p.low_power => ("ultrafast", 23, 160),
+        _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
+        QualityProfile::Speed => ("superfast", 23, 160),
+        QualityProfile::Balanced => ("veryfast", 21, 192),
+        QualityProfile::Quality => ("medium", 19, 256),
+    }
 }
 
 impl PlayRules {
     pub(crate) fn of(settings: &wms_core::Settings) -> PlayRules {
         let p = &settings.playback;
         let easy = p.quality_mode == QualityMode::Easy;
-        let (preset, crf, audio_kbps) = match p.quality_profile {
-            _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
-            QualityProfile::Speed => ("superfast", 23, 160),
-            QualityProfile::Balanced => ("veryfast", 21, 192),
-            QualityProfile::Quality => ("medium", 19, 256),
-        };
+        let (preset, crf, audio_kbps) = quality_of(p);
         let expert = |setting: &str, text: &str| {
             if p.quality_mode != QualityMode::Expert {
                 return Vec::new();
@@ -155,7 +166,17 @@ impl PlayRules {
             crf,
             video_args: expert("videoArgs", &p.video_args),
             output_args: expert("outputArgs", &p.output_args),
+            low_power: p.low_power,
         }
+    }
+
+    /// Holds everyone's limits to what one account may be sent at most, wherever it is.
+    pub(crate) fn held_to(mut self, account: wms_core::StreamLimits) -> PlayRules {
+        self.limits = Limits {
+            max_height: smallest(self.limits.max_height, account.max_height),
+            max_kbps: smallest(self.limits.max_kbps, account.max_kbps),
+        };
+        self
     }
 
     /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
@@ -187,9 +208,19 @@ impl PlayRules {
         }
     }
 
+    /// What a module wants played, held to this height, and made the light way when the owner says the computer is weak.
+    pub(crate) fn disc_media(&self, media: &wms_play::disc::Media, height: u32) -> wms_play::disc::Media {
+        wms_play::disc::Media {
+            max_height: i64::from(height),
+            low_power: media.low_power || self.low_power,
+            ..media.clone()
+        }
+    }
+
     /// The height and the quality of a disc title, which is converted without a plan.
-    pub(crate) fn for_disc(&self, away: bool, asked_height: u32) -> (u32, Quality) {
-        let limits = self.limits_for(away);
+    pub(crate) fn for_disc(&self, away: bool, asked: Limits) -> (u32, Quality) {
+        let mut limits = self.limits_for(away);
+        limits.max_kbps = smallest(limits.max_kbps, asked.max_kbps);
         let usual = if self.audio_kbps > 0 { self.audio_kbps } else { 192 };
         let (mut video, mut audio) = (self.video_max_kbps, usual);
         if limits.max_kbps > 0 {
@@ -211,7 +242,7 @@ impl PlayRules {
                 .video_args
                 .extend(["-maxrate", &format!("{video}k"), "-bufsize", &format!("{}k", 2 * video)].map(String::from));
         }
-        (smallest(asked_height, limits.max_height), quality)
+        (smallest(asked.max_height, limits.max_height), quality)
     }
 }
 
@@ -434,6 +465,8 @@ pub(crate) struct Entry {
     pub keep: bool,
     /// How long it may go unasked for, where that isn't the usual time (a live stream).
     pub idle: Option<Duration>,
+    /// What the statistics know of it, for what someone watches.
+    pub stream: Option<Arc<Stream>>,
     /// The list that joins the parts of a film, removed with the playback.
     list: Option<PathBuf>,
     stopper: Option<Stopper>,
@@ -471,6 +504,7 @@ impl Entry {
             playing,
             keep: false,
             idle: None,
+            stream: None,
             list: None,
             stopper: None,
             cut: tokio::sync::watch::channel(false).0,
@@ -591,6 +625,7 @@ pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
     events: tokio::sync::broadcast::Sender<PlaybackEvent>,
+    pub watching: Arc<Watching>,
 }
 
 impl Default for Playbacks {
@@ -611,7 +646,12 @@ fn used(entry: &Entry) -> MutexGuard<'_, Instant> {
 
 impl Playbacks {
     pub(crate) fn idle_after(idle: Duration) -> Playbacks {
-        Playbacks { map: Mutex::new(HashMap::new()), idle, events: tokio::sync::broadcast::channel(64).0 }
+        Playbacks {
+            map: Mutex::new(HashMap::new()),
+            idle,
+            events: tokio::sync::broadcast::channel(64).0,
+            watching: Arc::default(),
+        }
     }
 
     fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<Entry>>> {
@@ -657,6 +697,15 @@ impl Playbacks {
             }
             entry.announce = Some(announce);
         }
+        if entry.playing.is_some() {
+            let method = match entry.how {
+                How::Direct { .. } => watching::DIRECT,
+                How::Live(_) => watching::LIVE,
+                How::Hls | How::Disc(_) | How::Write => watching::TRANSCODE,
+            };
+            let stream = self.watching.start(entry.account, entry.item, method, &entry.media, entry.used.clone());
+            entry.stream = Some(stream);
+        }
         let mut map = self.map();
         map.retain(|_, e| e.keep || used(e).elapsed() < e.idle.unwrap_or(self.idle));
         map.insert(id, Arc::new(entry));
@@ -684,6 +733,11 @@ impl Playbacks {
         let before = map.len();
         map.retain(|_, e| e.login != session);
         before - map.len()
+    }
+
+    /// What the statistics know of a playback, without counting this as using it.
+    pub(crate) fn stream(&self, id: &str) -> Option<Arc<Stream>> {
+        self.map().get(id).and_then(|e| e.stream.clone())
     }
 
     /// Whether a running session is writing this file.
@@ -748,17 +802,44 @@ mod tests {
             crf: 20,
             video_args: Vec::new(),
             output_args: Vec::new(),
+            low_power: false,
         };
-        let (height, quality) = rules.for_disc(false, 0);
+        let media = |low_power| wms_play::disc::Media { low_power, ..Default::default() };
+        assert!(!rules.disc_media(&media(false), 480).low_power);
+        assert!(rules.disc_media(&media(true), 480).low_power, "a module may ask for it");
+        rules.low_power = true;
+        let made = rules.disc_media(&media(false), 480);
+        assert!(made.low_power && made.max_height == 480, "and the owner decides it for every disc");
+        let lines = |max_height| Limits { max_height, max_kbps: 0 };
+        let (height, quality) = rules.for_disc(false, lines(0));
         assert_eq!((height, quality.max_rate, quality.audio_rate.as_deref()), (480, None, Some("256k")));
-        let (height, quality) = rules.for_disc(true, 720);
+        let (height, quality) = rules.for_disc(true, lines(720));
         assert_eq!(
             (height, quality.max_rate.as_deref(), quality.audio_rate.as_deref()),
             (360, Some("872k"), Some("128k"))
         );
-        assert_eq!(rules.for_disc(true, 240).0, 240, "a module may ask for less");
+        assert_eq!(rules.for_disc(true, lines(240)).0, 240, "a module may ask for less");
+        let (_, asked) = rules.for_disc(true, Limits { max_height: 0, max_kbps: 600 });
+        assert_eq!(asked.max_rate.as_deref(), Some("472k"), "a viewer may ask for less");
+        let (_, asked) = rules.for_disc(true, Limits { max_height: 0, max_kbps: 9000 });
+        assert_eq!(asked.max_rate.as_deref(), Some("872k"), "but not for more");
         rules.video_args = vec!["-crf".into(), "18".into()];
-        assert_eq!(rules.for_disc(true, 0).1.video_args, ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]);
+        assert_eq!(
+            rules.for_disc(true, lines(0)).1.video_args,
+            ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]
+        );
+    }
+
+    /// A weak computer gets the least work there is, unless the owner has set the encoder up in person.
+    #[test]
+    fn low_power_takes_the_quickest_preset_and_leaves_the_owners_own_alone() {
+        let mut p = wms_core::PlaybackSettings { quality_mode: QualityMode::Easy, ..Default::default() };
+        p.quality_profile = QualityProfile::Quality;
+        assert_eq!(quality_of(&p), ("medium", 19, 256));
+        p.low_power = true;
+        assert_eq!(quality_of(&p), ("ultrafast", 23, 160));
+        p.quality_mode = QualityMode::Advanced;
+        assert_eq!(quality_of(&p), (p.preset.as_str(), p.crf, p.audio_kbps));
     }
 
     /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.
@@ -825,13 +906,18 @@ mod tests {
 
     use super::redact;
 
-    /// What a sign-in started ends with it, and nothing else does.
     /// A live stream goes when nothing has asked for it for its own short time, though the others wait longer (LIB2-085).
     #[tokio::test]
     async fn a_live_stream_ends_after_its_own_idle_time() {
         let folder = tempfile::tempdir().unwrap();
         let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
         let viewer = core.viewer(&made.unwrap().token).await.unwrap().unwrap();
         let playbacks = Playbacks::default();
@@ -846,11 +932,18 @@ mod tests {
         assert!(playbacks.get("v-film").is_ok(), "the film waits its usual time");
     }
 
+    /// What a sign-in started ends with it, and nothing else does.
     #[tokio::test]
     async fn ending_a_sign_in_ends_what_it_started() {
         let folder = tempfile::tempdir().unwrap();
         let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
         let token = made.unwrap().token;
         let viewer = core.viewer(&token).await.unwrap().unwrap();

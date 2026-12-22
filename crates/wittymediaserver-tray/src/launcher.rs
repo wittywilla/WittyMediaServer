@@ -30,13 +30,21 @@ pub fn server_name() -> &'static str {
     if cfg!(windows) { "wittymediaserver.exe" } else { "wittymediaserver" }
 }
 
-/// Finds the server program: beside this app first, then wherever the system looks for programs.
+/// Finds the server program: where a package puts it relative to this app (beside it, in `bin/`, or in a macOS
+/// app's `Contents/Helpers`; see `wms_update::layout`), then wherever the system looks for programs.
 pub fn find_server(tray_exe: Option<&Path>, path_var: Option<OsString>) -> PathBuf {
     let name = server_name();
-    if let Some(dir) = tray_exe.and_then(Path::parent) {
-        let beside = dir.join(name);
-        if beside.is_file() {
-            return beside;
+    let here = tray_exe.and_then(Path::parent);
+    if let Some(dir) = here {
+        let mut places = vec![dir.to_owned(), dir.join("bin")];
+        // `<app>.app/Contents/MacOS/<tray>`.
+        if dir.ends_with("Contents/MacOS")
+            && let Some(contents) = dir.parent()
+        {
+            places.push(contents.join("Helpers"));
+        }
+        if let Some(found) = places.into_iter().map(|p| p.join(name)).find(|p| p.is_file()) {
+            return found;
         }
     }
     if let Some(path) = path_var {
@@ -47,7 +55,7 @@ pub fn find_server(tray_exe: Option<&Path>, path_var: Option<OsString>) -> PathB
             }
         }
     }
-    tray_exe.and_then(Path::parent).map_or_else(|| PathBuf::from(name), |d| d.join(name))
+    here.map_or_else(|| PathBuf::from(name), |d| d.join(name))
 }
 
 /// A server this app started.
@@ -200,6 +208,41 @@ mod tests {
         });
         let running = spawn(Start { exe, args: vec![], after_crash: true, serial: 7 }, log.clone(), post).unwrap();
         (running, rx, log)
+    }
+
+    #[test]
+    fn the_server_is_found_where_each_package_puts_it() {
+        // Where the app is, and where its server is, from the package's folder.
+        for (app, server) in [
+            ("WittyMediaServer", "wittymediaserver"),
+            ("WittyMediaServer", "bin/wittymediaserver"),
+            (
+                "WittyMediaServer.app/Contents/MacOS/WittyMediaServer",
+                "WittyMediaServer.app/Contents/Helpers/wittymediaserver",
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let tray = dir.path().join(app);
+            let server = dir.path().join(server).with_file_name(server_name());
+            for file in [&tray, &server] {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            }
+            std::fs::write(&server, "").unwrap();
+            // Another one on the path doesn't win over the package's own.
+            let other = dir.path().join("elsewhere");
+            std::fs::create_dir(&other).unwrap();
+            std::fs::write(other.join(server_name()), "").unwrap();
+            assert_eq!(find_server(Some(&tray), Some(other.into_os_string())), server, "{app}");
+        }
+    }
+
+    #[test]
+    fn helpers_is_looked_in_only_from_an_app() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("Helpers")).unwrap();
+        std::fs::write(dir.path().join("Helpers").join(server_name()), "").unwrap();
+        let tray = dir.path().join("tools/WittyMediaServer");
+        assert_eq!(find_server(Some(&tray), None), dir.path().join("tools").join(server_name()));
     }
 
     #[test]

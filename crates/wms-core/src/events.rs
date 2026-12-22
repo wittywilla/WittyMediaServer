@@ -229,6 +229,36 @@ impl Core {
     }
 }
 
+/// Waits for the server's name or settings to change. For areas outside the core that follow them, such as finding
+/// the server on the home network.
+#[derive(Debug)]
+pub struct ServerWatch {
+    signals: broadcast::Receiver<Signal>,
+}
+
+impl ServerWatch {
+    /// Waits until the server's name or settings changed, and says so with `true`. `false` when the server is stopping.
+    /// Asleep until then; a change made between two calls is not lost.
+    pub async fn changed(&mut self) -> bool {
+        loop {
+            match self.signals.recv().await {
+                Ok(Signal::Sent(sent)) if sent.change == Change::Server => return true,
+                Ok(Signal::Stop) | Err(RecvError::Closed) => return false,
+                // Some were missed, and one of them may have been this.
+                Err(RecvError::Lagged(_)) => return true,
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+impl Core {
+    /// Starts watching for changes to the server's name or settings, from now on.
+    pub fn watch_server(&self) -> ServerWatch {
+        ServerWatch { signals: self.inner.hub.signals.subscribe() }
+    }
+}
+
 impl Events {
     /// The next event for this device, with its id. `None` when the stream is over: the session ended, or the server
     /// is stopping.
@@ -253,9 +283,19 @@ impl Events {
                 self.resync = false;
                 return Ok(Some((self.core.inner.hub.id(self.last), Change::Resync)));
             }
-            if let Some(sent) = self.waiting.pop_front() {
-                if sent.change.is_for(&self.viewer) {
-                    return Ok(Some((self.core.inner.hub.id(sent.number), sent.change.clone())));
+            if let Some(sent) = self.waiting.front().cloned() {
+                let mut shown = sent.change.is_for(&self.viewer);
+                if shown && matches!(sent.change, Change::Task(_)) && !self.viewer.is_admin() {
+                    shown = self.core.sees_tasks(&self.viewer).await?;
+                }
+                // Only now, so that it isn't lost when this is given up on half-way.
+                self.waiting.pop_front();
+                if shown {
+                    let change = match sent.change.clone() {
+                        Change::Task(task) => Change::Task(Box::new(task.seen_by(&self.viewer))),
+                        other => other,
+                    };
+                    return Ok(Some((self.core.inner.hub.id(sent.number), change)));
                 }
                 continue;
             }

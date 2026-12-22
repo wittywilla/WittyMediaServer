@@ -17,6 +17,11 @@ pub trait ScanHooks: Send + Sync + 'static {
         let _ = (library, items);
         async {}
     }
+    /// A library that was scanned before has been again. What this scan added has ids past `after`.
+    fn grown(&self, library: i64, after: i64) -> impl Future<Output = ()> + Send {
+        let _ = (library, after);
+        async {}
+    }
     /// A scan of this library finished (logos, the image cache trim and conversion run here).
     fn finished(&self, library: i64) -> impl Future<Output = ()> + Send {
         let _ = library;

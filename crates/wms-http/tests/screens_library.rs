@@ -255,7 +255,10 @@ async fn viewer_of(server: &Server, name: &str) -> wms_core::Viewer {
 }
 
 async fn world() -> World {
-    let server = Server::start_scanning().await;
+    world_on(Server::start_scanning().await).await
+}
+
+async fn world_on(server: Server) -> World {
     let mut ids = seed(&server).await;
     let library = Library::start(server.db.clone(), server.core.clone()).await.unwrap();
     let owner = viewer_of(&server, "owner").await;
@@ -663,7 +666,22 @@ async fn titles_say_what_their_page_is_about() {
 
 #[tokio::test]
 async fn the_pages_are_filled_from_the_library() {
-    let w = world().await;
+    pages_are_filled(world().await).await;
+}
+
+/// As the program starts it: the server's own pages stand beside the library's, not in their place.
+#[tokio::test]
+async fn the_pages_are_filled_beside_the_servers_own() {
+    let w = world_on(Server::start_built(wms_http::App::server_screens).await).await;
+    let token = format!("Bearer {}", w.server.token("owner").await.expose());
+    let web = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
+    let auth = [("authorization", token.as_str())];
+    let (status, _, body) = w.server.json("/api/v2/screens/admin/settings", &auth, web).await;
+    assert_eq!(status, http::StatusCode::OK, "{body}");
+    pages_are_filled(w).await;
+}
+
+async fn pages_are_filled(w: World) {
     let token = format!("Bearer {}", w.server.token("owner").await.expose());
     let auth = [("authorization", token.as_str())];
     let device = |params: &str| {

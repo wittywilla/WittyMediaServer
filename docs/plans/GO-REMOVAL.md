@@ -88,6 +88,27 @@ CI reports the unmatched count per owner in the run's summary. It fails a pull r
 The end-to-end journeys follow the same chapter: none takes a 0.9.x database, settings file or backup as input. Their
 media is made by ffmpeg at run time, and every account is made new.
 
+## Checks that ran on the Go server
+
+Tests of packages, networks and long runs aren't Go files, so nothing above counts them. Each one runs on the Rust
+server, or waits for the module it needs. None is deleted without a line here.
+
+| Check | Now |
+|---|---|
+| Windows installer: install, upgrade, remove, for one person and for everyone | `msi-upgrade.yml`, on GitHub's Windows machines. The copy that ran under Wine and the check of the MSI's tables went: the real install covers both |
+| `.deb` and `.rpm` with systemd, and `install.sh` | `build.yml`, full builds: `scripts/test/installers-linux.sh` on Debian and Fedora |
+| FreeBSD package | `scripts/test/installers-freebsd.sh`, by hand: it needs a FreeBSD virtual machine |
+| Taking over from 0.5.2 | Gone: 0.10.0 upgrades from no Go version |
+| Container image, and playing in it on one processor and 1 GB | `build.yml`: `docker-smoke.sh` and `nas-playback.sh` |
+| Small NAS rig | `nas-rig.yml`, job `rig` |
+| Pairing lab: every kind of home network | `pairing-lab.yml`. The phone is the apps' own connection program |
+| Soak | `soak.yml`, by hand |
+| Smoke, `remote` | The pairing lab has its networks. `scripts/smoke/remote.sh` goes with the Go server |
+| Smoke, `web`: film, music, sign-in, settings | The end-to-end journeys, `e2e.yml` |
+| Smoke, `web`: a game and a tuner channel; `docker-games.sh` | Waits for WittyPlay and WittyTuner in Rust |
+| Smoke, `livewatch`, and job `live` of `nas-rig.yml` | Waits for WittyTV in Rust: a channel is made by the module |
+| Smoke, `layout`, with every module installed | Waits for the modules' own pages in Rust |
+
 ## Beyond Go
 
 Each parity page ends with a **Beyond Go** section: what the Rust server offers that 0.9 never did, such as folder

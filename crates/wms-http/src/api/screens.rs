@@ -8,18 +8,19 @@ use std::path::PathBuf;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use serde_json::{Value, json};
+use serde_json::Value;
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetPictureQuery, PersonalChange,
     PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery,
-    ScreenParams, ScreenRequest,
+    ScreenParams, ScreenRequest, UploadForCommandQuery,
 };
-use wms_api::server::ScreensApi;
+use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
 use wms_core::ArrangedFor;
 use wms_library::{self as lib, ItemKind, StillOf};
 use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, sniff};
-use wms_screens::{Ask, Error, MENU_PAGE, Rendered};
+use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
+use wms_words::counted;
 
 use crate::api::{library_problem, number, problem};
 use crate::{App, Caller};
@@ -101,12 +102,33 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
+        // deleted when this is done with it.
+        let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {
+            None => None,
+            Some(ticket) => Some(
+                self.uploads.take(viewer.account.id, &op, ticket.as_str().unwrap_or_default()).ok_or_else(|| {
+                    Problem::new(StatusCode::GONE, "upload_gone", "The file sent for this isn't here any more").detail(
+                        "Send the file again: a file waits an hour, for the account and the command it was sent for.",
+                    )
+                })?,
+            ),
+        };
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(module, &op).await?,
-            None => self.server_command(&caller, &op, &body).await?,
+            None => self.server_command(&caller, &op, &body, upload.as_ref()).await?,
         };
-        let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
-        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+        let (json, language) = self.said(&caller, answer)?;
+        let headers = [
+            (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
+            (header::CONTENT_LANGUAGE, HeaderValue::from_static(language)),
+        ];
+        Ok((headers, json).into_response().into())
+    }
+
+    async fn upload_for_command(&self, _: Caller, _: UploadForCommandQuery) -> Outcome<Response> {
+        // `uploads::before_router` answers every one of these before it gets here.
+        Err(Problem::internal(&"an upload for a command reached the generated route"))
     }
 
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
@@ -319,6 +341,14 @@ impl ScreensApi for App {
 }
 
 impl App {
+    /// What a command answered, its words in the language of whoever ran it, and that language.
+    fn said(&self, caller: &Caller, answer: Value) -> Result<(Vec<u8>, &'static str), Problem> {
+        let mut answer: witty_screens::Answer = serde_json::from_value(answer).map_err(|e| Problem::internal(&e))?;
+        let words = caller.words(&self.core);
+        answer_texts(&mut answer, &mut |s| words.put(s));
+        Ok((serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?, words.language()))
+    }
+
     /// Where a person's photo is kept. A photo that is still a web address is fetched once, through the guarded
     /// transport, and kept in the image cache; one beside the media is given only when it lies inside a library folder.
     async fn person_location(
@@ -348,23 +378,90 @@ impl App {
     }
 
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(
+        &self,
+        caller: &Caller,
+        op: &str,
+        body: &CommandRequest,
+        upload: Option<&crate::uploads::Taken>,
+    ) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
-            "refresh" => Ok(json!({"refresh": true})),
+            "refresh" => serde_json::to_value(witty_screens::Answer::refresh()).map_err(|e| Problem::internal(&e)),
             "session.end" => {
-                self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
-                Ok(json!({"go": "/"}))
+                // One of this person's sessions, or without one the one they are using.
+                let session = match body.params.as_ref().and_then(|p| p.get("session")) {
+                    None | Some(Value::Null) => viewer.session,
+                    Some(Value::Number(n)) => n.as_i64().ok_or_else(no_such_session)?,
+                    Some(Value::String(s)) => s.trim().parse().map_err(|_| no_such_session())?,
+                    Some(_) => return Err(no_such_session()),
+                };
+                self.core.sign_out(viewer, session).await.map_err(problem)?;
+                self.screens.forget(session);
+                let answer = if session == viewer.session {
+                    witty_screens::Answer::go(witty_screens::Action::navigate("/"))
+                } else {
+                    witty_screens::Answer::refresh().with_message("Signed out on that device.", "success")
+                };
+                serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
             }
+            "sessions.endOthers" => {
+                let ended = self.delete_other_sessions(caller.clone()).await?.into_value().ended;
+                let words = match ended {
+                    0 => "You weren't signed in anywhere else.".to_owned(),
+                    n => counted(
+                        "Signed out on {count} other device.",
+                        "Signed out on {count} other devices.",
+                        n.try_into().unwrap_or_default(),
+                    ),
+                };
+                serde_json::to_value(witty_screens::Answer::refresh().with_message(words, "success"))
+                    .map_err(|e| Problem::internal(&e))
+            }
+            // A module's setup step, put off (the Dismiss of its notice on Home) or gone through in first-run setup.
+            "setup.skip" | "setup.done" => self.setup_step(caller, op, body).await,
+            // The server's own areas' commands, declared with the screens; each handler checks permission again.
+            "settings.save" => self.admin_command(caller, op, body, upload).await,
+            op if wms_admin_screens::is_command(op) && op.starts_with("admin.") => {
+                self.admin_command(caller, op, body, upload).await
+            }
+            op if wms_admin_screens::is_command(op) => self.people_command(caller, op, body).await,
             wms_library_screens::transcode::SAVE => self.transcode_manager_form(viewer, body.params.as_ref()).await,
             wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
             wms_library_screens::transcode::SEND => {
                 self.transcode_manager_send_item(viewer, body.item.as_deref()).await
             }
-            // Commands the catalogue lists that this server doesn't run yet.
-            _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
+            // Commands this server knows (the catalogue's, and the areas') that it doesn't run yet.
+            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),
         }
+    }
+
+    /// `setup.skip` and `setup.done`, for administrators: a step that a module in use declares, named by
+    /// `params.module` and `params.step`. Modules don't run in the Rust server yet, so none declares a step and every
+    /// one is answered as not found; the server keeps no record of steps gone through until they do.
+    async fn setup_step(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let param = |name: &str| {
+            body.params.as_ref().and_then(|p| p.get(name)).and_then(Value::as_str).map(str::trim).unwrap_or_default()
+        };
+        let (module, step) = (param("module"), param("step"));
+        if module.is_empty() || step.is_empty() {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail("A setup step is named by `module` and `step`.")
+                .field(if module.is_empty() { "/params/module" } else { "/params/step" }));
+        }
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on {
+            // The module is in use, but the Rust server can't ask it for its setup steps yet.
+            return Err(Problem::planned(op));
+        }
+        Err(Problem::not_found().detail("No module in use has that setup step."))
     }
 
     /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
@@ -375,6 +472,12 @@ impl App {
         };
         if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
     }
+}
+
+fn no_such_session() -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+        .detail("`session` is the number of one of your sessions.")
+        .field("/params/session")
 }
 
 fn no_such_command() -> Problem {
@@ -418,7 +521,7 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
 
 /// What a page is about, by the routes table's names.
 fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q, tab } = p;
     [
         ("item", item),
         ("show", show),
@@ -429,6 +532,7 @@ fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("artist", artist),
         ("name", name),
         ("q", q),
+        ("tab", tab),
     ]
     .into_iter()
     .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
@@ -451,6 +555,7 @@ fn answer(caller: &Caller, rendered: Rendered) -> Response {
     if let Ok(etag) = HeaderValue::from_str(&rendered.etag) {
         response.headers_mut().insert(header::ETAG, etag);
     }
+    response.headers_mut().insert(header::CONTENT_LANGUAGE, HeaderValue::from_static(rendered.language));
     response
 }
 

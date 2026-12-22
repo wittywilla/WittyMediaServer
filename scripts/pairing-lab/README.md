@@ -15,12 +15,11 @@ internet except, for joining by a code, the public address book (DHT) through th
   key, "Only paired devices" on or off.
 - **WittyRelay**, the owner-style relay, on the pretend internet.
 - **The phone**: either
-  - `labphone` (default): `pkg/wittyconnect/mobile`, the library the Android app embeds, driven in the
-    order the Android app drives it (`PeerManager.join`/`joinByCode` and `App.joinedFromAway`). `PL_ORDER`
-    picks the app: `0.6.3` (the default: start the connection and show the invite at once) or `0.6.2` (start
-    the connection, wait up to 45 s for a path, and only then show the invite). Then: prove the server's identity
-    (`POST /api/v1/identity`), redeem the sign-in code (`POST /api/v1/pair/redeem`), use it, then close and
-    open again from what was kept (the next launch), up to 25 s.
+  - `phone.py` (default): `wittymediaserver-connect`, the connection program the apps use, driven in the order an app
+    drives it: start the connection and show the invite at once (or show a code and wait for a server to take it),
+    wait up to 45 s for a path, check the server's identity (`POST /api/v2/identity`), sign in with the code the
+    answer held (`POST /api/v2/pairings/redeem`), use it, then close and open again from what was kept (the next
+    launch), up to 25 s.
   - the real app (`PL_PHONE=emulator`): an APK on an Android emulator started **inside** the phone's
     namespace, so all its traffic crosses the phone's router. `PL_APK` is the app; `PL_OLD_APK` the one an
     upgrade starts from.
@@ -35,11 +34,11 @@ A case is `network.server.only.phone.way`, for example `symmetric-relay.restart.
 | server | `fresh`: the invite is made as soon as the server answers, before it holds a place on the relay. `settled`: the server has its relay place. `restart`: the server restarts between the invite (or the code shown) and the claim. |
 | only | "Only paired devices" `on` or `off`. |
 | phone | `fresh`: a new install. `upgrade`: an older app's leftovers (its key, the local port it used, addresses kept for this server from before it restarted on new ports); on the emulator, the old APK signed in at home, then updated. `previous`: paired with another server first, whose connection is still open when this one starts. |
-| way | `link` or `code`. |
+| way | `link` (the invite's QR code), `code` (the phone shows a code, typed into the server; at home, the server shows one, typed into the phone), and on some networks `paste`, `retry`, `newcode` and `three`: `lab.sh` says what each is. |
 
-`PL_KEEP=library` keeps only what the library remembers (`KnownAddrs`) for next time, without the app's own rules, to test the library itself.
-
-The link is what Connect a device's QR code holds (`qrLink`); `PL_LINK=plain` uses the link to paste instead.
+On networks with only an ordinary public relay (`public-cone`, `public-sym`, `docker-unpub`), libp2p's usual limits hold: two
+minutes and a little data a connection. Pairing has to fit in that. The relay is `examples/public-relay.rs` of
+`wittymediaserver-connect`.
 
 Sets: `fast` (a dozen cases, every pull request), `full` (everything, nightly and before a release tag),
 or filters such as `net=symmetric-relay way=link phone=upgrade`.
@@ -47,14 +46,14 @@ or filters such as `net=symmetric-relay way=link phone=upgrade`.
 ## Running it
 
 ```sh
-scripts/pairing-lab/lab.sh build /tmp/plab                       # server from this checkout, WittyRelay main, labphone
+scripts/pairing-lab/lab.sh build /tmp/plab                       # server from this checkout, and WittyRelay
 sudo -E scripts/pairing-lab/lab.sh run /tmp/plab /tmp/plab-out fast
 sudo -E scripts/pairing-lab/lab.sh run /tmp/plab /tmp/plab-out symmetric-relay.restart.on.fresh.link
 scripts/pairing-lab/lab.sh list net=ipv6-only                     # what a set or filter holds
 ```
 
-`lab.sh build <out> <server checkout> <WittyRelay checkout>` builds other versions, for example a release
-tag, to see what it does. With an emulator:
+`lab.sh build <out> <server checkout> <WittyRelay checkout>` builds other versions, for example an
+older commit, to see what it does. `PL_RELAY_REF` picks a WittyRelay branch when no checkout is named. With an emulator:
 
 ```sh
 sudo PL_PHONE=emulator PL_APK=app-0.6.2.apk PL_OLD_APK=app-0.6.0.apk PL_AVD=plab-phone PL_EMU_PORT=5770 \
@@ -75,6 +74,6 @@ emulator a picture and the screen's words at each step. `summary.md` and `junit.
 python3 scripts/pairing-lab/report.py timeline /tmp/plab-out/<case>
 ```
 
-The server's side is what `/api/p2p` and the device list say, written down whenever it changes: its
+The server's side is what `/api/v2/p2p` and the device list say, written down whenever it changes: its
 addresses, whether it holds a relay place, and each device's name, how it was added and when it was last
 seen.

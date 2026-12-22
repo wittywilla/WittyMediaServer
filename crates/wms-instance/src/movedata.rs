@@ -29,14 +29,14 @@ pub const REQUEST_FILE: &str = "move-request.json";
 pub const RESULT_FILE: &str = "move-result.json";
 /// What a move left behind, in the new folder.
 pub const MOVED_FILE: &str = "moved-from.json";
-/// Inside a folder that is only partly copied.
+/// Inside a folder that is only partly copied. It names the folder the copy is of.
 const MARKER: &str = ".wms-moving";
 /// Left in an old folder that was kept.
 pub const NOTE_FILE: &str = "MOVED.txt";
 
 /// What a move never copies: the running server's own files, a move's own files, and temporary video.
-const LEFT: [&str; 7] =
-    ["instance.lock", "instance.pid", "instance.json", REQUEST_FILE, RESULT_FILE, "transcode", MARKER];
+const LEFT: [&str; 8] =
+    ["instance.lock", "instance.pid", "instance.json", "server.lock", REQUEST_FILE, RESULT_FILE, "transcode", MARKER];
 
 /// A move waiting for the next start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +129,56 @@ pub fn old_copy(data: &Path) -> Option<Moved> {
     read::<Moved>(&data.join(MOVED_FILE)).filter(|m| m.kept && m.from.is_dir())
 }
 
+/// Why the old copy wasn't deleted.
+#[derive(Debug, thiserror::Error)]
+pub enum OldCopyError {
+    /// No move kept one, or it's gone.
+    #[error("There's no old copy.")]
+    None,
+    /// One folder is inside the other, so deleting it could take the data with it.
+    #[error("The old copy overlaps the data folder, so it was left alone.")]
+    Overlaps,
+    /// The system wouldn't delete part of it.
+    #[error("Some of the old copy couldn't be deleted: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// What a move leaves in the old folder without copying it. It goes when the old copy does.
+const LEFT_BEHIND: [&str; 8] =
+    ["transcode", NOTE_FILE, MOVED_FILE, RESULT_FILE, "instance.lock", "instance.pid", "instance.json", "server.lock"];
+
+/// Deletes the copy a move kept, and says where it was. Only what was copied out of it goes, and the folder itself once
+/// nothing else is in it: whatever someone put there themselves stays.
+pub fn delete_old(data: &Path) -> Result<PathBuf, OldCopyError> {
+    let mut moved = old_copy(data).ok_or(OldCopyError::None)?;
+    let (old, now) = (std::fs::canonicalize(&moved.from)?, std::fs::canonicalize(data)?);
+    if old.starts_with(&now) || now.starts_with(&old) {
+        return Err(OldCopyError::Overlaps);
+    }
+    for name in moved.entries.iter().map(String::as_str).chain(LEFT_BEHIND) {
+        // Only names straight inside the folder: the list is a file, and a file can be edited.
+        let mut parts = Path::new(name).components();
+        if !matches!((parts.next(), parts.next()), (Some(std::path::Component::Normal(_)), None)) {
+            continue;
+        }
+        let path = old.join(name);
+        let gone = match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(e) => Err(e),
+        };
+        match gone {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    // Only when empty.
+    let _ = std::fs::remove_dir(&old);
+    moved.kept = false;
+    write(&data.join(MOVED_FILE), &moved)?;
+    Ok(moved.from)
+}
+
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     let bytes = std::fs::read(path).ok().filter(|b| b.len() <= 1 << 20)?;
     serde_json::from_slice(&bytes).ok()
@@ -160,9 +210,11 @@ pub fn check_target(data: &Path, to: &Path) -> Option<String> {
         return Some("A server is using that folder already.".into());
     }
     if to.exists() {
+        // What a move of this folder was stopped in the middle of is its own to start again.
+        let half = half_copied(&data, to);
         match std::fs::read_dir(to) {
-            Ok(mut entries) => {
-                if entries.next().is_some() {
+            Ok(entries) => {
+                if entries.flatten().any(|e| !half.contains(&e.file_name())) {
                     return Some("The new folder isn't empty.".into());
                 }
             }
@@ -170,6 +222,20 @@ pub fn check_target(data: &Path, to: &Path) -> Option<String> {
         }
     }
     None
+}
+
+/// What a move of `data` that was stopped partway (the power went) left in `to`: nothing when `to` isn't such a folder.
+/// Only names that `data` has too, so anything someone put there since is still theirs.
+fn half_copied(data: &Path, to: &Path) -> Vec<std::ffi::OsString> {
+    let same = |from: String| {
+        let from = PathBuf::from(from);
+        from == data || std::fs::canonicalize(from).is_ok_and(|from| from == data)
+    };
+    if !std::fs::read_to_string(to.join(MARKER)).is_ok_and(same) {
+        return Vec::new();
+    }
+    let entries = std::fs::read_dir(to).into_iter().flatten().flatten().map(|e| e.file_name());
+    entries.filter(|n| *n == *MARKER || *n == *MOVED_FILE || std::fs::symlink_metadata(data.join(n)).is_ok()).collect()
 }
 
 /// Carries out a move waiting in `data`, before the server opens anything there. `point_at` makes the new folder the one
@@ -183,6 +249,8 @@ pub fn apply(
     point_at: &dyn Fn(&Path) -> std::io::Result<()>,
     free_bytes: &dyn Fn(&Path) -> Option<u64>,
 ) -> Applied {
+    // The folder a server starts from is whole, whatever stopped the move that made it from tidying up.
+    let _ = std::fs::remove_file(data.join(MARKER));
     let Some(request) = pending(data) else { return Applied { moved: false, to: None, result: None } };
     let mut result = MoveResult {
         from: data.to_owned(),
@@ -223,22 +291,24 @@ fn try_move(
     }
     let (files, total) = footprint(data);
     // The data's size and some headroom must fit on the target's drive.
-    if let Some(free) = free_bytes(nearest_existing(to)).filter(|free| *free < total + HEADROOM) {
-        return Err(format!(
-            "There isn't room in {}: the data needs {} and {} is free.",
-            to.display(),
-            crate::datahome::size_words(total + HEADROOM),
-            crate::datahome::size_words(free)
-        ));
+    if let Some(problem) = no_room(to, total, free_bytes(nearest_existing(to))) {
+        return Err(problem);
     }
     progress.total.store(total, Ordering::Relaxed);
     let made = !to.exists();
+    let real = std::fs::canonicalize(data).unwrap_or_else(|_| data.to_owned());
+    for name in half_copied(&real, to) {
+        if name != *MARKER {
+            remove_entry(&to.join(name));
+        }
+    }
     std::fs::create_dir_all(to).map_err(|e| format!("The new folder can't be made: {e}"))?;
     let undo = |e: String| {
         clear_copy(to, made);
         e
     };
-    std::fs::write(to.join(MARKER), b"").map_err(|e| undo(format!("The new folder can't be written to: {e}")))?;
+    std::fs::write(to.join(MARKER), real.to_string_lossy().as_bytes())
+        .map_err(|e| undo(format!("The new folder can't be written to: {e}")))?;
     let mut copied = Vec::new();
     for entry in std::fs::read_dir(data).map_err(|e| undo(e.to_string()))?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -281,8 +351,19 @@ fn try_move(
 /// What a move needs on the target's drive beyond the data itself.
 pub const HEADROOM: u64 = 64 << 20;
 
+/// Why `to` hasn't room for `total` bytes of data when `free` are free there; `None` when it has, or no one can say.
+pub fn no_room(to: &Path, total: u64, free: Option<u64>) -> Option<String> {
+    let free = free.filter(|free| *free < total + HEADROOM)?;
+    Some(format!(
+        "There isn't room in {}: the data needs {} and {} is free.",
+        to.display(),
+        crate::datahome::size_words(total + HEADROOM),
+        crate::datahome::size_words(free)
+    ))
+}
+
 /// The nearest folder at or above `p` that exists, where `p` would be made.
-fn nearest_existing(p: &Path) -> &Path {
+pub fn nearest_existing(p: &Path) -> &Path {
     let mut at = p;
     while !at.exists() {
         match at.parent() {
@@ -371,7 +452,7 @@ fn verify_tree(from: &Path, to: &Path) -> Result<(), String> {
             return Err(format!("{} is {} bytes, not {}", to.display(), target.len(), meta.len()));
         }
         let name = from.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if matches!(name, "database.sqlite" | "database.sqlite-wal" | "identity.json" | "config.toml") {
+        if matches!(name, "server.db" | "server.db-wal" | "config.toml") {
             let same = digest(from).and_then(|a| digest(to).map(|b| a == b));
             if !same.map_err(|e| format!("{}: {e}", to.display()))? {
                 return Err(format!("{name} differs"));
@@ -502,13 +583,47 @@ mod tests {
     fn data_folder() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        std::fs::write(d.join("database.sqlite"), vec![7u8; 700_000]).unwrap();
+        std::fs::write(d.join("server.db"), vec![7u8; 700_000]).unwrap();
         std::fs::create_dir_all(d.join("logs/deep")).unwrap();
         std::fs::write(d.join("logs/deep/a.log"), "line\n").unwrap();
         std::fs::create_dir_all(d.join("transcode")).unwrap();
         std::fs::write(d.join("transcode/t.ts"), "video").unwrap();
         std::fs::write(d.join("instance.lock"), "").unwrap();
         dir
+    }
+
+    /// The power went during the copy: the next start begins it again, over what is there.
+    #[test]
+    fn a_move_that_was_stopped_partway_starts_again() {
+        let old = data_folder();
+        let to = tempfile::tempdir().unwrap();
+        ask(old.path(), &Request { to: to.path().to_owned(), keep_old: false }).unwrap();
+        let real = std::fs::canonicalize(old.path()).unwrap();
+        std::fs::write(to.path().join("server.db"), "half").unwrap();
+        // Without the mark it is someone's folder with something in it.
+        assert!(check_target(old.path(), to.path()).unwrap().contains("isn't empty"));
+        std::fs::write(to.path().join(MARKER), "/another/folder").unwrap();
+        assert!(check_target(old.path(), to.path()).is_some(), "the copy of another folder");
+        std::fs::write(to.path().join(MARKER), real.to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(to.path().join("holiday.txt"), "mine").unwrap();
+        assert!(check_target(old.path(), to.path()).is_some(), "someone put a file there since");
+        std::fs::remove_file(to.path().join("holiday.txt")).unwrap();
+        let applied = apply(old.path(), &Progress::default(), &|_| Ok(()), &|_| None);
+        assert!(applied.moved, "{:?}", applied.result);
+        assert_eq!(std::fs::read(to.path().join("server.db")).unwrap().len(), 700_000);
+        assert!(!to.path().join(MARKER).exists());
+    }
+
+    /// The same size isn't enough for the database.
+    #[test]
+    fn a_database_that_arrived_wrong_is_noticed() {
+        let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for name in ["server.db", "server.db-wal", "config.toml"] {
+            std::fs::write(from.path().join(name), "right").unwrap();
+            std::fs::write(to.path().join(name), "wrong").unwrap();
+            let e = verify_tree(&from.path().join(name), &to.path().join(name)).unwrap_err();
+            assert!(e.contains("differs"), "{e}");
+        }
     }
 
     #[test]
@@ -532,7 +647,7 @@ mod tests {
         assert!(applied.moved, "{:?}", applied.result);
         assert_eq!(applied.to.as_deref(), Some(to.as_path()));
         assert_eq!(pointed.borrow().as_deref(), Some(to.as_path()));
-        assert_eq!(std::fs::read(to.join("database.sqlite")).unwrap().len(), 700_000);
+        assert_eq!(std::fs::read(to.join("server.db")).unwrap().len(), 700_000);
         assert_eq!(std::fs::read_to_string(to.join("logs/deep/a.log")).unwrap(), "line\n");
         assert!(
             !to.join("transcode").exists() && !to.join("instance.lock").exists(),
@@ -543,7 +658,7 @@ mod tests {
         let result = last(&to).unwrap();
         assert!(result.ok && result.files == 2 && result.bytes == 700_005);
         // The old folder is cleared, apart from what a running server holds; the request is gone.
-        assert!(!old.path().join("database.sqlite").exists() && !old.path().join("logs").exists());
+        assert!(!old.path().join("server.db").exists() && !old.path().join("logs").exists());
         assert!(old.path().join("instance.lock").exists());
         assert!(pending(old.path()).is_none());
     }
@@ -555,9 +670,15 @@ mod tests {
         let to = parent.path().join("new");
         ask(old.path(), &Request { to: to.clone(), keep_old: true }).unwrap();
         assert!(apply(old.path(), &Progress::default(), &|_| Ok(()), &|_| None).moved);
-        assert!(old.path().join("database.sqlite").exists());
+        assert!(old.path().join("server.db").exists());
         assert!(old.path().join(NOTE_FILE).exists());
         assert_eq!(old_copy(&to).unwrap().from, old.path());
+        // Deleting it takes what was copied and leaves what someone put there since.
+        std::fs::write(old.path().join("mine.txt"), "mine").unwrap();
+        assert_eq!(delete_old(&to).unwrap(), old.path());
+        assert!(!old.path().join("server.db").exists() && !old.path().join(NOTE_FILE).exists());
+        assert!(old.path().join("mine.txt").exists());
+        assert!(matches!(delete_old(&to), Err(OldCopyError::None)));
     }
 
     #[test]
@@ -570,7 +691,7 @@ mod tests {
         let applied = apply(old.path(), &Progress::default(), &|_| Err(std::io::Error::other("no")), &|_| None);
         assert!(!applied.moved);
         assert!(!to.exists(), "a folder the move made is removed");
-        assert!(old.path().join("database.sqlite").exists());
+        assert!(old.path().join("server.db").exists());
         let result = last(old.path()).unwrap();
         assert!(!result.ok && result.error.contains("couldn't be saved"), "{}", result.error);
         assert!(pending(old.path()).is_none(), "isn't tried again");
@@ -595,7 +716,7 @@ mod tests {
         let applied = apply(old.path(), &Progress::default(), &|_| Ok(()), &|_| Some(700_005 + HEADROOM - 1));
         assert!(!applied.moved);
         assert!(applied.result.unwrap().error.contains("There isn't room"));
-        assert!(old.path().join("database.sqlite").exists() && !to.exists());
+        assert!(old.path().join("server.db").exists() && !to.exists());
         #[cfg(unix)]
         std::os::unix::fs::symlink("/", old.path().join("link")).unwrap();
         ask(old.path(), &Request { to: to.clone(), keep_old: false }).unwrap();
@@ -611,11 +732,11 @@ mod tests {
         let to = to.path().join("new");
         std::fs::create_dir_all(&to).unwrap();
         // A short file of the right name already there is replaced whole by the copy.
-        std::fs::write(to.join("database.sqlite"), "short").unwrap();
+        std::fs::write(to.join("server.db"), "short").unwrap();
         ask(old.path(), &Request { to: to.clone(), keep_old: false }).unwrap();
         // Not empty, so refused; empty it first, as a cut-short earlier copy would have been cleared.
         assert!(!apply(old.path(), &Progress::default(), &|_| Ok(()), &|_| None).moved);
-        std::fs::remove_file(to.join("database.sqlite")).unwrap();
+        std::fs::remove_file(to.join("server.db")).unwrap();
         ask(old.path(), &Request { to: to.clone(), keep_old: false }).unwrap();
         assert!(apply(old.path(), &Progress::default(), &|_| Ok(()), &|_| None).moved);
         assert!(verify_tree(&to.join("logs"), &to.join("logs")).is_ok());

@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 WittyWilla and contributors -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>wittyinfo editor</title>
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#panel">Skip to the editor</a>
+<main>
+  <header>
+    <h1 id="name">wittyinfo</h1>
+    <p id="intro" class="muted">Reading the file…</p>
+    <p id="status" role="status"></p>
+    <div id="notices"></div>
+  </header>
+  <section id="preview" aria-label="Preview" hidden></section>
+  <section id="timeline" aria-label="Timeline" hidden></section>
+  <div id="markbar" role="toolbar" aria-label="Mark at the time playing" hidden></div>
+  <div id="tabs" role="tablist" aria-label="Parts of the file"></div>
+  <div id="panel" role="tabpanel" tabindex="-1"></div>
+  <div id="problems" role="alert"></div>
+  <footer>
+    <span id="said" role="status"></span>
+    <span class="grow"></span>
+    <button type="button" id="undo" hidden>Undo changes</button>
+    <button type="button" id="save" class="primary" disabled>Save</button>
+  </footer>
+</main>
+<noscript><p>The editor needs JavaScript.</p></noscript>
+</body>
+</html>

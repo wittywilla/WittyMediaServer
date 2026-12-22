@@ -22,9 +22,9 @@ use crate::proc::{self, RunOptions};
 /// to look elsewhere.
 #[derive(Debug, Clone, Default)]
 pub struct Locate {
-    /// The configured path of FFmpeg (the setting, or `WMS_FFMPEG`).
+    /// The configured path of FFmpeg (the setting, or `WITTY_FFMPEG`).
     pub ffmpeg: Option<PathBuf>,
-    /// The configured path of ffprobe (the setting, or `WMS_FFPROBE`).
+    /// The configured path of ffprobe (the setting, or `WITTY_FFPROBE`).
     pub ffprobe: Option<PathBuf>,
     /// Folders to look in before the `PATH`.
     pub search_dirs: Vec<PathBuf>,
@@ -35,14 +35,14 @@ pub struct Locate {
 }
 
 impl Locate {
-    /// `WMS_FFMPEG` and `WMS_FFPROBE` from the environment, and the folders beside the running program.
+    /// `WITTY_FFMPEG` and `WITTY_FFPROBE` from the environment, and the folders beside the running program.
     pub fn from_env() -> Locate {
         Locate::from_vars(|n| std::env::var_os(n))
     }
 
     fn from_vars(env: impl Fn(&str) -> Option<OsString>) -> Locate {
         let var = |n: &str| env(n).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let mut l = Locate { ffmpeg: var("WMS_FFMPEG"), ffprobe: var("WMS_FFPROBE"), ..Locate::default() };
+        let mut l = Locate { ffmpeg: var("WITTY_FFMPEG"), ffprobe: var("WITTY_FFPROBE"), ..Locate::default() };
         l.search_dirs = program_dirs();
         l
     }
@@ -117,7 +117,7 @@ impl Tools {
     /// listen until this is done, and each start is slow on a busy machine. ffprobe is only found, not started.
     pub async fn locate(l: Locate) -> Result<Tools> {
         let ffmpeg = find("ffmpeg", l.ffmpeg.as_deref(), &l.search_dirs, &l.path_var)?.ok_or_else(|| {
-            MediaError::NotFound("ffmpeg not found: put it in the program's bin folder or set WMS_FFMPEG".into())
+            MediaError::NotFound("ffmpeg not found: put it in the program's bin folder or set WITTY_FFMPEG".into())
         })?;
         let ffprobe = match find("ffprobe", l.ffprobe.as_deref(), &l.search_dirs, &l.path_var)? {
             Some(p) => p,

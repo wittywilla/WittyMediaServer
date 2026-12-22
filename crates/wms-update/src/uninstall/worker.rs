@@ -3,6 +3,18 @@
 
 //! Windows won't delete a running program, so the work is done by a copy in the temp folder.
 
+/// The flags as PowerShell's `-ArgumentList` takes them. It joins them with spaces and quotes nothing, so each is in
+/// double quotes itself, or `C:\Program Files` would arrive as two. A path can't hold a double quote on Windows.
+#[cfg(any(windows, test))]
+fn argument_list(flags: &[String]) -> String {
+    let quoted = |f: &String| {
+        // A backslash before the closing quote would make it part of the text.
+        let end = "\\".repeat(f.len() - f.trim_end_matches('\\').len());
+        format!("'\"{}{end}\"'", f.replace('"', "").replace('\'', "''"))
+    };
+    flags.iter().map(quoted).collect::<Vec<_>>().join(",")
+}
+
 /// Copies this program to the temp folder and starts the copy with `flags`, because Windows won't delete a running
 /// program, and the copy can delete this one. It doesn't wait: this process has to end for its own file to go. With
 /// `elevate`, the copy asks for administrator rights.
@@ -19,7 +31,7 @@ pub fn start_worker(flags: &[String], elevate: bool) -> Result<(), String> {
         return Err(e.to_string());
     }
     let started = if elevate {
-        let list = flags.iter().map(|f| format!("'{}'", f.replace('\'', "''"))).collect::<Vec<_>>().join(",");
+        let list = argument_list(flags);
         let script = format!(
             "Start-Process -Verb RunAs -WorkingDirectory '{}' -FilePath '{}' -ArgumentList {list}",
             dir.display(),
@@ -82,3 +94,17 @@ pub fn remove_self_later() {
 /// Only Windows needs a copy to do the work.
 #[cfg(not(windows))]
 pub fn remove_self_later() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_spaces_stays_one_argument() {
+        let flags = ["--program-folder", r"C:\Program Files\WittyMediaServer", r"D:\it's here\"].map(String::from);
+        assert_eq!(
+            argument_list(&flags),
+            r#"'"--program-folder"','"C:\Program Files\WittyMediaServer"','"D:\it''s here\\"'"#
+        );
+    }
+}

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     Env, Group, Os, Plan, Step, action_item,
-    data::{data_dir_from_command, plan_data_folder},
+    data::{data_dir_from_command, plan_data_folder, plan_settings_files, plan_settings_folder},
     empty_folder_item, exists, file_item, is_dir,
     shared::{homes, plan_program_folder, stays_in_home},
 };
@@ -97,6 +97,9 @@ fn plan_home(e: &Env, pl: &mut Plan, h: &Path) {
     // Your own account may keep them somewhere else, as the system's rules allow. They only count when they're full
     // paths: the same rules say anything else is to be ignored.
     let absolute = |name: &str| Some(PathBuf::from(e.var(name))).filter(|p| p.is_absolute());
+    let settings = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| h.join(".config")).join(NAME);
+    plan_settings_folder(e, pl, &settings);
+    plan_settings_files(pl, &settings);
     if let Some(d) = absolute("XDG_DATA_HOME") {
         plan_data_folder(e, pl, &d.join(NAME), true, false);
         let p = d.join("applications").join(desktop);

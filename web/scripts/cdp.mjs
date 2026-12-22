@@ -108,3 +108,9 @@ async function connect(url) {
   }
   return page
 }
+
+/** Signs a page of the server in, as the app does after signing in: the page keeps the token as its own cookie. */
+export async function keepSignIn(page, token) {
+  const status = await page.eval(`fetch('/api/v2/sessions/cookie', { method: 'POST', credentials: 'same-origin', headers: { Authorization: ${JSON.stringify('Bearer ' + token)} } }).then((r) => r.status)`)
+  if (status !== 204) throw new Error(`the page couldn't be signed in: HTTP ${status}`)
+}

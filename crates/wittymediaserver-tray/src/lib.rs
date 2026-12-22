@@ -8,18 +8,18 @@
 //!
 //! * [`menu`]: given how the server stands, which rows, what they say, and whether they can be chosen.
 //! * [`machine`]: events in (menu choice, server ended, health answer), effects out (start, stop with a reason, open).
-//! * [`autostart`], [`desktop`], [`icon`], [`stop`], [`probe`], [`instance`], [`output`], [`launcher`]: the pieces.
+//! * [`autostart`], [`desktop`], [`icon`], [`stop`], [`probe`], [`another`], [`output`], [`launcher`]: the pieces.
 //! * [`driver`]: does the effects, and drives any window code that implements [`driver::Ui`].
 //!
 //! The window code itself is in the `gui` feature (`app`), which pulls in the `tray-icon` library.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod another;
 pub mod autostart;
 pub mod desktop;
 pub mod driver;
 pub mod icon;
-pub mod instance;
 pub mod launcher;
 pub mod machine;
 pub mod menu;

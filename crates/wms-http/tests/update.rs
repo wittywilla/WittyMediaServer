@@ -44,7 +44,7 @@ async fn github() -> String {
     let asset = |name: &str, size: usize| serde_json::json!({"name": name, "size": size, "browser_download_url": format!("{base}/dl/{name}")});
     let archive = wms_update::release::archive_name(version, LINUX);
     let feed = serde_json::json!([{
-        "tag_name": format!("v{version}"), "name": "Version 0.10.0", "body": "notes", "html_url": format!("{base}/r"),
+        "tag_name": format!("v{version}"), "name": "Version 0.10.0", "body": "## What's new\n\n- **Sooner.**\n\n## Which file to download\n", "html_url": format!("{base}/r"),
         "draft": false, "prerelease": false, "published_at": "2026-12-01T10:00:00Z",
         "assets": [asset(&archive, 10), asset(&installer, INSTALLER.len()), asset(&sums_name(version), sums.len()),
                    asset(&format!("{}.sig", sums_name(version)), 90)]
@@ -139,13 +139,21 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     let owner = server.owner().await;
     let token = server.token("owner").await;
 
+    // What the tray app asks, with its own code: this test is why the two can't come to use different addresses.
+    let ask = |base: String| tokio::task::spawn_blocking(move || wittymediaserver_tray::probe::health(&base));
+    let base = format!("http://{}", server.address);
+    assert_eq!(ask(base.clone()).await.unwrap().expect("the server answers").1, None);
+
     let before = owner.get_update().await.unwrap();
     assert_eq!((before.current.as_str(), before.latest.is_none(), before.phase), ("0.9.0", true, UpdatePhase::Idle));
     assert_eq!(before.checked_at, None);
 
     let found = owner.check_for_update().await.unwrap();
     let latest = found.latest.clone().unwrap();
+    assert_eq!(ask(base).await.unwrap().unwrap().1.as_deref(), Some("0.10.0"));
     assert_eq!((latest.version.as_str(), latest.signed, latest.published_at.is_some()), ("0.10.0", true, true));
+    let changes = [UpdateChange { version: "0.10.0".into(), notes: "- **Sooner.**".into() }];
+    assert_eq!(latest.changes, changes);
     assert!(found.checked_at.is_some() && found.check_error.is_none(), "{found:?}");
     assert_eq!(found.method, Some(UpdateMethod::Installer));
 

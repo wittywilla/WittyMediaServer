@@ -412,6 +412,28 @@ async fn webhook_is_signed() {
 }
 
 #[tokio::test]
+async fn a_webhook_gets_the_servers_language_and_no_marks() {
+    let (_dir, db) = open().await;
+    let (port, mut got) = fake_web(OK).await;
+    let sender = Sender::new(db.clone());
+    let mut note = Note::new(Kind::Server, "Every title is matched.");
+    note.body = format!("Update to {}", wms_words::isolate("Settings"));
+    let german = ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren");
+    let english = ("Every title is matched.", "Update to Settings");
+    for (language, (title, body)) in [("", english), ("de", german), ("en", english)] {
+        db.write(move |tx| -> Result<(), Error> {
+            tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('uiLanguage', ?1)", [language])?;
+            Ok(())
+        })
+        .await
+        .expect("a language");
+        sender.deliver(&hook(port, ""), &note, false).await.expect("delivered");
+        let sent: serde_json::Value = serde_json::from_slice(&got.recv().await.expect("a request").1).expect("json");
+        assert_eq!((sent["title"].as_str(), sent["body"].as_str()), (Some(title), Some(body)), "{language}");
+    }
+}
+
+#[tokio::test]
 async fn webhook_does_not_follow_redirects() {
     let (_dir, db) = open().await;
     let (target, mut hit) = fake_web(OK).await;

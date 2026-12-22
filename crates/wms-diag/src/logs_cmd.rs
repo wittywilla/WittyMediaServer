@@ -105,6 +105,28 @@ fn config(options: wms_config::Options) -> Result<wms_config::Config, String> {
     wms_config::Config::load(options).map_err(|e| e.to_string())
 }
 
+/// Where the logs and crash reports from before each reset are: in the copies resets made, the last three, newest first.
+/// A log folder outside the data folder wasn't put in the copy.
+pub(crate) fn earlier_logs(data: &Path, logs: &Path) -> Vec<bundle::Earlier> {
+    let inside = logs.strip_prefix(data).ok();
+    let mut copies: Vec<_> = std::fs::read_dir(data)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .filter(|(name, _)| name.starts_with("before-reset-"))
+        .collect();
+    copies.sort_by(|a, b| b.0.cmp(&a.0));
+    copies.truncate(3);
+    let of = |(name, path): (String, PathBuf)| bundle::Earlier {
+        name,
+        logs: inside.map(|logs| path.join(logs)),
+        crashes: Some(path.join("crash")),
+    };
+    copies.into_iter().map(of).collect()
+}
+
 /// Makes the support bundle described by `args`.
 fn zip(a: &ZipArgs) -> Result<String, String> {
     let options = wms_config::Options {
@@ -124,20 +146,8 @@ fn zip(a: &ZipArgs) -> Result<String, String> {
         data: info,
         plain: vec!["os".into(), "name".into()],
     });
-    // Logs a reset set aside, within the days.
-    if let Ok(entries) = std::fs::read_dir(cfg.data_dir.join("backups")) {
-        for e in entries.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if n.starts_with("before-reset-") {
-                opts.earlier.push(bundle::Earlier {
-                    name: n,
-                    logs: Some(e.path().join("logs")),
-                    crashes: Some(e.path().join("crash")),
-                });
-            }
-        }
-    }
-    let file = File::create(&out).map_err(|e| format!("{} can't be written: {e}", out.display()))?;
+    opts.earlier = earlier_logs(&cfg.data_dir, &cfg.log_dir);
+    let file = File::create_new(&out).map_err(|e| format!("{} can't be written: {e}", out.display()))?;
     let crash = cfg.data_dir.join("crash");
     let sum = bundle::write_bundle(&cfg.log_dir, &crash, &opts, file).map_err(|e| e.to_string())?;
     let how = if a.raw {
@@ -217,6 +227,19 @@ mod tests {
             .expect("a log");
         std::io::Read::read_to_string(&mut z.by_name(&name).expect("entry"), &mut text).expect("text");
         assert!(text.contains("198.51.100.4") && text.contains("zed"));
+    }
+
+    #[test]
+    fn logs_from_before_a_reset_are_found_where_the_reset_put_them() {
+        let d = tempfile::tempdir().expect("dir");
+        for name in ["before-reset-20261101-120000", "before-reset-20261102-120000", "backups"] {
+            std::fs::create_dir_all(d.path().join(name)).expect("folder");
+        }
+        let found = earlier_logs(d.path(), &d.path().join("logs"));
+        let names: Vec<_> = found.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["before-reset-20261102-120000", "before-reset-20261101-120000"]);
+        assert_eq!(found[0].logs, Some(d.path().join("before-reset-20261102-120000/logs")));
+        assert_eq!(earlier_logs(d.path(), Path::new("/elsewhere"))[0].logs, None);
     }
 
     #[test]

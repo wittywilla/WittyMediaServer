@@ -460,8 +460,10 @@ impl LibrarySources {
         let want_kind = req.source.text("kind").to_owned();
         let mut all = Vec::new();
         for l in list.into_iter().filter(|l| want_kind.is_empty() || l.kind.word() == want_kind) {
-            // Commercials are kept off the menus; they can still be opened by number.
-            if l.kind == wms_core::LibraryKind::Commercials {
+            // Commercials are kept off the menus unless the owner shows them; they can still be opened by number.
+            if l.kind == wms_core::LibraryKind::Commercials
+                && !self.library.switches(l.id).await.is_ok_and(|s| s.show_main)
+            {
                 continue;
             }
             let query = Browse { library: Some(l.id), kinds: kinds_for(l.kind), limit: 1, ..Browse::default() };

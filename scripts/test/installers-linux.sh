@@ -3,14 +3,13 @@
 # Copyright (C) 2026 WittyWilla and contributors
 # Proves the Linux packages for real, in throwaway containers with systemd running: install,
 # use, upgrade, purge, and a snapshot of the file system from before and after to show nothing
-# is left. Also takes over from a real copy that install.sh of 0.5.2-alpha installed.
+# is left.
 #
 #   scripts/test/installers-linux.sh <folder with packages> [debian:trixie-slim ubuntu:26.04 fedora:43 ...]
 #
 # The folder holds:
 #   wittymediaserver-<new>-linux-amd64.{deb,rpm}       the packages being tested
-#   upgrade/wittymediaserver-*-linux-amd64.{deb,rpm}   the same built as a later version
-#   old/wittymediaserver-0.5.2-alpha-linux-amd64.tar.gz  (optional) a real old release
+#   upgrade/wittymediaserver-*-linux-amd64.{deb,rpm}   the same packaged as version 9.9.9
 #   archive/wittymediaserver-*-linux-amd64.tar.gz        (optional) the plain archive
 #
 # Runs where Docker runs Linux containers. Writes each run's listings to <folder>/results/.
@@ -59,7 +58,7 @@ install_pkg() {
   else dnf install -y "$@" >/tmp/out 2>&1 || { cat /tmp/out; fail "installing"; }; fi
 }
 wait_up() {
-  for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:${1:-9797}/api/health" >/dev/null 2>&1 && return 0; sleep 1; done
+  for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:${1:-9797}/api/v2/health" >/dev/null 2>&1 && return 0; sleep 1; done
   systemctl status wittymediaserver --no-pager; journalctl -u wittymediaserver --no-pager -n 40; fail "the server didn't answer on ${1:-9797}"
 }
 pkg=$(ls /pkgs/wittymediaserver-*-linux-amd64.$KIND)
@@ -83,41 +82,28 @@ find /usr/lib/wittymediaserver -type f | sort > /tmp/files-installed.txt
 cat /tmp/files-installed.txt
 
 say "root's command line looks at the service's library"
-wittymediaserver config path | grep '^data:' | grep -q /var/lib/wittymediaserver || fail "it looks somewhere else"
+wittymediaserver config path | grep '^Data folder:' | grep -q /var/lib/wittymediaserver || fail "it looks somewhere else"
 wittymediaserver doctor --json > /tmp/doctor.txt 2>&1; echo "doctor exit $?"
-curl -fsS http://127.0.0.1:9797/api/health
+curl -fsS http://127.0.0.1:9797/api/v2/health
 echo
 
-say "a port given the way 0.6 said to, with systemctl edit"
-grep -q '^Environment=WMS_LISTEN' /usr/lib/systemd/system/wittymediaserver.service && fail "the service sets the port, which would win over settings.ini"
-[ -f /usr/lib/wittymediaserver/settings.ini ] || fail "no settings.ini beside the program"
-mkdir -p /etc/systemd/system/wittymediaserver.service.d
-printf '[Service]\nEnvironment=WMS_LISTEN=:8181\n' > /etc/systemd/system/wittymediaserver.service.d/override.conf
-systemctl daemon-reload && systemctl restart wittymediaserver
+say "the port is chosen as Settings, Network does, in config.toml"
+grep -q '^Environment=WITTY_LISTEN' /usr/lib/systemd/system/wittymediaserver.service && fail "the service sets the port, which would win over config.toml"
+wittymediaserver config port 8181 || fail "choosing the port"
+grep -Eq '^listen *= *".*:8181"$' /var/lib/wittymediaserver/config.toml || fail "the port isn't in the data folder's config.toml"
+systemctl restart wittymediaserver
 wait_up 8181
 
-say "upgrade: $new, which carries that port over"
-stat -c '%i' /var/lib/wittymediaserver/wms.db > /tmp/db-inode
+say "upgrade: $new, which keeps the port, the library and other files"
 install_pkg "$new"
 wait_up 8181
-grep -E '^port = 8181$' /var/lib/wittymediaserver/settings.ini || fail "the port isn't in the data folder's settings.ini"
-grep -q '^Environment=WMS_LISTEN' /etc/systemd/system/wittymediaserver.service.d/override.conf && fail "WMS_LISTEN is still set, and wins over settings.ini"
-wittymediaserver config port | tee /tmp/port
-grep -q 'settings.ini' /tmp/port || fail "the port doesn't come from settings.ini"
-
-say "changing the port in settings.ini by hand"
-sed -i 's/^port = 8181$/port = 8282/' /var/lib/wittymediaserver/settings.ini
-systemctl restart wittymediaserver
-wait_up 8282
-rm -f /var/lib/wittymediaserver/settings.ini
-rm -rf /etc/systemd/system/wittymediaserver.service.d
-systemctl daemon-reload && systemctl restart wittymediaserver
-wait_up
-wittymediaserver version | tee /tmp/v
-grep -q 9.9.9 /tmp/v || fail "still the old version"
-[ -f /var/lib/wittymediaserver/wms.db ] || fail "the upgrade lost the database"
+if [ "$KIND" = deb ]; then dpkg-query -W -f '${Version}\n' wittymediaserver; else rpm -q --qf '%{VERSION}\n' wittymediaserver; fi | tee /tmp/v
+grep -q '^9.9.9' /tmp/v || fail "still the old version"
+[ -f /var/lib/wittymediaserver/server.db ] || fail "the upgrade lost the database"
 [ -f /var/lib/wittymediaserver/my-own-notes.txt ] || fail "the upgrade lost a file"
 systemctl is-enabled wittymediaserver || fail "not enabled after upgrade"
+wittymediaserver config port 9797 && systemctl restart wittymediaserver
+wait_up
 
 say "dry run changes nothing"
 wittymediaserver --uninstall --dry-run
@@ -128,7 +114,7 @@ if [ "$KIND" = deb ]; then apt-get remove -y wittymediaserver >/tmp/out 2>&1 || 
 else dnf remove -y wittymediaserver >/tmp/out 2>&1 || { cat /tmp/out; fail removing; }; fi
 tail -n 5 /tmp/out
 [ ! -e /usr/lib/wittymediaserver ] || { find /usr/lib/wittymediaserver; fail "the program stayed"; }
-[ -f /var/lib/wittymediaserver/wms.db ] || fail "plain remove took the library"
+[ -f /var/lib/wittymediaserver/server.db ] || fail "plain remove took the library"
 systemctl status wittymediaserver --no-pager >/dev/null 2>&1; [ $? -ne 0 ] || fail "the service is still running"
 
 say "install again: the library is still there"
@@ -166,33 +152,8 @@ if [ "$KIND" = deb ]; then
   echo "NOTHING LEFT after purge"
 fi
 
-old=$(ls /pkgs/old/wittymediaserver-0.5.2-alpha-linux-amd64.tar.gz 2>/dev/null)
-if [ -n "$old" ]; then
-  say "taking over from a real 0.5.2-alpha, installed with its own install.sh, custom data, port and account"
-  mkdir -p /tmp/old && tar -xzf "$old" -C /tmp/old --strip-components=1
-  useradd --system --shell /usr/sbin/nologin media
-  sh /tmp/old/install.sh --prefix /srv/wms --data /tank/wms --port 8123 --user media >/tmp/out 2>&1 || { cat /tmp/out; fail "the old install"; }
-  wait_up 8123
-  /srv/wms/wms version
-  echo kept > /tank/wms/kept-by-upgrade.txt
-  systemctl is-active wittymediaserver
-  install_pkg "$pkg"
-  wait_up 8123
-  [ -f /tank/wms/kept-by-upgrade.txt ] || fail "the data folder was lost"
-  [ ! -e /srv/wms/wms ] || fail "the old program stayed"
-  [ ! -e /etc/systemd/system/wittymediaserver.service ] || fail "the old service stayed"
-  cat /etc/systemd/system/wittymediaserver.service.d/upgraded-from-install-sh.conf
-  ps -o user=,args= -C wittymediaserver | grep -E '^media ' || fail "the account wasn't carried over"
-  wittymediaserver version
-  echo "TOOK OVER, kept data, port and account"
-  printf 'y\ny\n' | wittymediaserver --uninstall > /tmp/uninstall2.txt; cat /tmp/uninstall2.txt
-  [ ! -e /tank/wms/wms.db ] || fail "the custom data folder's database stayed"
-fi
 arc=$(ls /pkgs/archive/wittymediaserver-*-linux-amd64.tar.gz 2>/dev/null)
 if [ -n "$arc" ]; then
-  # The account and home folders the takeover test made aren't this test's.
-  id media >/dev/null 2>&1 && userdel media
-  rm -rf /tank /srv/wms /tmp/old
   eval "$SNAPSHOT" > /tmp/before3.txt
 
   say "the plain archive, with its install.sh, then --uninstall"
@@ -201,7 +162,6 @@ if [ -n "$arc" ]; then
   wait_up 8124
   ls /srv/wittymedia /srv/wittymedia/bin
   [ ! -e /srv/wittymedia/bin/wittymediaserver.png ] || fail "a picture among the programs"
-  [ ! -e /srv/wittymedia/wms ] || fail "install.sh brought the forwarder"
   /srv/wittymedia/bin/wittymediaserver --uninstall --yes --remove-data > /tmp/out 2>&1; code=$?
   cat /tmp/out
   [ $code -eq 0 ] || fail "uninstall exit $code"
@@ -210,27 +170,6 @@ if [ -n "$arc" ]; then
   eval "$SNAPSHOT" > /tmp/after3.txt
   diff -u /tmp/before3.txt /tmp/after3.txt || fail "the archive's install left something behind"
   echo "NOTHING LEFT after install.sh and --uninstall"
-
-  say "a real unpacked 0.5.2-alpha, portable, whose update lands the new package over it"
-  rm -rf /srv/p && mkdir -p /srv/p/data
-  tar -xzf "$old" -C /srv/p --strip-components=1
-  echo '{"portable":true,"dataDir":"data","listen":":8125"}' > /srv/p/wms.json
-  (cd /srv/p && WMS_NO_BROWSER=1 nohup ./wms serve > /tmp/p.log 2>&1 & echo $! > /tmp/p.pid)
-  wait_up 8125 || cat /tmp/p.log
-  [ -f /srv/p/data/wms.db ] || fail "the old copy isn't portable"
-  kill "$(cat /tmp/p.pid)"; sleep 2
-  # What 0.5.2's updater does: every file in the package goes in, nothing else is touched.
-  tar -xzf "$arc" -C /srv/p --strip-components=1
-  (cd /srv/p && WMS_NO_BROWSER=1 nohup ./wms serve > /tmp/p.log 2>&1 & echo $! > /tmp/p.pid)
-  wait_up 8125
-  /srv/p/wms version | tee /tmp/v; grep -q "^wittymediaserver " /tmp/v || fail "./wms isn't the new server"
-  [ -f /srv/p/data/wms.db ] || fail "the update lost the library"
-  sleep 2
-  ls -a /srv/p
-  for f in wittyplay-host LICENSE README.md icon.png; do [ ! -e "/srv/p/$f" ] || fail "$f, from the old package, stayed"; done
-  pkill -f /srv/p/bin/wittymediaserver; kill "$(cat /tmp/p.pid)" 2>/dev/null
-  rm -rf /srv/p
-  echo "AN UNPACKED 0.5.2 TOOK THE UPDATE, kept its library, and the old command still works"
 fi
 echo ALLPASSED
 SCRIPT

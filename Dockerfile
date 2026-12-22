@@ -1,15 +1,25 @@
 # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-# Multi-stage build: web client -> Go binary -> tiny runtime with FFmpeg.
+# Multi-stage build: web client -> the server (Rust, static) -> tiny runtime with FFmpeg.
 
 # Build stages run on the build machine's own architecture and cross-compile,
 # so multi-arch images (amd64, arm64, armv7) don't build under emulation.
+
+# The app's frame (WebAssembly), from the WittyModule commit web/sdui-sdk.json pins. It is fetched and built
+# here because the web stage has no Rust.
+FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS frame
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs
+WORKDIR /src/web
+COPY web/sdui-sdk.json ./
+COPY web/scripts/ ./scripts/
+RUN node scripts/frame-wasm.mjs
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
+COPY --from=frame /src/web/src/sdui/frame/pkg ./src/sdui/frame/pkg
 # The legal notices' wording, shared with the server.
 COPY internal/legal/ /src/internal/legal/
 # The guides become the in-app help.
@@ -21,20 +31,30 @@ COPY scripts/changelog.mjs /src/scripts/
 COPY themes/ /src/themes/
 # What a television offers of each screen (docs/TV-MODE.md), shared with the server's SDUI catalogue.
 COPY pkg/sdui/data/ /src/pkg/sdui/data/
-RUN npm run build
+RUN npm run build:app
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
-ARG VERSION=dev
-# A test build (updatetest) trusts a throwaway key for modules: only CI sets it (docker-games.sh).
-ARG GOTAGS=""
-ARG TARGETOS TARGETARCH TARGETVARIANT
+FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS build
+ARG TARGETARCH TARGETVARIANT
+# Zig is the C compiler and linker for whichever processor the image is for (SQLite and the cryptography are C).
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \
+    && python3 -m venv /opt/zig && /opt/zig/bin/pip install --no-cache-dir ziglang==0.15.2 cargo-zigbuild==0.25.1
+ENV PATH=/opt/zig/bin:$PATH
 WORKDIR /src
-ENV GOWORK=off
-COPY go.mod go.sum ./
-RUN go mod download
 COPY . .
-COPY --from=web /src/web/dist ./web/dist
-RUN VERSION="${VERSION#v}"  && GOARM="${TARGETVARIANT#v}" CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH"     go build -trimpath -tags "$GOTAGS" -ldflags="-s -w -X main.version=${VERSION}" -o /out/wittymediaserver ./cmd/wittymediaserver
+COPY --from=web /src/web/dist-app ./web/dist-app
+RUN set -eu; \
+    case "$TARGETARCH${TARGETVARIANT:-}" in \
+      amd64*) target=x86_64-unknown-linux-musl ;; \
+      arm64*) target=aarch64-unknown-linux-musl ;; \
+      armv7) target=armv7-unknown-linux-musleabihf ;; \
+      *) echo "no image for $TARGETARCH${TARGETVARIANT:-}" >&2; exit 1 ;; \
+    esac; \
+    rustup target add "$target"; \
+    mkdir /out; \
+    for p in wms-server:wittymediaserver wittymediaserver-connect:wittymediaserver-connect; do \
+      cargo zigbuild --release --locked --target "$target" -p "${p%:*}" --bin "${p#*:}"; \
+      cp "target/$target/release/${p#*:}" /out/; \
+    done
 
 # Debian, as game cores are prebuilt for glibc: on Alpine the game runner can't even
 # start, and a compatibility layer leaves several cores unable to load. libgl1 is
@@ -75,24 +95,24 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/* /var/cache/debconf/*-old /var/log/apt /var/log/dpkg.log; \
     groupadd -g 1000 wms && useradd -u 1000 -g wms -m wms; \
     mkdir -p /config /media && chown wms:wms /config && chmod 0777 /config
-COPY --from=build /out/wittymediaserver /usr/local/bin/
+COPY --from=build /out/ /usr/local/bin/
 # It runs as 1000:1000, and any other user works (user: in compose): nothing needs a
 # name in /etc/passwd, and /config is open to whoever runs it, so a new named volume
 # works for any user too. The server makes its own folders inside it private.
 # The graphics drivers keep a cache under XDG_CACHE_HOME, which has to be writable by
 # that user, with a read-only root too.
-ENV WMS_DOCKER=1 \
-    WMS_DATA_DIR=/config \
-    WMS_LISTEN=:9797 \
-    WMS_P2P_PORT=9796 \
-    WMS_TRANSCODE_DIR=/config/transcode \
+ENV WITTY_DOCKER=1 \
+    WITTY_DATA_DIR=/config \
+    WITTY_LISTEN=:9797 \
+    WITTY_P2P_PORT=9796 \
+    WITTY_TRANSCODE_DIR=/config/transcode \
     XDG_CACHE_HOME=/config/cache/xdg \
     NVIDIA_DRIVER_CAPABILITIES=compute,video,utility,graphics
 # 9796 is peer to peer (Settings → Remote Access), UDP and TCP: a fixed port, so compose files can publish it.
 EXPOSE 9797 9796/tcp 9796/udp
 VOLUME ["/config"]
 USER wms
-# The server checks itself, on the port in WMS_LISTEN, so the image needs no HTTP client.
+# The server checks itself, on the port in WITTY_LISTEN, so the image needs no HTTP client.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["wittymediaserver", "health"]
 ENTRYPOINT ["/usr/bin/tini", "--", "wittymediaserver"]
 CMD ["serve"]

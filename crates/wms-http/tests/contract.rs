@@ -42,6 +42,7 @@ fn value(contract: &Value, schema: &Value) -> Value {
             None => "x".repeat(schema["minLength"].as_u64().unwrap_or(1) as usize).into(),
         },
         "integer" => schema["minimum"].as_i64().unwrap_or(1).into(),
+        "number" => schema["minimum"].as_f64().unwrap_or(1.0).into(),
         "boolean" => true.into(),
         "array" => vec![value(contract, &schema["items"]); schema["minItems"].as_u64().unwrap_or(0) as usize].into(),
         "object" => {
@@ -66,10 +67,8 @@ fn fits(contract: &Value, operation: &Operation, status: u16, kind: &str, text: 
                 // A stream says only what kind it is here.
                 let told = answer["content"].as_object().is_none_or(|kinds| kinds.contains_key(kind));
                 assert!(told, "{id} answered with {kind:?}, which isn't in the contract");
-                // Bytes that are the point of the answer (the speed test's zeros) are checked by their own tests.
-                if kind != "application/octet-stream" {
-                    assert_eq!(text, "", "{id} answers with nothing");
-                }
+                // A download is bytes; a stream that never ends isn't read here.
+                assert!(kind == "application/octet-stream" || text.is_empty(), "{id} answers with nothing");
                 return;
             }
         },
@@ -102,7 +101,13 @@ async fn call(server: &Server, contract: &Value, operation: &Operation, token: O
 
 /// A new session each time: some operations end the one they're called with.
 async fn token(server: &Server, name: &str) -> String {
-    let away = wms_core::Origin { address: "192.0.2.7".parse().unwrap(), here: false, home: false };
+    let away = wms_core::Origin {
+        address: "192.0.2.7".parse().unwrap(),
+        here: false,
+        home: false,
+        secure: false,
+        proxied: false,
+    };
     server.core.sign_in(name, Some(PASSWORD.into()), None, "test".into(), away).await.unwrap().token
 }
 

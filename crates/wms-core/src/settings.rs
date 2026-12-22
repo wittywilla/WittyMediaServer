@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     Core, Error, clean_name,
     events::Change,
-    libraries::LibraryGrouping,
-    metadata_settings::{
-        AnimeTitles, KeptAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange, header_to_try,
-        kept_agents, shown,
-    },
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
     prefs::{self, AwayLimits},
@@ -26,44 +21,60 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
-// These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
-// so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
-// encoder code) need nothing translated.
+const PAIRING_PIN: &str = "pairing-pin";
+// These are kept under the names and texts the settings table has for them (`1` or `0`, and words), so that a value
+// saved by name through the table and one saved through its own field are the same value, and the crates that read the
+// table directly (the updater's scheduler, the remote-control and watch-party hub, the encoder code, finding the server
+// on the home network) need nothing translated.
 const UPDATE_CHECK: &str = "updateCheck";
 const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+const LAN_DISCOVERY: &str = "lanDiscovery";
+const UI_LANGUAGE: &str = "uiLanguage";
+pub(crate) const OWNER_NOTICE: &str = "legalOwnerNotice";
+pub(crate) const OWNER_CONTACT: &str = "legalOwnerContact";
+
+/// The custom metadata agents, as JSON, their keys included.
+const AGENTS: &str = "agents";
+
+/// The most characters of the owner's own notice.
+pub const MAX_OWNER_NOTICE: usize = 4000;
+/// The most characters of the owner's contact details.
+pub const MAX_OWNER_CONTACT: usize = 300;
 /// Whether folders join the library of their kind.
 pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
-/// The switches of the metadata sources, under the names and texts the settings table has always had for them.
-const TVMAZE: &str = "tvmaze";
-const WIKIDATA: &str = "wikidata";
-const ANIME_TITLES: &str = "animeTitles";
-/// The custom metadata agents, as JSON, with their keys. A backup treats a setting of this name as a secret, and as
-/// addresses the server asks.
-const AGENTS: &str = "agents";
+const SHARE_LINKS: &str = "shareLinks";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
 /// Whether NFO files and pictures are written beside the media.
-const SAVE_METADATA: &str = "save-metadata";
+const SAVE_METADATA: &str = "saveMetadata";
 /// Whether a `.wittyinfo` file is written beside the media.
-const SAVE_WITTYINFO: &str = "save-wittyinfo";
+const SAVE_WITTYINFO: &str = "saveWittyinfo";
 /// Whether lyrics a song has none of its own are looked up online.
-const LYRICS_ONLINE: &str = "lyrics-online";
-const NO_POSTER: &str = "no-poster";
+const LYRICS_ONLINE: &str = "lyricsOnline";
+const NO_POSTER: &str = "noPoster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
+// Under the names and texts the settings table has always had for them, as above.
+const UPLOADS: &str = "uploads";
+const UPLOAD_MAX_MB: &str = "uploadMaxMb";
+const UPLOAD_ACCOUNT_MB: &str = "uploadAccountMb";
+/// The largest file an upload may be set to take, in megabytes. The contract's own limit is the same.
+const UPLOAD_MOST_MB: u32 = 65_536;
+/// The most one account may be given for its uploads, in megabytes.
+const UPLOAD_ACCOUNT_MOST_MB: u32 = 1 << 30;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
-const TMDB_KEY: &str = "tmdb-key";
-const TVDB_KEY: &str = "tvdb-key";
-const TVDB_PIN: &str = "tvdb-pin";
+const TMDB_KEY: &str = "tmdbKey";
+const TVDB_KEY: &str = "tvdbKey";
+const TVDB_PIN: &str = "tvdbPin";
 const GUIDE_KEY: &str = "guide-key";
 /// The most characters a key may have.
 const MAX_KEY: usize = 512;
@@ -114,6 +125,8 @@ pub struct Settings {
     pub sign_in_screen: SignInScreen,
     /// Whether it shows profiles away from home too. There, every profile needs its password.
     pub profiles_away: bool,
+    /// Whether a device that asks to be approved shows a PIN that changes every 30 seconds, which approving it takes.
+    pub pairing_pin: bool,
     /// Whether there's a parents' PIN.
     pub parents_pin_set: bool,
     /// Whose age certificates titles use, and how letters such as M are read: one of
@@ -130,6 +143,12 @@ pub struct Settings {
     pub no_poster: &'static str,
     /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
     pub offline_cache_gb: u32,
+    /// Whether adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    pub upload_max_mb: u32,
+    /// What one account's uploads may take in all, in megabytes. 0 for no limit; administrators have none.
+    pub upload_account_mb: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -149,12 +168,19 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
-    /// What happens to a folder of a kind there is a library of already.
-    pub library_grouping: LibraryGrouping,
+    /// Whether apps on the home network can find this server.
+    pub lan_discovery: bool,
+    /// The language the server and its apps speak, whatever a device asks for: a code of [`wms_words::LANGUAGES`], or
+    /// empty for each device's own.
+    pub ui_language: &'static str,
+    /// What whoever runs this server wrote for everyone using it, as plain text. Empty for none.
+    pub owner_notice: String,
+    /// How to reach whoever runs this server. Empty for none.
+    pub owner_contact: String,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
-    /// Which sources titles are looked up in.
-    pub metadata: MetadataSettings,
+    /// Whether links that share with someone without an account may be made, and open.
+    pub share_links: bool,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -168,8 +194,6 @@ pub struct MetadataKeys {
     pub tvdb_pin: Option<String>,
     /// The programme guide's key.
     pub guide: Option<String>,
-    /// The custom metadata agents as JSON, each with the header its key is in.
-    pub agents: Option<String>,
 }
 
 impl std::fmt::Debug for MetadataKeys {
@@ -180,7 +204,6 @@ impl std::fmt::Debug for MetadataKeys {
             .field("tvdb", &set(&self.tvdb))
             .field("tvdb_pin", &set(&self.tvdb_pin))
             .field("guide", &set(&self.guide))
-            .field("agents", &set(&self.agents))
             .finish()
     }
 }
@@ -202,6 +225,8 @@ pub struct SettingsChange {
     pub sign_in_screen: Option<SignInScreen>,
     /// See [`Settings::profiles_away`].
     pub profiles_away: Option<bool>,
+    /// See [`Settings::pairing_pin`].
+    pub pairing_pin: Option<bool>,
     /// Four to twelve digits, or empty to take it away.
     pub parents_pin: Option<String>,
     /// See [`Settings::rating_country`].
@@ -234,12 +259,19 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
-    /// See [`Settings::library_grouping`].
-    pub library_grouping: Option<LibraryGrouping>,
+    /// See [`Settings::lan_discovery`].
+    pub lan_discovery: Option<bool>,
+    /// See [`Settings::ui_language`].
+    pub ui_language: Option<String>,
+    /// See [`Settings::owner_notice`]. Empty takes it away.
+    pub owner_notice: Option<String>,
+    /// See [`Settings::owner_contact`]. Empty takes it away.
+    pub owner_contact: Option<String>,
+    /// Plain stored settings to save with the rest, as name and text. The caller has checked them: they are kept as
+    /// given, in the same step as everything else.
+    pub stored: Vec<(String, String)>,
     /// See [`Settings::playback`].
     pub playback: Option<PlaybackSettingsChange>,
-    /// See [`Settings::metadata`].
-    pub metadata: Option<MetadataSettingsChange>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -262,11 +294,6 @@ fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The custom agents that are kept.
-fn agents(c: &Connection) -> Result<Vec<KeptAgent>, Error> {
-    Ok(get(c, AGENTS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
-}
-
 impl Settings {
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
         Ok(Settings {
@@ -281,11 +308,12 @@ impl Settings {
                 _ => SignInScreen::Profiles,
             },
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
+            pairing_pin: get(c, PAIRING_PIN)?.is_none_or(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
-            save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
-            save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
-            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "true"),
+            save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "1"),
+            save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "1"),
+            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
             no_poster: match get(c, NO_POSTER)?.as_deref() {
                 Some("title") => "title",
                 Some("none") => "none",
@@ -295,6 +323,15 @@ impl Settings {
                 .and_then(|v| v.parse().ok())
                 .filter(|gb| (1..=100_000).contains(gb))
                 .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
+            uploads: get(c, UPLOADS)?.is_none_or(|v| v != "0"),
+            upload_max_mb: get(c, UPLOAD_MAX_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| (1..=UPLOAD_MOST_MB).contains(mb))
+                .unwrap_or(4096),
+            upload_account_mb: get(c, UPLOAD_ACCOUNT_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| *mb <= UPLOAD_ACCOUNT_MOST_MB)
+                .unwrap_or(102_400),
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -306,12 +343,17 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
-            library_grouping: LibraryGrouping::of(get(c, LIBRARY_GROUPING)?.as_deref()),
+            share_links: get(c, SHARE_LINKS)?.is_none_or(|v| v != "0"),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            // On unless it says 0, as finding the server reads it.
+            lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
+            ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
+            owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
+            owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
             playback: {
                 let away = prefs::away_limits(c)?;
                 let kept = get(c, PLAYBACK)?.and_then(|v| serde_json::from_str::<PlaybackSettings>(&v).ok());
@@ -320,12 +362,6 @@ impl Settings {
                     remote_max_kbps: away.max_kbps,
                     ..kept.unwrap_or_default()
                 }
-            },
-            metadata: MetadataSettings {
-                tvmaze: get(c, TVMAZE)?.is_none_or(|v| v != "0"),
-                wikidata: get(c, WIKIDATA)?.is_none_or(|v| v != "0"),
-                anime_titles: AnimeTitles::of(get(c, ANIME_TITLES)?.as_deref()),
-                agents: shown(agents(c)?),
             },
         })
     }
@@ -372,6 +408,15 @@ fn valid_encoders(list: &str) -> bool {
         })
 }
 
+const TIME_ZONE: &str = "timeZone";
+
+/// Makes the server go by the time zone that was chosen for it.
+pub async fn follow_time_zone(db: &wms_db::Db) -> Result<(), Error> {
+    let zone = db.read(|c| get(c, TIME_ZONE)).await?;
+    wms_settings::clock::follow(&zone.unwrap_or_default());
+    Ok(())
+}
+
 fn yes(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
@@ -383,9 +428,44 @@ impl Core {
         self.inner.update_check.load(Ordering::Relaxed)
     }
 
+    /// The language the server is set to speak, or empty: kept like [`Core::update_check_enabled`], since every refused
+    /// request asks.
+    pub fn ui_language(&self) -> &'static str {
+        self.inner.ui_language.read().map_or("", |l| *l)
+    }
+
+    /// What is kept for these keys, by key. Nothing for a key that was never saved.
+    pub async fn stored(&self, keys: Vec<String>) -> Result<BTreeMap<String, String>, Error> {
+        self.inner
+            .db
+            .read(move |c| {
+                let mut found = BTreeMap::new();
+                for key in keys {
+                    if let Some(value) = get(c, &key)? {
+                        found.insert(key, value);
+                    }
+                }
+                Ok::<_, Error>(found)
+            })
+            .await
+    }
+
     /// Every setting.
     pub async fn settings(&self) -> Result<Settings, Error> {
         self.inner.db.read(Settings::read).await
+    }
+
+    /// The custom metadata agents, as the metadata sources write them. They hold keys: for the server's own work, never
+    /// to answer a person with.
+    pub async fn metadata_agents(&self) -> Result<String, Error> {
+        self.inner.db.read(|c| Ok(get(c, AGENTS)?.unwrap_or_default())).await
+    }
+
+    /// Keeps the custom metadata agents, which the caller has checked.
+    pub async fn set_metadata_agents(&self, agents: String) -> Result<(), Error> {
+        self.inner.db.write(move |tx| set(tx, AGENTS, &agents)).await?;
+        tracing::info!(target: "settings", audit = true, "the custom metadata agents were changed");
+        Ok(())
     }
 
     /// The keys of the services the server asks. For the server's own work; never answer a person with them.
@@ -399,15 +479,9 @@ impl Core {
                     tvdb: key(TVDB_KEY)?,
                     tvdb_pin: key(TVDB_PIN)?,
                     guide: key(GUIDE_KEY)?,
-                    agents: key(AGENTS)?,
                 })
             })
             .await
-    }
-
-    /// The header a custom agent would be kept with, for trying it: the one given, or the one kept for its id.
-    pub async fn agent_header(&self, agent: MetadataAgentChange) -> Result<String, Error> {
-        self.inner.db.read(move |c| header_to_try(&agent, &agents(c)?)).await
     }
 
     /// Changes all of these settings, or none when one can't be used.
@@ -426,6 +500,13 @@ impl Core {
             Some(_) => return Err(Error::invalid("/parentsPin", "The PIN is four to twelve digits.")),
             None => None,
         };
+        let owner = |text: Option<String>, field: &'static str, most: usize| match text.map(|t| t.trim().to_owned()) {
+            Some(t) if t.chars().count() > most => Err(Error::invalid(field, format!("At most {most} characters."))),
+            t => Ok(t),
+        };
+        let owner_notice = owner(change.owner_notice.clone(), "/ownerNotice", MAX_OWNER_NOTICE)?;
+        let owner_contact = owner(change.owner_contact.clone(), "/ownerContact", MAX_OWNER_CONTACT)?;
+        let zone = change.stored.iter().find(|(key, _)| *key == TIME_ZONE).map(|(_, zone)| zone.clone());
         let write = self.inner.db.write(move |tx| {
             let was = Settings::read(tx)?;
             let name = match change.server_name {
@@ -478,13 +559,13 @@ impl Core {
                 set(tx, SIGN_IN_SCREEN, if screen == SignInScreen::Names { "names" } else { "profiles" })?;
             }
             if let Some(on) = change.save_metadata {
-                set(tx, SAVE_METADATA, yes(on))?;
+                set(tx, SAVE_METADATA, one(on))?;
             }
             if let Some(on) = change.save_wittyinfo {
-                set(tx, SAVE_WITTYINFO, yes(on))?;
+                set(tx, SAVE_WITTYINFO, one(on))?;
             }
             if let Some(on) = change.lyrics_online {
-                set(tx, LYRICS_ONLINE, yes(on))?;
+                set(tx, LYRICS_ONLINE, one(on))?;
             }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {
@@ -506,6 +587,9 @@ impl Core {
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;
+            }
+            if let Some(on) = change.pairing_pin {
+                set(tx, PAIRING_PIN, yes(on))?;
             }
             for (name, key) in &keys {
                 if let Some(key) = key {
@@ -531,9 +615,6 @@ impl Core {
             if let Some(mode) = change.remote_streaming {
                 set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;
             }
-            if let Some(grouping) = change.library_grouping {
-                set(tx, LIBRARY_GROUPING, grouping.word())?;
-            }
             if let Some(who) = change.syncplay_create {
                 let who = match who {
                     SyncplayCreate::Everyone => "everyone",
@@ -542,37 +623,59 @@ impl Core {
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
             }
-            if let Some(change) = change.playback {
-                let away_changes = change.remote_max_height.is_some() || change.remote_max_kbps.is_some();
-                let now = was.playback.changed(change)?;
+            if let Some(on) = change.lan_discovery {
+                set(tx, LAN_DISCOVERY, one(on))?;
+            }
+            if let Some(language) = change.ui_language {
+                if !language.is_empty() && !wms_words::LANGUAGES.iter().any(|(code, _)| *code == language) {
+                    return Err(Error::invalid("/uiLanguage", "Choose one of the languages offered."));
+                }
+                set(tx, UI_LANGUAGE, &language)?;
+            }
+            // Changed through `playback` or by name in the table: kept in both, a name winning when both say.
+            let named = PlaybackSettingsChange::named(&change.stored);
+            if change.playback.is_some() || !named.words().is_empty() {
+                let mut now = was.playback;
+                let away_changes = change
+                    .playback
+                    .as_ref()
+                    .is_some_and(|p| p.remote_max_height.is_some() || p.remote_max_kbps.is_some());
+                if let Some(typed) = change.playback {
+                    for (key, text) in typed.words() {
+                        set(tx, key, &text)?;
+                    }
+                    now = now.changed(typed)?;
+                }
+                now = now.changed(named)?;
+                let away = AwayLimits { max_height: now.remote_max_height, max_kbps: now.remote_max_kbps };
                 if away_changes {
-                    let away = AwayLimits { max_height: now.remote_max_height, max_kbps: now.remote_max_kbps };
                     prefs::set_away_limits(tx, away)?;
                 }
                 set(tx, PLAYBACK, &now.to_keep()?)?;
             }
-            if let Some(change) = change.metadata {
-                if let Some(on) = change.tvmaze {
-                    set(tx, TVMAZE, one(on))?;
-                }
-                if let Some(on) = change.wikidata {
-                    set(tx, WIKIDATA, one(on))?;
-                }
-                if let Some(titles) = change.anime_titles {
-                    set(tx, ANIME_TITLES, titles.word())?;
-                }
-                if let Some(list) = change.agents {
-                    let list = kept_agents(&list, &agents(tx)?)?;
-                    set(tx, AGENTS, &serde_json::to_string(&list).map_err(|e| Error::Kept(e.to_string()))?)?;
-                }
-            }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
+            }
+            if let Some(notice) = &owner_notice {
+                set(tx, OWNER_NOTICE, notice)?;
+            }
+            if let Some(contact) = &owner_contact {
+                set(tx, OWNER_CONTACT, contact)?;
+            }
+            for (key, text) in &change.stored {
+                set(tx, key, text)?;
             }
             Settings::read(tx)
         });
         let settings = write.await?;
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
+        if let Ok(mut language) = self.inner.ui_language.write() {
+            *language = settings.ui_language;
+        }
+        if let Some(zone) = zone {
+            wms_settings::clock::follow(&zone);
+        }
+        self.inner.pairing_pin.store(settings.pairing_pin, Ordering::Relaxed);
         self.tell(Change::Server);
         Ok(settings)
     }

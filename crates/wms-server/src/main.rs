@@ -35,6 +35,8 @@ enum Error {
     #[error(transparent)]
     Core(#[from] wms_core::Error),
     #[error(transparent)]
+    P2p(#[from] wms_p2p::Error),
+    #[error(transparent)]
     Library(#[from] wms_library::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
@@ -168,6 +170,7 @@ async fn start(
     for area in commands::areas() {
         db.area(area).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     }
+    wms_core::follow_time_zone(&db).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
     let backups = wms_backup::Service::open(
         db.clone(),
@@ -182,8 +185,15 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
+    let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
-    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+    let version = env!("CARGO_PKG_VERSION");
+    let modules = if config.started.no_module_forks {
+        wms_modules::Modules::open_without_forks(db.clone(), &config.data_dir, version).await
+    } else {
+        wms_modules::Modules::open(db.clone(), &config.data_dir, version).await
+    };
+    let modules = match modules {
         Ok(m) => Some(m),
         Err(error) => {
             tracing::error!(%error, "modules can't run");
@@ -191,6 +201,14 @@ async fn start(
         }
     };
     let core = Core::new(db.clone()).await?;
+    // Without the modules there is nothing to choose about them, and nobody is kept out.
+    let choices = match modules.clone() {
+        Some(m) => wms_modules::AfterUpdate::look(m)
+            .await
+            .inspect_err(|error| tracing::error!(%error, "what waits after an update couldn't be read"))
+            .ok(),
+        None => None,
+    };
     if let Some(m) = &modules {
         let m = m.clone();
         core.listen(move |h| {
@@ -198,7 +216,24 @@ async fn start(
             m.publish(kind, data);
         });
     }
-    let library = wms_library::Library::start(db, core.clone()).await?;
+    // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
+    let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();
+    let helper = wms_p2p::ProcessHelper::new(None, helper_events);
+    let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(helper)).await?;
+    // What the helper writes goes to the service, which only listens while the helper runs.
+    tokio::spawn({
+        let p2p = p2p.clone();
+        async move {
+            while let Some(event) = from_helper.recv().await {
+                p2p.event(event).await;
+            }
+        }
+    });
+    let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    let images = config.metadata_dir.join("images");
+    let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images)
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -219,8 +254,22 @@ async fn start(
         open_browser(address.port());
     }
     if setup_required {
-        // Only on the screen, never in the log: it lets whoever has it own the server.
+        // Only on the screen and in a file in the data folder, never in the log: it lets whoever has it own the server.
         println!("This server isn't set up yet. From another computer, its setup code is {}", core.setup_code());
+        match commands::keep_setup_code(&config.data_dir, core.setup_code()) {
+            Ok(()) => println!("It is also in setup-code.txt in the data folder."),
+            Err(error) => tracing::warn!(%error, "the setup code couldn't be written to the data folder"),
+        }
+        // Gone as soon as the first account exists. Asleep until then.
+        tokio::spawn({
+            let (core, folder) = (core.clone(), config.data_dir.clone());
+            async move {
+                core.wait_for_setup().await;
+                commands::forget_setup_code(&folder);
+            }
+        });
+    } else {
+        commands::forget_setup_code(&config.data_dir);
     }
     // Says which port was used when the system chose it.
     println!("Listening on {address}");
@@ -234,6 +283,23 @@ async fn start(
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
     }
+    // Found on the home network once the port is bound. It says goodbye when the server stops.
+    let discovery =
+        commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
+    let notify = commands::areas::notifications(&db).await?;
+    let remote = commands::areas::remote(&db, &config, address).await?;
+    // Sends on what is queued for administrators' channels; asleep while nothing is.
+    let sending = tokio::spawn({
+        let notify = notify.clone();
+        async move { notify.run(std::future::pending()).await }
+    });
+    p2p.set_http_port(address.port());
+    p2p.set_port_override(config.p2p_port);
+    match core.settings().await {
+        Ok(settings) => p2p.resume(&settings.server_name).await,
+        Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
+    }
+    commands::areas::left_behind(&db, &p2p, &notify).await;
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
@@ -245,13 +311,20 @@ async fn start(
         Some(commands::Updating { updater, restarter }) => {
             // The setting is a flag the settings keep up to date: turning checks off needs no polling.
             let checks = tokio::spawn({
-                let (updater, core) = (updater.clone(), core.clone());
-                async move { updater.run(move || core.update_check_enabled()).await }
+                let (updater, core, db, notify) = (updater.clone(), core.clone(), db.clone(), notify.clone());
+                async move {
+                    let found = |version: String| {
+                        let (db, notify) = (db.clone(), notify.clone());
+                        async move { commands::areas::newer_version(&db, &notify, &version).await }
+                    };
+                    updater.run(move || core.update_check_enabled(), found).await;
+                }
             });
             (Some(checks), Some(updater), restarter)
         }
         None => (None, None, wms_instance::restart::Restarter::new()),
     };
+    let watchdog = commands::watch::start(address, db.clone(), config.data_dir.join("crash"), kept.logger());
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {
@@ -265,32 +338,73 @@ async fn start(
                 () = service_stop() => {
                     recorder.note_stop(wms_instance::StopReason::Service, "the Windows service manager", "");
                 }
-                () = network.restart_asked() => {
+                (reason, what) = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
-                    restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
+                    restarter.request(&recorder, reason, what, "");
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
+            // A stop while it isn't answering is very likely someone giving up on it, so that is written down.
+            watchdog.stopping();
+            watchdog.stop();
             // Live streams never finish by themselves, and the server waits for open requests.
             core.stop();
         }
     };
+    // Asleep but for a look at the stores twice a day, and that only when modules are installed and looking is on.
+    let looking = modules.clone().map(|m| {
+        let core = core.clone();
+        tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
+    });
+    // What modules ask to have done now and then; asleep until the next is due.
+    let module_jobs = modules.clone().map(|m| tokio::spawn(wms_http::module_jobs::run(core.clone(), m)));
+    let live = commands::features::Live::new(modules.clone(), Some(p2p.clone()));
+    let doctor =
+        wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
+    let titles = library.clone();
     // One place says where FFmpeg is, for what it plays and for converting.
     let mut find = ffmpeg(config.ffmpeg.as_deref());
     find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
-    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    scan.give_notes(notify.notes().clone());
     let happens = library.events();
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)
-        .ffmpeg(find.clone());
+        .ffmpeg(find.clone())
+        .diagnoser(diagnoser)
+        .data_place(wms_http::DataPlace::new(&config))
+        .allow_network_paths(config.allow_network_paths)
+        .folder_picker(commands::pick_folder)
+        .web_folder(config.dev.then(|| "web/dist-app".into()))
+        .repair(doctor)
+        .reset(commands::reset_folders(&config))
+        .shares(shares);
     if let Some(m) = modules.clone() {
+        // The files sent for modules' commands are read from the upload store.
+        m.uploads(app.module_uploads());
         app = app.modules(m);
     }
+    if let Some(after) = choices {
+        app = app.after_update(after);
+    }
+    if let Some(updater) = updater {
+        app = app.updater(updater);
+    }
+    if let Some(diag) = diag {
+        app = app.diag(diag);
+    }
+    let together = wms_together::Service::new(
+        commands::areas::CoreSwitches { core: counted.clone(), db: db.clone() },
+        wms_http::Titles(titles),
+    );
+    let together_tasks = together.start();
+    remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
     let converting = tokio::spawn({
@@ -307,13 +421,8 @@ async fn start(
             }
         }
     });
-    if let Some(updater) = updater {
-        app = app.updater(updater);
-    }
-    if let Some(diag) = diag {
-        app = app.diag(diag);
-    }
     let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
+    let streamed = app.clone();
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
     let stop = async move {
@@ -321,13 +430,27 @@ async fn start(
         // A scan cut short by this carries on at the next start.
         looking_after.stop_scanning();
     };
-    wms_http::serve(listener, app.router(), stop).await;
+    let limits = app.connections();
+    wms_http::serve(listener, app.router(), limits, stop).await;
     scanning.abort();
     converting.abort();
     if let Some(telling) = telling {
         telling.abort();
     }
+    if let Some(discovery) = discovery {
+        discovery.stop().await;
+    }
+    // Closes the encrypted port, and takes back what the router was asked for.
+    remote.stop().await;
+    sending.abort();
+    p2p.shutdown();
     jobs.abort();
+    for task in together_tasks {
+        task.abort();
+    }
+    for task in [looking, module_jobs].into_iter().flatten() {
+        task.abort();
+    }
     if let Some(m) = modules {
         m.stop().await;
     }
@@ -337,6 +460,7 @@ async fn start(
     schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
+    streamed.save_statistics().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start the new version");
         return Ok(Ended::Updated);

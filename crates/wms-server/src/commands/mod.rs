@@ -6,14 +6,19 @@
 //! the list), and an arm in `run` below. `main.rs` only parses and calls `run`.
 
 mod account;
+pub mod areas;
 mod config;
 pub mod diag;
+pub mod features;
 mod gone;
+mod metadata;
 mod update;
+pub mod watch;
 
 use wms_config::{Config, Options};
 use wms_core::Db;
 
+pub use account::{forget_setup_code, keep_setup_code};
 pub use config::ConfigCommand;
 pub use gone::Gone;
 pub use update::Updating;
@@ -37,6 +42,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Find and fix problems with this server's data and install, with the server stopped.
     Doctor(Box<wms_diag::doctor::DoctorArgs>),
+    /// Put titles right by hand: a text file for each, written, checked and applied from a terminal.
+    #[command(subcommand)]
+    Metadata(metadata::MetadataCommand),
     /// Which hardware video encoders this computer has, and whether they work.
     Hardware(wms_diag::hardware::HardwareArgs),
     /// Log files: make a ZIP of recent logs to send when asking for help, or a copy of one log with names removed.
@@ -49,6 +57,11 @@ pub enum Command {
         /// The name the account signs in with.
         name: String,
     },
+    /// A new password for an account that can't sign in, or the list of accounts' names. It works on the server's own
+    /// computer only, where its data is, and signs the account out everywhere. The password is asked for twice, or
+    /// made up (`--generate`) or read from input (`--password-stdin`), never taken from the command line.
+    #[command(name = "reset-password")]
+    ResetPassword(account::ResetPassword),
     /// After an update to a new minor version: finish the setup the web page would ask for, in a terminal, with the
     /// server stopped. Try `setup --post-update --help`.
     Setup {
@@ -92,12 +105,21 @@ pub enum Error {
     /// The port can't be used.
     #[error(transparent)]
     Port(#[from] wms_config::PortProblem),
+    /// The port couldn't be saved in the data folder.
+    #[error(transparent)]
+    InData(#[from] wms_config::InDataError),
+    /// `--in-data` with no folder named.
+    #[error("--in-data needs --data, the folder the server keeps its data in.")]
+    InDataNeedsData,
     /// A flag or variable sets the port, so the file can't.
     #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
     PortSetElsewhere,
     /// The server can't start: what was wrong has been said, and the program ends with this code.
     #[error("")]
     Exit(i32),
+    /// Something refused, in words to show.
+    #[error("{0}")]
+    Refused(String),
     /// A command that has gone.
     #[error("{0}")]
     Gone(String),
@@ -126,6 +148,13 @@ pub struct Kept {
     pub _marker: Option<wms_log::crash::RunMarker>,
     /// How much this computer can take: holds back background work on a small one.
     pub pace: wms_diag::pace::Pace,
+}
+
+impl Kept {
+    /// The running log.
+    pub fn logger(&self) -> wms_log::Logger {
+        self._log.logger()
+    }
 }
 
 /// What a server needs to run: everything is decided and open.
@@ -168,6 +197,10 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             config::init(*portable)?;
             return Ok(Outcome::Done);
         }
+        Some(Command::Config(ConfigCommand::Port { port: Some(port), in_data: true })) => {
+            config::port_in_data(options.data_dir.as_deref(), *port)?;
+            return Ok(Outcome::Done);
+        }
         // They look at the data folder with the server stopped, so they take no claim on it.
         Some(Command::Doctor(_)) | Some(Command::Logs(_)) => {
             return match command {
@@ -193,6 +226,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    if let Some(Command::Metadata(command)) = &command {
+        return exit(metadata::run(command, &config));
+    }
     // These read the database without opening it for writing, so they work beside a running server; what they change
     // waits for its next start.
     if let Some(Command::Backup(backup)) = command {
@@ -209,6 +245,18 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             0 => Ok(Outcome::Done),
             code => Err(Error::Exit(code)),
         };
+    }
+    // Not the usual open: that makes a new, empty database in a folder that was mistyped.
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. }))
+        && !config.data_dir.join(wms_db::FILE).exists()
+    {
+        let folder = config.data_dir.display();
+        return Err(Error::Refused(format!(
+            "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
+        )));
+    }
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. })) {
+        account::data_owner_ok(&config.data_dir)?;
     }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
@@ -243,6 +291,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 .block_on(account::reset_two_factor(db, name))?;
             Ok(Outcome::Done)
         }
+        Some(Command::ResetPassword(args)) => {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(account::reset_password_here(db, args))?;
+            Ok(Outcome::Done)
+        }
         _ => {
             let Some(started) = started else { return Ok(Outcome::Done) };
             if let Some(warning) = started.lock_warning() {
@@ -257,6 +312,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
                 desktop: config.should_open_browser(),
             });
+            if let Err(error) = wms_instance::datahome::write_readme(&config.data_dir) {
+                tracing::debug!(%error, "the data folder's README couldn't be written");
+            }
             let kept = keep(&config, log, serving);
             let recorder = started.record(env!("CARGO_PKG_VERSION"), by)?;
             recorder.set_log_dir(&config.log_dir);
@@ -275,12 +333,18 @@ fn finish(code: u8) -> Result<Outcome, Error> {
     }
 }
 
-/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it to ask but the files.
+/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it
+/// to ask but the files.
 fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks {
+            module_host: Some(std::sync::Arc::new(update::Reinstall)),
+            areas: areas(),
+            metadata: Some(std::sync::Arc::new(wms_library::Repair)),
+            ..wms_diag::doctor::Hooks::default()
+        },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),
@@ -302,6 +366,10 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
                 if let Some(report) = report {
                     tracing::warn!(target: "server", report = %report.display(), "the last run did not stop cleanly");
                 }
+                // Its last words are for a crash: the log has files of its own.
+                if mark.keeps_errors() {
+                    logger.set_console(false);
+                }
                 marker = Some(mark);
             }
             Err(error) => {
@@ -312,6 +380,7 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
     // The saved log settings are applied once the database's tables are ready (`diag::start`); until then the
     // recorders start with their defaults.
     logger.set_flight(true);
+    logger.watch_room(wms_diag::machine::free_bytes);
     logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
     Kept { _log: log, _marker: marker, pace }
 }
@@ -320,6 +389,9 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
 /// folder this run uses, and with it every folder that was inside it.
 fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error> {
     let environment = wms_config::Environment::current();
+    if let Some(words) = environment.unwritable_data(&config.data_dir, wms_config::ids()) {
+        return Err(Error::Refused(words));
+    }
     let point_at = |dir: &std::path::Path| {
         let pointer = wms_config::Pointer { data_dir: dir.to_path_buf(), choice: None, at: 0 };
         wms_config::write_pointer(&environment, pointer).map_err(std::io::Error::other)
@@ -331,8 +403,8 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,
-        free_bytes: &|_| None,
-        same_folder: &|a, b| a == b,
+        free_bytes: &wms_diag::machine::free_bytes,
+        same_folder: &wms_instance::datahome::same,
     };
     let started = match wms_instance::start::begin(&options) {
         wms_instance::start::Begin::Go(started) => started,
@@ -347,7 +419,17 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 /// Every area of the database this server keeps, the core's first. A backup is restored into a database built from
 /// these, so a crate that keeps tables is listed here and nowhere else needs to know.
 pub fn areas() -> Vec<wms_db::Area> {
-    vec![wms_db::core_area(), wms_library::area(), wms_modules::area(), wms_notify::area()]
+    vec![
+        wms_db::core_area(),
+        wms_core::activity_area(),
+        wms_library::area(),
+        wms_modules::area(),
+        wms_notify::area(),
+        wms_diag::service::area(),
+        wms_remote::area(),
+        wms_p2p::area(),
+        wms_share::area(),
+    ]
 }
 
 /// The folders a backup reads and writes.
@@ -369,8 +451,25 @@ pub fn backup_protected(config: &Config) -> Vec<std::path::PathBuf> {
     folders
 }
 
+/// Where the running server keeps things, for the repair page.
+pub fn doctor_settings(config: &Config, address: std::net::SocketAddr) -> wms_diag::doctor::Settings {
+    let mut s = wms_diag::doctor::Settings::new(config.data_dir.clone(), env!("CARGO_PKG_VERSION"));
+    s.cache.clone_from(&config.cache_dir);
+    s.images.clone_from(&config.metadata_dir);
+    s.transcode.clone_from(&config.transcode_dir);
+    s.log_dir.clone_from(&config.log_dir);
+    s.config_file = Some(config.file.clone());
+    s.program = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+    s.listen = Some(address.to_string());
+    s.ffmpeg.clone_from(&config.ffmpeg);
+    s.ffprobe.clone_from(&config.ffprobe);
+    s.areas = areas();
+    s.metadata = std::sync::Arc::new(wms_library::Repair);
+    s
+}
+
 /// What a reset starts over, and what it leaves alone.
-fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
+pub fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
     wms_backup::reset::Folders {
         data: config.data_dir.clone(),
         others: vec![config.cache_dir.clone(), config.transcode_dir.clone(), config.metadata_dir.clone()],
@@ -382,6 +481,16 @@ fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
 /// Ends a command with its exit code: 0 is done, anything else has been explained already.
 fn exit(code: i32) -> Result<Outcome, Error> {
     if code == 0 { Ok(Outcome::Done) } else { Err(Error::Exit(code)) }
+}
+
+/// Asks for a folder with this desktop's own window, and waits until it's closed.
+pub fn pick_folder() -> wms_http::Picked {
+    use wittymediaserver_tray::desktop::{self, Error};
+    match desktop::pick_folder("Choose a folder with your media") {
+        Ok(folder) => wms_http::Picked::Folder(folder),
+        Err(Error::Cancelled) => wms_http::Picked::Nothing,
+        Err(Error::Unavailable) => wms_http::Picked::NoDesktop,
+    }
 }
 
 #[cfg(test)]

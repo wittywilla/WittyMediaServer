@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     layout::Kind,
-    version::{Version, channel_of, compare, valid},
+    version::{Version, channel_of, compare, shown, valid},
     withdrawn::Withdrawals,
 };
 
@@ -99,6 +99,8 @@ pub struct Release {
     pub sums: Asset,
     /// The checksum list's signature.
     pub sig: Asset,
+    /// What changed in each version after the running one up to this, newest first.
+    pub changes: Vec<crate::notes::Change>,
     /// Every file, by name (the installers among them).
     pub assets: HashMap<String, Asset>,
 }
@@ -213,6 +215,15 @@ pub fn allowed_url(url: &Uri, loopback: bool) -> bool {
     )
 }
 
+/// Whether the channel `current` is on offers any of these releases, newer or not.
+pub(crate) fn has_own(releases: &[GhRelease], current: &str) -> bool {
+    let channel = channel_of(current);
+    releases.iter().any(|g| {
+        let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
+        !g.draft && valid(version) && channel.offers(channel_of(version))
+    })
+}
+
 /// Picks the newest release above `current` that has a package for `platform`. Drafts, unreadable and withdrawn
 /// versions are skipped, and nobody is moved to a less steady channel than their own.
 pub fn latest(
@@ -279,12 +290,15 @@ pub fn latest(
             r.notes.push('…');
         }
         if r.title.is_empty() {
-            r.title = format!("WittyMediaServer {version}");
+            r.title = format!("WittyMediaServer {}", shown(version));
         }
         if !r.page.parse::<Uri>().is_ok_and(|u| allowed_url(&u, loopback)) {
             r.page = RELEASES_PAGE.to_owned();
         }
         best = Some(r);
+    }
+    if let Some(r) = &mut best {
+        r.changes = crate::notes::changes(releases, current, &r.version);
     }
     best
 }

@@ -241,6 +241,64 @@ fn the_working_copy_leaves_out_the_indexes_and_what_they_keep_inside() {
     assert_eq!(shadows, 0, "and none of what it keeps inside");
 }
 
+/// The tables of the ways in from outside, as far as a backup cares about them. The choices start with a row of their
+/// own, as peer to peer's do.
+const WAYS_IN: &[&str] = &["CREATE TABLE remote_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+     CREATE TABLE p2p_settings (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0,
+       relay_kbps INTEGER NOT NULL DEFAULT 4000, static_relays TEXT NOT NULL DEFAULT '[]',
+       own_relays TEXT NOT NULL DEFAULT '[]') STRICT;
+     INSERT INTO p2p_settings (id) VALUES (1);
+     CREATE TABLE p2p_identity (id INTEGER PRIMARY KEY, seed TEXT NOT NULL) STRICT;
+     CREATE TABLE p2p_devices (id TEXT PRIMARY KEY, account_id INTEGER NOT NULL) STRICT;"];
+
+#[test]
+fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
+    let areas = || vec![wms_db::core_area(), Area::new("p2p", WAYS_IN)];
+    let dir = tempfile::tempdir().expect("dir");
+    let a = dir.path().join("a");
+    wms_db::build(&a, &areas()).expect("areas");
+    let a = Folders::new(&a);
+    connect(&a)
+        .execute_batch(
+            "INSERT INTO accounts (id, name, name_key, role, password_hash, created_at) VALUES (1, 'a', 'a', 'admin', '', 1);
+             INSERT INTO remote_state VALUES ('settings', '{\"mode\":\"https\"}');
+             UPDATE p2p_settings SET enabled = 1, relay_kbps = 900, own_relays = '[\"relay.example\"]';
+             INSERT INTO p2p_identity VALUES (1, 'the-seed-of-the-key');
+             INSERT INTO p2p_devices VALUES ('phone', 1);",
+        )
+        .expect("on");
+    for password in [Some("correct horse"), None] {
+        let options = Options {
+            folders: Some(a.clone()),
+            parts: wms_backup::default_parts().iter().map(|s| (*s).into()).collect(),
+            password: password.map(Into::into),
+            server_version: "0.10.0-test".into(),
+            ..Options::default()
+        };
+        let archive = wms_backup::create(options).expect("created").0;
+        let b = Folders::new(dir.path().join(if password.is_some() { "b" } else { "c" }));
+        wms_db::build(&b.data, &areas()).expect("areas");
+        let inn = wms_backup::inspect(&archive, password, &b, &areas(), &Hooks::default()).expect("inspected");
+        let parts = inn.parts.iter().map(|p| p.id.clone()).collect();
+        inn.stage(&b, &StageOptions { parts, hooks: Hooks::default() }).expect("staged");
+        drop(inn);
+        let result = wms_backup::apply(&b).expect("something was waiting");
+        assert!(result.ok, "{}", result.error);
+        let c = connect(&b);
+        assert!(dump(&c, "remote_state").is_empty(), "remote access is off");
+        let (enabled, speed, relays): (i64, i64, String) = c
+            .query_row("SELECT enabled, relay_kbps, own_relays FROM p2p_settings", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .expect("one row: the backup's, in place of the one a new database starts with");
+        assert_eq!((enabled, speed), (0, 900), "off, with the owner's other choices");
+        let kept = usize::from(password.is_some());
+        assert_eq!(relays != "[]", password.is_some(), "addresses only from a file nobody can have changed");
+        assert_eq!(dump(&c, "p2p_identity").len(), kept);
+        assert_eq!(dump(&c, "p2p_devices").len(), kept);
+    }
+}
+
 /// The library's conversion tables, as far as a backup looks into them.
 const CONVERT: &[&str] = &["CREATE TABLE convert_config (key TEXT NOT NULL PRIMARY KEY, json TEXT NOT NULL) STRICT;
      CREATE TABLE convert_manager (id INTEGER PRIMARY KEY, link TEXT NOT NULL, api_key TEXT NOT NULL) STRICT;"];

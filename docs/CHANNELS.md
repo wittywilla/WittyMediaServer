@@ -471,7 +471,7 @@ On a new server with WittyTuner, first-time setup has a **Live TV** step that op
 
 The page labels each one **Tested**, **Tried on stand-ins**, **Not yet tried** or **Not built yet**. **Windows digital tuner (BDA)** is listed but not built: use a capture card through DirectShow, or an external backend.
 
-The custom command runs a program on the server, so a web session alone can't set one up. It stays off until the server is started with `WMS_TUNER_COMMANDS=1`.
+The custom command runs a program on the server, so a web session alone can't set one up. The server has no switch for it yet, so it stays off.
 
 On FreeBSD and macOS, WittyTuner's helper program runs without a sandbox.
 

@@ -19,11 +19,10 @@ on:
   pull_request:
     branches-ignore: [rust-server-0.10]
     paths:
-      - "internal/hls/**"
-      - "internal/playback/**"
-      - "internal/pace/**"
-      - "web/src/player/**"
-      - "web/src/pages/tv/**"
+      - "crates/wms-play/**"
+      - "crates/wms-media/**"
+      - "crates/wms-http/src/api/playback.rs"
+      - "web/src/app/player/**"
       - "web/scripts/avmeter.mjs"
       - "web/scripts/test-avsync.mjs"
       - "scripts/nasplay/**"

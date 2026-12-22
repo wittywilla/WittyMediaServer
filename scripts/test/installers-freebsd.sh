@@ -2,15 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 # Proves FreeBSD's package and install.sh for real, in a throwaway FreeBSD virtual machine: rc.d
-# service, upgrade, repair, removal, a before and after listing that must match, and taking over from
-# a real 0.5.2-alpha. Runs where QEMU can use KVM: apt install qemu-system-x86 sshpass.
+# service, upgrade, repair, removal, and a before and after listing that must match. Runs where QEMU can use KVM: apt install qemu-system-x86 sshpass.
 #
 #   scripts/test/installers-freebsd.sh <folder> [14.4]
 #
 # The folder holds:
 #   wittymediaserver-*-freebsd-amd64.tar.gz            the archive being tested
 #   upgrade/wittymediaserver-*-freebsd-amd64.tar.gz    the same built as a later version
-#   old/wittymediaserver-0.5.2-alpha-freebsd-amd64.tar.gz  (optional) a real old release
 # Writes its listing to <folder>/results/freebsd-<release>.log. The image is kept in ~/.cache.
 set -uo pipefail
 
@@ -44,9 +42,6 @@ for _ in $(seq 1 90); do "${SSH[@]}" true 2>/dev/null && break; sleep 3; done
 tar -C "$SRC" -cf - packaging | "${SSH[@]}" 'mkdir -p /root/src && tar -xf - -C /root/src'
 "${SCP[@]}" "$PKGS"/wittymediaserver-*-freebsd-amd64.tar.gz "root@127.0.0.1:/root/new.tar.gz"
 "${SCP[@]}" "$PKGS"/upgrade/wittymediaserver-*-freebsd-amd64.tar.gz "root@127.0.0.1:/root/up.tar.gz"
-ls "$PKGS"/old/wittymediaserver-0.5.2-alpha-freebsd-amd64.tar.gz >/dev/null 2>&1 && \
-  "${SCP[@]}" "$PKGS"/old/wittymediaserver-0.5.2-alpha-freebsd-amd64.tar.gz "root@127.0.0.1:/root/old.tar.gz"
-
 "${SSH[@]}" sh -s >>"$log" 2>&1 <<'SCRIPT'
 fail() { echo "FAIL: $*"; exit 1; }
 say() { echo; echo "##### $*"; }
@@ -59,8 +54,8 @@ snapshot() {
   echo "--- rc.conf"; grep -i witty /etc/rc.conf
 }
 up() {
-  i=0; while [ $i -lt 40 ]; do fetch -qo - "http://127.0.0.1:${1:-9797}/api/health" >/dev/null 2>&1 && return 0; i=$((i+1)); sleep 1; done
-  service wittymediaserver onestatus; tail -n 20 "${2:-/var/db/wittymediaserver}/wms.log"; fail "the server didn't answer on ${1:-9797}"
+  i=0; while [ $i -lt 40 ]; do fetch -qo - "http://127.0.0.1:${1:-9797}/api/v2/health" >/dev/null 2>&1 && return 0; i=$((i+1)); sleep 1; done
+  service wittymediaserver onestatus; tail -n 20 "${2:-/var/db/wittymediaserver}"/logs/*.log; fail "the server didn't answer on ${1:-9797}"
 }
 
 say "getting ready: FFmpeg comes from FreeBSD's packages in this test"
@@ -110,7 +105,7 @@ ls /var/db/wittymediaserver
 say "repair works here"
 wittymediaserver doctor --json > /tmp/doctor.txt 2>&1; echo "doctor exit $?"
 head -c 300 /tmp/doctor.txt; echo
-wittymediaserver config path | grep '^data:' | grep -q /var/db/wittymediaserver || fail "root's command line doesn't look at the service's library"
+wittymediaserver config path | grep '^Data folder:' | grep -q /var/db/wittymediaserver || fail "root's command line doesn't look at the service's library"
 [ ! -e /root/.local/share/wittymediaserver ] || fail "root's command line made a library of its own"
 
 say "restarts if it stops"
@@ -121,7 +116,7 @@ echo mine > /var/db/wittymediaserver/my-own-notes.txt
 pkg add -f "$PKG2" || fail "the upgrade"
 service wittymediaserver start; up
 wittymediaserver version | tee /tmp/v; grep -q "$V2" /tmp/v || fail "still the old version"
-[ -f /var/db/wittymediaserver/wms.db ] || fail "the upgrade lost the database"
+[ -f /var/db/wittymediaserver/server.db ] || fail "the upgrade lost the database"
 [ -f /var/db/wittymediaserver/my-own-notes.txt ] || fail "the upgrade lost a file"
 service wittymediaserver status
 
@@ -132,8 +127,8 @@ service wittymediaserver status || fail "a dry run stopped the service"
 say "pkg delete keeps data"
 pkg delete -y wittymediaserver || fail "pkg delete"
 [ ! -e /usr/local/lib/wittymediaserver ] || { find /usr/local/lib/wittymediaserver; fail "the program stayed"; }
-[ -f /var/db/wittymediaserver/wms.db ] || fail "plain delete took the library"
-fetch -qo - http://127.0.0.1:9797/api/health >/dev/null 2>&1 && fail "still running after delete"
+[ -f /var/db/wittymediaserver/server.db ] || fail "plain delete took the library"
+fetch -qo - http://127.0.0.1:9797/api/v2/health >/dev/null 2>&1 && fail "still running after delete"
 
 say "install again: the library is still there"
 pkg add "$PKG" || fail "pkg add again"
@@ -157,7 +152,6 @@ sh /root/stage/install.sh --prefix /srv/wittymedia --data /srv/wittydata --port 
 up 8124 /srv/wittydata
 service wittymediaserver status
 ls /srv/wittymedia /srv/wittymedia/bin
-[ ! -e /srv/wittymedia/wms ] || fail "install.sh brought the forwarder"
 /srv/wittymedia/bin/wittymediaserver --uninstall --yes --remove-data > /tmp/un2.txt 2>&1; code=$?
 cat /tmp/un2.txt
 [ $code -eq 0 ] || fail "uninstall exit $code"
@@ -168,29 +162,6 @@ diff -u /tmp/before2.txt /tmp/after2.txt || fail "install.sh's copy left somethi
 echo "NOTHING LEFT after install.sh and --uninstall"
 pw userdel media
 
-if [ -f /root/old.tar.gz ]; then
-  say "taking over from a real 0.5.2-alpha, installed with its own install.sh: custom data and port"
-  rm -rf /root/old; mkdir -p /root/old; tar -xzf /root/old.tar.gz -C /root/old --strip-components=1
-  # The old script needed these already there.
-  mkdir -p /var/lib /usr/local/etc/rc.d /usr/local/share/applications
-  sh /root/old/install.sh --prefix /opt/oldwms --data /srv/olddata --port 8125 > /tmp/out.txt 2>&1 || { cat /tmp/out.txt; fail "the old install"; }
-  up 8125 /srv/olddata
-  /opt/oldwms/wms version
-  echo kept > /srv/olddata/kept-by-upgrade.txt
-  pkg add "$PKG" || fail "the package over the old copy"
-  sysrc wittymediaserver_enable wittymediaserver_data wittymediaserver_listen wittymediaserver_user
-  service wittymediaserver start
-  up 8125 /srv/olddata
-  [ -f /srv/olddata/kept-by-upgrade.txt ] || fail "the data folder was lost"
-  [ ! -e /opt/oldwms/wms ] || fail "the old program stayed"
-  grep -q '/usr/local/lib/wittymediaserver/bin/wittymediaserver' /usr/local/etc/rc.d/wittymediaserver || fail "the old service stayed"
-  wittymediaserver version
-  echo "TOOK OVER, kept data and port"
-  printf 'y\ny\n' | wittymediaserver --uninstall > /tmp/un3.txt; cat /tmp/un3.txt
-  [ ! -e /srv/olddata/wms.db ] || fail "the custom data folder's database stayed"
-  [ ! -e /usr/local/etc/rc.d/wittymediaserver ] || fail "the service stayed"
-  grep -i witty /etc/rc.conf && fail "rc.conf still names it"
-fi
 echo ALLPASSED
 SCRIPT
 if tail -n 1 "$log" | grep -q ALLPASSED; then

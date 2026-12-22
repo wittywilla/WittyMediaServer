@@ -20,14 +20,20 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - uses: ./.github/actions/rust-setup
         with:
-          go-version: "1.27.x"
+          name: soak
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: ./.github/actions/frame-wasm
+      - name: The web app, which is part of the program
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Build the server
         run: |
-          mkdir -p web/dist && echo '<html></html>' > web/dist/index.html
-          go build -o "$RUNNER_TEMP/wms" ./cmd/wittymediaserver
+          cargo build --release --locked -p wms-server
+          cp target/release/wittymediaserver "$RUNNER_TEMP/wms"
       - name: Soak
         run: python3 scripts/soak.py --binary "$RUNNER_TEMP/wms" --make-media --out soak-out --hours "${{ inputs.hours }}"
       - name: Report

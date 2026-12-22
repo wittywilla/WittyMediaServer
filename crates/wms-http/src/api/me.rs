@@ -81,7 +81,7 @@ fn asked_choice(c: Option<StreamingChoice>, field: &str) -> Result<Choice, Probl
 }
 
 /// The choices as they're kept: two short forms, such as `h720-b4000`, with `;` between them.
-fn kept_choices(kept: Option<&str>) -> (Choice, Choice) {
+pub(super) fn kept_choices(kept: Option<&str>) -> (Choice, Choice) {
     let (home, away) = kept.and_then(|k| k.split_once(';')).unwrap_or_default();
     (Choice::parse(home), Choice::parse(away))
 }

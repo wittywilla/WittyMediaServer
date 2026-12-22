@@ -471,6 +471,36 @@ fn another_persons_link_is_not_followed_as_an_administrator() {
     assert!(out.kept.iter().any(|k| k.reason.contains("leads out")));
 }
 
+/// The folder someone moved the data to is found through the file Settings wrote, on every system.
+#[test]
+fn a_folder_the_data_was_moved_to_is_found_and_someone_elses_is_not_followed() {
+    for (os, settings) in [
+        (Os::Linux, "home/me/.config/wittymediaserver"),
+        (Os::Mac, "home/me/Library/Application Support/WittyMediaServer"),
+        (Os::Windows, "Roaming/WittyMediaServer"),
+    ] {
+        let mut m = Machine::new();
+        m.vars.insert("APPDATA".into(), m.path("Roaming").to_string_lossy().into_owned());
+        let point = |file: PathBuf, folder: &Path| put(&file, &format!("data-dir = '{}'\n", folder.display()));
+        let (moved, theirs) = (m.path("drive/films-server"), m.path("drive/theirs"));
+        for folder in [&moved, &theirs] {
+            put(&folder.join("server.db"), "db");
+            put(&folder.join("run/last-run.json"), "{}");
+            put(&folder.join("instance.lock"), "");
+        }
+        put(&moved.join("notes.txt"), "mine");
+        point(m.path(settings).join("data-location.toml"), &moved);
+        point(m.fs("/home/other/.config/wittymediaserver/data-location.toml"), &theirs);
+        point(m.fs("/Users/other/Library/Application Support/WittyMediaServer/data-location.toml"), &theirs);
+        let out = make_plan(&m.env(os, true)).execute(full(true));
+        assert!(out.ok(), "{}", out.report());
+        let left: Vec<_> = std::fs::read_dir(&moved).expect("kept").flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["notes.txt"], "{os:?}");
+        assert!(!m.path(settings).exists(), "{os:?}");
+        assert!(theirs.join("server.db").exists(), "{os:?}");
+    }
+}
+
 #[test]
 fn nothing_found_says_so() {
     let m = Machine::new();

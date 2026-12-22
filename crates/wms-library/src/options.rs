@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A library's switches (read-only, NFO files of others, watching), and taking a title whose file has gone out of the library.
+//! A library's switches (read-only, NFO files of others, watching, commercials among the rest), and taking a title whose file has gone out of the library.
 
-use wms_db::rusqlite::{OptionalExtension, params};
+use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Error, Library};
 
@@ -16,6 +16,22 @@ pub struct LibrarySwitches {
     pub read_nfo: bool,
     /// Its folders are watched, and a change is scanned as it happens (on unless turned off, LIB-008).
     pub watch: bool,
+    /// A library of commercials is shown in the menus, on Home and in searches, as the others always are.
+    pub show_main: bool,
+}
+
+/// Keeps one switch among a library's options.
+fn put_switch(tx: &Connection, library: i64, key: &str, on: bool) -> Result<(), Error> {
+    tx.execute("INSERT OR IGNORE INTO library_options (library_id) VALUES (?1)", [library])?;
+    let text: String =
+        tx.query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0))?;
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}));
+    if !json.is_object() {
+        json = serde_json::json!({});
+    }
+    json[key] = serde_json::Value::Bool(on);
+    tx.execute("UPDATE library_options SET options = ?2 WHERE library_id = ?1", params![library, json.to_string()])?;
+    Ok(())
 }
 
 impl Library {
@@ -36,9 +52,31 @@ impl Library {
                     read_only: flag("readOnly", false),
                     read_nfo: flag("readNfo", true),
                     watch: flag("watch", true),
+                    show_main: flag("showMain", false),
                 })
             })
             .await
+    }
+
+    /// Shows a library of commercials with the others, or keeps it to itself. Its titles come and go at once.
+    pub async fn show_commercials(&self, library: i64, show: bool) -> Result<(), Error> {
+        self.db
+            .write(move |tx| {
+                let kind: String = tx
+                    .query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0))
+                    .optional()?
+                    .ok_or(Error::NotFound)?;
+                if kind != wms_core::LibraryKind::Commercials.word() {
+                    return Err(Error::invalid("/show", "Only a library of commercials can be kept off the menus."));
+                }
+                put_switch(tx, library, "showMain", show)?;
+                tx.execute("UPDATE items SET hidden = ?2 WHERE library_id = ?1", params![library, !show])?;
+                Ok(())
+            })
+            .await?;
+        self.core.tell(wms_core::Change::Libraries(library));
+        self.core.tell(wms_core::Change::Items { library });
+        Ok(())
     }
 
     /// Turns one switch of a library on or off (`"readOnly"`, `"readNfo"` or `"watch"`).
@@ -48,19 +86,7 @@ impl Library {
                 tx.query_row("SELECT 1 FROM libraries WHERE id = ?1", [library], |_| Ok(()))
                     .optional()?
                     .ok_or(Error::NotFound)?;
-                tx.execute("INSERT OR IGNORE INTO library_options (library_id) VALUES (?1)", [library])?;
-                let text: String =
-                    tx.query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0))?;
-                let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}));
-                if !json.is_object() {
-                    json = serde_json::json!({});
-                }
-                json[key] = serde_json::Value::Bool(on);
-                tx.execute(
-                    "UPDATE library_options SET options = ?2 WHERE library_id = ?1",
-                    params![library, json.to_string()],
-                )?;
-                Ok(())
+                put_switch(tx, library, key, on)
             })
             .await
     }

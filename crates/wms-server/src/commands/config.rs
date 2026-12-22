@@ -3,6 +3,8 @@
 
 //! `config`: what the server starts with.
 
+use std::path::Path;
+
 use wms_config::{Config, DataFrom, Environment, SetBy};
 
 use super::Error;
@@ -22,6 +24,10 @@ pub enum ConfigCommand {
     Port {
         /// From 1 to 65535.
         port: Option<u16>,
+        /// Save it in config.toml in the data folder named by --data, whatever this account's own config says: for
+        /// installers.
+        #[arg(long, requires = "port")]
+        in_data: bool,
     },
 }
 
@@ -29,6 +35,14 @@ pub enum ConfigCommand {
 pub fn init(portable: bool) -> Result<(), Error> {
     let file = wms_config::init(&Environment::current(), portable)?;
     println!("Wrote {}", file.display());
+    Ok(())
+}
+
+/// `config port --in-data`: done without reading the config, so the account an installer runs as changes nothing.
+pub fn port_in_data(data_dir: Option<&Path>, port: u16) -> Result<(), Error> {
+    let data_dir = data_dir.filter(|d| !d.as_os_str().is_empty()).ok_or(Error::InDataNeedsData)?;
+    let file = wms_config::save_port_in_data(data_dir, port)?;
+    println!("Saved in {}. The server answers on port {port} from its next start.", file.display());
     Ok(())
 }
 
@@ -53,8 +67,8 @@ impl ConfigCommand {
                 println!("Logs:        {}", config.log_dir.display());
                 println!("Port:        {} ({set_by})", config.listen.port());
             }
-            ConfigCommand::Port { port: None } => println!("{} ({set_by})", config.listen.port()),
-            ConfigCommand::Port { port: Some(port) } => {
+            ConfigCommand::Port { port: None, .. } => println!("{} ({set_by})", config.listen.port()),
+            ConfigCommand::Port { port: Some(port), .. } => {
                 if config.set_by == SetBy::Command {
                     return Err(Error::PortSetElsewhere);
                 }

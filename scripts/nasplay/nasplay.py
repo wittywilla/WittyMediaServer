@@ -10,27 +10,20 @@ the server's conversion stayed. Python 3, nothing to install. See scripts/naspla
 
 --client hlsjs is the web app (hls.js as it is set up there); exo is ExoPlayer as the Android app
 set it up before 0.6.3 (8 s timeouts, 3 retries, then 3 new requests for the stream). The player
-says its rate and buffers by it, as the players do from 0.8.5; --no-rate plays as they did before.
+says its rate and buffers by it; --no-rate says nothing, as a player that can't would.
 Prints one JSON line per run, and what happened along the way with -v.
 """
 import argparse, json, os, re, subprocess, sys, threading, time, urllib.request, urllib.error
-
-WEB_CAPS = {"containers": ["mp4", "webm", "mov"], "videoCodecs": ["h264", "vp8", "vp9", "av1"],
-            "audioCodecs": ["aac", "mp3", "opus", "vorbis", "flac"], "hlsVideo": ["h264"], "fmp4Video": ["h264"],
-            "hlsAudio": ["aac", "mp3"], "remux": True, "tenBit": False}
-
-RATE = [1.0]  # the player's rate, sent with every request as the fixed players do
 
 class API:
     def __init__(self, url, token=None):
         self.url, self.token = url.rstrip('/'), token
     def req(self, method, path, body=None, timeout=90, raw=False):
-        u = path if path.startswith('http') else self.url + path
+        u = path if path.startswith('http') else self.url + '/api/v2' + path
         data = json.dumps(body).encode() if body is not None else None
         r = urllib.request.Request(u, data=data, method=method)
         if data is not None: r.add_header('Content-Type', 'application/json')
         if self.token: r.add_header('Authorization', 'Bearer ' + self.token)
-        if RATE[0] != 1: r.add_header('X-WMS-Playback-Rate', str(RATE[0]))
         with urllib.request.urlopen(r, timeout=timeout) as resp:
             b = resp.read()
             return b if raw else (json.loads(b) if b else None)
@@ -41,7 +34,7 @@ def dexec(container, *cmd):
 def setup(a):
     api = API(a.url)
     for _ in range(120):
-        try: api.req('GET', '/api/health', timeout=3); break
+        try: api.req('GET', '/health', timeout=3); break
         except Exception: time.sleep(1)
     code = ''
     for _ in range(60):
@@ -49,17 +42,12 @@ def setup(a):
         if code: break
         time.sleep(1)
     pw = 'nas-test-only-pw-' + os.urandom(6).hex()
-    r = api.req('POST', '/api/setup', {"name": "nas", "password": pw, "setupCode": code, "acknowledgedLegal": True, "device": "nasplay"})
+    r = api.req('POST', '/setup/account', {"name": "nas", "password": pw, "setupCode": code, "device": "nasplay"})
     api.token = r['token']
-    api.req('POST', '/api/setup/complete', {})
-    def tryreq(*x):
-        try: return api.req(*x)
-        except urllib.error.HTTPError as e: print('setup step', x[:2], e.code, e.read()[:300], file=sys.stderr)
-    tryreq('PUT', '/api/settings', {"saveMetadata": "0", "saveWittyinfo": "0"})
-    for name, typ, path in (("Movies", "movies", "/media/Movies"), ("Music", "music", "/media/Music")):
-        lib = tryreq('POST', '/api/libraries', {"name": name, "type": typ, "paths": [path]})
-        if lib: tryreq('POST', f"/api/libraries/{lib['id']}/scan", {})
-    time.sleep(8)
+    lib = api.req('POST', '/libraries', {"name": "Movies", "kind": "movies", "folders": ["/media/Movies"]})
+    try: api.req('POST', f"/libraries/{lib['id']}/scan", {})
+    except urllib.error.HTTPError as e:
+        if e.code != 409: raise  # it is being scanned already
     json.dump({"url": a.url, "token": api.token}, open(a.state, 'w'))
     print('ready', a.url)
 
@@ -71,9 +59,8 @@ SCAN_WAIT = 180
 def find_item(api, title):
     t0 = time.time()
     while True:
-        res = api.req('GET', "/api/items?limit=500")
-        items = res.get('items', res) if isinstance(res, dict) else res
-        for it in items:
+        res = api.req('GET', "/items?kind=movie&limit=100")
+        for it in res['items']:
             if title.lower() in (it.get('title') or '').lower():
                 waited = time.time() - t0
                 if waited > 8: print(f'{title} was in the library after {waited:.0f} s more', file=sys.stderr)
@@ -95,50 +82,64 @@ def parse_m3u8(text, base):
     return segs, ended, init
 
 class Lead(threading.Thread):
-    """Samples the newest finished segment in the stream's folder (the server's lead)."""
-    def __init__(self, container, stream_id, seg_sec):
-        super().__init__(daemon=True); self.c, self.id, self.seg = container, stream_id, seg_sec
-        self.newest, self.stop, self.cpu = -1, False, []
+    """Asks the server, once a second, how far ahead of the player its conversion is, and what converts."""
+    def __init__(self, api, playback):
+        super().__init__(daemon=True); self.api, self.id = api, playback
+        self.leads, self.encoder, self.stop = [], None, False
     def run(self):
         while not self.stop:
-            out = dexec(self.c, 'sh', '-c', f'ls /config/transcode/ | grep "^{self.id}-r" | head -1 | xargs -I{{}} ls /config/transcode/{{}}')
-            nums = [int(m.group(1)) for m in re.finditer(r'seg(\d+)\.(?:ts|m4s)\b', out)]
-            self.newest = max(nums) if nums else -1
+            try:
+                w = self.api.req('GET', f"/playbacks/{self.id}/work", timeout=5)
+                self.encoder = w['work']['encoder']
+                if w['work']['running']: self.leads.append(w['pace']['leadSeconds'])
+            except Exception: pass  # one look missed
             time.sleep(1)
+
+def playlist(api, pb):
+    """The playlist with the segments: its address, and what parse_m3u8 finds in it."""
+    url = urllib.request.urljoin(api.url + '/', pb['url'])
+    text = api.req('GET', url, raw=True).decode()
+    if '#EXT-X-STREAM-INF' in text:
+        url = urllib.request.urljoin(url, [l for l in text.splitlines() if l and not l.startswith('#')][0])
+        text = api.req('GET', url, raw=True).decode()
+    return (url, *parse_m3u8(text, url))
+
+def stop(api, playback):
+    try: api.req('DELETE', f"/playbacks/{playback}")
+    except Exception: pass  # it had ended
 
 def play(a):
     st = json.load(open(a.state))
     api = API(st['url'], st['token'])
     it = find_item(api, a.title)
-    body = {"profile": a.profile, "startSec": 0}
-    if a.rate != 1 and not a.no_rate: body["rate"] = a.rate
-    if a.profile == 'web': body["capabilities"] = WEB_CAPS
+    profiles = api.req('GET', '/playback/profiles')['profiles']
+    body = {"device": next(p['device'] for p in profiles if p['id'] == a.profile), "positionMs": 0}
     if a.quality: body["quality"] = a.quality
     if a.force: body["forceTranscode"] = True
+    def begin(at):
+        p = api.req('POST', f"/items/{it['id']}/playback", dict(body, positionMs=int(at * 1000)))
+        if a.rate != 1 and not a.no_rate:
+            api.req('PUT', f"/playbacks/{p['id']}/rate", {"ratePercent": round(a.rate * 100)})
+        return p
     t0 = time.time()
-    pb = api.req('POST', f"/api/items/{it['id']}/playback", body)
-    out = {"title": it["title"], "client": a.client, "rate": a.rate, "profile": a.profile, "decision": pb.get('decision'), "protocol": pb.get('protocol'),
-           "encoder": (pb.get('output') or {}).get('encoder'), "duration": pb.get('durationSec'), "buffer": a.buffer}
+    pb = begin(0)
+    hls = 'mpegurl' in pb['mimeType'].lower()
+    out = {"title": it["title"], "client": a.client, "rate": a.rate, "profile": a.profile, "decision": pb['method'], "protocol": 'hls' if hls else 'file',
+           "duration": pb.get('runtimeMs', 0) / 1000, "buffer": a.buffer}
     log = (lambda *x: print(f"[{time.time()-t0:6.1f}]", *x, file=sys.stderr)) if a.verbose else (lambda *x: None)
     if a.expect and out['decision'] != a.expect:
         print(json.dumps(out)); sys.exit(f"FAIL: the server chose {out['decision']}, not {a.expect}")
-    if pb['protocol'] == 'file':
+    if not hls:
         out.update(play_file(api, pb, a, log)); print(json.dumps(out)); failed(a, out); return
-    url = urllib.request.urljoin(st['url'] + '/', pb['url'].lstrip('/'))
-    text = api.req('GET', url, raw=True).decode()
-    if '#EXT-X-STREAM-INF' in text:
-        media = [l for l in text.splitlines() if l and not l.startswith('#')][0]
-        url = urllib.request.urljoin(url, media); text = api.req('GET', url, raw=True).decode()
-    segs, ended, init = parse_m3u8(text, url)
+    url, segs, ended, init = playlist(api, pb)
     growing = not ended
-    sid = pb.get('streamId') or re.search(r'/hls/([^/]+)/', url).group(1)
-    lead = Lead(a.container, sid, pb.get('streaming', {}).get('segmentSec') or 4); lead.start()
+    lead = Lead(api, pb['id']); lead.start()
     if init: api.req('GET', init, raw=True, timeout=120)
-    duration = float(pb.get('durationSec') or sum(d for _, d in segs))
+    duration = float(pb.get('runtimeMs', 0) / 1000 or sum(d for _, d in segs))
     if a.until: duration = min(duration, a.until)
     # the player
     pos, buf_end, nxt, started = 0.0, 0.0, 0, False
-    stalls, stall_time, in_stall, waits, errors, leads = 0, 0.0, None, [], [], []
+    stalls, stall_time, in_stall, waits, errors = 0, 0.0, None, [], []
     fetching = {"busy": False}
     seg_starts = [0.0]
     for _, d in segs: seg_starts.append(seg_starts[-1] + (d or 0))
@@ -188,7 +189,10 @@ def play(a):
                 reopens['n'] += 1; log('player error, reopen', reopens['n'], 'at', round(pos, 1))
                 time.sleep([1, 4, 6][reopens['n'] - 1])
                 buf_end = pos; nxt = i; fetching['busy'] = False
-                api.req('POST', f"/api/items/{it['id']}/playback", dict(body, startSec=pos))
+                lead.stop = True
+                stop(api, pb['id']); pb = begin(pos)
+                lead = Lead(api, pb['id']); lead.start()
+                url, segs, ended, _ = playlist(api, pb); growing = not ended
                 last = time.time(); continue
             end_reason = f"stopped early: segment {i} failed ({why})"; break
         if not fetching['busy'] and nxt < len(segs) and buf_end - pos < target:
@@ -206,8 +210,6 @@ def play(a):
             end_reason = 'end'; break
         if a.until and pos >= duration - 0.01:
             end_reason = 'end'; break
-        if tick % 10 == 0 and lead.newest >= 0:
-            leads.append(round(seg_starts[min(lead.newest + 1, len(segs))] - pos, 1))
         if now - t0 > a.timeout: end_reason = 'timeout'; break
         tick += 1
         time.sleep(0.1)
@@ -216,9 +218,8 @@ def play(a):
     wall = time.time() - t0
     out.update({"result": end_reason, "reached": round(pos, 1), "of": round(min(seg_starts[-1], a.until or seg_starts[-1]), 1), "stalls": stalls, "stallSec": round(stall_time, 1),
                 "wall": round(wall, 1), "segments": len(segs), "waitMax": max(waits or [0]), "waitAvg": round(sum(waits) / max(len(waits), 1), 2),
-                "reopens": reopens["n"], "leadMin": min(leads or [0]), "leadAvg": round(sum(leads) / max(len(leads), 1), 1), "errors": errors[:10]})
-    try: api.req('DELETE', f"/api/hls/{sid}")
-    except Exception: pass
+                "reopens": reopens["n"], "encoder": lead.encoder, "leadMin": min(lead.leads or [0]), "leadAvg": round(sum(lead.leads) / max(len(lead.leads), 1), 1), "errors": errors[:10]})
+    stop(api, pb['id'])
     print(json.dumps(out))
     failed(a, out)
 
@@ -229,8 +230,8 @@ def failed(a, out):
 
 def play_file(api, pb, a, log):
     """Direct play: read the file in 2 MB ranges at the pace of a player at this rate."""
-    u = urllib.request.urljoin(api.url + '/', pb['url'].lstrip('/'))
-    dur = float(pb.get('durationSec') or 1)
+    u = urllib.request.urljoin(api.url + '/', pb['url'])
+    dur = float(pb.get('runtimeMs', 0) / 1000 or 1)
     whole = dur
     if a.until: dur = min(dur, a.until)
     r = urllib.request.Request(u, method='HEAD'); r.add_header('Authorization', 'Bearer ' + api.token)
@@ -263,11 +264,10 @@ if __name__ == '__main__':
     p.add_argument('--buffer', type=float, default=30, help='media seconds the player buffers ahead (hls.js maxBufferLength)')
     p.add_argument('--quality'); p.add_argument('--force', action='store_true'); p.add_argument('--timeout', type=float, default=900)
     p.add_argument('--client', default='hlsjs', choices=['hlsjs', 'exo', 'exo-new']); p.add_argument('--exo-timeout', type=float, default=8)
-    p.add_argument('--no-rate', action='store_true', help='say nothing of the rate, as players before 0.8.5')
+    p.add_argument('--no-rate', action='store_true', help='say nothing of the rate')
     p.add_argument('--fail-on-stall', action='store_true', help='exit 1 on any stall after the start, or an early end')
     p.add_argument('--until', type=float, default=0, help='stop after this many seconds of the film (0: play to the end)')
     p.add_argument('--expect', choices=['direct', 'remux', 'transcode'], help="exit 1 if the server's decision is another")
     p.add_argument('-v', '--verbose', action='store_true')
     a = p.parse_args()
-    if a.cmd == 'play' and not a.no_rate: RATE[0] = a.rate
     {'setup': setup, 'play': play}[a.cmd](a)

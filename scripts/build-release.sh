@@ -6,10 +6,14 @@
 # needs to be installed on the target machine. The real installers are made from these
 # folders: packaging/windows, packaging/linux, packaging/macos.
 #
-# What a package holds, and what everything is called, is in internal/layout.
+# What a package holds, and what everything is called, is in crates/wms-update/src/layout.rs.
 #
-# Runs on Linux, macOS and Windows (Git Bash / MSYS2). Needs Go, Node.js,
-# curl, unzip and tar (with xz support). No zip tool is needed.
+# Runs on Linux, macOS, FreeBSD and Windows (Git Bash). Needs Rust, Node.js, curl, unzip and tar (with xz
+# support). No zip tool is needed. Go is needed only to draw the icons (scripts/genicon).
+#
+# A system's programs are built on that system: cargo can't make the Windows or Mac ones anywhere else.
+# So CI builds them on each system (BUILD_ONLY=1) and puts the packages together on one machine (BIN_DIR=).
+# Linux builds the other Linux processors with cargo-zigbuild; its own needs only musl-gcc.
 #
 # usage: scripts/build-release.sh [version] [target ...]
 #
@@ -17,15 +21,18 @@
 #     windows/amd64 windows/arm64
 #     darwin/amd64 darwin/arm64
 #     linux/amd64 linux/arm64 linux/arm (ARMv7, 32-bit Raspberry Pi OS) linux/386
-#     freebsd/amd64 freebsd/arm64
+#     freebsd/amd64
+#   (freebsd/arm64 can't be built: Rust ships no standard library for it.)
 #
 # env:
-#   SKIP_WEB=1            reuse web/dist
+#   BUILD_ONLY=1          only build the programs, into BIN_OUT (default dist/bin)/<os>-<arch>/
+#   BIN_DIR=              programs already built, as <dir>/<os>-<arch>/: nothing is compiled for those targets
+#   SKIP_WEB=1            reuse web/dist-app
 #   SKIP_FFMPEG=1         do not bundle FFmpeg (archives then use ffmpeg from PATH)
+#   SKIP_ICONS=1          no icons, on a machine without Go: for trying a build, never for a release
 #   STRICT_FFMPEG=1       fail if any archive could not get its FFmpeg
 #   FFMPEG_FREEBSD_DIR=   static FreeBSD ffmpeg/ffprobe: <dir>/<arch>/, <dir>/ffmpeg-freebsd-<arch>/
 #                         or (amd64 only) <dir>/ (see scripts/build-ffmpeg-static.sh)
-#   TRAY_DARWIN_DIR=      <dir>/<arch>/WittyMediaServer tray binaries built on a Mac (needs CGO)
 #   SIGN=1                sign the checksum list, so installs can update to this build from
 #                         Settings. Only for a real release: see docs/PUBLISHING.md. Test builds
 #                         stay unsigned, so a signed copy of a test build can't exist.
@@ -39,32 +46,189 @@ VERSION="${VERSION#v}"
 shift || true
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
-  TARGETS=(windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 linux/arm linux/386 freebsd/amd64 freebsd/arm64)
+  TARGETS=(windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 linux/arm linux/386 freebsd/amd64)
 fi
 DIST="${DIST:-dist}" # DIST=elsewhere builds into another folder
 CACHE=.tools/ffmpeg-dl
 TOOLS=.tools/bin
+BIN_OUT="${BIN_OUT:-$DIST/bin}"
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$DIST" "$CACHE" "$TOOLS"
 MISSING=()
 
-if [ "${SKIP_WEB:-}" != "1" ]; then
-  echo "==> building web client"
-  # Exactly what the lock file says, and no install scripts from packages.
-  (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+HOSTEXE=""
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) HOSTEXE=".exe" ;; esac
+
+# The programs say the workspace's version of themselves, so a release must be of that version.
+CARGO_VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
+if [ "$VERSION" != "$CARGO_VERSION" ]; then
+  if [ "${SIGN:-}" = "1" ] || [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+    echo "error: this is version $CARGO_VERSION (Cargo.toml), not $VERSION" >&2
+    exit 1
+  fi
+  echo "   !! the programs say $CARGO_VERSION; the files are named $VERSION" >&2
 fi
 
-# Host tools (archive packer, icon renderer), built once for this machine.
-HOSTEXE="$(go env GOEXE)"
-echo "==> building host tools"
-env -u GOOS -u GOARCH go build -o "$TOOLS/pack$HOSTEXE" ./scripts/pack
-env -u GOOS -u GOARCH go build -o "$TOOLS/genicon$HOSTEXE" ./scripts/genicon
-env -u GOOS -u GOARCH go build -o "$TOOLS/release-sign$HOSTEXE" ./scripts/sign
-env -u GOOS -u GOARCH go build -o "$TOOLS/settingsini$HOSTEXE" ./scripts/settingsini
-# Puts an icon, a description and a version on Windows programs, which is what Task Manager
-# and a file's Properties show. A build tool only: nothing of it ships.
-if ! [ -x "$TOOLS/go-winres$HOSTEXE" ]; then
-  GOWORK=off GOBIN="$(cd "$TOOLS" && pwd)" env -u GOOS -u GOARCH go install github.com/tc-hib/go-winres@v0.3.3
+# Windows wants four numbers.
+NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
+ICON_ICO="$CACHE/icon.ico"
+
+# icons <genicon arguments>: the icon drawer, which is still Go.
+icons() {
+  if [ "${SKIP_ICONS:-}" = "1" ]; then return 1; fi
+  command -v go >/dev/null || { echo "error: Go is needed to draw the icons (SKIP_ICONS=1 to try a build without)" >&2; exit 1; }
+  if ! [ -x "$TOOLS/genicon$HOSTEXE" ]; then
+    env -u GOOS -u GOARCH go build -o "$TOOLS/genicon$HOSTEXE" ./scripts/genicon
+  fi
+  "$TOOLS/genicon$HOSTEXE" "$@"
+}
+
+# The web app is part of the server program, so it's built before anything is compiled.
+build_web() {
+  [ "${SKIP_WEB:-}" != "1" ] || return 0
+  echo "==> building web client"
+  # Exactly what the lock file says, and no install scripts from packages.
+  (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app)
+}
+
+# triple <os> <arch>: Rust's name for the target.
+triple() {
+  case "$1/$2" in
+    windows/amd64) echo x86_64-pc-windows-msvc ;;
+    windows/arm64) echo aarch64-pc-windows-msvc ;;
+    darwin/amd64)  echo x86_64-apple-darwin ;;
+    darwin/arm64)  echo aarch64-apple-darwin ;;
+    linux/amd64)   echo x86_64-unknown-linux-musl ;;
+    linux/arm64)   echo aarch64-unknown-linux-musl ;;
+    linux/arm)     echo armv7-unknown-linux-musleabihf ;;
+    linux/386)     echo i686-unknown-linux-musl ;;
+    freebsd/amd64) echo x86_64-unknown-freebsd ;;
+    *) return 1 ;;
+  esac
+}
+
+# win_resource <name> <description> <file name>: the icon, description and version Task Manager and a
+# file's Properties show, compiled by the Windows SDK. Prints the file to give the linker.
+win_resource() {
+  local name="$1" desc="$2" file="$3" dir="$CACHE/rc" rc commas="${NUMERIC_VERSION//./,},0"
+  rc="$(ls "/c/Program Files (x86)/Windows Kits/10/bin"/*/x64/rc.exe 2>/dev/null | sort -V | tail -n 1)"
+  [ -n "$rc" ] || { echo "error: rc.exe (the Windows SDK) wasn't found" >&2; return 1; }
+  mkdir -p "$dir"
+  {
+    if [ -f "$ICON_ICO" ]; then cp "$ICON_ICO" "$dir/icon.ico"; echo '1 ICON "icon.ico"'; fi
+    cat <<EOF
+1 VERSIONINFO
+FILEVERSION $commas
+PRODUCTVERSION $commas
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "WittyWilla"
+      VALUE "ProductName", "WittyMediaServer"
+      VALUE "ProductVersion", "$VERSION"
+      VALUE "FileVersion", "$NUMERIC_VERSION.0"
+      VALUE "FileDescription", "$desc"
+      VALUE "OriginalFilename", "$file"
+      VALUE "LegalCopyright", "Copyright (C) 2026 WittyWilla and contributors"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+EOF
+  } > "$dir/$name.rc"
+  (cd "$dir" && MSYS2_ARG_CONV_EXCL='*' "$rc" -nologo -fo "$name.res" "$name.rc" >&2) || return 1
+  cygpath -w "$(cd "$dir" && pwd)/$name.res"
+}
+
+# build_programs <os> <arch>: compiles one system's programs into $BIN_OUT/<os>-<arch>/.
+build_programs() {
+  local os="$1" arch="$2" t ext="" host build=build p
+  t="$(triple "$os" "$arch")" || { echo "error: $os/$arch can't be built" >&2; return 1; }
+  [ "$os" = windows ] && ext=.exe
+  host="$(rustc -vV | sed -n 's/^host: //p')"
+  case "$os" in
+    windows) case "$host" in *-windows-msvc) ;; *) echo "error: $os/$arch is built on Windows (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    darwin) case "$host" in *-apple-darwin) ;; *) echo "error: $os/$arch is built on a Mac (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    freebsd) case "$host" in *-freebsd) ;; *) echo "error: $os/$arch is built on FreeBSD (or give BIN_DIR)" >&2; return 1 ;; esac ;;
+    linux)
+      case "$host" in *-linux-*) ;; *) echo "error: $os/$arch is built on Linux (or give BIN_DIR)" >&2; return 1 ;; esac
+      if [ "${host%%-*}" != "${t%%-*}" ]; then
+        command -v cargo-zigbuild >/dev/null || { echo "error: $os/$arch on this machine needs cargo-zigbuild and zig" >&2; return 1; }
+        build=zigbuild
+      fi ;;
+  esac
+  if command -v rustup >/dev/null; then rustup target add "$t" >/dev/null; fi
+
+  # "<package> <program>" for each. Every package has the peer to peer helper (private connections).
+  local programs=("wms-server wittymediaserver" "wittymediaserver-tray wittymediaserver-tray"
+    "wittymediaserver-connect wittymediaserver-connect")
+  if [ "$os" = windows ] || [ "$os" = darwin ]; then
+    programs+=("wittymediaserver-uninstall wittymediaserver-uninstall")
+  fi
+
+  echo "==> compiling for $t"
+  local out="$BIN_OUT/$os-$arch" args=() res desc file features
+  mkdir -p "$out"
+  if [ "$os" = windows ]; then
+    # Nothing to install first: the C runtime is inside each program.
+    export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+    icons "$ICON_ICO" || true
+    for p in "${programs[@]}"; do
+      read -r pkg bin <<<"$p"
+      features=()
+      case "$bin" in
+        wittymediaserver) desc="WittyMediaServer: the server and its command line" file=wittymediaserver.exe ;;
+        wittymediaserver-tray) desc="WittyMediaServer: the app with the tray icon" file=WittyMediaServer.exe
+          features=(--features gui) ;;
+        wittymediaserver-uninstall) desc="Uninstall WittyMediaServer" file="Uninstall WittyMediaServer.exe" ;;
+        *) desc="WittyMediaServer: private connections" file="$bin.exe" ;;
+      esac
+      res="$(win_resource "$bin" "$desc" "$file")"
+      local link=(-C "link-arg=$res")
+      # The app and the uninstaller open no console window behind them.
+      case "$bin" in *-tray|*-uninstall) link+=(-C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup) ;; esac
+      cargo rustc --release --locked --target "$t" -p "$pkg" --bin "$bin" ${features[@]+"${features[@]}"} -- "${link[@]}"
+    done
+  else
+    [ "$os" = darwin ] && export MACOSX_DEPLOYMENT_TARGET=11.0
+    for p in "${programs[@]}"; do
+      read -r pkg bin <<<"$p"
+      args+=(-p "$pkg" --bin "$bin")
+    done
+    cargo "$build" --release --locked --target "$t" "${args[@]}" --features wittymediaserver-tray/gui
+  fi
+  for p in "${programs[@]}"; do
+    read -r pkg bin <<<"$p"
+    cp "$TARGET_DIR/$t/release/$bin$ext" "$out/"
+  done
+}
+
+if [ "${BUILD_ONLY:-}" = "1" ]; then
+  build_web
+  for t in "${TARGETS[@]}"; do build_programs "${t%/*}" "${t#*/}"; done
+  exit 0
 fi
+
+# Where each target's programs are: given, or built now.
+NEED_BUILD=()
+for t in "${TARGETS[@]}"; do
+  [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/${t%/*}-${t#*/}" ] || NEED_BUILD+=("$t")
+done
+if [ ${#NEED_BUILD[@]} -gt 0 ]; then
+  build_web
+  for t in "${NEED_BUILD[@]}"; do build_programs "${t%/*}" "${t#*/}"; done
+fi
+
+# The tool that packs the archives, and signs.
+echo "==> building the release tool"
+cargo build --locked -p witty-release
+RELEASE_TOOL="$TARGET_DIR/debug/witty-release$HOSTEXE"
 
 # fetch <out> <url> [url...]: downloads the first URL that works (cached).
 fetch() {
@@ -147,39 +311,6 @@ bundle_ffmpeg() {
   esac
 }
 
-# winres <package folder> <arch> <description> <original file name> <gui|cli>: the Windows
-# resources for one program, left in its source folder for the next go build. run_build
-# removes them after, so a folder never holds another architecture's.
-winres() {
-  local dir="$1" arch="$2" desc="$3" name="$4" kind="$5"
-  local abs_icon; abs_icon="$(cd "$(dirname "$ICON_ICO")" && pwd)/$(basename "$ICON_ICO")"
-  (cd "$dir" && "$OLDPWD/$TOOLS/go-winres$HOSTEXE" simply --arch "$arch" --out rsrc --manifest "$kind" \
-    --icon "$abs_icon" --product-name WittyMediaServer --product-version "$VERSION" --file-version "$NUMERIC_VERSION.0" \
-    --file-description "$desc" --original-filename "$name" --copyright "Copyright (C) 2026 WittyWilla and contributors" >/dev/null)
-}
-
-# The app people open (WittyMediaServer, WittyMediaServer.exe). Pure Go on Windows, Linux and
-# FreeBSD; macOS needs CGO so it is built on a Mac (TRAY_DARWIN_DIR) or natively when this
-# script runs on macOS.
-build_tray() {
-  local out="$1" os="$2" arch="$3"
-  case "$os" in
-    windows)
-      winres cmd/wittymediaserver-tray "$arch" "WittyMediaServer: the app with the tray icon" WittyMediaServer.exe gui
-      CGO_ENABLED=0 GOOS=windows GOARCH="$arch" go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=${VERSION}" -o "$out/WittyMediaServer.exe" ./cmd/wittymediaserver-tray
-      rm -f cmd/wittymediaserver-tray/rsrc_windows_*.syso ;;
-    darwin)
-      if [ -n "${TRAY_DARWIN_DIR:-}" ] && [ -f "$TRAY_DARWIN_DIR/$arch/WittyMediaServer" ]; then
-        cp "$TRAY_DARWIN_DIR/$arch/WittyMediaServer" "$out/WittyMediaServer"
-      elif [ "$(uname -s)" = Darwin ]; then
-        CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray
-      else
-        echo "   (the macOS app is skipped: build it on a Mac or provide TRAY_DARWIN_DIR; the server still works)" >&2
-      fi ;;
-    *) CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" GOARM=7 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray ;;
-  esac
-}
-
 # marker <file> <kind>: what says a folder is an installed package, and how it got there.
 marker() {
   printf '{"product":"WittyMediaServer","kind":"%s"}\n' "$2" > "$1"
@@ -187,7 +318,7 @@ marker() {
 
 # Puts the macOS files where Apple wants them: the app in MacOS, everything else in Helpers.
 make_app_bundle() {
-  local out="$1" arch="$2" app="$1/WittyMediaServer.app/Contents"
+  local out="$1" programs_dir="$2" app="$1/WittyMediaServer.app/Contents"
   [ -f "$out/WittyMediaServer" ] || return 0
   mkdir -p "$app/MacOS" "$app/Helpers" "$app/Resources"
   mv "$out/WittyMediaServer" "$app/MacOS/"
@@ -196,13 +327,15 @@ make_app_bundle() {
   # A starter set goes with the app, so whatever copies the app has it too (layout.Modules).
   if [ -d "$out/modules" ]; then mv "$out/modules" "$app/Resources/modules"; fi
   # The icon, from the brand drawings (docs/BRAND.md): every size macOS asks for, on its grid.
-  "$TOOLS/genicon$HOSTEXE" -target server-package -o "$CACHE/brand" >/dev/null
-  cp "$CACHE/brand/icon.icns" "$app/Resources/WittyMediaServer.icns"
-  cp "$CACHE/brand/icon.png" "$app/Resources/icon.png"
+  if icons -target server-package -o "$CACHE/brand" >/dev/null; then
+    cp "$CACHE/brand/icon.icns" "$app/Resources/WittyMediaServer.icns"
+    cp "$CACHE/brand/icon.png" "$app/Resources/icon.png"
+  fi
   # A Mac's uninstaller is an app of its own, so it's found the way an app is.
   local un="$out/Uninstall WittyMediaServer.app/Contents"
   mkdir -p "$un/MacOS"
-  CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$un/MacOS/Uninstall WittyMediaServer" ./cmd/wittymediaserver-uninstall
+  cp "$programs_dir/wittymediaserver-uninstall" "$un/MacOS/Uninstall WittyMediaServer"
+  chmod +x "$un/MacOS/Uninstall WittyMediaServer"
   cat > "$un/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -253,11 +386,7 @@ EOF
   fi
 }
 
-# Windows wants four numbers.
-NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
-case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
-ICON_ICO="$CACHE/icon.ico"
-"$TOOLS/genicon$HOSTEXE" "$ICON_ICO"
+icons "$ICON_ICO" || true
 
 ARCHIVES=()
 for t in "${TARGETS[@]}"; do
@@ -285,22 +414,16 @@ for t in "${TARGETS[@]}"; do
   rm -rf "$out.zip" "$out.tar.gz"; mkdir -p "$out/bin" "$out/docs"
   echo "==> $t"
   ext=""; [ "$os" = windows ] && ext=".exe"
-  server_flags="-s -w -X main.version=${VERSION}"
-  if [ -n "${SCREENSCRAPER_DEV_ID:-}" ] && [ -n "${SCREENSCRAPER_DEV_PASSWORD:-}" ]; then
-    server_flags="$server_flags -X github.com/wittywilla/wittymediaserver/internal/gamemeta.DevID=$SCREENSCRAPER_DEV_ID -X github.com/wittywilla/wittymediaserver/internal/gamemeta.DevPassword=$SCREENSCRAPER_DEV_PASSWORD"
-  fi
-  [ "$os" = windows ] && winres cmd/wittymediaserver "$arch" "WittyMediaServer: the server and its command line" wittymediaserver.exe cli
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" GOARM=7 go build -trimpath -ldflags="$server_flags" -o "$out/bin/wittymediaserver$ext" ./cmd/wittymediaserver
-  rm -f cmd/wittymediaserver/rsrc_windows_*.syso
-  build_tray "$out" "$os" "$arch"
+  programs="$BIN_OUT/$os-$arch"
+  if [ -n "${BIN_DIR:-}" ] && [ -d "$BIN_DIR/$os-$arch" ]; then programs="$BIN_DIR/$os-$arch"; fi
+  cp "$programs/wittymediaserver$ext" "$out/bin/"
+  cp "$programs/wittymediaserver-connect$ext" "$out/bin/"
+  # The app people open.
+  cp "$programs/wittymediaserver-tray$ext" "$out/WittyMediaServer$ext"
+  [ "$os" = windows ] && cp "$programs/wittymediaserver-uninstall$ext" "$out/Uninstall WittyMediaServer$ext"
+  # Passing files between CI jobs can lose what says a program runs.
+  chmod +x "$out/bin/"* "$out/WittyMediaServer$ext"
   marker "$out/package-info.json" archive
-  # The settings file a person changes the port in, beside the program. A Mac app has none: a
-  # changed app breaks its signature, so it uses the copy in Application Support.
-  case "$os" in
-    windows) "$TOOLS/settingsini$HOSTEXE" -crlf "$out/settings.ini" ;;
-    darwin)  ;;
-    *)       "$TOOLS/settingsini$HOSTEXE" "$out/settings.ini" ;;
-  esac
   # A starter set of signed modules, for a package that works offline (docs/MODULES.md). It's
   # only ever copied: nothing here builds a module.
   if [ -n "${WMS_STARTER:-}" ]; then
@@ -317,17 +440,14 @@ for t in "${TARGETS[@]}"; do
   fi
   cp README.md LICENSE NOTICE THIRD_PARTY_LICENSES.md CHANGELOG.md "$out/docs/"
   case "$os" in
-    windows)
-      winres cmd/wittymediaserver-uninstall "$arch" "Uninstall WittyMediaServer" "Uninstall WittyMediaServer.exe" gui
-      CGO_ENABLED=0 GOOS=windows GOARCH="$arch" go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=${VERSION}" -o "$out/Uninstall WittyMediaServer.exe" ./cmd/wittymediaserver-uninstall
-      rm -f cmd/wittymediaserver-uninstall/rsrc_windows_*.syso ;;
-    darwin)  make_app_bundle "$out" "$arch" ;;
-    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"; "$TOOLS/genicon$HOSTEXE" "$out/share/wittymediaserver.png" 256
+    windows) ;;
+    darwin)  make_app_bundle "$out" "$programs" ;;
+    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"; icons "$out/share/wittymediaserver.png" 256 || true
              cp packaging/linux/wittymediaserver.desktop "$out/share/"
-             [ "$os" = freebsd ] && cp packaging/freebsd/wittymediaserver.rc "$out/share/" ;;
+             if [ "$os" = freebsd ]; then cp packaging/freebsd/wittymediaserver.rc "$out/share/"; fi ;;
   esac
   archive="$name.tar.gz"; [ "$os" = windows ] && archive="$name.zip"
-  "$TOOLS/pack$HOSTEXE" "$out" "$DIST/$archive"
+  "$RELEASE_TOOL" pack "$out" "$DIST/$archive"
   ARCHIVES+=("$archive")
   echo "   -> $DIST/$archive"
 done
@@ -341,8 +461,8 @@ KEY="${WMS_SIGNING_KEY:-$HOME/.wms-signing/release.key}"
 if [ "${SIGN:-}" != "1" ]; then
   echo "   (not signed: SIGN=1 signs a real release)"
 elif [ -f "$KEY" ]; then
-  "$TOOLS/release-sign$HOSTEXE" sign -key "$KEY" "$DIST/$SUMS"
-  "$TOOLS/release-sign$HOSTEXE" verify "$DIST/$SUMS" || { echo "error: the signing key is not the one built into the server (internal/update/keys.go)" >&2; exit 1; }
+  "$RELEASE_TOOL" sign --key "$KEY" "$DIST/$SUMS"
+  "$RELEASE_TOOL" verify "$DIST/$SUMS" || { echo "error: the signing key is not the one built into the server (crates/wms-update/src/verify.rs)" >&2; exit 1; }
 else
   echo "   !! no signing key at $KEY: $SUMS is not signed, and installs can't update to this release from Settings" >&2
   [ "${REQUIRE_SIGNING:-}" = "1" ] && exit 1

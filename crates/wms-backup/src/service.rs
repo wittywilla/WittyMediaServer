@@ -303,6 +303,9 @@ impl Service {
 
     /// Everything the backups page shows.
     pub async fn view(&self) -> Result<View, Error> {
+        // Before the files: a job that has finished here has left all of its files by the time they are read.
+        let job = lock(&self.inner.state).job.clone();
+        let inspection = self.inspection();
         let inner = self.inner.clone();
         let blocking = tokio::task::spawn_blocking(move || {
             let f = inner.folders();
@@ -312,8 +315,6 @@ impl Service {
         let (files, pending, last, safety, folder_problem, f) =
             blocking.await.map_err(|_| Error::Failed("It broke off.".into()))?;
         let cache = &self.inner.cache;
-        let job = lock(&self.inner.state).job.clone();
-        let inspection = self.inspection();
         Ok(View {
             parts: crate::parts(),
             files,
@@ -348,6 +349,11 @@ impl Service {
     /// Removes a backup for good.
     pub fn delete(&self, name: &str) -> Result<(), Error> {
         crate::delete(&self.folders(), name)
+    }
+
+    /// Whether a job is going.
+    pub fn busy(&self) -> bool {
+        lock(&self.inner.state).job.running
     }
 
     /// Takes the one slot for a job, or says one is going.
@@ -595,15 +601,17 @@ impl Service {
         Ok(Upload { file: tokio::fs::File::from_std(file), path, dst: dir.join(&name), name, limit, written: 0 })
     }
 
+    /// Has the schedule look again when its next backup is due, as the server's clock was set to another zone.
+    pub fn clock_changed(&self) {
+        self.inner.poke.notify_one();
+    }
+
     /// Runs the schedule for as long as it's awaited. With no schedule on it only waits.
     pub async fn serve(&self) {
         let leftovers = self.inner.clone();
         let _ = tokio::task::spawn_blocking(move || crate::clean_leftovers(&leftovers.folders())).await;
         let inner = self.inner.clone();
-        let offset = || {
-            let zone = jiff::tz::TimeZone::system();
-            zone.to_offset(jiff::Timestamp::now()).seconds()
-        };
+        let offset = || wms_settings::clock::now().offset().seconds();
         schedule::serve(
             self.inner.cache.clone(),
             move || inner.folders(),

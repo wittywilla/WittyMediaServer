@@ -14,10 +14,17 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("server.db-wal", "library, accounts and settings"),
     ("server.db-shm", "library, accounts and settings"),
     ("server.lock", "what keeps a second server off this folder"),
+    ("instance.lock", "what keeps a second server off this folder"),
+    ("instance.pid", "which program is the running server"),
+    ("run", "how the last runs went"),
+    ("statistics.json", "how busy the server was"),
     ("config.toml", "the server's settings file"),
+    ("config.toml.part", "the server's settings file"),
+    ("data-location.toml", "where the data folder is"),
     ("cache", "artwork and other caches"),
     ("transcode", "temporary video"),
     ("logs", "logs"),
+    ("service.log", "what the service printed"),
     ("crash", "crash reports"),
     ("diagnostics", "saved diagnostic reports"),
     ("certs", "HTTPS certificates"),
@@ -28,6 +35,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("separator", "the karaoke voice separator"),
     ("lyrics-corrections", "lyrics you corrected"),
     ("modules", "downloaded modules"),
+    ("module-data", "what modules keep"),
     ("themes", "themes"),
     ("metadata", "text files for fixing titles by hand"),
     ("setup-code.txt", "the code for setting up from another network"),
@@ -123,6 +131,34 @@ pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, 
     pl.add(empty_folder_item(dir, Group::Data, admin));
 }
 
+/// The folder a person's own settings are in (`config.toml`, and `data-location.toml`, which Settings writes): the data
+/// folder either names is found and cleared like the usual one, and then the two files themselves. Only for the person
+/// running this: what someone else's file names isn't followed as an administrator.
+pub(crate) fn plan_settings_folder(e: &Env, pl: &mut Plan, dir: &Path) {
+    for name in SETTINGS_FILES {
+        let Ok(text) = std::fs::read_to_string(dir.join(name)) else { continue };
+        let named = text.parse::<toml::Table>().ok();
+        let named = named.as_ref().and_then(|t| t.get("data-dir")).and_then(|v| v.as_str()).map(Path::new);
+        if let Some(folder) = named.filter(|f| f.is_absolute()) {
+            plan_data_folder(e, pl, folder, false, false);
+        }
+    }
+}
+
+/// Adds the files of a settings folder that isn't a data folder too, and the folder once it's empty.
+pub(crate) fn plan_settings_files(pl: &mut Plan, dir: &Path) {
+    let files: Vec<_> = SETTINGS_FILES.iter().map(|n| dir.join(n)).filter(|p| exists(p)).collect();
+    if files.is_empty() || !pl.first(dir) {
+        return;
+    }
+    for file in files {
+        pl.add(file_item("the server's settings file", &file, Group::Data, false));
+    }
+    pl.add(empty_folder_item(dir, Group::Data, false));
+}
+
+const SETTINGS_FILES: [&str; 2] = ["data-location.toml", "config.toml"];
+
 /// A log folder chosen in `config.toml` outside the data folder is the person's: it's reported and left.
 fn note_chosen_log_folder(pl: &mut Plan, dir: &Path) {
     let Ok(text) = std::fs::read_to_string(dir.join("config.toml")) else { return };
@@ -151,6 +187,16 @@ pub(crate) fn data_dir_from_command(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Purging a .deb removes by name, so it has to know every name the uninstaller does.
+    #[test]
+    fn the_packages_purge_removes_every_name_the_server_makes() {
+        let script = include_str!("../../../../packaging/linux/scripts/postremove.sh");
+        let words: Vec<&str> = script.split([' ', '\n', ';', '\\']).collect();
+        for (name, _) in DATA_ENTRIES {
+            assert!(words.contains(name), "packaging/linux/scripts/postremove.sh doesn't remove {name}");
+        }
+    }
 
     #[test]
     fn a_data_folder_is_found_in_a_command() {

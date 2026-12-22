@@ -43,7 +43,7 @@ The finished backup is listed under **Backups on this server**. It's in the `bac
 | **Channels and TV** | WittyTV channels, tuners, the guide, scheduled recordings, bumpers and channel logos | Included |
 | **Artwork** | Posters, backdrops and logos the server saved. They can be fetched again, so leave this out if space is tight | Included |
 | **Game saves** | Saves, saved states, game settings, bezels and backgrounds, for every account | Included |
-| **Module settings** | Which modules are on, and how each one updates | Included |
+| **Module settings** | Which modules you have, and what each one keeps | Included |
 | **Metadata files** | The [metadata folder](METADATA-FOLDER.md), if you've made one | Included |
 | **Lyrics corrections** | Lyrics someone corrected on this server. Left out unless you ask, because they're the words of songs | Left out |
 | **TV recordings** | Recordings kept in the data folder. These can be very large | Left out |
@@ -55,7 +55,7 @@ Some parts need others, because their numbers refer to each other. Watch history
 These are never in a backup, whatever you tick:
 
 - **Your media files.**
-- **Programs:** modules and their helpers, game cores and BIOS files. A backup can never put a program on your machine. After a restore, install modules again under **Settings → Modules**, and add cores and BIOS files again under **Settings → Games & emulators → Consoles & cores**. Which modules were on and how they update does come back.
+- **Programs:** modules and their helpers, game cores and BIOS files. A backup can never put a program on your machine. After a restore, install modules again under **Settings → Modules**, and add cores and BIOS files again under **Settings → Games & emulators → Consoles & cores**. The list of modules and what each one kept do come back.
 - **Sign-ins.** Everyone signs in again after a restore.
 - **Game PC pairings and custom cores.** Pair and add them again.
 - **HTTPS certificates.**
@@ -149,7 +149,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 | **Devices that connect away from home** | With a password, they connect as before. Without one, the server has a new connection ID: administrators are told, **Settings → Remote access** lists each such device as **Needs a new invite**, and you invite it again with **Connect a device**. While the server is used away from home, the Back up tab says this before you make a backup with no password |
 | **Remote access** | Off until you turn it on again from home. A file never turns it on |
 | **Settings naming a program or folder** | Left out, such as a Java path or a log folder, since they name something on the old machine. Set them again |
-| **Modules** | Install them again under **Settings → Module store** |
+| **Modules** | One already installed here stays as it is. The others are listed as off: install them again under **Settings → Module store**, and agree to what each one asks for |
 | **Game PCs, custom cores, BIOS files** | Pair and add them again |
 
 ## Moving to another machine or drive
@@ -157,7 +157,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 1. Install the server on the new machine, and restore during first-time setup.
 2. The library's folders are kept as they were. If the drive letters or paths are different, open **Settings → Repair**, and use **Moved a drive?**. See [Moved a drive?](REPAIR.md#moved-a-drive).
 
-Watch history, matches and edits stay. A backup from an older version (0.8.0-alpha or later) is brought up to date as it's restored. One made before 0.8.0 is refused: restore it on 0.8.5-alpha, start that once, and make a new backup there. One from a newer version is refused, so update this server first.
+Watch history, matches and edits stay. A backup from a newer version is refused, so update this server first.
 
 ## Why a backup might be refused
 
@@ -205,20 +205,11 @@ wittymediaserver backup help
 
 The part names are `library`, `settings`, `users`, `history`, `channels`, `artwork`, `saves`, `modules`, `metadatafiles`, `lyrics` and `recordings`.
 
-A password can't be given on the command line, where other programs could see it. Use `--ask-password`, `--password-file <file>`, `--password-stdin`, or the `WMS_BACKUP_PASSWORD` environment variable. Add `-data <folder>` to work on a data folder other than the usual one.
+A password can't be given on the command line, where other programs could see it. Use `--ask-password`, `--password-file <file>`, `--password-stdin`, or the `WITTY_BACKUP_PASSWORD` environment variable. Add `--data <folder>` to work on a data folder other than the usual one.
 
 ## For developers
 
-The code is `internal/backup`, the routes are `/api/backup/...` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
-
-- **Nothing is unpacked until everything has been read.** Names and modes are checked from the ZIP's directory first. Then each file is read once, by a reader that stops at the size the archive claims, with a hash from the manifest and a check of what it really is.
-- **Names are judged as text, for every platform,** whichever the server runs on, then again when the path is built with `filepath.IsLocal`. Files are created with `O_EXCL`, so nothing can already be there, least of all a link.
-- **The database in a backup is never opened as your database.** It's opened read-only with `immutable=1` and `trusted_schema=OFF`, and `integrity_check` is run. A clean database is built from this program's own migrations at the version the file says it has, and only the rows are copied, as values, by column name. So a trigger, a view, a check or an odd index has nowhere to go, and an older database then comes forward by the usual migrations.
-- **The rows are judged too.** An item outside every library folder is dropped, as it would let a row serve any file. A library pointed at a system folder or the data folder is dropped. Artwork references must be a cached picture, an `http(s)` address, or a file inside a library. Stored passwords must look like a bcrypt hash. Text has markup and hidden characters taken out, the same as [metadata files](METADATA-FOLDER.md#how-its-kept-safe). Sign-ins are never copied.
-- **Settings that start programs or write files aren't taken from a file**, password or not. Web addresses are taken only from a backup with a password. Module settings are reduced to on or off and who chooses updates, so a file can't name a place to install a module from.
-- **Encryption.** AES-256-GCM in 1 MB chunks, with the key from Argon2id. Chunks can't be reordered, dropped or cut off, and the cost settings in a file are limited before any work is done.
-- **Access.** Admin only, except during first-time setup, when from another device it takes the setup code, as setting up does. Restoring asks for the password and any second step again. Downloads use a ticket good for one file for ten minutes, so no sign-in goes in an address.
-- **New tables** must be listed in `tableParts` or `neverTables` in `internal/backup/backup.go`. A test fails until they are.
+The code is the `wms-backup` crate (`crates/wms-backup`), the routes are under `/api/v2/backup` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
 
 ---
 

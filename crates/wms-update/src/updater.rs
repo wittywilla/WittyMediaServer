@@ -20,13 +20,12 @@ use tokio::io::AsyncWriteExt;
 use crate::{
     Error,
     apply::{cleanup, record_old, swap},
-    before_update::{BeforeUpdate, ModuleHost, before_update},
     extract::extract,
-    fetch::Fetcher,
+    fetch::{Fetcher, PAGE},
     installer::{Installer, installer_for},
     layout::{self, Kind, Package},
     paths::{STAGE_DIR, file_exists, real_path, within},
-    release::{GhRelease, Platform, RELEASES_PAGE, REPO, Release, latest},
+    release::{GhRelease, Platform, RELEASES_PAGE, REPO, Release, has_own, latest},
     verify::{parse_sums, trusted_keys, verify_sums},
     version::valid,
     withdrawn::{self, Withdrawals},
@@ -80,6 +79,8 @@ pub struct Info {
     pub title: String,
     /// Its notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, newest first.
+    pub changes: Vec<crate::Change>,
     /// Its page.
     pub url: String,
     /// When it came out (milliseconds since 1970), when known.
@@ -136,9 +137,6 @@ pub struct Status {
     /// The image to pull, with [`Method::Docker`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
-    /// The modules the new server would turn off until they are updated.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub before_update: Option<BeforeUpdate>,
 }
 
 /// A step of an update, for the activity panel.
@@ -176,7 +174,6 @@ pub(crate) struct Inner {
     pub(crate) restart: Option<Arc<dyn Fn() + Send + Sync>>,
     pub(crate) reporter: Option<Arc<dyn Fn(Progress) + Send + Sync>>,
     pub(crate) download_dir: Option<PathBuf>,
-    pub(crate) modules: Option<Arc<dyn ModuleHost>>,
     pub(crate) restart_delay: Duration,
     pub(crate) repo: String,
     pub(crate) state: Mutex<State>,
@@ -218,7 +215,6 @@ impl Updater {
             method: None,
             installer: None,
             image: None,
-            before_update: None,
         };
         let inner = Inner {
             current: current.to_owned(),
@@ -231,7 +227,6 @@ impl Updater {
             restart: None,
             reporter: None,
             download_dir: None,
-            modules: None,
             restart_delay: Duration::from_millis(1500),
             repo: REPO.to_owned(),
             state: Mutex::new(State {
@@ -274,11 +269,6 @@ impl Updater {
     pub fn with_download_dir(self, dir: &Path) -> Updater {
         let dir = dir.to_path_buf();
         self.edit(|i| i.download_dir = Some(dir))
-    }
-
-    /// The module host that says which modules a new server would turn off.
-    pub fn with_modules(self, host: Arc<dyn ModuleHost>) -> Updater {
-        self.edit(|i| i.modules = Some(host))
     }
 
     /// The system this copy runs on, when not the one the program was built for.
@@ -372,9 +362,6 @@ impl Updater {
                     st.installer = Some(installer);
                 }
             }
-            if let Some(host) = &self.0.modules {
-                st.before_update = before_update(host.as_ref(), &latest.version);
-            }
         }
         st
     }
@@ -425,6 +412,7 @@ impl Updater {
                     version: r.version.clone(),
                     title: r.title.clone(),
                     notes: r.notes.clone(),
+                    changes: r.changes.clone(),
                     url: r.page.clone(),
                     published: (r.published_ms != 0).then_some(r.published_ms),
                     prerelease: r.prerelease,
@@ -442,7 +430,18 @@ impl Updater {
     }
 
     async fn look(&self) -> Result<Option<Release>, Error> {
-        let releases = self.0.fetcher.releases(&self.0.repo).await?;
+        let own = |found: &[GhRelease]| has_own(found, &self.0.current);
+        let mut releases = self.0.fetcher.releases(&self.0.repo, own).await?;
+        // The signed list of withdrawn versions may be on a release further back than was read.
+        if releases.len() >= PAGE && !releases.iter().any(|g| g.tag_name == withdrawn::WITHDRAWALS_TAG) {
+            match self.0.fetcher.release_by_tag(&self.0.repo, withdrawn::WITHDRAWALS_TAG).await {
+                Ok(list) => releases.push(list),
+                Err(Error::NotFound) => {}
+                Err(e) => {
+                    tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be found")
+                }
+            }
+        }
         if let Err(e) = self.read_withdrawals(&releases).await {
             tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be read");
         }
@@ -486,25 +485,37 @@ impl Updater {
 
     /// Checks two minutes after start and then every 12 hours while `enabled()` says automatic checks are on. It
     /// sleeps until due: nothing wakes in between.
-    pub async fn run(&self, enabled: impl Fn() -> bool) {
+    /// `found` hears of the newer version there is, after every check that knows of one.
+    pub async fn run<F: Future<Output = ()>>(&self, enabled: impl Fn() -> bool, found: impl Fn(String) -> F) {
         self.run_every(
             Duration::from_secs(2 * 60),
             Duration::from_secs(12 * 60 * 60),
             Duration::from_secs(6 * 60 * 60),
             enabled,
+            found,
         )
         .await;
     }
 
     /// [`Updater::run`] with its times given: the wait before the first check, the wait between checks, and how long
     /// an answer is reused.
-    pub async fn run_every(&self, first: Duration, every: Duration, reuse: Duration, enabled: impl Fn() -> bool) {
+    pub async fn run_every<F: Future<Output = ()>>(
+        &self,
+        first: Duration,
+        every: Duration,
+        reuse: Duration,
+        enabled: impl Fn() -> bool,
+        found: impl Fn(String) -> F,
+    ) {
         let mut wait = first;
         loop {
             tokio::time::sleep(wait).await;
             wait = every;
             if enabled() && valid(&self.0.current) {
                 self.check(reuse).await;
+                if let Some(version) = self.available() {
+                    found(version).await;
+                }
             }
         }
     }

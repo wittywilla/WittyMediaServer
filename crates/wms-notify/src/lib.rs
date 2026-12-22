@@ -13,10 +13,12 @@
 mod address;
 mod channels;
 mod mail;
+mod service;
 mod store;
 mod webhook;
 
 pub use channels::{Channel, Payload, QUEUE_SIZE, Sender, Smtp, check_channel, check_smtp};
+pub use service::Service;
 pub use store::{Choice, Kind, Note, Notifications};
 
 /// This crate's database steps, for `Db::steps(AREA, STEPS)` when the server starts.

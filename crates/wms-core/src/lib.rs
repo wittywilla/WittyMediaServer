@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod activity;
 mod address;
 mod arrangements;
 mod consent;
@@ -12,18 +13,21 @@ mod guessing;
 mod happened;
 mod libraries;
 mod limits;
-mod metadata_settings;
+mod link_access;
 mod name;
 mod pairing;
 mod password;
 mod play_settings;
+mod preferences;
 mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
 mod settings;
 mod setup;
+mod stream;
 mod tasks;
+mod together;
 mod two_factor;
 
 use std::{
@@ -31,32 +35,41 @@ use std::{
     time::SystemTime,
 };
 
-pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use accounts::{
+    Account, COLOURS, Recoverable, Role, SHAPES, is_weak_password, minimum_password, recover_password,
+    recoverable_accounts,
+};
+pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
+pub use activity::{
+    ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
+};
 pub use arrangements::{ArrangedFor, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
-pub use events::{Change, Events};
+pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
-pub use metadata_settings::{
-    AnimeTitles, MAX_AGENTS, MetadataAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange,
-};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
-pub use pairing::{Asking, Pairing};
+pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
+pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
 pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
-pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
+pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
     MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
+    follow_time_zone,
 };
-pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
+pub use setup::temporary_password;
+pub use stream::{STREAM_LIFETIME, media_path};
+pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
 use guessing::Guessing;
+pub use guessing::Lockout;
 use password::Passwords;
 
 /// Why something can't be done. Each has words fit to show.
@@ -146,62 +159,123 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    /// Wrong link secrets, apart from sign-in tries.
+    links: Guessing,
     hub: events::Hub,
     pairings: pairing::Pairings,
     tasks: tasks::Tasks,
     screen: screen_time::Tracker,
     setup_code: String,
-    server_id: String,
+    /// Tells whoever waits that the first account was made.
+    set_up: tokio::sync::Notify,
+    /// What is known of each sign-in's use, in memory: writing it on every request would keep a disk awake.
+    activity: sessions::Activity,
+    /// Signs stream tokens. Made fresh at every start: they don't outlive the run, and neither do the streams.
+    stream_key: [u8; 32],
+    /// The server's one identity: its ID and its key, kept in the settings so that a backup carries them.
+    identity: wms_instance::identity::Identity,
     /// What signs addresses that work for a while (`address.rs`).
     address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
+    pairing_pin: AtomicBool,
+    /// The language the server is set to speak, or empty; kept by the settings.
+    ui_language: std::sync::RwLock<&'static str>,
     listeners: happened::Listeners,
 }
 
 impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
-        let fresh = token(16)?;
+        db.area(activity_area()).await?;
         let fresh_key = token(32)?;
-        let (server_id, address_key) = db
+        let (identity, address_key) = db
             .write(move |tx| {
-                tx.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('server-id', ?1)", [fresh])?;
+                let identity =
+                    wms_instance::identity::Identity::load(&Rows(tx)).map_err(|e| Error::Crypto(e.to_string()))?;
                 // The key that signs short-lived addresses is made with the identity, once, and stays a secret.
                 tx.execute(
                     "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
                     [address::ADDRESS_KEY, fresh_key.as_str()],
                 )?;
-                let id = tx.query_row("SELECT value FROM settings WHERE key = 'server-id'", [], |r| r.get(0))?;
                 let key =
                     tx.query_row("SELECT value FROM settings WHERE key = ?1", [address::ADDRESS_KEY], |r| r.get(0))?;
                 tasks::tidy(tx)?;
-                Ok::<(String, String), Error>((id, key))
+                Ok::<(_, String), Error>((identity, key))
             })
             .await?;
         let address_key = address::decode_key(&address_key)?;
-        let update_check = db.read(settings::Settings::read).await?.update_check;
+        let settings = db.read(settings::Settings::read).await?;
+        follow_time_zone(&db).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
                 passwords: Passwords::new().await?,
                 guessing: Guessing::default(),
+                links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
                 tasks: tasks::Tasks::default(),
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
-                server_id,
+                set_up: tokio::sync::Notify::new(),
+                activity: sessions::Activity::default(),
+                stream_key: stream::new_key()?,
+                identity,
                 address_key,
-                update_check: AtomicBool::new(update_check),
+                update_check: AtomicBool::new(settings.update_check),
+                pairing_pin: AtomicBool::new(settings.pairing_pin),
+                ui_language: std::sync::RwLock::new(settings.ui_language),
                 listeners: happened::Listeners::default(),
             }),
         })
     }
 
-    /// Stays the same for as long as the server keeps its data.
+    /// Lets everyone try signing in again at once, after wrong passwords made them wait.
+    pub fn forget_guessing(&self) {
+        self.inner.guessing.clear();
+    }
+
+    /// Stays the same for as long as the server keeps its data: 32 hex characters.
     pub fn server_id(&self) -> &str {
-        &self.inner.server_id
+        self.inner.identity.id()
+    }
+
+    /// The short form of the server's key, `ABCD-EF01-2345`, which people compare by eye in the apps' server details.
+    pub fn fingerprint(&self) -> String {
+        self.inner.identity.fingerprint()
+    }
+
+    /// The server's public key, in base64: what an app pins.
+    pub fn public_key(&self) -> String {
+        self.inner.identity.public_key()
+    }
+
+    /// Signs an app's challenge with the server's key, so the app can check it's the server it pinned. The nonce must
+    /// be base64 of 16 to 64 bytes.
+    pub fn prove(&self, nonce: &str) -> Option<String> {
+        wms_instance::identity::check_nonce(nonce).ok()?;
+        Some(self.inner.identity.sign(nonce))
+    }
+}
+
+/// The settings rows the identity is kept in, read and written inside the transaction that starts the server.
+struct Rows<'a>(&'a rusqlite::Transaction<'a>);
+
+impl wms_instance::identity::Store for Rows<'_> {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).ok()
+    }
+
+    fn set(&self, key: &str, value: &str) -> std::io::Result<()> {
+        self.0
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+                [key, value],
+            )
+            .map(drop)
+            .map_err(std::io::Error::other)
     }
 }
 
@@ -220,6 +294,11 @@ fn token(bytes: usize) -> Result<String, Error> {
 
 /// A name with no spaces around it and nothing in it that can't be seen.
 fn clean_name(name: &str, field: &str) -> Result<String, Error> {
+    clean_name_within(name, field, usize::MAX)
+}
+
+/// Like [`clean_name`], and no longer than `most` characters.
+fn clean_name_within(name: &str, field: &str, most: usize) -> Result<String, Error> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::invalid(field, "The name can't be empty."));
@@ -232,5 +311,33 @@ fn clean_name(name: &str, field: &str) -> Result<String, Error> {
     if name.chars().any(hidden) {
         return Err(Error::invalid(field, "The name has a character in it that can't be seen."));
     }
+    if name.chars().count() > most {
+        return Err(Error::invalid(field, format!("The name can have at most {most} characters.")));
+    }
     Ok(name.into())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// One identity, made the first time: its ID is 32 hex characters, its key's short form is `ABCD-EF01-2345`, and
+    /// both are the same on every start after, from the settings (so a backup carries them).
+    #[tokio::test]
+    async fn the_server_has_one_identity_kept_across_starts() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let id = first.server_id().to_owned();
+        assert!(id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{id}");
+        let fingerprint = first.fingerprint();
+        let parts: Vec<&str> = fingerprint.split('-').collect();
+        assert!(
+            parts.len() == 3 && parts.iter().all(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_hexdigit())),
+            "{fingerprint}"
+        );
+        drop(first);
+        let again = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        assert_eq!((again.server_id(), again.fingerprint()), (id.as_str(), fingerprint));
+    }
 }

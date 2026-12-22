@@ -122,11 +122,13 @@ struct Place<'a> {
     show_dir: Option<&'a Path>,
     show_title: &'a str,
     list: &'a [StoredCredit],
+    /// Only where there is no NFO yet: what a scan does, which never touches one that is there.
+    only_new: bool,
 }
 
 /// Writes the files of one title. Runs on a blocking thread.
 fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'_>) -> Result<SaveReport, Error> {
-    let Place { media, show_dir, show_title, list } = at;
+    let Place { media, show_dir, show_title, list, only_new } = at;
     let mut rep = SaveReport::default();
     let settings = SaveSettings { save_metadata: s.settings.save_metadata, read_only: lib.read_only };
     if !settings.may_write() {
@@ -220,6 +222,10 @@ fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'
             (paths, xml)
         }
     };
+    if only_new && paths.nfo.exists() {
+        rep.skipped = Some("It has an NFO already.".into());
+        return Ok(rep);
+    }
     let nfo_ok = ours_or_free(c, &paths.nfo) || wms_scan::sidecars::nfo::file_is_ours(&paths.nfo) || paths.nfo.exists();
     if nfo_ok {
         match write_nfo(&paths.nfo, &xml, &roots) {
@@ -253,6 +259,15 @@ impl Library {
     /// Saves a title's details beside its media as an NFO and artwork (LIB-055, LIB-056), when the server's setting
     /// and the library allow it. A show's own NFO is written for a show, an episode's for an episode.
     pub async fn save_item_metadata(&self, item: i64, s: &Sources) -> Result<SaveReport, Error> {
+        self.save_beside(item, s, false).await
+    }
+
+    /// The same for a title a scan has just matched: nothing is done where there is an NFO already (LIB-055).
+    pub(crate) async fn save_new_item_metadata(&self, item: i64, s: &Sources) -> Result<SaveReport, Error> {
+        self.save_beside(item, s, true).await
+    }
+
+    async fn save_beside(&self, item: i64, s: &Sources, only_new: bool) -> Result<SaveReport, Error> {
         let s = s.clone();
         self.db
             .write(move |tx| {
@@ -280,6 +295,7 @@ impl Library {
                         show_dir: inp.at.show_dir.as_deref(),
                         show_title: &show_title,
                         list: &list,
+                        only_new,
                     },
                 )
             })

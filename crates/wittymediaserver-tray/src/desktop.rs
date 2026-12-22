@@ -3,8 +3,9 @@
 
 //! Talking to the desktop the app runs on: opening a web address or a folder, telling whether there is a desktop at
 //! all, and the system's own question and folder dialogs. The system's own tools do the drawing (`open`, `xdg-open`,
-//! `explorer`, `osascript`, `zenity`, `kdialog`, PowerShell), so no toolkit is built in. What each tool is given, and
-//! how its answer is read, are plain functions and are tested everywhere; only running them is the system's.
+//! `explorer`, `osascript`, `zenity`, `kdialog`; on Windows the system's dialogs are asked for directly), so no toolkit is
+//! built in. What each tool is given, and how its answer is read, are plain functions and are tested everywhere; only
+//! running them is the system's.
 
 use std::{
     ffi::OsString,
@@ -247,35 +248,50 @@ pub fn kdialog_answer(code: i32, buttons: &[&str]) -> Option<usize> {
     }
 }
 
-/// The PowerShell that shows a question with the buttons in `WITTY_DIALOG_BUTTONS` (one a line) and the words in
-/// `WITTY_DIALOG_TEXT`, and prints the number of the button pressed, or -1 when closed. The words travel in the
-/// environment, never in the script, so nothing in them can be taken for code.
-pub const POWERSHELL_ASK: &str = r#"
-Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
-$b = $env:WITTY_DIALOG_BUTTONS -split "`n"
-$f = New-Object System.Windows.Forms.Form
-$f.Text = 'WittyMediaServer'; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedDialog'
-$f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.TopMost = $true; $f.ClientSize = New-Object System.Drawing.Size(460, 170)
-$l = New-Object System.Windows.Forms.Label; $l.Text = $env:WITTY_DIALOG_TEXT; $l.SetBounds(16, 16, 428, 100); $f.Controls.Add($l)
-$p = New-Object System.Windows.Forms.FlowLayoutPanel; $p.Dock = 'Bottom'; $p.Height = 46; $p.Padding = New-Object System.Windows.Forms.Padding(12, 6, 12, 6); $f.Controls.Add($p)
-$script:r = -1
-for ($i = 0; $i -lt $b.Count; $i++) {
-  $n = New-Object System.Windows.Forms.Button; $n.Text = $b[$i]; $n.AutoSize = $true; $n.Tag = $i
-  $n.Add_Click({ $script:r = [int]$this.Tag; $f.Close() }); $p.Controls.Add($n)
-  if ($i -eq 0) { $f.AcceptButton = $n }
-}
-[void]$f.ShowDialog()
-Write-Output $script:r
-"#;
+/// Windows' own dialogs. The words go to the system as they are: nothing in them is ever a command.
+#[cfg(windows)]
+mod native {
+    use std::path::PathBuf;
 
-/// The PowerShell that shows the folder picker, with the title in `WITTY_DIALOG_TEXT`, and prints the folder.
-pub const POWERSHELL_PICK: &str = r#"
-Add-Type -AssemblyName System.Windows.Forms
-$d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = $env:WITTY_DIALOG_TEXT; $d.ShowNewFolderButton = $true
-if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath } else { exit 1 }
-"#;
+    use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+
+    use super::Error;
+
+    /// At most three buttons, which is what the system's dialog takes through this library.
+    pub fn ask(title: &str, text: &str, buttons: &[&str]) -> Result<Option<usize>, Error> {
+        let shown = match buttons {
+            [a] => MessageButtons::OkCustom((*a).into()),
+            [a, b] => MessageButtons::OkCancelCustom((*a).into(), (*b).into()),
+            [a, b, c] => MessageButtons::YesNoCancelCustom((*a).into(), (*b).into(), (*c).into()),
+            _ => return Err(Error::Unavailable),
+        };
+        let words = if title.is_empty() { text.to_owned() } else { format!("{title}\n\n{text}") };
+        let dialog = MessageDialog::new().set_title("WittyMediaServer").set_description(words);
+        Ok(match dialog.set_level(MessageLevel::Info).set_buttons(shown).show() {
+            MessageDialogResult::Custom(chosen) => buttons.iter().position(|b| *b == chosen),
+            _ => None,
+        })
+    }
+
+    pub fn pick_folder(title: &str) -> Result<PathBuf, Error> {
+        FileDialog::new().set_title(title).pick_folder().ok_or(Error::Cancelled)
+    }
+}
+
+#[cfg(not(windows))]
+mod native {
+    use std::path::PathBuf;
+
+    use super::Error;
+
+    pub fn ask(_: &str, _: &str, _: &[&str]) -> Result<Option<usize>, Error> {
+        Err(Error::Unavailable)
+    }
+
+    pub fn pick_folder(_: &str) -> Result<PathBuf, Error> {
+        Err(Error::Unavailable)
+    }
+}
 
 fn has(tool: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else { return false };
@@ -310,14 +326,7 @@ pub fn ask(title: &str, text: &str, buttons: &[&str]) -> Result<Option<usize>, E
             let (code, out, _) = run(&mut cmd)?;
             Ok(if code == 0 { osascript_answer(&out, buttons) } else { None })
         }
-        "windows" => {
-            let mut cmd = Command::new("powershell");
-            cmd.args(["-NoProfile", "-NonInteractive", "-STA", "-Command", POWERSHELL_ASK])
-                .env("WITTY_DIALOG_TEXT", if title.is_empty() { text.to_owned() } else { format!("{title}\n\n{text}") })
-                .env("WITTY_DIALOG_BUTTONS", buttons.join("\n"));
-            let (_, out, _) = run(&mut cmd)?;
-            Ok(out.trim().parse::<i64>().ok().and_then(|i| usize::try_from(i).ok()).filter(|i| *i < buttons.len()))
-        }
+        "windows" => native::ask(title, text, buttons),
         _ if has("zenity") => {
             let mut cmd = Command::new("zenity");
             cmd.args(zenity_args(title, text, buttons));
@@ -344,7 +353,7 @@ pub fn picked_folder(out: &str) -> Option<PathBuf> {
     Some(PathBuf::from(if trimmed.is_empty() { "/" } else { trimmed }))
 }
 
-/// Shows the system's own folder chooser: Finder (macOS), zenity or kdialog (Linux), a folder picker in PowerShell
+/// Shows the system's own folder chooser: Finder (macOS), zenity or kdialog (Linux), Explorer's
 /// (Windows). `Cancelled` when the person closes it. Tests never call this.
 pub fn pick_folder(title: &str) -> Result<PathBuf, Error> {
     if headless() {
@@ -361,13 +370,7 @@ pub fn pick_folder(title: &str) -> Result<PathBuf, Error> {
             }
             (code, out)
         }
-        "windows" => {
-            let mut cmd = Command::new("powershell");
-            cmd.args(["-NoProfile", "-NonInteractive", "-STA", "-Command", POWERSHELL_PICK])
-                .env("WITTY_DIALOG_TEXT", title);
-            let (code, out, _) = run(&mut cmd)?;
-            (code, out)
-        }
+        "windows" => return native::pick_folder(title),
         _ if has("zenity") => {
             let mut cmd = Command::new("zenity");
             cmd.args(["--file-selection", "--directory", &format!("--title={title}")]);
@@ -480,12 +483,11 @@ mod tests {
         assert_eq!(picked_folder("  \n"), None);
     }
 
+    #[cfg(windows)]
     #[test]
-    fn the_powershell_scripts_take_words_from_the_environment() {
-        for script in [POWERSHELL_ASK, POWERSHELL_PICK] {
-            assert!(script.contains("$env:WITTY_DIALOG_TEXT"));
-        }
-        assert!(POWERSHELL_ASK.contains("$env:WITTY_DIALOG_BUTTONS"));
+    fn windows_dialogs_take_up_to_three_buttons() {
+        // More than that is refused before anything is shown.
+        assert_eq!(native::ask("t", "x", &["1", "2", "3", "4"]), Err(Error::Unavailable));
     }
 
     #[test]

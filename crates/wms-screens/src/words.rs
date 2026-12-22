@@ -21,7 +21,7 @@ use wms_words::isolate;
 pub type Each<'f> = dyn FnMut(&mut String) + 'f;
 
 /// The filters whose choices come from the media itself: a genre, a studio or a series is a name, not a word.
-const NAMED_FACETS: [&str; 6] = ["genre", "studio", "network", "tag", "series", "service"];
+const NAMED_FACETS: [&str; 7] = ["genre", "studio", "network", "tag", "series", "service", "platform"];
 
 /// What the renderer calls a property the page left out, by component and property.
 const USUAL: [(&str, &str, &[&str]); 6] = [

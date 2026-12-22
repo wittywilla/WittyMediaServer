@@ -5454,7 +5454,6 @@
           "serverVersion",
           "createdAt",
           "protected",
-          "older",
           "parts",
           "accounts",
           "libraries",
@@ -5482,10 +5481,6 @@
           },
           "protected": {
             "type": "boolean"
-          },
-          "older": {
-            "type": "boolean",
-            "description": "Made by an earlier version of the database, which is brought up to date."
           },
           "parts": {
             "type": "array",

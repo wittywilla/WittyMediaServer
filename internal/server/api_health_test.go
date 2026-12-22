@@ -131,18 +131,4 @@ func TestLibraryHealthRoutes(t *testing.T) {
 	if rec := ts.do(t, "POST", "/api/health/library/fix", admin, map[string]any{"action": "nope"}); rec.Code != 400 {
 		t.Errorf("an unknown fix: %d", rec.Code)
 	}
-
-	// TV mode's card says the counts, to the owner only.
-	rec = ts.do(t, "GET", "/api/sdui/tv-summary/libraryhealth", admin, nil)
-	var sum tvSummary
-	if err := json.Unmarshal(rec.Body.Bytes(), &sum); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(sum.Lines, "|"), "1 file can't be read") {
-		t.Errorf("summary: %v", sum.Lines)
-	}
-	rec = ts.do(t, "GET", "/api/sdui/tv-summary/libraryhealth", adult, nil)
-	if err := json.Unmarshal(rec.Body.Bytes(), &sum); err != nil || len(sum.Lines) != 0 {
-		t.Errorf("summary for someone else: %v", sum.Lines)
-	}
 }

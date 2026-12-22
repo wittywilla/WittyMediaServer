@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
+	"github.com/wittywilla/wittymediaserver/internal/brandname"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
 )
@@ -82,8 +83,6 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"brandColouring":    colouring,
 		// The name to show, ready to draw: parts with accent set are in the theme colour.
 		"brandParts": parts,
-		"brandLogo":  s.DB.GetSetting(r.Context(), "brandLogo", ""),
-		"theme":      s.serverTheme(r.Context()),
 		// The language of the app's pages, before anyone signs in too: the sign-in and setup pages use it.
 		"uiLanguage": s.DB.GetSetting(r.Context(), "uiLanguage", ""),
 	})
@@ -407,15 +406,7 @@ func (s *Server) handleGetUI(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(raw))
 }
 
-// serverOwnedUI are the keys of an account's interface document that the server writes
-// through routes of their own: a profile's arrangement of pages and menu and its layouts
-// (sdui), its module settings (modules) and its own colours (themePersonal). PUT /me/ui
-// never changes them, so an app that read the document a moment ago and writes it back
-// can't undo what another device just saved there, and can't set them unchecked.
-var serverOwnedUI = []string{"sdui", "modules", "themePersonal"}
-
-// PUT /api/me/ui: replaces them. Any JSON object up to 16 KB; the server's own keys stay
-// as they are.
+// PUT /api/me/ui: replaces them. Any JSON object up to 16 KB.
 func (s *Server) handlePutUI(w http.ResponseWriter, r *http.Request) {
 	var v map[string]any
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -426,26 +417,8 @@ func (s *Server) handlePutUI(w http.ResponseWriter, r *http.Request) {
 	if v == nil {
 		v = map[string]any{}
 	}
-	// Under the lock the server's own writers of the document take.
-	s.sdui.personalMu.Lock()
-	defer s.sdui.personalMu.Unlock()
-	uid := userFrom(r).ID
-	stored := map[string]json.RawMessage{}
-	_ = json.Unmarshal([]byte(s.Auth.UI(r.Context(), uid)), &stored)
-	out := make(map[string]json.RawMessage, len(v)+len(serverOwnedUI))
-	for k, val := range v {
-		if !slices.Contains(serverOwnedUI, k) {
-			raw, _ := json.Marshal(val)
-			out[k] = raw
-		}
-	}
-	for _, k := range serverOwnedUI {
-		if raw, ok := stored[k]; ok {
-			out[k] = raw
-		}
-	}
-	b, _ := json.Marshal(out)
-	if err := s.Auth.SetUI(r.Context(), uid, string(b)); err != nil {
+	b, _ := json.Marshal(v)
+	if err := s.Auth.SetUI(r.Context(), userFrom(r).ID, string(b)); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -804,4 +777,18 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	s.endSessions(r, id, keep)
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// brand is the server's own name ("" for the default), how it is coloured,
+// and the name to show split ready to draw, for /status and /themes.
+func (s *Server) brand(ctx context.Context) (name, colouring string, parts []brandname.Part) {
+	name = s.DB.GetSetting(ctx, "brandName", "")
+	colouring = s.DB.GetSetting(ctx, "brandColouring", brandname.Auto)
+	shown := firstNonEmpty(name, brandname.Default)
+	// Spans the editor saved win over the quick modes; ones that no longer fit the name
+	// (it was renamed) are ignored.
+	if spans, err := brandname.ParseSpans(s.DB.GetSetting(ctx, "brandSpans", ""), len([]rune(shown))); err == nil && len(spans) > 0 {
+		return name, colouring, brandname.PartsFromSpans(shown, spans)
+	}
+	return name, colouring, brandname.Parts(shown, colouring)
 }

@@ -6,36 +6,17 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/wittywilla/wittymediaserver/internal/i18n"
 	"io"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 )
 
-// A module's own setup steps (integration.json web.setup) that have an SDUI page are shown to an
-// administrator as "Finish setting up <module>" on Home, on every app, until the step is done or
-// skipped. What was done is remembered as <module>.<step>@<version>, so a module that raises a
-// step's version shows it again.
+// A module's own setup steps (integration.json web.setup): what was done or skipped is remembered as
+// <module>.<step>@<version>, so a module that raises a step's version is set up again.
 
 const settingModuleSetupDone = "moduleSetupDone"
-
-// pendingModuleStep is one step of an installed module's that this server hasn't done yet.
-type pendingModuleStep struct {
-	Module string `json:"module"`
-	Name   string `json:"name"`
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Page   string `json:"page"`
-	Later  string `json:"later,omitempty"`
-	To     string `json:"to,omitempty"`
-	// Open is where Set up goes for a step the server asks itself, with no SDUI page of the module's.
-	Open string `json:"open,omitempty"`
-}
 
 func moduleStepKey(module, id string, version int) string {
 	return module + "." + id + "@" + strconv.Itoa(max(version, 1))
@@ -46,35 +27,6 @@ func (s *Server) moduleStepsDone(ctx context.Context) []string {
 	for _, k := range strings.Split(s.DB.GetSetting(ctx, settingModuleSetupDone, ""), ",") {
 		if k != "" {
 			out = append(out, k)
-		}
-	}
-	return out
-}
-
-// pendingModuleSteps are the steps with an SDUI page of the modules in use that aren't done yet.
-func (s *Server) pendingModuleSteps(ctx context.Context) []pendingModuleStep {
-	if s.Modules == nil {
-		return nil
-	}
-	in, _ := s.Modules.Integrations()
-	return append(pendingSteps(in, s.moduleStepsDone(ctx)), s.wittyTVLookPending(ctx)...)
-}
-
-func pendingSteps(in []modules.InUse, done []string) []pendingModuleStep {
-	var out []pendingModuleStep
-	for _, m := range in {
-		if m.Integration == nil || m.Integration.Web == nil {
-			continue
-		}
-		for _, st := range m.Integration.Web.Setup {
-			if st.Page == "" || slices.Contains(done, moduleStepKey(m.ID, st.ID, st.Version)) {
-				continue
-			}
-			p := pendingModuleStep{Module: m.ID, Name: firstNonEmpty(m.Name, m.ID), ID: st.ID, Title: firstNonEmpty(st.Title, st.ID), Page: st.Page}
-			if st.Later != nil {
-				p.Later, p.To = st.Later.Where, st.Later.To
-			}
-			out = append(out, p)
 		}
 	}
 	return out
@@ -202,35 +154,4 @@ func (s *Server) moduleStepVersion(module, step string) (int, bool) {
 func (s *Server) recordModuleStep(ctx context.Context, module, id string, version int) error {
 	done := slices.DeleteFunc(s.moduleStepsDone(ctx), func(k string) bool { return strings.HasPrefix(k, module+"."+id+"@") })
 	return s.DB.SetSetting(ctx, settingModuleSetupDone, strings.Join(append(done, moduleStepKey(module, id, version)), ","))
-}
-
-// withModuleSetup puts a "Finish setting up" notice for each module step left at the top of
-// Home, for an administrator.
-func (s *Server) withModuleSetup(ctx context.Context, page sdui.Page, admin bool) sdui.Page {
-	if page.Kind != "home" || !admin {
-		return page
-	}
-	return withSetupNotices(page, s.pendingModuleSteps(ctx))
-}
-
-func withSetupNotices(page sdui.Page, steps []pendingModuleStep) sdui.Page {
-	if len(steps) == 0 {
-		return page
-	}
-	var notices []sdui.Section
-	for _, st := range steps {
-		text := st.Title + " is ready to set up."
-		if st.Later != "" {
-			text += " You can also do it later, in " + st.Later + "."
-		}
-		to := "/page/" + st.Page
-		if st.Page == "" {
-			to = st.Open
-		}
-		notices = append(notices, sdui.Section{ID: "module-setup-" + st.Module + "-" + st.ID, Component: "Notice",
-			Props: map[string]any{"tone": "info", "title": i18n.F("Finish setting up {name}", "name", st.Name), "text": text, "buttonLabel": "Set up", "to": to,
-				"dismissLabel": "Dismiss", "dismissOp": "setup.skip", "dismissParams": map[string]any{"module": st.Module, "step": st.ID}}})
-	}
-	page.Sections = append(notices, page.Sections...)
-	return page
 }

@@ -22,7 +22,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/db/dbtest"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // contractServer is a real server over a temporary database, without FFmpeg.
@@ -44,7 +43,7 @@ func newContractServer(t *testing.T) *contractServer {
 	s := &Server{
 		Cfg: &config.Config{CacheDir: dir + "/cache", ImagesDir: dir + "/images"}, DB: d, Log: log, Store: &library.Store{DB: d},
 		Auth: &auth.Service{DB: d}, HLS: h,
-		Themes: &themes.Manager{Dir: dir + "/themes"}, Web: fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}, Version: "test",
+		Web: fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}, Version: "test",
 	}
 	t.Cleanup(s.Close)
 	return &contractServer{Server: s, h: s.Handler()}

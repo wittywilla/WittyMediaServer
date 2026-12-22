@@ -21,7 +21,6 @@ type FeatureState struct {
 	Overrides []OverrideState `json:"overrides"`
 	Modules   []ModuleHealth  `json:"modules"`
 	Separator *SeparatorState `json:"separator,omitempty"`
-	SDUI      *SDUIState      `json:"sdui,omitempty"`
 }
 
 // P2PState is the peer-to-peer node, as Settings shows it.
@@ -86,13 +85,6 @@ type ModuleFinding struct {
 	Title    string   `json:"title"`
 	What     string   `json:"what"`
 	Steps    []string `json:"steps,omitempty"`
-}
-
-// SDUIState is the pages' configuration.
-type SDUIState struct {
-	Revision     int64    `json:"revision"`
-	DraftPending bool     `json:"draftPending"`
-	Refused      []string `json:"refusedModules,omitempty"` // modules whose pages weren't loaded
 }
 
 func featureChecks() []Check {

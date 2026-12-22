@@ -41,7 +41,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/remote"
 	"github.com/wittywilla/wittymediaserver/internal/separator"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
 )
 
@@ -57,7 +56,6 @@ type Server struct {
 	Scanner *library.Scanner
 	Auth    *auth.Service
 	HLS     *hls.Manager
-	Themes  *themes.Manager
 	Web     fs.FS
 	Version string
 	// Tasks is every background job; see api_tasks.go. Made in Handler.
@@ -112,7 +110,6 @@ type Server struct {
 	silent     sync.Map  // tuner channels whose sound can't be decoded here
 	logoMisses sync.Map  // channel logos and sites that gave nothing lately, and when to try again
 	lyricsDown sync.Map  // online lyrics sources that couldn't be reached lately, and when: see askOnline
-	sdui       sduiState // ui_config.json and recent renders: see api_sdui.go
 
 	mux        *http.ServeMux
 	logins     loginLimiter
@@ -135,7 +132,6 @@ type Server struct {
 	karaoke     karaokeAuto         // the separator found, and who asked for what lately
 	sepInstall  separatorInstall    // Demucs being installed with one press
 	sepWorker   separator.Worker    // the installed Demucs, kept running between songs
-	search      searchState         // the one search's index (search.go)
 	kLib        karaokeLibraryState // the whole music library separated in the background, if asked
 	subtitles   subtitleFiles
 	idOnce      sync.Once
@@ -242,11 +238,9 @@ func (s *Server) StartMetadata() {
 		}
 		s.kickMusicMatch(id)
 		s.afterModuleScan(id)
-		s.kickSearch() // the scanned library's part of the search index, rebuilt
 		s.noteNewEpisodes(id)
 		s.findCreditsAfterScan(id)
 	}
-	s.kickSearch() // the search index, read from every library once
 	if s.DB.GetSetting(context.Background(), "music.linksMatched", "") == "" {
 		s.kickMusicMatch(0) // songs and videos scanned before links existed
 	}
@@ -271,13 +265,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/login", s.handleLogin)
 	m.HandleFunc("POST /api/logout", s.handleLogout)
 	m.HandleFunc("GET /api/profiles", s.handleProfiles)
-	m.HandleFunc("GET /api/themes", s.handleThemes)
-	m.HandleFunc("GET /api/themes/{id}/download", s.handleThemeDownload)
-	m.HandleFunc("GET /api/themes/{id}/{file...}", s.handleThemeFile)
 	m.HandleFunc("GET /api/health", s.handleHealth)
 	m.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	m.HandleFunc("POST /api/identity", s.handleIdentity)
-	m.HandleFunc("GET /api/themes/{id}/tokens.json", s.handleThemeTokens)
 	m.HandleFunc("POST /api/pair/start", s.handlePairStart)
 	m.HandleFunc("POST /api/pair/poll", s.handlePairPoll)
 	m.HandleFunc("POST /api/pair/redeem", s.handlePairRedeem)
@@ -378,10 +368,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/items/{id}/scene/{sec}", a(s.handleSceneThumb))
 	m.Handle("GET /api/artwork/preview", s.requireAdmin(s.handleArtPreview))
 	m.Handle("GET /api/prefs", a(s.handlePrefs))
-	m.Handle("POST /api/themes", s.requireAdmin(s.handleThemeUpload))
-	m.Handle("POST /api/themes/mine", a(s.handleThemeImportMine))
-	m.Handle("POST /api/themes/custom", s.requireAdmin(s.handleThemeCustom))
-	m.Handle("DELETE /api/themes/{id}", s.requireAdmin(s.handleThemeDelete))
 	m.Handle("GET /api/shows", a(s.handleShows))
 	m.Handle("GET /api/shows/genres", a(s.handleShowGenres))
 	m.Handle("GET /api/shows/networks", a(s.handleNetworks))
@@ -469,9 +455,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/legal", http.HandlerFunc(s.handleLegal))
 	m.Handle("GET /api/legal/notices", http.HandlerFunc(s.handleLegalNotices))
 	m.Handle("POST /api/legal/acknowledge", s.requireAdmin(s.handleLegalAcknowledge))
-	m.Handle("GET /api/branding/logo", http.HandlerFunc(s.handleLogo))
-	m.Handle("PUT /api/branding/logo", s.requireAdmin(s.handleSetLogo))
-	m.Handle("DELETE /api/branding/logo", s.requireAdmin(s.handleDeleteLogo))
 	m.Handle("GET /api/system", s.requireAdmin(s.handleSystem))
 	m.Handle("GET /api/users", a(s.handleUsers))       // filtered by who may manage whom
 	m.Handle("POST /api/users", a(s.handleCreateUser)) // adults may add Kids profiles
@@ -642,8 +625,7 @@ func (s *Server) Handler() http.Handler {
 	s.networkRoutes(m)
 	s.backupRoutes(m)
 	s.healthRoutes(m)
-	s.sduiRoutes(m)
-	s.themeRoutes(m)
+	s.extensionRoutes(m)
 	s.mediaExtrasRoutes(m)
 	s.wittyinfoRoutes(m)
 	s.wittyinfoConvertRoutes(m)
@@ -1083,18 +1065,7 @@ func (s *Server) requireUser(h http.HandlerFunc) http.Handler {
 		// the next person to ask for that address. Handlers that say more replace this.
 		w.Header().Set("Cache-Control", "private")
 		ctx := context.WithValue(context.WithValue(r.Context(), userKey, u), tokenKey, tok)
-		// A page this account was given in the last few seconds is reused for the same request
-		// (api_sdui.go, recentRenderFor); a change it makes, such as Watch later or Mark watched,
-		// is something the next page must show. Forgotten before, and again after, so a page put
-		// together while the change was being made isn't kept either.
-		changes := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
-		if changes {
-			s.forgetRecent(u.ID)
-		}
 		h(w, r.WithContext(ctx))
-		if changes {
-			s.forgetRecent(u.ID)
-		}
 	})
 }
 

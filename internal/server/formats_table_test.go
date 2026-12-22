@@ -27,7 +27,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // The format table: every format, from a sample made here, through scan, probe,
@@ -655,7 +654,7 @@ func formatServer(t *testing.T, tools *ffmpeg.Tools) *testServer {
 		Cfg: &config.Config{DataDir: dir, ImagesDir: filepath.Join(dir, "images"), CacheDir: cache, MaxTranscode: formatRowsAtOnce}, DB: d, Log: log, Tools: tools, Store: store,
 		Scanner: library.NewScanner(store, tools, cache, func() string { return "" }, log),
 		Auth:    &auth.Service{DB: d}, HLS: h,
-		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
+		Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
 		audioSlots: make(chan struct{}, 2*formatRowsAtOnce),
 	}
 	if err := os.MkdirAll(s.Scanner.ImagesDir, 0o755); err != nil {

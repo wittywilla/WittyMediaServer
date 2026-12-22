@@ -24,7 +24,6 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/sysinfo"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // Options say what to make.
@@ -91,9 +90,6 @@ func Estimate(ctx context.Context, f Folders, live *sql.DB) []PartSize {
 				return nil
 			}
 			seen[abs] = true
-			if src.Prefix == "themes/" && !ownTheme(abs) {
-				return nil
-			}
 			i := idx[src.Part]
 			out[i].Files++
 			out[i].Bytes += fi.Size()
@@ -134,13 +130,6 @@ func Estimate(ctx context.Context, f Folders, live *sql.DB) []PartSize {
 		out[idx[PartLibrary]].Bytes += st.Size()
 	}
 	return out
-}
-
-// ownTheme says whether a theme is someone's own. The built-in ones every server makes for
-// itself, and aren't accepted coming back.
-func ownTheme(p string) bool {
-	b, err := os.ReadFile(p)
-	return err == nil && themes.CheckZip(b) == nil
 }
 
 // newName makes a name for an archive that isn't taken.
@@ -412,9 +401,6 @@ func Create(ctx context.Context, o Options) (out string, man *Manifest, err erro
 			// What a restore would refuse can't go in, or the whole backup would be refused.
 			head := readHead(abs)
 			if err := src.Check(rel, head); err != nil {
-				return nil
-			}
-			if src.Prefix == "themes/" && !ownTheme(abs) {
 				return nil
 			}
 			if unsafeName(src.Prefix+rel) != "" {

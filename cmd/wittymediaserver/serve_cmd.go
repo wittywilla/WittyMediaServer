@@ -44,9 +44,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/reset"
 	"github.com/wittywilla/wittymediaserver/internal/server"
 	"github.com/wittywilla/wittymediaserver/internal/sysinfo"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	builtinthemes "github.com/wittywilla/wittymediaserver/themes"
 	"github.com/wittywilla/wittymediaserver/web"
 )
 
@@ -285,11 +283,6 @@ func cmdServe(args []string) int {
 			"goMemoryLimitMB", t.MemoryLimit>>20, "gcPercent", t.GCPercent, "probesAtOnce", pace.Slots(pace.Probes), "thumbnailsAtOnce", pace.Slots(pace.Thumbs))
 	}
 
-	themeMgr := &themes.Manager{Dir: filepath.Join(cfg.DataDir, "themes"), Log: log.With("cat", "sdui")}
-	if err := themeMgr.Install(builtinthemes.Builtin); err != nil {
-		log.Warn("themes", "err", err)
-	}
-
 	// Updates: remove what the last update set aside, and get ready to
 	// install the next one. Nothing in the data folders is ever replaced.
 	progDir := config.ProgramDir()
@@ -313,18 +306,11 @@ func cmdServe(args []string) int {
 	// Modules: which version of each to use. Nothing here goes online; only Run does,
 	// and only while the settings allow it.
 	modules.ProtectServer()
-	// The server isn't made yet; a helper started before it is gets no settings.
+	// The server isn't made yet.
 	var settingsFrom atomic.Pointer[server.Server]
 	modMgr := modules.New(modules.Config{
-		UIChecks: server.UIChecks(),
 		// What a module of API 5 may add to this server (module_routes.go).
 		IntegrationCheck: server.IntegrationCheck,
-		SettingsEnv: func(id string) []string {
-			if s := settingsFrom.Load(); s != nil {
-				return s.ModuleSettingsEnv(id)
-			}
-			return nil
-		},
 		Dir: filepath.Join(cfg.DataDir, "modules"), Server: version, Builtins: modules.ServerManifests(), Known: true, CatalogURL: update.ModuleCatalog(), Starter: layout.Current().Modules(),
 		Transport: logging.Calls(library.SafeClient.Transport, "modules", "modules"), Log: log, Launcher: modulesLauncher(), LogEnv: logs.ModuleEnv,
 		CheckEnabled: func() bool {
@@ -360,7 +346,7 @@ func cmdServe(args []string) int {
 	}
 	srv := &server.Server{
 		Cfg: cfg, DB: database, Log: log, Tools: tools, Store: store, Scanner: scanner,
-		Auth: &auth.Service{DB: database}, HLS: hlsMgr, Themes: themeMgr, Web: webFS, Version: version, Logs: logs,
+		Auth: &auth.Service{DB: database}, HLS: hlsMgr, Web: webFS, Version: version, Logs: logs,
 		Update: updater, Modules: modMgr, ModuleStores: modStores, Crashes: guard, Restart: updater.Restart,
 		Instance: lock.ID(),
 	}

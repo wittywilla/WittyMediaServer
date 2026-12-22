@@ -67,15 +67,6 @@ func (s *Server) featureState(ctx context.Context) *diagnose.FeatureState {
 	}
 	f.Separator = sep
 
-	// The pages' configuration.
-	if st, err := s.uiStore(); err == nil && st != nil {
-		ui := &diagnose.SDUIState{}
-		if c := st.Current(); c != nil {
-			ui.Revision = c.Revision
-		}
-		ui.DraftPending = st.Draft() != nil
-		f.SDUI = ui
-	}
 	return f
 }
 

@@ -20,7 +20,7 @@ use wms_media::{Child, Tools};
 use wms_play::hls::{ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Quality, Work as Making, step_down};
 
 use crate::{
-    command::{Facts, Run, Shape, Work, command_line},
+    command::{Facts, Run, Shape, Shrink, Work, command_line},
     feed::Feed,
     rolling::{Rolling, run_dir, written},
     source::{End, Origin, Piece, What, gated},
@@ -36,6 +36,8 @@ const AHEAD: f64 = 12.0;
 const AHEAD_COPIED: f64 = 24.0;
 /// The least worth a run of its own, seconds.
 const SHORT: f64 = 0.5;
+/// The shortest credits worth squeezing, seconds: in less, the picture has hardly come to rest.
+const LEAST_SQUEEZED: f64 = 5.0;
 /// How often a source that drops is opened again before it is given up, unless it played in between.
 const TRIES: u32 = 5;
 /// How long a run may go without making anything.
@@ -323,6 +325,7 @@ impl Maker {
     /// Plays a piece that is on from `due` to `until`.
     async fn one(&mut self, piece: &Piece, due: f64, until: f64) -> Result<(), End> {
         let mut what = piece.what.clone();
+        let mut squeeze = piece.squeeze.as_ref().filter(|_| until - due >= LEAST_SQUEEZED);
         let mut facts = None;
         let mut failures = 0;
         loop {
@@ -345,7 +348,8 @@ impl Maker {
                             *facts.insert(f)
                         }
                     };
-                    Work::File { input, start: start + into, facts, deinterlace: *deinterlace }
+                    let squeeze = squeeze.map(|s| Shrink { card: &s.card, since: into });
+                    Work::File { input, start: start + into, facts, deinterlace: *deinterlace, squeeze }
                 }
                 What::Still(p) => Work::Still(p),
                 What::Nothing => Work::Nothing,
@@ -369,6 +373,12 @@ impl Maker {
                 Ran::Failed(said) => {
                     failures += 1;
                     // Another go, on the processor when it was the chip; then dark, so the schedule holds.
+                    if failures > 1 && squeeze.take().is_some() {
+                        // The credits themselves come before what is said beside them.
+                        tracing::warn!(said, "end credits can't be squeezed; they run as they are");
+                        failures = 0;
+                        continue;
+                    }
                     if failures > 2 || (failures > 1 && matches!(what, What::Nothing)) {
                         if matches!(what, What::Nothing) {
                             tracing::warn!(said, "a dark frame can't be made");

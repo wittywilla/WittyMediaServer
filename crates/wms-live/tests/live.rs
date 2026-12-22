@@ -154,12 +154,12 @@ async fn a_playout_plays_its_pieces_one_after_another() {
     let gone = file("gone.mkv");
     std::fs::write(&gone, "not a film").unwrap();
     let pieces = vec![
-        Piece { what: of(&whole, 0.0), length: 4.0 },
-        Piece { what: What::Still(picture), length: 3.0 },
+        Piece { what: of(&whole, 0.0), length: 4.0, squeeze: None },
+        Piece { what: What::Still(picture), length: 3.0, squeeze: None },
         // Two seconds are left of it, for a place of three.
-        Piece { what: of(&silent, 4.0), length: 3.0 },
-        Piece { what: of(&gone, 0.0), length: 2.0 },
-        Piece { what: What::Nothing, length: 2.0 },
+        Piece { what: of(&silent, 4.0), length: 3.0, squeeze: None },
+        Piece { what: of(&gone, 0.0), length: 2.0, squeeze: None },
+        Piece { what: What::Nothing, length: 2.0, squeeze: None },
     ];
     let e = engine(&t, dir.path(), 1, Duration::from_secs(30));
     let end = start(&e, "clip-a", Origin::Playout(Arc::new(List(pieces))));
@@ -339,7 +339,7 @@ async fn a_stream_nobody_watches_stops() {
     let Some(t) = tools().await else { return };
     let dir = tempfile::tempdir().unwrap();
     let e = engine(&t, dir.path(), 4, Duration::from_secs(2));
-    let night = vec![Piece { what: What::Nothing, length: 3600.0 }];
+    let night = vec![Piece { what: What::Nothing, length: 3600.0, squeeze: None }];
     let end = start(&e, "clip-n", Origin::Playout(Arc::new(List(night))));
     assert_eq!(within("the end", end).await.unwrap(), End::Stopped);
 }

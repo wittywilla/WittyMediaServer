@@ -23,18 +23,20 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde_json::{Value, json};
 use std::{
     net::IpAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError, Weak},
 };
 use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        PlayoutEntry, RouteSource, Slate, TranscodeLimits, TranscodeOutputFormat, TranscodeRequest,
+        PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat, TranscodeRequest,
         TranscodeRequestProfile, TranscodeStream,
     },
 };
-use wms_live::{Bytestream, End, Fut, Limits, NotYet, Open, Origin, Piece, Pieces, RecordTo, Shape, Start, What};
+use wms_live::{
+    Bytestream, End, Fut, Limits, NotYet, Open, Origin, Piece, Pieces, RecordTo, Shape, Squeeze, Start, What,
+};
 
 /// The most entries of a playout.
 const MOST_PLAYOUT: usize = 2000;
@@ -521,9 +523,28 @@ fn escaped(v: &str) -> String {
         .collect()
 }
 
+/// What an entry's end credits make room for.
+// The pinned SDK's PlayoutEntry has no `squeeze` yet. Once it has: `e.squeeze.as_ref().map(|s| &s.next)`.
+fn squeezed_for(_e: &PlayoutEntry) -> Option<&SlateNext> {
+    None
+}
+
+/// Checks what is said of what comes next.
+fn check_next(n: usize, next: &SlateNext) -> Result<(), Problem> {
+    if next.title.trim().is_empty() || next.title.chars().count() > MOST_TEXT {
+        return Err(mismatch(format!("playout[{n}] has a next title that isn't 1 to 200 characters")));
+    }
+    next.image.as_deref().map_or(Ok(()), |i| relative(i, "next.image").map(|_| ()))
+}
+
 /// Checks what an entry says, before anything of it is opened.
 fn check_entry(n: usize, e: &PlayoutEntry) -> Result<(), Problem> {
     let at = |why: &str| mismatch(format!("playout[{n}] {why}"));
+    let squeeze = squeezed_for(e);
+    if e.slate.is_some() && squeeze.is_some() {
+        return Err(at("is a slate, which has no credits to squeeze"));
+    }
+    squeeze.map_or(Ok(()), |next| check_next(n, next))?;
     match (&e.item, &e.slate) {
         (Some(_), None) => {
             if e.seconds.is_some() {
@@ -546,14 +567,13 @@ fn check_entry(n: usize, e: &PlayoutEntry) -> Result<(), Problem> {
             if text.trim().is_empty() && s.image.is_none() && s.picture.is_none() {
                 return Err(at("has a slate with neither text nor picture"));
             }
-            let title = s.next.as_ref().map_or("-", |n| n.title.as_str());
-            if text.chars().count() > MOST_TEXT || title.trim().is_empty() || title.chars().count() > MOST_TEXT {
+            if text.chars().count() > MOST_TEXT {
                 return Err(at("has slate text of 1 to 200 characters"));
             }
-            for image in [s.image.as_deref(), s.next.as_ref().and_then(|n| n.image.as_deref())].into_iter().flatten() {
+            if let Some(image) = &s.image {
                 relative(image, "slate.image")?;
             }
-            Ok(())
+            s.next.as_ref().map_or(Ok(()), |next| check_next(n, next))
         }
         _ => Err(at("is an item or a slate, not both and not neither")),
     }
@@ -593,27 +613,59 @@ impl Playing {
                     What::Nothing
                 }
             };
-            return Ok(Piece { what, length: e.seconds.unwrap_or(0.0) });
+            return Ok(Piece { what, length: e.seconds.unwrap_or(0.0), squeeze: None });
         }
         let s = inner.playout_source(&self.call, e).await?;
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
         // As long as its place, even where the file turns out shorter: the schedule goes by the clock.
         let length = e.to.map_or(s.length, |t| t - e.from.unwrap_or(0.0));
         let what = What::File { input: s.input, start: s.start, deinterlace: s.deinterlace };
-        Ok(Piece { what, length })
+        let squeeze = match squeezed_for(e) {
+            Some(next) => self.squeeze(&inner, n, next).await,
+            None => None,
+        };
+        Ok(Piece { what, length, squeeze })
+    }
+
+    /// What end credits make room for, drawn. None when it can't be: the credits then run as they are.
+    async fn squeeze(&self, inner: &Inner, n: usize, next: &SlateNext) -> Option<Squeeze> {
+        // A picture that can't be had is no reason to say nothing.
+        let art = self.picture(inner, next.picture.as_deref(), next.image.as_deref()).await.unwrap_or_else(|problem| {
+            tracing::info!(module = self.call.module, %problem, "the picture of what comes next isn't there");
+            None
+        });
+        let (over, title) = (when(next), next.title.clone());
+        let (dir, card) = (self.dir.clone(), self.dir.join(format!("next-{n}.png")));
+        let to = card.clone();
+        let drawn = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            draw_card(&over, &title, art.as_deref(), &to)
+        });
+        match drawn.await.map_err(|e| e.to_string()).and_then(|r| r) {
+            Ok(()) => Some(Squeeze { card }),
+            Err(error) => {
+                tracing::warn!(module = self.call.module, error, "what comes next can't be drawn beside the credits");
+                None
+            }
+        }
+    }
+
+    /// The file of a picture: one the host keeps, by its id, or one in the module's data folder.
+    async fn picture(&self, inner: &Inner, id: Option<&str>, image: Option<&str>) -> Result<Option<PathBuf>, Problem> {
+        match (id, image) {
+            // One the person can't see, or that isn't there, is left out.
+            (Some(id), _) => Ok(inner.picture_file(&self.call, id).await.ok()),
+            (None, Some(i)) => Ok(Some(inside(inner.data.join(&self.call.module), i, "image").await?)),
+            _ => Ok(None),
+        }
     }
 
     /// Draws a slate: the picture of what comes next behind its words, or the slate's own.
     async fn draw(&self, inner: &Inner, n: usize, s: &Slate) -> Result<PathBuf, Problem> {
-        let data = inner.data.join(&self.call.module);
         let mut under = None;
         let next = s.next.as_ref();
         for (id, image) in [next.map(|x| (&x.picture, &x.image)), Some((&s.picture, &s.image))].into_iter().flatten() {
-            under = match (id, image) {
-                (Some(id), _) => inner.picture_file(&self.call, id).await.ok(),
-                (None, Some(i)) => Some(inside(data.clone(), i, "slate.image").await?),
-                _ => None,
-            };
+            under = self.picture(inner, id.as_deref(), image.as_deref()).await?;
             if under.is_some() {
                 break;
             }
@@ -622,9 +674,7 @@ impl Playing {
         let words = match next {
             None => wms_pictures::Slate { over: String::new(), title: text },
             Some(x) => {
-                let at = x.at.map(|t| format!("Next · {}", clock(t)));
-                let over = [Some(text).filter(|t| !t.is_empty()), at.or_else(|| Some("Next".into()))];
-                let over = over.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                let over = if text.is_empty() { when(x) } else { format!("{text} · {}", when(x)) };
                 wms_pictures::Slate { over, title: x.title.clone() }
             }
         };
@@ -642,6 +692,100 @@ impl Playing {
             Err(e) => Err(failed("a slate couldn't be drawn", e)),
         }
     }
+}
+
+/// When something comes: "Next · 20:30", or "Next" when nobody said.
+fn when(next: &SlateNext) -> String {
+    next.at.map_or_else(|| "Next".into(), |t| format!("Next · {}", clock(t)))
+}
+
+/// Breaks a title into at most `lines` lines of about `long` letters. A longer word stays whole.
+fn in_lines(title: &str, long: usize, lines: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in title.split_whitespace() {
+        match out.last_mut() {
+            Some(l) if l.chars().count() + 1 + w.chars().count() <= long => {
+                l.push(' ');
+                l.push_str(w);
+            }
+            _ => out.push(w.to_owned()),
+        }
+    }
+    out.truncate(lines);
+    out
+}
+
+/// Draws the card that squeezed end credits stand on, as a PNG: a plain dark ground, and right of where the picture
+/// comes to rest ([`wms_live::Shrink`]) the poster or logo of what comes next, when it comes, and its title. The words
+/// are drawn as a slate's are, one line at a time.
+fn draw_card(over: &str, title: &str, art: Option<&Path>, to: &Path) -> Result<(), String> {
+    /// Where the words and the picture stand, and how wide they may be.
+    const LEFT: u32 = 846;
+    const ROOM: u32 = 394;
+    /// The tallest a poster is.
+    const ART: u32 = 330;
+    const GAP: u32 = 26;
+    /// The size a slate draws a single line of words at, and the rows of the slate it stands in.
+    const DRAWN: f32 = 68.0;
+    const ROWS: (u32, u32) = (315, 405);
+    /// The size of the small line and of the title.
+    const SMALL: f32 = 26.0;
+    const BIG: f32 = 38.0;
+
+    let slate = |words: &str| {
+        let s = wms_pictures::Slate { over: String::new(), title: words.to_owned() };
+        let jpeg = wms_pictures::render_slate(&s, None).map_err(|e| e.to_string())?;
+        wms_pictures::decode(std::io::Cursor::new(jpeg), MOST_PIXELS).map_err(|e| e.to_string())
+    };
+    // A line cut out of its slate. One of very wide letters may have been broken in two there.
+    let line = |words: &str| {
+        let drawn = slate(words)?;
+        let lit = drawn.to_rgb8();
+        let mut around = (u32::MAX, ROWS.0, 0, ROWS.1);
+        for (x, y, _) in lit.enumerate_pixels().filter(|(_, _, p)| p.0[0] > 90) {
+            around = (around.0.min(x), around.1.min(y), around.2.max(x + 1), around.3.max(y + 1));
+        }
+        let (x0, y0, x1, y1) = around;
+        Ok::<_, String>((x0 < x1).then(|| drawn.crop_imm(x0, y0, x1 - x0, y1 - y0)))
+    };
+
+    let mut card = slate("")?.to_rgb8();
+    let mut parts = Vec::new();
+    let art = art.and_then(|p| std::fs::File::open(p).ok());
+    let art = art.and_then(|f| wms_pictures::decode(std::io::BufReader::new(f), MOST_PIXELS).ok());
+    if let Some(a) = art {
+        parts.push((a.thumbnail(ROOM.min(a.width()), ART.min(a.height())), GAP));
+    }
+    let mut titles = Vec::new();
+    for l in in_lines(title, 18, 3) {
+        titles.extend(line(&l)?);
+    }
+    // One size for all of the title: the one its widest line fits in.
+    let fits = |wide: u32, size: f32| (size / DRAWN).min(ROOM as f32 / wide.max(1) as f32);
+    let big = fits(titles.iter().map(|l| l.width()).max().unwrap_or(0), BIG);
+    let small = line(over)?;
+    let small = small.map(|l| (fits(l.width(), SMALL), l, GAP / 4));
+    for (scale, l, gap) in small.into_iter().chain(titles.into_iter().map(|l| (big, l, 0))) {
+        let to = |n: u32| ((n as f32 * scale) as u32).max(1);
+        parts.push((l.thumbnail_exact(to(l.width()).min(ROOM), to(l.height())), gap));
+    }
+
+    let tall: u32 = parts.iter().map(|(p, gap)| p.height() + gap).sum();
+    let mut top = card.height().saturating_sub(tall) / 2;
+    for (part, gap) in &parts {
+        for (x, y, p) in part.to_rgba8().enumerate_pixels() {
+            let (x, y) = (LEFT + x, top + y);
+            if x < card.width() && y < card.height() {
+                let under = card.get_pixel_mut(x, y);
+                let solid = u16::from(p.0[3]);
+                for (u, c) in under.0.iter_mut().zip(p.0) {
+                    *u = ((u16::from(c) * solid + u16::from(*u) * (255 - solid)) / 255) as u8;
+                }
+            }
+        }
+        top += part.height() + gap;
+    }
+    card.save(to).map_err(|e| e.to_string())
 }
 
 /// A time of day here, as 20:30.
@@ -664,7 +808,7 @@ impl Pieces for Playing {
                     // It keeps its place in the schedule.
                     let length = e.to.map_or(0.0, |t| t - e.from.unwrap_or(0.0));
                     tracing::info!(module = self.call.module, entry = n, %problem, "an entry can't be played; it stays dark");
-                    Some(Piece { what: What::Nothing, length })
+                    Some(Piece { what: What::Nothing, length, squeeze: None })
                 }
             }
         })
@@ -737,5 +881,68 @@ impl Route {
 impl Open for Route {
     fn open(&self) -> Fut<'_, Result<Bytestream, End>> {
         Box::pin(self.read())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn next(title: &str) -> SlateNext {
+        SlateNext { title: title.into(), ..SlateNext::default() }
+    }
+
+    #[test]
+    fn a_title_is_broken_between_its_words() {
+        assert_eq!(in_lines("The Paper Lantern Goes Out at Night", 18, 3), ["The Paper Lantern", "Goes Out at Night"]);
+        assert_eq!(in_lines("  Extraordinarilylongword  a ", 18, 3), ["Extraordinarilylongword", "a"]);
+        assert_eq!(in_lines(&"word ".repeat(40), 18, 3).len(), 3);
+        assert!(in_lines(" ", 18, 3).is_empty());
+    }
+
+    #[test]
+    fn what_comes_next_is_checked() {
+        assert!(check_next(0, &next("A test pattern")).is_ok());
+        assert!(check_next(0, &next(&"x".repeat(200))).is_ok());
+        assert_eq!(check_next(0, &next(" ")).unwrap_err().code, "WM3002");
+        assert_eq!(check_next(0, &next(&"x".repeat(201))).unwrap_err().code, "WM3002");
+        for image in ["../x.png", "/etc/x.png", "a\\b.png", "c:x.png", ""] {
+            let next = SlateNext { image: Some(image.into()), ..next("A test pattern") };
+            assert_eq!(check_next(0, &next).unwrap_err().code, "WM4010", "{image}");
+        }
+    }
+
+    #[test]
+    fn a_card_says_what_comes_next_right_of_the_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let poster = dir.path().join("poster.jpg");
+        let words = wms_pictures::TitlePoster { title: "A".into(), line: String::new(), hue: Some(10), frame: false };
+        std::fs::write(&poster, wms_pictures::render_title_poster(&words, None).unwrap()).unwrap();
+        let drawn = |title: &str, art: Option<&Path>| {
+            let to = dir.path().join("card.png");
+            draw_card("Next · 20:30", title, art, &to).unwrap();
+            wms_pictures::decode(std::io::Cursor::new(std::fs::read(to).unwrap()), MOST_PIXELS).unwrap().to_rgb8()
+        };
+        let long = "Extraordinarily ".repeat(12);
+        for (title, art) in [
+            ("A test pattern", None),
+            ("A test pattern", Some(poster.as_path())),
+            (long.as_str(), Some(poster.as_path())),
+            ("WWWW WWWW WWWW WWW", None),
+            // A picture that isn't there leaves the words.
+            ("A test pattern", Some(Path::new("/no/such.png"))),
+        ] {
+            let card = drawn(title, art);
+            assert_eq!(card.dimensions(), wms_pictures::SLATE_SIZE);
+            let lit = |x0: u32, x1: u32| {
+                card.enumerate_pixels().filter(|(x, _, p)| (x0..x1).contains(x) && p.0[0] > 150).count()
+            };
+            assert_eq!(lit(0, 846), 0, "nothing under the film: {title}");
+            assert!(lit(846, 1240) > 300, "{title}");
+            assert_eq!(lit(1240, 1280), 0, "{title}");
+        }
+        let nowhere = dir.path().join("no/such/card.png");
+        assert!(draw_card("Next", "A test pattern", None, &nowhere).is_err());
     }
 }

@@ -28,7 +28,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
 pub use network::Network;
-pub use serve::{MAX_CONNECTIONS, bind, serve};
+pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
 /// Where metadata providers are asked.
 #[derive(Clone)]

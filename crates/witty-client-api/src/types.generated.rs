@@ -23153,6 +23153,37 @@ impl Validate for Settings {
     }
 }
 
+/// `AppChoices`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppChoices {
+    /// A disc or an album is shown going in when it starts.
+    #[serde(rename = "insertFx")]
+    pub insert_fx: bool,
+    /// With its sound.
+    #[serde(rename = "insertSound")]
+    pub insert_sound: bool,
+    /// The fastest anyone may play, in hundredths of the usual speed.
+    #[serde(rename = "maxSpeedPercent")]
+    pub max_speed_percent: i32,
+    /// Links that share with someone without an account can be made.
+    #[serde(rename = "shareLinks")]
+    pub share_links: bool,
+    /// Adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    #[serde(rename = "uploadMaxMb")]
+    pub upload_max_mb: i32,
+    /// The server keeps the errors apps report, so an app needn't send them when this is off.
+    #[serde(rename = "clientLogs")]
+    pub client_logs: bool,
+}
+
+impl Validate for AppChoices {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `RatingGuide`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RatingGuide {

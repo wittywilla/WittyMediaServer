@@ -6094,6 +6094,23 @@ export interface Settings {
   playback: PlaybackSettings
 }
 
+export interface AppChoices {
+  /** A disc or an album is shown going in when it starts. */
+  insertFx: boolean
+  /** With its sound. */
+  insertSound: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed. */
+  maxSpeedPercent: number
+  /** Links that share with someone without an account can be made. */
+  shareLinks: boolean
+  /** Adults may send pictures and videos into photo and short libraries. */
+  uploads: boolean
+  /** The largest file they may send, in megabytes. */
+  uploadMaxMb: number
+  /** The server keeps the errors apps report, so an app needn't send them when this is off. */
+  clientLogs: boolean
+}
+
 export interface RatingGuide {
   /** The server's ratingCountry. */
   country: string
@@ -10246,6 +10263,9 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** What the owner chose for everyone that an app goes by, for anyone signed in. */
+export const getAppChoices = (http: Http, options?: Options): Promise<AppChoices> => http.json('GET', '/settings/choices', undefined, options)
 
 /** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
 export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)

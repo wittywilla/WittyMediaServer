@@ -7626,7 +7626,6 @@ name = "wms-settings"
 version = "0.10.0-alpha"
 dependencies = [
  "jiff",
- "serde",
  "serde_json",
  "wms-media",
 ]

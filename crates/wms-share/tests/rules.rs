@@ -13,6 +13,7 @@ use wms_share::{Draft, Error, Kind, Shares};
 
 const PASSWORD: &str = "correct-horse-battery";
 const HOME: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
+const HERE: Origin = Origin { address: HOME, here: true, home: true, secure: true, proxied: false };
 
 struct World {
     db: Db,
@@ -27,8 +28,7 @@ struct World {
 }
 
 async fn viewer(core: &Core, name: &str) -> Viewer {
-    let origin = Origin { address: HOME, here: true, home: true };
-    let made = core.sign_in(name, Some(PASSWORD.into()), None, "test".into(), origin).await.unwrap();
+    let made = core.sign_in(name, Some(PASSWORD.into()), None, "test".into(), HERE).await.unwrap();
     core.viewer(&made.token).await.unwrap().unwrap()
 }
 
@@ -39,7 +39,7 @@ impl World {
         let core = Core::new(db.clone()).await.unwrap();
         let library = Library::start(db.clone(), core.clone()).await.unwrap();
         let shares = Shares::start(db.clone(), core.clone(), library, folder.path().join("images")).await.unwrap();
-        core.create_first_account("owner", PASSWORD.into(), "test".into(), None, HOME).await.unwrap();
+        core.create_first_account("owner", PASSWORD.into(), "test".into(), None, HERE).await.unwrap();
         let owner = viewer(&core, "owner").await;
         let ids = db
             .write(|tx| {

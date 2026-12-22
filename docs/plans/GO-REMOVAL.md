@@ -108,15 +108,15 @@ the parity pages.
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 21 | 86 | 0 | 44 | 244 |
 | library | 291 | 125 | 92 | 63 | 2 | 9 |
-| system | 530 | 259 | 237 | 9 | 18 | 7 |
+| system | 530 | 259 | 237 | 4 | 18 | 12 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **596** | **415** | **72** | **99** | **317** |
+| **All** | **1499** | **596** | **415** | **67** | **99** | **322** |
 
-By kind: route 161 unmatched of 749, setting 77 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 161 unmatched of 749, setting 82 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,18 +124,18 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 130 | 56 | 455 | 0 | 154 |  |
-| `internal/library` | 152 | library | 7 | 5 | 119 | 1 | 1 |  |
+| `internal/server` | 164 | core | 129 | 44 | 468 | 0 | 154 |  |
+| `internal/library` | 152 | library | 7 | 4 | 120 | 1 | 1 |  |
 | `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
-| `internal/server` | 56 | library | 111 | 23 | 104 | 0 | 5 |  |
-| `internal/server` | 56 | system | 7 | 11 | 161 | 0 | 5 |  |
+| `internal/server` | 56 | library | 108 | 17 | 113 | 0 | 5 |  |
+| `internal/server` | 56 | system | 7 | 10 | 162 | 0 | 5 |  |
 | `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 108 | 8 | 6 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 2 | 7 | 103 | 3 | 0 |  |
+| `internal/server` | 43 | sdui | 108 | 7 | 7 | 0 | 56 |  |
+| `cmd/wittymediaserver` | 40 | system | 2 | 5 | 105 | 3 | 5 |  |
 | `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
-| `internal/ffmpeg` | 29 | library | 1 | 1 | 33 | 0 | 0 |  |
+| `internal/ffmpeg` | 29 | library | 1 | 0 | 34 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 8 | 0 | 30 | 0 | 0 |  |
 | `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 0 | 0 | 34 | 0 | 1 |  |

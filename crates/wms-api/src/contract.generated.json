@@ -15958,6 +15958,31 @@
         }
       }
     },
+    "/settings/choices": {
+      "get": {
+        "operationId": "getAppChoices",
+        "tags": [
+          "settings"
+        ],
+        "summary": "What the owner chose for everyone that an app goes by, for anyone signed in.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The choices, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/ratings": {
       "get": {
         "operationId": "getRatings",
@@ -37943,6 +37968,50 @@
           },
           "playback": {
             "$ref": "#/components/schemas/PlaybackSettings"
+          }
+        }
+      },
+      "AppChoices": {
+        "type": "object",
+        "required": [
+          "insertFx",
+          "insertSound",
+          "maxSpeedPercent",
+          "shareLinks",
+          "uploads",
+          "uploadMaxMb",
+          "clientLogs"
+        ],
+        "properties": {
+          "insertFx": {
+            "type": "boolean",
+            "description": "A disc or an album is shown going in when it starts."
+          },
+          "insertSound": {
+            "type": "boolean",
+            "description": "With its sound."
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The fastest anyone may play, in hundredths of the usual speed."
+          },
+          "shareLinks": {
+            "type": "boolean",
+            "description": "Links that share with someone without an account can be made."
+          },
+          "uploads": {
+            "type": "boolean",
+            "description": "Adults may send pictures and videos into photo and short libraries."
+          },
+          "uploadMaxMb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The largest file they may send, in megabytes."
+          },
+          "clientLogs": {
+            "type": "boolean",
+            "description": "The server keeps the errors apps report, so an app needn't send them when this is off."
           }
         }
       },

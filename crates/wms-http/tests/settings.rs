@@ -75,7 +75,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),
         ("theme", json!("midnight"), json!("neon")),
         ("timeZone", json!("Europe/London"), json!("Mars/Olympus")),
-        ("navDefault", json!(r#"{"order":["home"]}"#), json!(r#"{"bogus":1}"#)),
         ("maxHeight", json!(1080), json!(4321)),
         ("maxSpeed", json!(8), json!(17)),
         ("directPlay", json!(false), json!("off")),
@@ -404,4 +403,25 @@ async fn anime_in_a_tv_library_moves_with_its_setting() {
     assert_eq!(owner.list_items(&tv).await.unwrap().total, 0);
     let anime = ListItemsQuery { library: Some("2".into()), ..Default::default() };
     assert_eq!(owner.list_items(&anime).await.unwrap().total, 1);
+}
+
+#[tokio::test]
+async fn what_an_app_goes_by_is_told_to_anyone_signed_in() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let adult: Client<Wire> = server.sign_in("adult").await;
+    let first = adult.get_app_choices().await.unwrap();
+    assert!(first.insert_fx && first.insert_sound && first.share_links && first.uploads);
+    assert_eq!((first.max_speed_percent, first.upload_max_mb), (400, 4096));
+    let changes =
+        [("insertFx", json!(false)), ("maxSpeed", json!(2)), ("shareLinks", json!(false)), ("uploadMaxMb", json!(50))];
+    for (name, value) in changes {
+        owner.change_settings(&change(name, value)).await.unwrap();
+    }
+    let now = adult.get_app_choices().await.unwrap();
+    assert!(!now.insert_fx && now.insert_sound && !now.share_links && now.uploads);
+    assert_eq!((now.max_speed_percent, now.upload_max_mb), (200, 50));
 }

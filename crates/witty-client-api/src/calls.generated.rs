@@ -2437,6 +2437,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// What the owner chose for everyone that an app goes by, for anyone signed in.
+    pub async fn get_app_choices(&self) -> Result<AppChoices, Error> {
+        self.send(Method::GET, path(&["settings", "choices"])?, None::<&()>).await
+    }
+
     /// The age ratings the server knows, and the age each stands for, to explain an age limit with.
     pub async fn get_ratings(&self) -> Result<RatingGuide, Error> {
         self.send(Method::GET, path(&["ratings"])?, None::<&()>).await

@@ -147,6 +147,25 @@ impl SettingsApi for App {
         Ok(view(&self.core).await?.into())
     }
 
+    async fn get_app_choices(&self, _: Caller) -> Outcome<AppChoices> {
+        let s = self.core.settings().await.map_err(problem)?;
+        let kept = self.core.stored(vec!["insertFx".into(), "insertSound".into()]).await.map_err(problem)?;
+        let on = |key: &str| {
+            let kept = kept.get(key).map(String::as_str);
+            wms_settings::find(key).is_some_and(|d| d.show(kept) == Value::Bool(true))
+        };
+        Ok(AppChoices {
+            insert_fx: on("insertFx"),
+            insert_sound: on("insertSound"),
+            max_speed_percent: i32::try_from(s.playback.max_speed_percent).unwrap_or(i32::MAX),
+            share_links: s.share_links,
+            uploads: s.uploads,
+            upload_max_mb: i32::try_from(s.upload_max_mb).unwrap_or(i32::MAX),
+            client_logs: self.diag.as_ref().is_some_and(wms_diag::service::Diag::keeps_client_reports),
+        }
+        .into())
+    }
+
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
         let sign_in_screen = body.sign_in_screen.map(|s| match s {
             SignInScreen::Names => core::SignInScreen::Names,

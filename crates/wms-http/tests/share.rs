@@ -295,7 +295,7 @@ async fn who_may_make_list_and_end_links() {
     let kept = at(adult.create_share(&body).await.unwrap().secret.expose());
     assert_eq!(get(&w, &kept).await.0, StatusCode::OK);
     let turn = async |on| {
-        let values = [("shareLinks".to_owned(), Value::from(on))].into();
+        let values = [("shareLinks".to_owned(), Value::from(on))].into_iter().collect();
         w.owner.change_settings(&SettingsChange { values: Some(values), ..SettingsChange::default() }).await
     };
     assert_eq!(turn(false).await.unwrap().values["shareLinks"], false);

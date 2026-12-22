@@ -17,8 +17,8 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("../migrations/0004_two_factor.sql"),
     include_str!("../migrations/0005_screen_time.sql"),
     include_str!("../migrations/0006_arrangements.sql"),
-    include_str!("../migrations/0007_sign_ins.sql"),
-    include_str!("../migrations/0008_task_spec.sql"),
+    include_str!("../migrations/0007_task_spec.sql"),
+    include_str!("../migrations/0008_sign_ins.sql"),
     include_str!("../migrations/0009_task_again.sql"),
 ];
 

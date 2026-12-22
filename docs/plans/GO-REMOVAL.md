@@ -100,7 +100,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1324 .go files left** in 95 folders, and go.mod and go.sum.
+**1314 .go files left** in 95 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -124,14 +124,14 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 194 |  |
-| `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
+| `internal/server` | 162 | core | 529 | 48 | 64 | 0 | 194 |  |
+| `internal/library` | 154 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
+| `cmd/wittymediaserver` | 40 | system | 31 | 18 | 65 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
@@ -157,7 +157,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
@@ -201,7 +200,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/midi` | 2 | library | 3 | 0 | 0 | 0 | 0 |  |
 | `internal/pace` | 2 | core | 2 | 1 | 5 | 0 | 2 |  |
 | `internal/seamcheck` | 2 | core | 0 | 1 | 0 | 0 | 0 |  |
-| `internal/server` | 2 | wittyradio | 23 | 0 | 0 | 0 | 0 |  |
 | `internal/totp` | 2 | core | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/zipsafe` | 2 | core | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `pkg/connectsteps` | 2 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

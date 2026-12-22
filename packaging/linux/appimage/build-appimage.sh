@@ -73,9 +73,8 @@ trap 'rm -rf "$work"' EXIT
 app="$work/WittyMediaServer.AppDir"
 mkdir -p "$app"
 cp -R "$STAGE_DIR/." "$app/"
-# Only for archives and for updating from older copies. And no settings.ini beside the program:
-# nobody can change a file inside the image, so Settings, Network saves in the data folder.
-rm -f "$app/wms" "$app/install.sh" "$app/settings.ini"
+# Only for archives.
+rm -f "$app/install.sh"
 # Which kind of copy this is: one the server must not try to replace.
 printf '{"product":"WittyMediaServer","kind":"appimage"}\n' > "$app/package-info.json"
 

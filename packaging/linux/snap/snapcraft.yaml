@@ -17,7 +17,7 @@ description: |
       sudo snap connect wittymediaserver:home               # media in a home folder, read-only
       sudo snap connect wittymediaserver:removable-media    # drives under /media, /mnt and /run/media
 
-  The command is wittymediaserver, for example: sudo wittymediaserver reset-password
+  The command is wittymediaserver, for example: sudo wittymediaserver config path
 license: AGPL-3.0-or-later
 website: https://github.com/wittywilla/WittyMediaServer
 source-code: https://github.com/wittywilla/WittyMediaServer
@@ -41,7 +41,7 @@ platforms:
 # The library, accounts and settings: /var/snap/wittymediaserver/common, which a new version of
 # the snap keeps and never copies. The command line uses the service's, as root.
 environment:
-  WMS_DATA_DIR: $SNAP_COMMON
+  WITTY_DATA_DIR: $SNAP_COMMON
 
 plugs:
   # The service runs as root, and root isn't the owner of the media in your home folder: without
@@ -61,7 +61,7 @@ apps:
     restart-delay: 3s
     stop-timeout: 20s
     environment:
-      WMS_NO_BROWSER: "1"
+      WITTY_NO_BROWSER: "1"
     plugs: &plugs
       - network
       - network-bind
@@ -76,7 +76,7 @@ apps:
       - dvb
       - camera
 
-  # The command line: wittymediaserver version, sudo wittymediaserver reset-password, ...
+  # The command line: wittymediaserver version, sudo wittymediaserver reset-2fa <name>, ...
   wittymediaserver:
     command: bin/wittymediaserver
     plugs: *plugs

@@ -9,8 +9,6 @@
 set -e
 
 DATA=/var/lib/wittymediaserver
-DROP_IN_DIR=/etc/systemd/system/wittymediaserver.service.d
-DROP_IN=$DROP_IN_DIR/upgraded-from-install-sh.conf
 
 reload() {
   if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
@@ -21,11 +19,13 @@ reload() {
 purge_data() {
   dir=$1
   [ -d "$dir" ] || return 0
-  for name in wms.db wms.db-wal wms.db-shm cache transcode logs wms.log crash diagnostics certs branding channel-logos \
-              bumpers lyrics-corrections modules themes gaming gamerigs wittycouch metadata restore-staged \
-              setup-code.txt update-withdrawn.json \
-              reset-request.json reset-result.json restore-request.json restore-result.json \
-              repair-request.json repair-result.json; do
+  # The names the server makes (crates/wms-update/src/uninstall/data.rs), and nothing else.
+  for name in server.db server.db-wal server.db-shm server.lock config.toml config.toml.part cache transcode logs \
+              crash diagnostics certs branding channel-logos clone-guides bumpers separator lyrics-corrections \
+              modules module-data themes metadata setup-code.txt update-withdrawn.json restore-staged \
+              restore-request.json restore-result.json repair-request.json repair-result.json \
+              reset-request.json reset-result.json instance.json README.txt move-request.json move-result.json \
+              moved-from.json MOVED.txt .wms-moving service.log; do
     rm -rf "${dir:?}/$name"
   done
   rm -rf "${dir:?}"/before-reset-* "${dir:?}"/repair-stage-*
@@ -39,14 +39,8 @@ purge_data() {
 
 case "$1" in
   purge)
-    if [ -f "$DROP_IN" ]; then
-      custom=$(sed -n 's/^Environment=WMS_DATA_DIR=//p' "$DROP_IN" | head -n 1)
-      [ -n "$custom" ] && purge_data "$custom"
-      rm -f "$DROP_IN"
-    fi
-    rmdir "$DROP_IN_DIR" 2>/dev/null || true
     purge_data "$DATA"
-    if [ -f /etc/wittymediaserver/wms.json ]; then rm -f /etc/wittymediaserver/wms.json; fi
+    rm -f /etc/wittymediaserver/config.toml
     rmdir /etc/wittymediaserver 2>/dev/null || true
     if id wms >/dev/null 2>&1; then userdel wms >/dev/null 2>&1 || true; fi
     if getent group wms >/dev/null 2>&1; then groupdel wms >/dev/null 2>&1 || true; fi

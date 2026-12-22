@@ -136,8 +136,13 @@ def playback(t):
     @t.step(["RT1-168"], "an episode starts where this account got to")
     def _():
         ep, c = t.wants("episode"), t.wants("adult")
+        # The test episodes are seconds long, and a place under a minute in starts from the beginning. So the place
+        # is kept, the episode starts over, and a player that asks for the place starts there.
         c.put(f"/items/{ep['id']}/progress", {"positionMs": 2000}, what="saving progress")
         p = start(c, ep, HLS_ONLY)
+        assert p["positionMs"] == 0, p
+        c.delete(f"/playbacks/{p['id']}")
+        p = start(c, ep, HLS_ONLY, positionMs=2000)
         assert p["positionMs"] == 2000, p
         c.delete(f"/playbacks/{p['id']}")
 

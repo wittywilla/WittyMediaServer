@@ -685,6 +685,8 @@ impl Playing {
             let (now, usage) = inner.core.usage_now(inner.account).await;
             let verdict = rules.verdict(&now, usage);
             if !verdict.allowed {
+                // What it watched since it was last heard from goes into the day, so whoever asks next hears the same.
+                inner.core.tick(inner.account).await;
                 tracing::info!(account = inner.account, "playing stopped: the account's screen time ran out");
                 inner.over.store(true, Ordering::Relaxed);
                 return;

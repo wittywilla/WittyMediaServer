@@ -2,7 +2,7 @@
 # Copyright (C) 2026 WittyWilla and contributors
 """WittyPlay as a person uses it: the consoles page and the Games home, a game they keep notes on and favourite,
 their own player settings and controller profiles, friends and who a Kids profile may have, and what only an
-administrator may reach. Nothing is played: no game is started and nothing makes a sound. The only game is a file of
+administrator may reach. Nothing is played: the one start asked for has to be refused, and nothing makes a sound. The only game is a file of
 zeros with a console's header, made for the run, so the scan has something to find.
 
 Routes are WittyPlay's own (its api.json at the pinned commit), called through the server at
@@ -10,11 +10,13 @@ Routes are WittyPlay's own (its api.json at the pinned commit), called through t
 shapes asserted here are the ones the module's handlers build.
 """
 import re
+import urllib.parse
 
 from harness.api import Pending
 from harness.scenario import scenario
 from scenarios.libraries import scan, scan_ok
 from scenarios.modules import HOST_OPS, host_gaps
+from scenarios.playback import HLS_ONLY
 
 MOD = "/modules/wittyplay"
 GAME = "Witty Test Game"
@@ -89,11 +91,62 @@ def wittyplay(t):
         assert ok, f"the games scan found problems: {done}"
         found = t.admin.get(f"/items?library={lib['id']}", what="listing games").json["items"]
         t.need(found, "the scan made no game item: WittyPlay's scan hook isn't answering through the server yet")
-        assert found[0]["kind"] == "game", found[0]
+        assert (found[0].get("module"), found[0].get("moduleKind")) == ("wittyplay", "game"), found[0]
+        assert found[0]["title"] == GAME, found[0]
         t.provides("game", found[0])
         t.provides("gamesLibrary", lib["id"])
         s = hit(t, t.wants("adult"), "GET", "/games/scanning").json
         assert isinstance(s, (dict, list)), s
+
+    @t.step(["LIB-140"], "a profile with Games turned off can't list, search, open or play a game", owner="library")
+    def _():
+        game, me, account = t.wants("game"), t.wants("adult"), ids()["robin"]
+        gid, lib = str(game["id"]), t.wants("gamesLibrary")
+
+        def seen():
+            """What this person can do with the game, by asking for it."""
+            listed = me.raw("GET", f"/items?library={lib}")
+            found = me.raw("GET", "/items?search=" + urllib.parse.quote(GAME))
+            assert found.status == 200 and listed.status in (200, 403, 404), (listed, found)
+            has = lambda a: a.status == 200 and gid in [str(i["id"]) for i in a.json["items"]]
+            return {"lists": has(listed), "finds": has(found), "opens": me.raw("GET", f"/items/{gid}").status == 200}
+
+        limits = f"/accounts/{account}/limits"
+        before = t.admin.get(limits).json
+        # Seen first, so that not seeing it afterwards is the switch's doing.
+        assert "games" not in before.get("off", []), before
+        assert seen() == {"lists": True, "finds": True, "opens": True}, "the game can't be seen with Games on"
+        t.admin.put(limits, {**before, "off": [*before.get("off", []), "games"]})
+        try:
+            assert seen() == {"lists": False, "finds": False, "opens": False}, "a game is still seen with Games off"
+            a = me.raw("POST", f"/items/{gid}/playback", {"device": HLS_ONLY})
+            assert a.status in (403, 404), f"the server plays a game with Games off: {a!r}"
+            hit(t, me, "POST", f"/games/{gid}/play", {}, expect=(403, 404))
+        finally:
+            t.admin.put(limits, before)
+        assert seen() == {"lists": True, "finds": True, "opens": True}, "the game didn't come back with Games on again"
+
+    # Not gating while the pinned WittyPlay only hides what the server hides: gating with the commit that reads the switch.
+    @t.step(["LIB-140"], "WittyPlay itself refuses a profile with Games turned off, with or without a game named",
+            gating=False)
+    def _():
+        play()
+        game, me = t.wants("game"), t.wants("adult")
+        limits = f"/accounts/{ids()['robin']}/limits"
+        asked = ("/games/recent", f"/games/{game['id']}")
+        before = t.admin.get(limits).json
+        # Answered first, so that the refusal afterwards is the switch's doing.
+        for path in asked:
+            hit(t, me, "GET", path)
+        t.admin.put(limits, {**before, "off": [*before.get("off", []), "games"]})
+        try:
+            hit(t, me, "GET", "/games/recent", expect=403)
+            hit(t, me, "GET", f"/games/{game['id']}", expect=(403, 404))
+            hit(t, me, "POST", f"/games/{game['id']}/play", {}, expect=403)
+        finally:
+            t.admin.put(limits, before)
+        for path in asked:
+            hit(t, me, "GET", path)
 
     @t.step(["PLAY-371", "PLAY-212", "PLAY-081", "PLAY-373"],
             "the consoles page lists every console, and says how a client can connect", gating=False)

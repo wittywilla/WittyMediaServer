@@ -7,12 +7,15 @@ The totals are not kept in git: every branch that changed a row would conflict w
     python3 scripts/rust/parity-counts.py           # prints the totals
     python3 scripts/rust/parity-counts.py --check   # also fails when docs/plans/PARITY.md doesn't link every area's
                                                     # page once, or a row's status isn't one of the known ones
+    python3 scripts/rust/parity-counts.py --gone BASE   # fails when a row BASE has is gone and no row names it: rows
+                                                    # may be joined into one that covers them all, which names each ID
 
 In CI the totals also go to the run's summary.
 """
 
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -24,6 +27,7 @@ STATUSES = ["done", "partial", "todo", "dropped"]
 ROW = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-\d{3,4}\s*\|")
 # A page's "Beyond Go" rows: what the Rust server offers that 0.9 never did (LIB-B001). Counted apart from parity.
 BEYOND = re.compile(r"^\|\s*[A-Z][A-Z0-9]{1,5}-B\d{3}\s*\|")
+ID = re.compile(r"\b[A-Z][A-Z0-9]{1,5}-B?\d{3,4}\b")
 
 
 def cells(line):
@@ -80,7 +84,29 @@ def beyond_word(c):
     return f"{n} ({c['done']} done)" if n else "0"
 
 
+def gone(before, now):
+    """The IDs of the rows in the text before that aren't in the text now, and that no row there names."""
+    rows = [line for line in now.splitlines() if ROW.match(line) or BEYOND.match(line)]
+    kept = set(ID.findall("\n".join(rows)))
+    return sorted({cells(line)[0] for line in before.splitlines() if ROW.match(line) or BEYOND.match(line)} - kept)
+
+
+def pages_at(commit):
+    """Every area's page as it was at a commit, as one text."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, check=True, capture_output=True, text=True,
+                                    encoding="utf-8").stdout
+    names = git("ls-tree", "--name-only", commit, "docs/plans/parity/").splitlines()
+    return "\n".join(git("show", f"{commit}:{n}") for n in names if n.endswith(".md"))
+
+
 def main():
+    if "--gone" in sys.argv:
+        now = "\n".join(p.read_text(encoding="utf-8") for p in sorted(AREAS.glob("*.md")))
+        if lost := gone(pages_at(sys.argv[sys.argv.index("--gone") + 1]), now):
+            sys.exit(f"Parity rows gone, and no row says it covers them: {', '.join(lost)}. Name each in the row that "
+                     "replaces it.")
+        print("No parity row is gone without the row that replaces it naming it.")
+        return
     # The areas' titles and their order are the page's own links.
     links = re.findall(r"^- \[([^\]]+)\]\(parity/([^)]+\.md)\)$", INDEX.read_text(encoding="utf-8"), re.M)
     counts = table({name: title for title, name in links})

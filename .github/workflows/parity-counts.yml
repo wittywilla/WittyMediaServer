@@ -2,7 +2,7 @@
 name: parity-counts
 on:
   pull_request:
-    paths: ["docs/plans/PARITY.md", "docs/plans/parity/**", "scripts/rust/parity-counts.py", "scripts/rust/merge*", "scripts/e2e/**"]
+    paths: ["docs/plans/PARITY.md", "docs/plans/parity/**", "scripts/rust/parity-counts.py", "scripts/rust/parity_counts_test.py", "scripts/rust/merge*", "scripts/e2e/**"]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - run: python3 scripts/rust/merge_base_test.py
+      - run: python3 scripts/rust/parity_counts_test.py
       - run: python3 scripts/rust/parity-counts.py --check
+      # On a pull request the checkout is its merge commit: the first parent is the base branch as it is now.
+      - name: No row is gone without the row that replaces it naming it
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/rust/parity-counts.py --gone HEAD^1
       - name: Every parity row an e2e step names is on a parity page
         run: python3 scripts/e2e/e2e.py --server none --list > /dev/null

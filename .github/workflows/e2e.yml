@@ -60,7 +60,8 @@ jobs:
           print("client=" + pins["client"]["rev"])
           # The previews test other open branches, so a pull request runs them only when it changes the e2e test
           # itself. Every merge runs them.
-          variants = ["base", "preview-library", "preview-screens"]
+          previews = json.load(open("scripts/e2e/preview.json"))["branches"]
+          variants = ["base", *sorted({"preview-" + g for b in previews for g in b["groups"]})]
           if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
               files = subprocess.check_output(["git", "diff", "--name-only", "HEAD^1", "HEAD"], text=True).split("\n")
               if not any(f.startswith("scripts/e2e/") or f == ".github/workflows/e2e.yml" for f in files):

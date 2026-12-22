@@ -87,6 +87,11 @@ impl ItemKind {
         matches!(self, ItemKind::Artist | ItemKind::Album | ItemKind::Track)
     }
 
+    /// Whether it is read, a page or a chapter at a time, and so keeps a place as what is played does.
+    pub fn readable(self) -> bool {
+        matches!(self, ItemKind::Book | ItemKind::Comic)
+    }
+
     /// Whether it has a file of its own to play.
     pub fn playable(self) -> bool {
         matches!(

@@ -268,6 +268,18 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
     assert_eq!(s.json(&s.child, pdf, "/search?q=lamp").await, (200, json!({"hits": []})));
     // As a module of comics answers: no words, so no hits.
     assert_eq!(s.json(&s.child, epub, "/search?q=pictures").await, (200, json!({"hits": []})));
+
+    // Where someone got to is kept for a book as for a film, for that person alone.
+    let place = format!("/api/v2/items/{epub}/progress");
+    let body = json!({"positionMs": 1500}).to_string();
+    let (status, _, said) = s.server.raw("PUT", &place, Some(&s.child), Some(("application/json", &body))).await;
+    assert_eq!(status, 204, "{said}");
+    let (status, _, kept) = s.server.raw("GET", &place, Some(&s.child), None).await;
+    let kept: Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!((status.as_u16(), kept), (200, json!({"positionMs": 1500, "watched": false})));
+    let (_, _, other) = s.server.raw("GET", &place, Some(&s.owner), None).await;
+    let other: Value = serde_json::from_str(&other).unwrap();
+    assert_eq!(other["positionMs"], 0);
     assert_eq!(s.json(&s.child, pdf, "/pages/0").await.1["code"], "WM4016");
     s.server.modules().stop().await;
 }

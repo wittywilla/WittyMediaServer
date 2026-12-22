@@ -276,6 +276,13 @@ def main():
                 if check("the scan found the split cb7", split, items):
                     read_comic(owner, split, "split cb7")
 
+            for item in filter(None, [book, comic]):
+                place = f"/items/{item['id']}/progress"
+                status, said = owner.json("PUT", place, {"positionMs": 1500})
+                kept = owner.json("GET", place)[1]
+                check(f"the place in a {item['kind']} is kept", status == 204 and kept.get("positionMs") == 1500,
+                      (status, said, kept))
+
             # Someone who may open another library, and not this one.
             other_folder = tmp / "other"
             other_folder.mkdir()
@@ -291,6 +298,8 @@ def main():
                     path = f"/items/{item['id']}/reader{rest}"
                     refused, nobody = sam.send("GET", path)[0], anyone.send("GET", path)[0]
                     check(f"refused: {item['kind']} {rest or '/reader'}", (refused, nobody) == (404, 401), (refused, nobody))
+                refused = sam.send("GET", f"/items/{item['id']}/progress")[0]
+                check(f"refused: the place in a {item['kind']}", refused == 404, refused)
         finally:
             server.terminate()
             try:

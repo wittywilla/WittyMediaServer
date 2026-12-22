@@ -127,6 +127,7 @@ pub use scan::{
     Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use stock::TitleExtras;
 pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};

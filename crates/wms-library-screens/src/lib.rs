@@ -5,6 +5,7 @@
 //! episodes, a title's cast) and says what a title's page is about, for whoever is asking, with their limits applied in
 //! every query. It holds no questions of its own: each source reads the library through the functions the routes use.
 
+mod about;
 mod shown;
 mod sources;
 mod stock;
@@ -108,7 +109,8 @@ impl LibrarySources {
     #[must_use]
     pub fn register(self, builder: Builder) -> Builder {
         let this = Arc::new(self);
-        builder.source(this.clone()).titles(this.clone()).pages(this)
+        let about = Arc::new(about::TitleSources(this.clone()));
+        builder.source(this.clone()).source(about).titles(this.clone()).pages(this)
     }
 }
 

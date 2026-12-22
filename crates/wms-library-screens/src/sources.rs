@@ -124,7 +124,7 @@ pub(crate) fn number(props: &Props, key: &str) -> Option<i64> {
 }
 
 /// A title's number as a page writes it: `3`, or `show-3` as the older pages did.
-fn title_id(props: &Props, key: &str) -> Option<i64> {
+pub(crate) fn title_id(props: &Props, key: &str) -> Option<i64> {
     let text = props.id(key);
     text.strip_prefix("show-").unwrap_or(&text).parse().ok().filter(|n| *n > 0)
 }
@@ -1492,7 +1492,7 @@ pub(crate) fn runtime_words(seconds: i64) -> Option<String> {
 }
 
 /// A size in bytes as the pages write it.
-fn size_words(bytes: i64) -> Option<String> {
+pub(crate) fn size_words(bytes: i64) -> Option<String> {
     match bytes {
         b if b <= 0 => None,
         b if b >= 1 << 30 => Some(format!("{:.0} GB", b as f64 / f64::from(1u32 << 30))),

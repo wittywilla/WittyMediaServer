@@ -129,7 +129,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 28] = [
+const SAME_AS: [(&str, &str); 29] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -153,6 +153,7 @@ const SAME_AS: [(&str, &str); 28] = [
     ("meta.match", "matchTitle"),
     ("meta.unmatch", "unmatchTitle"),
     ("session.end", "deleteSession"),
+    ("task.cancel", "cancelTask"),
     ("search.forgetRecent", "forgetRecentSearches"),
     ("history.clear", "clearWatchHistory"),
     ("interface.save", "changeMyInterface"),
@@ -331,6 +332,10 @@ impl App {
                 let one = now.channels.modules.into_iter().find(|m| m.id == said.item);
                 let why = one.and_then(|m| m.waiting).map(|w| w.words);
                 Ok(done(&channel_rows::outcome(now.task.map(|t| t.title).as_deref(), why.as_deref())))
+            }
+            "task.cancel" => {
+                self.core.cancel_task(viewer, number(said.item)?).await.map_err(problem)?;
+                Ok(done("Stopping"))
             }
             "history.clear" => {
                 self.clear_watch_history(me).await?;

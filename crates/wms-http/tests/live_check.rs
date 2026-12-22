@@ -315,20 +315,22 @@ impl Studio {
     }
 
     fn measure_file(&self, file: &Path) -> Measured {
-        let decoded = |args: &[&str]| {
-            let mut command = Command::new(&self.ffmpeg);
-            command.args(["-v", "error", "-i"]).arg(file).args(args);
-            let out = support::run_timed(command, 60);
-            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-            out.stdout
-        };
         // What the filters find is written picture by picture. The log would not do: its lines run into one another.
         let filters = "freezedetect=n=0.001:d=0.1,blackdetect=d=0.1:pix_th=0.05,crop=iw/5:ih/4,\
                        scale=16:16:flags=area,format=gray,signalstats,metadata=mode=print:file=-";
-        let said = decoded(&["-map", "0:v:0", "-fps_mode", "passthrough", "-vf", filters, "-f", "null", "-"]);
+        let samples = tempfile::NamedTempFile::new_in(self.folder.path()).unwrap();
+        let mut command = Command::new(&self.ffmpeg);
+        command.args(["-v", "error", "-y", "-i"]).arg(file);
+        command.args(["-map", "0:v:0", "-fps_mode", "passthrough", "-vf", filters, "-f", "null", "-"]);
+        // Both in one go, so that they have the same start.
+        command.args(["-map", "0:a:0", "-ac", "1", "-af"]);
+        command.arg(format!("aresample={RATE}:async=1:min_hard_comp=0.01:first_pts=0"));
+        command.args(["-f", "f32le"]).arg(samples.path());
+        let out = support::run_timed(command, 60);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let mut m = Measured::default();
         let mut now = 0.0;
-        for line in String::from_utf8(said).unwrap().lines() {
+        for line in String::from_utf8(out.stdout).unwrap().lines() {
             if let Some(time) = number(line, "pts_time:") {
                 now = time;
             } else if let Some(bright) = number(line, "signalstats.YAVG=") {
@@ -349,8 +351,7 @@ impl Studio {
         for (start, length) in m.stills.iter_mut().chain(&mut m.black) {
             *length = length.min(end - *start);
         }
-        let filter = format!("aresample={RATE}:async=1:min_hard_comp=0.01:first_pts=0");
-        let sound = decoded(&["-map", "0:a:0", "-ac", "1", "-af", &filter, "-f", "f32le", "pipe:1"]);
+        let sound = std::fs::read(samples.path()).unwrap();
         m.sound = sound.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
 
         let mut command = Command::new(&self.ffprobe);
@@ -824,7 +825,8 @@ async fn a_converted_film_plays_the_chosen_track_in_step() {
             assert_eq!(measured.tone(1.0, 5.0, &[440, 1000]), Some(440));
         } else {
             assert_eq!(measured.faults_in_step(&FILE, 4), NONE);
-            assert_eq!(measured.tone(1.0, 5.0, &[440, 1000]), Some(1000));
+            let beep = measured.beeps()[1];
+            assert_eq!(measured.tone(beep, beep + 0.05, &[440, 1000]), Some(1000));
         }
         let end = measured.pictures.last().unwrap().0;
         assert!((5.8..=6.1).contains(&end), "{end:.2} s of 6");

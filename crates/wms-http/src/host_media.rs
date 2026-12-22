@@ -302,7 +302,7 @@ struct Title {
 /// What a live stream is made from, opened.
 enum Opened {
     Titles(Vec<Title>),
-    Module(Input, Feed, Reopen),
+    Module(Box<(Input, Feed, Reopen)>),
 }
 
 /// What converts a live stream, whatever feeds it.
@@ -509,7 +509,7 @@ impl App {
                 // The start of a stream may hold no sound yet, so what it shows of that decides nothing.
                 (spec.feed, spec.has_sound) = (true, true);
                 let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
-                Opened::Module(Input::file(checked), feed, again)
+                Opened::Module(Box::new((Input::file(checked), feed, again)))
             }
         };
         let has_video = spec.has_video;
@@ -525,7 +525,10 @@ impl App {
         let task = tokio::spawn(async move {
             match from {
                 Opened::Titles(titles) => conversion.play_out(titles).await,
-                Opened::Module(input, feed, again) => conversion.follow(input, feed, again).await,
+                Opened::Module(module) => {
+                    let (input, feed, again) = *module;
+                    conversion.follow(input, feed, again).await;
+                }
             }
         });
         let run = Arc::new(LiveRun {

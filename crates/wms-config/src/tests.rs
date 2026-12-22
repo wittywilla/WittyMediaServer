@@ -74,7 +74,6 @@ log-dir = "fl"
 log-level = "debug"
 ffmpeg = "bin/ffmpeg"
 ffprobe = "ffprobe"
-java-path = "jre"
 max-transcodes = 7
 max-connections = 100
 p2p-port = 2000
@@ -97,7 +96,6 @@ open-browser = false
     assert_eq!(c.log_level, "debug");
     // A program with a folder is from the file's folder; a bare name stays a name for the path.
     assert_eq!((c.ffmpeg.clone(), c.ffprobe.clone()), (Some(conf.join("bin/ffmpeg")), Some("ffprobe".into())));
-    assert_eq!(c.java_path, Some(conf.join("jre")));
     assert_eq!((c.max_transcodes, c.max_connections, c.p2p_port), (7, 100, 2000));
     assert_eq!(c.memory_limit, Some(1 << 30));
     assert_eq!(c.public_url.as_deref(), Some("https://file.example"));
@@ -115,7 +113,6 @@ open-browser = false
             o.log_level = Some("warn".into());
             o.ffmpeg = Some("/x/ffmpeg".into());
             o.ffprobe = Some("/x/ffprobe".into());
-            o.java_path = Some("/x/java".into());
             o.max_transcodes = Some(2);
             o.max_connections = Some(16);
             o.p2p_port = Some(0);
@@ -135,10 +132,7 @@ open-browser = false
     assert_eq!((c.cache_dir.clone(), c.metadata_dir.clone()), (cwd.join("rc"), p.dir.path().join("abs/rm")));
     assert_eq!((c.transcode_dir.clone(), c.log_dir.clone()), (cwd.join("rt"), cwd.join("rl")));
     assert_eq!(c.log_level, "warn");
-    assert_eq!(
-        (c.ffmpeg.clone(), c.ffprobe.clone(), c.java_path.clone()),
-        (Some("/x/ffmpeg".into()), Some("/x/ffprobe".into()), Some("/x/java".into()))
-    );
+    assert_eq!((c.ffmpeg.clone(), c.ffprobe.clone()), (Some("/x/ffmpeg".into()), Some("/x/ffprobe".into())));
     assert_eq!((c.max_transcodes, c.max_connections, c.p2p_port), (2, 16, 0));
     assert_eq!(c.memory_limit, Some(512 << 20));
     assert_eq!(c.public_url.as_deref(), Some("http://flag.example"));
@@ -337,9 +331,9 @@ fn variables_only_the_go_server_read_are_ignored() {
         .with("WMS_SIGNING_KEY", "not a key")
         .with("WMS_UPDATE_FEED", "http://feed.invalid/")
         .with("WMS_MODULE_FEED", "http://feed.invalid/")
-        .with("WMS_JAVA", "/not/java");
+        .with("WITTY_JAVA", "/not/java");
     let c = Config::load_in(p.options(), &env).expect("they stop nothing");
-    assert_eq!((c.listen, c.memory_limit, c.java_path.clone(), c.dev), (plain.listen, None, None, false));
+    assert_eq!((c.listen, c.memory_limit, c.dev), (plain.listen, None, false));
 }
 
 #[test]

@@ -120,7 +120,6 @@ These are here, and not only in Settings, on purpose. Each one changes what some
 | `allow-network-paths` | `--allow-network-paths` | `WITTY_ALLOW_NETWORK_PATHS` | Lets settings changed from another device name a network share, such as `\\nas\media`, or a device path. Reaching a share signs in there with the server's own account |
 | `remote-access` | `--remote-access` | `WITTY_REMOTE_ACCESS` | Allows connections from outside your home without using **Settings → Remote access**, for a server nobody can reach from a home network first. See [Remote access](REMOTE.md) |
 | `trusted-proxies` | `--trusted-proxies` | `WITTY_TRUSTED_PROXIES` | Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas. Added to the ones in **Settings → Remote access** |
-| `java-path` | `--java` | `WITTY_JAVA` | The Java folder or program for Blu-ray menus. **Not used yet** |
 | `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets custom game cores be turned on. **Not used yet** |
 | `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. **Not used yet** |
 

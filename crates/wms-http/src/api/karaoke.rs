@@ -258,19 +258,39 @@ impl App {
         }
     }
 
-    /// Clears what was kept for songs that have been deleted. A song whose file is only missing is still a song.
+    /// Clears what was made for songs that are gone. Uploads stay, and a song whose file is only missing is still a
+    /// song.
     #[doc(hidden)]
     pub async fn karaoke_sweep(&self) {
         let Some(held) = self.karaoke.get() else { return };
         let swept = async {
             let listed = held.service.folder_songs().await.map_err(|e| e.to_string())?;
             let ids = listed.iter().copied().collect();
-            let alive = self.library.items_exist(ids).await.map_err(|e| e.to_string())?;
-            held.service.sweep(listed, alive).await.map_err(|e| e.to_string())
+            let songs = self.library.song_paths(ids).await.map_err(|e| e.to_string())?;
+            held.service.sweep(listed, songs).await.map_err(|e| e.to_string())
         };
         if let Err(error) = swept.await {
             tracing::warn!(cat = "extras", %error, "the folders of deleted songs couldn't be cleared");
         }
+    }
+
+    /// Removes what was kept for a title a person has forgotten, uploads too. `songs` are its paths, read before it
+    /// was forgotten.
+    pub(super) async fn karaoke_forget(&self, songs: Vec<(i64, PathBuf)>) {
+        let Some(held) = self.karaoke.get() else { return };
+        if let Err(error) = held.service.forget(songs).await {
+            tracing::warn!(cat = "extras", %error, "a forgotten song's karaoke couldn't be removed");
+        }
+    }
+
+    /// Finds uploads made for this song before it was added again or moved.
+    async fn adopt_uploads(&self, service: &kk::Karaoke, song: &kk::Song) -> Result<(), Problem> {
+        let like = service.like(song).await.map_err(karaoke_problem)?;
+        if like.is_empty() {
+            return Ok(());
+        }
+        let songs = self.library.song_paths(like.into_iter().collect()).await.map_err(library_problem)?;
+        service.adopt(song, songs).await.map_err(karaoke_problem)
     }
 
     /// The server is stopping: what is being made is given up and the separator is stopped.
@@ -315,7 +335,9 @@ impl App {
             }));
         };
         let ask = kk::Ask { account: viewer.account.id, admin: viewer.is_admin() };
-        Ok(state_out(service.state(&kk::Song { id, path }, ask, prepare).await.map_err(karaoke_problem)?))
+        let song = kk::Song { id, path };
+        self.adopt_uploads(service, &song).await?;
+        Ok(state_out(service.state(&song, ask, prepare).await.map_err(karaoke_problem)?))
     }
 
     async fn separator_now(&self) -> Result<KaraokeSeparator, Problem> {
@@ -366,7 +388,9 @@ impl KaraokeApi for App {
         let stems = match path {
             Some(path) => {
                 let service = self.karaoke_now().await?;
-                service.stems(&kk::Song { id, path }).await.map_err(karaoke_problem)?
+                let song = kk::Song { id, path };
+                self.adopt_uploads(service, &song).await?;
+                service.stems(&song).await.map_err(karaoke_problem)?
             }
             None => Vec::new(),
         };
@@ -378,6 +402,7 @@ impl KaraokeApi for App {
         let viewer = caller.viewer()?;
         let song = self.song_on_disk(viewer, &item_id).await?;
         let service = self.karaoke_now().await?;
+        self.adopt_uploads(service, &song).await?;
         let found = service.stem_file(&song, &stem).await.map_err(karaoke_problem)?.ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
@@ -388,6 +413,7 @@ impl KaraokeApi for App {
     async fn upload_stem(&self, caller: Caller, item_id: String, stem: String, mut body: Upload) -> Outcome<Stem> {
         let song = self.song_on_disk(caller.viewer()?, &item_id).await?;
         let service = self.karaoke_now().await?;
+        self.adopt_uploads(service, &song).await?;
         let mut upload = service.upload(&song, &stem).await.map_err(karaoke_problem)?;
         while let Some(piece) = body.chunk().await? {
             upload.write(&piece).await.map_err(karaoke_problem)?;
@@ -400,6 +426,7 @@ impl KaraokeApi for App {
     async fn delete_stem(&self, caller: Caller, item_id: String, stem: String) -> Outcome<()> {
         let song = self.song_on_disk(caller.viewer()?, &item_id).await?;
         let service = self.karaoke_now().await?;
+        self.adopt_uploads(service, &song).await?;
         if !service.delete_upload(&song, &stem).await.map_err(karaoke_problem)? {
             return Err(Problem::not_found());
         }

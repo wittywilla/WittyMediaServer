@@ -3,12 +3,14 @@
 
 //! What happens to a song's folder when the song moves or goes.
 //!
-//! A folder is named after the song's number and a hash of its file's path ([`item_key`]). A backup
-//! brings uploads back under the same name, so they are found at once when the library is where it was.
-//! When the file is somewhere else afterwards (another computer, another mount point, a moved folder),
-//! the hash no longer matches: each upload folder notes its file's size and name, and [`adopt`] takes
-//! the folder over for the same number when both still fit. A renamed or re-encoded file isn't taken
-//! over; its uploads stay on the disk under the old name.
+//! A folder is named after the song's number and a hash of its file's path ([`item_key`]). The library
+//! gives a song a new number when it is added again, and its file another path when it moves or a
+//! backup is restored elsewhere. Each upload folder notes its file's size and name, and [`adopt`]
+//! takes over, for a song with the same size and name, a folder that no song in the library owns any
+//! more. A renamed or re-encoded file isn't taken over; its uploads stay on the disk.
+//!
+//! Uploads may be the only copy, so only a person forgetting that one title removes them ([`forget`]).
+//! Deleting a library, a drive that is away or an older database brought back never does.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -47,17 +49,33 @@ pub fn folders(root: &Path) -> Vec<(i64, PathBuf)> {
         .collect()
 }
 
-/// Gives the song at `media` the uploads it had when its file was at another path.
-pub fn adopt(root: &Path, id: i64, media: &Path) {
+/// Whether a song in the library has this folder; `songs` are its numbers and paths.
+fn owned(id: i64, dir: &Path, songs: &[(i64, PathBuf)]) -> bool {
+    songs.iter().any(|(n, path)| *n == id && dir.file_name().is_some_and(|name| *name == *item_key(id, path)))
+}
+
+/// The folders whose uploads were made for a file like `media`, other than the song's own. None when
+/// the song already has a place for uploads.
+pub fn like(root: &Path, id: i64, media: &Path) -> Vec<(i64, PathBuf)> {
     let want = root.join(item_key(id, media));
     if want.join(UPLOADS).exists() {
-        return;
+        return Vec::new();
     }
-    let Some(record) = record_of(media) else { return };
-    let found = folders(root).into_iter().find(|(n, dir)| {
-        *n == id && *dir != want && std::fs::read_to_string(dir.join(UPLOADS).join(RECORD)).is_ok_and(|r| r == record)
-    });
+    let Some(record) = record_of(media) else { return Vec::new() };
+    folders(root)
+        .into_iter()
+        .filter(|(_, dir)| {
+            *dir != want && std::fs::read_to_string(dir.join(UPLOADS).join(RECORD)).is_ok_and(|r| r == record)
+        })
+        .collect()
+}
+
+/// Gives the song at `media` the uploads made for it under another number or path. `songs` are the
+/// library's paths for the numbers [`like`] found: a folder one of them still owns is left alone.
+pub fn adopt(root: &Path, id: i64, media: &Path, songs: &[(i64, PathBuf)]) {
+    let found = like(root, id, media).into_iter().find(|(n, dir)| !owned(*n, dir, songs));
     let Some((_, old)) = found else { return };
+    let want = root.join(item_key(id, media));
     let moved = if want.exists() {
         std::fs::rename(old.join(UPLOADS), want.join(UPLOADS))
     } else {
@@ -65,6 +83,13 @@ pub fn adopt(root: &Path, id: i64, media: &Path) {
     };
     if let Err(e) = moved {
         tracing::warn!(cat = "extras", item = id, error = %e, "uploaded stems couldn't follow their song");
+    }
+}
+
+/// Removes everything kept for a song a person has forgotten, its uploads too.
+pub fn forget(root: &Path, songs: &[(i64, PathBuf)]) {
+    for (id, path) in songs {
+        let _ = std::fs::remove_dir_all(root.join(item_key(*id, path)));
     }
 }
 
@@ -78,17 +103,14 @@ fn has_uploads(item_dir: &Path) -> bool {
     })
 }
 
-/// Clears the folders of songs that are gone. `listed` are the folders' numbers as they were read
-/// before the library was asked which of them are `alive`. What was made goes; uploads go only for a
-/// song in `known`, one the server saw in the library since it started, so that an older database
-/// brought back by a restore never costs anyone their only copy.
-pub fn sweep(root: &Path, listed: &HashSet<i64>, alive: &HashSet<i64>, known: &mut HashSet<i64>) {
-    known.extend(listed.intersection(alive));
+/// Removes what was made in folders no song owns any more, and the folders that hold no upload.
+/// `listed` are the folders' numbers as read before the library was asked for their `songs`.
+pub fn sweep(root: &Path, listed: &HashSet<i64>, songs: &[(i64, PathBuf)]) {
     for (id, dir) in folders(root) {
-        if !listed.contains(&id) || alive.contains(&id) {
+        if !listed.contains(&id) || owned(id, &dir, songs) {
             continue;
         }
-        if known.contains(&id) || !has_uploads(&dir) {
+        if !has_uploads(&dir) {
             let _ = std::fs::remove_dir_all(&dir);
             continue;
         }

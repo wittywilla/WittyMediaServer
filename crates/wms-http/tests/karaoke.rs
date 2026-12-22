@@ -316,20 +316,43 @@ async fn a_separator_makes_real_stems_also_for_the_whole_library() {
     assert_eq!(said["separator"]["source"], "config", "{said}");
 }
 
-/// An unplugged drive costs nothing; deleting the songs from the library does remove their uploads.
+/// Scans the library and gives the number `Reef` has now.
+async fn scanned_reef(rig: &Rig, library: &str) -> String {
+    let owner = rig.server.sign_in("owner").await;
+    for _ in 0..600 {
+        let done = !owner.get_scan(library).await.unwrap().scanning;
+        let found = rig
+            .server
+            .db
+            .read(|c| {
+                let mut q = c.prepare("SELECT id FROM items WHERE kind = 'track' AND title LIKE '%Reef'")?;
+                let rows = q.query_map([], |r| r.get::<_, i64>(0))?;
+                Ok::<_, wms_db::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+            .unwrap();
+        if let (true, [id]) = (done, found.as_slice()) {
+            return id.to_string();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the scan never finished");
+}
+
+/// An unplugged drive and a deleted library cost no upload: added again, the song has its stem back.
+/// Forgetting the one title removes it.
 #[tokio::test]
-async fn uploads_stay_while_a_drive_is_away_and_go_with_a_deleted_library() {
+async fn uploads_outlive_their_library_and_go_with_a_forgotten_title() {
     let rig = rig(|_| None).await;
-    let reef = rig.reef.clone();
     let album = rig.music.path().join("Paper Band");
-    let sound = std::fs::read(album.join("Harbour/02 Reef.flac")).unwrap();
-    assert_eq!(rig.upload(&reef, "bass", sound).await.0, StatusCode::OK);
+    let reef_file = album.join("Harbour/02 Reef.flac");
+    let sound = std::fs::read(&reef_file).unwrap();
+    assert_eq!(rig.upload(&rig.reef, "bass", sound).await.0, StatusCode::OK);
     let extras = rig.server.data.join("media-extras");
     let uploads = || {
         std::fs::read_dir(&extras)
             .map_or(0, |d| d.filter(|e| e.as_ref().unwrap().path().join("stems/bass.flac").is_file()).count())
     };
-    assert_eq!(uploads(), 1);
 
     let away = rig.music.path().with_extension("away");
     std::fs::rename(&album, &away).unwrap();
@@ -347,5 +370,25 @@ async fn uploads_stay_while_a_drive_is_away_and_go_with_a_deleted_library() {
     std::fs::rename(&away, &album).unwrap();
 
     owner.delete_library(&library).await.unwrap();
+    assert_eq!(uploads(), 1, "a library is often deleted only to be scanned again");
+    let folders = vec![rig.music.path().to_str().unwrap().to_owned()];
+    let again =
+        owner.create_library(&LibraryInput { name: "Music".into(), kind: LibraryKind::Music, folders }).await.unwrap();
+    let reef = scanned_reef(&rig, &again.id).await;
+    let (status, list) = rig.get(&format!("/items/{reef}/stems")).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(names(&list["stems"]), ["bass"], "{list}");
+
+    std::fs::remove_file(&reef_file).unwrap();
+    owner.start_scan(&again.id, &ScanRequest::default()).await.unwrap();
+    for _ in 0..600 {
+        if !owner.get_scan(&again.id).await.unwrap().scanning {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let forget = json!({ "action": "forget", "target": "item", "id": reef });
+    let (status, answer) = rig.call("POST", "/health/library/fix", &rig.token, Some(forget)).await;
+    assert!(status.is_success(), "{status} {answer}");
     assert_eq!(uploads(), 0);
 }

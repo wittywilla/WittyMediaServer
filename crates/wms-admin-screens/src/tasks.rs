@@ -68,6 +68,31 @@ pub(crate) async fn history(backend: &dyn Backend, ask: &Ask, before: Option<&st
     document("admin-task-history", NAME, ICON, sections)
 }
 
+/// What the server is doing and did, for someone the settings let see it. There is nothing to press.
+pub(crate) async fn activity(backend: &dyn Backend, ask: &Ask) -> Page {
+    if let Err(fault) = backend.read(&ask.viewer, Read::Tasks).await {
+        return fault_page("you-activity", "Activity", ICON, &fault, MISSING);
+    }
+    let sections = vec![
+        list("now", "Now", "server.youTasksNow", json!({}), "Nothing is running."),
+        list("past", "Before", "server.youTasksPast", json!({}), "Nothing has run yet."),
+    ];
+    document("you-activity", "Activity", ICON, sections)
+}
+
+/// The rows of that page's lists.
+pub(crate) async fn seen(backend: &dyn Backend, ask: &Ask, kind: &str) -> Result<Listing, Fault> {
+    let tasks = get::<TaskList>(backend, &ask.viewer, Read::Tasks).await?.tasks;
+    let running = tasks.iter().any(going);
+    let only = |it: Item| Item { actions: Vec::new(), ..it };
+    let items = if kind == "server.youTasksNow" {
+        tasks.iter().filter(|t| going(t)).map(|t| only(now(t))).collect()
+    } else {
+        tasks.iter().filter(|t| !going(t)).map(|t| only(ended(t, false))).collect()
+    };
+    Ok(Listing { items, refresh_sec: if running { 2 } else { 30 } })
+}
+
 /// Whether a task still has something to do.
 fn going(task: &Task) -> bool {
     matches!(task.state, TaskState::Running | TaskState::Paused)

@@ -278,6 +278,8 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.notifyChannels", "Where notifications go", &[]),
     ("server.notifyChoices", "What an administrator hears about", &[]),
     ("server.notifyRecent", "An administrator's notifications", &[]),
+    ("server.youTasksNow", "What the server is doing, as you may see it", &[]),
+    ("server.youTasksPast", "What the server did, as you may see it", &[]),
     ("server.youConfirm", "The password to confirm", &[]),
     ("server.youNames", "Your name and picture", &[]),
     ("server.youCorner", "What the corner shows", &[]),

@@ -7,6 +7,7 @@
 
 mod activity;
 mod album_extras;
+mod album_lookups;
 mod among;
 mod artist_facts;
 mod beside;
@@ -273,6 +274,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
+    include_str!("../migrations/0021_album_lookups.sql"),
 ];
 
 /// Seconds since 1970.

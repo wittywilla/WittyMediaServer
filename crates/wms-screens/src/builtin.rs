@@ -18,8 +18,12 @@ const GREETING: &str = "{greeting}, {user}";
 /// The row of what the live-TV modules say is on.
 const ON_TV_NOW: &str = "On TV now";
 
+/// The orders of a games library that are the server's own.
+const LAST_PLAYED: &str = "Last played";
+const PLATFORM: &str = "Platform";
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
-pub(crate) const WORDS: &[&str] = &[ON_TV_NOW];
+pub(crate) const WORDS: &[&str] = &[ON_TV_NOW, LAST_PLAYED, PLATFORM];
 
 /// Whether a page or one of its sections already shows this source.
 fn shows(sections: &[ws::Section], kind: &str) -> bool {
@@ -85,6 +89,29 @@ fn greets(page: &mut ws::Page) {
     page.sections.insert(0, hello);
 }
 
+/// Gives a games library its orders: its grid follows a bar that sorts by name, year, when added, when last played
+/// and platform.
+fn games_in_order(page: &mut ws::Page) {
+    let Some(at) = page.sections.iter().position(|s| s.id == "all" && s.component == "Grid") else { return };
+    if has(page, "filters") {
+        return;
+    }
+    let source = &mut page.sections[at].source;
+    for (name, value) in [("type", json!("browse")), ("filterable", json!(true)), ("sort", json!("title"))] {
+        source.insert(name.into(), value);
+    }
+    let orders = json!({
+        "fields": [],
+        "sorts": ["title", "year", "added"],
+        "ownSorts": [
+            {"value": "played", "label": LAST_PLAYED, "descFirst": true},
+            {"value": "platform", "label": PLATFORM},
+        ],
+        "target": "all",
+    });
+    page.sections.insert(at, section("filters", "FilterBar", orders, Value::Null));
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -94,6 +121,7 @@ pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
 pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
         "home" => greets(&mut page),
+        "library-games" => games_in_order(&mut page),
         // A show can be sent to another device, as a film and an episode can: its next episode plays there.
         "detail-show" => {
             for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {
@@ -172,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_pages_stay_ones_the_checker_takes() {
-        for id in ["home", "detail-show", "search"] {
+        for id in ["home", "library-games", "detail-show", "search"] {
             let page = stock_page(id).expect("a built-in page");
             let wrong: Vec<_> = ws::validate_page(&page, &ws::ModuleSet::default())
                 .into_iter()

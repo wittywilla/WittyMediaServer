@@ -141,6 +141,7 @@ fn sort_of(word: &str) -> BrowseSort {
         "quality" => BrowseSort::Quality,
         "author" | "creator" | "artist" => BrowseSort::Artist,
         "series" => BrowseSort::Series,
+        "platform" => BrowseSort::Platform,
         _ => BrowseSort::Title,
     }
 }
@@ -326,10 +327,13 @@ impl LibrarySources {
     async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
         let kinds = self.shown(ask).library_kinds().await;
+        // A games library holds whatever its module says a game is: everything at its top is one.
+        let mut games = false;
         if let Some(id) = number(&req.source, "library") {
             let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
             query.library = Some(id);
             query.kinds = kinds_for(*kind);
+            games = *kind == wms_core::LibraryKind::Games;
         } else if let Some(word) = Some(req.source.text("kind")).filter(|w| !w.is_empty()) {
             let of_kind: Vec<i64> = kinds.iter().filter(|(_, k)| k.word() == word).map(|(id, _)| *id).collect();
             let Some(first) = of_kind.first().and_then(|id| kinds.get(id)) else {
@@ -347,7 +351,7 @@ impl LibrarySources {
                 ItemKind::Video,
             ];
         }
-        if query.kinds.is_empty() {
+        if query.kinds.is_empty() && !games {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
@@ -475,12 +479,14 @@ impl LibrarySources {
             ..Browse::default()
         };
         query.kinds = vec![ItemKind::Movie, ItemKind::Show];
+        let mut games = false;
         if let Some(id) = number(&all, "library") {
             let Some(kind) = self.shown(ask).library_kinds().await.get(&id).copied() else {
                 return Ok(ws::SourceResult::default());
             };
             query.library = Some(id);
             query.kinds = kinds_for(kind);
+            games = kind == wms_core::LibraryKind::Games;
         }
         // What the page's own source holds, then what the filter bar chose of it.
         match all.text("kind") {
@@ -503,7 +509,7 @@ impl LibrarySources {
             }
             _ => {}
         }
-        if query.kinds.is_empty() {
+        if query.kinds.is_empty() && !games {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await

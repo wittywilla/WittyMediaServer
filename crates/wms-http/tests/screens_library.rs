@@ -2004,3 +2004,58 @@ async fn every_built_in_page_opens_with_what_its_library_has() {
     assert_eq!(open("library", json!({"library": "99"})).await.0, http::StatusCode::NOT_FOUND);
     assert_eq!(open("no-such-page", json!({})).await.0, http::StatusCode::NOT_FOUND);
 }
+
+/// A games library, numbered 9, with these games as (title, year, platform, when added).
+async fn games(w: &World, list: &[(&'static str, i64, &'static str, i64)]) {
+    let list = list.to_vec();
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (9, 'Play room', 'games', 0)", [])?;
+            for (title, year, platform, added) in list {
+                let extra = json!({"moduleKind": "game", "facets": {"console": platform}}).to_string();
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, year, extra, min_age, added_at, updated_at)
+                     VALUES (9, 'video', ?1, ?1, lower(?1), ?2, ?3, 0, ?4, 0)",
+                    wms_db::rusqlite::params![title, year, extra, added],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
+    let w = world().await;
+    games(&w, &[("Comet Run", 1994, "beta", 3), ("Acorn Quest", 2001, "gamma", 1), ("Bolt", 1988, "alpha", 2)]).await;
+    let sorted = async |sort: &str| {
+        let got = ask_source(&w, &w.ask, json!({"type": "browse", "library": "9", "sort": sort})).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(sorted("title").await, ["Acorn Quest", "Bolt", "Comet Run"]);
+    assert_eq!(sorted("year").await, ["Acorn Quest", "Comet Run", "Bolt"]);
+    assert_eq!(sorted("added").await, ["Comet Run", "Bolt", "Acorn Quest"]);
+    assert_eq!(sorted("platform").await, ["Bolt", "Comet Run", "Acorn Quest"]);
+    assert_eq!(sorted("played").await.len(), 3);
+    let page = page_on(&w, "web", "library", json!({"library": "9"})).await;
+    assert_eq!(orders(&page, "filters").0, ["title", "year", "added", "played", "platform"]);
+
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { off: Some(vec![witty_client_api::types::LimitFeature::Games]), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    for kind in ["browse", "recentlyAdded"] {
+        assert!(ask_source(&w, &kid, json!({"type": kind, "library": "9"})).await.items.is_empty(), "{kind}");
+    }
+}

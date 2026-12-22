@@ -282,6 +282,11 @@ async fn streaming_choices_for_home_and_away() {
     });
     let row: serde_json::Value = serde_json::from_str(&row.await.unwrap()).unwrap();
     assert_eq!(row, serde_json::json!({ "maxHeight": 480, "maxBitrate": "1500k", "method": "proxy" }));
+    let row = server.db.read(|c| {
+        c.query_row("SELECT value FROM settings WHERE key = 'playback'", [], |r| r.get::<_, String>(0))
+            .map_err(wms_db::Error::from)
+    });
+    assert!(!row.await.unwrap().contains("remoteMax"), "kept once");
 
     // Left out is auto. Values that aren't offered are refused.
     let empty = StreamingPrefs { home: None, away: None };

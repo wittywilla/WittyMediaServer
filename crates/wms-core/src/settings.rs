@@ -549,7 +549,7 @@ impl Core {
                     let away = AwayLimits { max_height: now.remote_max_height, max_kbps: now.remote_max_kbps };
                     prefs::set_away_limits(tx, away)?;
                 }
-                set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
+                set(tx, PLAYBACK, &now.to_keep()?)?;
             }
             if let Some(change) = change.metadata {
                 if let Some(on) = change.tvmaze {

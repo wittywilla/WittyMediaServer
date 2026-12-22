@@ -434,4 +434,4 @@ What the Rust server offers that 0.9's Go never did. Each owner lists here what 
 
 | ID | Beyond Go | Rust owner | Status |
 |---|---|---|---|
-| BLU-B001 | Blu-ray Java (BD-J) menus run by the Rust Blu-ray engine | discs | todo |
+| BLU-B001 | Blu-ray Java (BD-J) menus run by the Rust Blu-ray engine: witty-bluray tests::session::local_java_runs_a_title_through_the_session, tests::link::remote_java_runs_a_title_over_the_link, tests::attack::sandbox_holds; wittybluray cli::tests::bdj_runs_the_java_titles_with_a_real_java (with a real Java on Linux) | discs | done |

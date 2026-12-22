@@ -6,6 +6,7 @@ import {
   answer, badResult, buildHello, BridgeError, CODES, createBridge, failure, fillRoute, findOperation, isBinaryType, pagePath,
   paramsFromSearch, parseMessage, playTarget, route, themeFrom, TOKEN_KEYS, viewPath, wholeAddress,
   CONTROL_KEYS, controlOfKey, isPlayerView, HANDED_KEYS, isBackKeyName, SKIP_SECONDS, imagesOf,
+  readerOf, readerParams, readerInfo, readerTarget, sizeFromRange,
 } from './bridge.ts'
 
 // Handlers that write down what they were asked, and answer what a server would.
@@ -133,7 +134,7 @@ test('bytes in an answer are transferred, not copied', async () => {
 })
 
 test('reader calls and unknown methods are answered, not left waiting', async () => {
-  for (const m of ['reader.info', 'reader.page', 'reader.settings.save']) assert.equal(await codeOf(m, { n: 1 }), CODES.notReader)
+  for (const m of ['reader.info', 'reader.page', 'reader.progress']) assert.equal(await codeOf(m, { n: 1 }), CODES.notReader)
   const unknown = await answer(req('launchRockets'), fakes().h)
   assert.equal(unknown.message.error.code, -32601)
 })
@@ -328,4 +329,51 @@ test('images signs a few at a time, never more than it is allowed', async () => 
   const out = await imagesOf({ items }, h, 4)
   assert.deepEqual(out.map((x) => x.url), items)
   assert.ok(most <= 4 && most > 1, `at most 4 at once (${most})`)
+})
+
+test('a reader view reads its book, and calls that do not fit are refused', async () => {
+  const asked = []
+  const calls = {
+    info: async () => ({ pages: 3 }),
+    page: async (n) => { asked.push(['page', n]); return { url: 'http://h/p' } },
+    chapter: async (path) => { asked.push(['chapter', path]); return { url: 'http://h/c' } },
+    file: async () => ({ url: 'http://h/f', size: 9 }),
+    search: async (q) => { asked.push(['search', q]); return { hits: [] } },
+    progress: async (position, total) => { asked.push(['progress', position, total]) },
+    report: (p) => { asked.push(['report', p.level, p.message]) },
+  }
+  const { h } = fakes({ reader: () => calls })
+  const result = async (m, params) => (await answer(req(m, params), h)).message.result
+  assert.deepEqual(await result('reader.info'), { pages: 3 })
+  assert.deepEqual(await result('reader.page', { n: 2 }), { url: 'http://h/p' })
+  assert.deepEqual(await result('reader.chapter', { path: 'a.html' }), { url: 'http://h/c' })
+  assert.deepEqual(await result('reader.file'), { url: 'http://h/f', size: 9 })
+  assert.deepEqual(await result('reader.search', { q: 'reef' }), { hits: [] })
+  assert.deepEqual(await result('reader.progress', { position: 2.35, total: 9 }), {})
+  assert.deepEqual(await result('reader.report', { level: 'warn', message: 'slow' }), {})
+  assert.deepEqual(asked, [['page', 2], ['chapter', 'a.html'], ['search', 'reef'], ['progress', 2.35, 9], ['report', 'warn', 'slow']])
+  for (const [m, params] of [
+    ['reader.page', { n: -1 }], ['reader.page', {}], ['reader.chapter', { path: '' }], ['reader.search', { q: '' }],
+    ['reader.progress', { position: 1 }], ['reader.report', { level: 'loud', message: 'x' }], ['reader.info', { n: 1 }],
+  ]) assert.equal(await codeOf(m, params, h), CODES.misfit, m)
+  for (const m of ['reader.annotations.list', 'reader.settings.get', 'reader.define']) assert.equal(await codeOf(m, {}, h), CODES.misfit, m)
+})
+
+test('a view is a reader only for a book its entry lists, and is opened at the saved place', () => {
+  const module = { module: 'pages', views: [{ name: 'read' }], readers: [{ view: 'read', formats: ['cbz'] }] }
+  assert.deepEqual(readerOf(module, 'read', { item: '7', format: 'cbz' }), { item: '7', format: 'cbz' })
+  assert.equal(readerOf(module, 'read', {}), null)
+  assert.equal(readerOf(module, 'other', { item: '7', format: 'cbz' }), null)
+  assert.throws(() => readerOf(module, 'read', { item: '7', format: 'pdf' }), (e) => e.problem.code === CODES.wrongFormat)
+  const list = { modules: [module] }
+  assert.deepEqual(readerTarget(list, 'pages', 'cbz'), { module: 'pages', view: 'read' })
+  assert.equal(readerTarget(list, 'pages', 'epub'), null)
+  assert.equal(readerTarget(list, 'other', 'cbz'), null)
+  const reading = { format: 'cbz', title: 'Lantern', module: 'pages', pages: 3 }
+  assert.deepEqual(readerParams({ id: '7', year: 2001, progress: { positionMs: 2350 } }, reading), {
+    item: '7', format: 'cbz', key: '7', start: 2.35, book: { title: 'Lantern', year: 2001 },
+  })
+  assert.deepEqual(readerInfo(reading), { pages: 3 })
+  assert.equal(sizeFromRange('bytes 0-0/5120'), 5120)
+  assert.equal(sizeFromRange(null), null)
 })

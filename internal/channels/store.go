@@ -265,9 +265,9 @@ func (c *Channel) AutoCategories() []string {
 	var out []string
 	films := len(r.Kinds) > 0
 	for _, k := range r.Kinds {
-		films = films && (k == "movies" || k == "discs")
+		films = films && k == "movies"
 	}
-	if films || len(r.Studios) > 0 || r.onlyClips() {
+	if films || len(r.Studios) > 0 {
 		out = append(out, "Movies")
 	}
 	kids := r.MaxAge != nil && *r.MaxAge <= 12
@@ -305,9 +305,6 @@ func (s *Store) Create(ctx context.Context, c *Channel, userID int64) error {
 	}
 	if c.Definition.Mode == "" {
 		c.Definition.Mode = "simple"
-	}
-	if err := s.checkClips(ctx, &c.Definition); err != nil {
-		return err
 	}
 	def, _ := json.Marshal(c.Definition)
 	vis, _ := json.Marshal(c.Visibility)
@@ -354,9 +351,6 @@ func (s *Store) Update(ctx context.Context, c *Channel) error {
 	}
 	old, err := s.Get(ctx, c.ID)
 	if err != nil {
-		return err
-	}
-	if err := s.checkClips(ctx, &c.Definition); err != nil {
 		return err
 	}
 	oldDef, _ := json.Marshal(old.Definition)
@@ -802,12 +796,6 @@ func (d *Definition) allRules() []Rules {
 	for i := range d.Bumpers.Rules {
 		if b := &d.Bumpers.Rules[i]; !b.Off && !b.Source.empty() {
 			out = append(out, b.Source)
-		}
-	}
-	// A disc a scene comes from counts just as if the whole disc could play.
-	for _, r := range out[:len(out):len(out)] {
-		if ids := r.clipItems(); len(ids) > 0 && !r.onlyClips() {
-			out = append(out, Rules{Items: ids})
 		}
 	}
 	return out

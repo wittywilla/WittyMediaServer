@@ -42,7 +42,7 @@ var idSpaces = map[string]string{
 	"/api/p2p/devices/{id}":      "other", // a device's key
 	"/api/me/notifications/{id}": "other", // one of the profile's own notifications
 	"/api/sdui/tv-summary/{id}":  "other", // a TV card's summary (libraries, channels): counts, never a title
-	"/api/items/{id}":            "item", "/api/media/{id}": "item", "/api/games/{id}": "item", "/api/cd/{id}": "item", "/api/radio/{id}": "item",
+	"/api/items/{id}":            "item", "/api/media/{id}": "item", "/api/games/{id}": "item", "/api/radio/{id}": "item",
 	"/api/videos/{id}": "item", "/api/photos/{id}": "item", "/api/music/extras/{id}": "item", "/api/music/loudness/{id}": "item",
 	"/api/music/links/{id}": "item", "/api/music/lyrics/{id}": "item", "/api/music/radio/{id}": "item",
 	"/api/shows/{id}": "show",
@@ -623,7 +623,7 @@ func TestLimitedProfilesNeverSeeHiddenTitles(t *testing.T) {
 		}
 		for _, it := range f.hidden {
 			for _, c := range []struct{ target string }{
-				{"/api/items/%d/progress"}, {"/api/items/%d/playback"}, {"/api/items/%d/stream-token"}, {"/api/items/%d/dvd"}, {"/api/items/%d/view"},
+				{"/api/items/%d/progress"}, {"/api/items/%d/playback"}, {"/api/items/%d/stream-token"}, {"/api/items/%d/view"},
 				{"/api/items/%d/comments"}, {"/api/games/%d/play"}, {"/api/games/%d/prepare"},
 			} {
 				target := c.target

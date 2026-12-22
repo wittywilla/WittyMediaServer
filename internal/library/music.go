@@ -171,9 +171,9 @@ func (s *Store) Artists(ctx context.Context, libraryID int64, access *Access) ([
 // audioPlaysDirect: a browser plays this sound file as it is. Everything else is
 // converted to AAC while streaming.
 func audioPlaysDirect(it *Item) bool {
-	// A track of a CD comes as plain samples, and a podcast from wherever it lives: there
-	// is no file here to look at, only what the sound is.
-	if it.IsCDTrack() || it.Container == "" || strings.Contains(it.Path, "://") {
+	// A podcast comes from wherever it lives: there is no file here to look at, only what
+	// the sound is.
+	if it.Container == "" || strings.Contains(it.Path, "://") {
 		c := mediatypes.CodecByID(it.VideoCodec)
 		return c != nil && c.Browser
 	}
@@ -288,7 +288,7 @@ func (s *Store) tracksInOrder(ctx context.Context, query string, args []any, acc
 	if len(ids) == 0 {
 		return []*Item{}, nil
 	}
-	got, _, err := s.Items(ctx, ItemQuery{IDs: ids, Kind: "audio", Brief: true, NoTotal: true, Access: access, Limit: len(ids)})
+	got, _, err := s.Items(ctx, ItemQuery{IDs: ids, Kind: "audio", NoTotal: true, Access: access, Limit: len(ids)})
 	if err != nil {
 		return nil, err
 	}

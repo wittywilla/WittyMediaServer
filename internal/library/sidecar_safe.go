@@ -197,19 +197,6 @@ func (n *musicVideoNFO) clean() {
 	}
 }
 
-func (c *cdSidecar) clean() {
-	c.Title = metafolder.Line(c.Title, 300)
-	c.Artist = metafolder.Line(c.Artist, 300)
-	c.ReleaseID = metafolder.Line(c.ReleaseID, 80)
-	if c.Year != nil && !validYear(*c.Year) {
-		c.Year = nil
-	}
-	for i := range c.Tracks {
-		c.Tracks[i].Title = metafolder.Line(c.Tracks[i].Title, 300)
-		c.Tracks[i].Artist = metafolder.Line(c.Tracks[i].Artist, 300)
-	}
-}
-
 func (v *videoSidecar) clean() {
 	line := func(ps ...*string) {
 		for _, p := range ps {

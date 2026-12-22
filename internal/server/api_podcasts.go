@@ -38,7 +38,7 @@ func (s *Server) handlePodcasts(w http.ResponseWriter, r *http.Request) {
 			// account with limits can't learn what it may not see.
 			if a != nil {
 				title := p.Title
-				eps, _, err := s.Store.Items(r.Context(), library.ItemQuery{LibraryID: p.LibraryID, Album: &title, Access: a, Limit: 1, NoTotal: true, Brief: true})
+				eps, _, err := s.Store.Items(r.Context(), library.ItemQuery{LibraryID: p.LibraryID, Album: &title, Access: a, Limit: 1, NoTotal: true})
 				if err != nil || len(eps) == 0 {
 					continue
 				}

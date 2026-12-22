@@ -409,13 +409,9 @@ func testStore(t *testing.T) (*Store, *library.Store) {
 	mk(show("Ninety Comedy", "Fairview", "Comedy", "Thursday", "20:00"), 12, "1994-05-01", "TV-PG", 1320)
 	mk(show("Ninety Drama", "fairview", "Drama", "Thursday", "21:00"), 12, "1996-05-01", "TV-14", 2640)
 	mk(show("Noughties Kids", "Sunny", "Children", "", ""), 20, "2004-05-01", "TV-Y", 660)
-	// A film and a scrambled disc: the disc must never reach a channel.
+	// A film.
 	if _, err := d.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, year, studio, added_at, updated_at)
 		VALUES(?, 'video', '/m/film.mkv', 'Film', 'Film', 5400, 1999, 'Fairview', 1, 1)`, lib.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExecContext(ctx, `INSERT INTO items(library_id, kind, path, title, sort_title, runtime_sec, year, disc_json, added_at, updated_at)
-		VALUES(?, 'dvd-iso', '/m/locked.iso', 'Locked', 'Locked', 5400, 1999, '{"scrambled":true}', 1, 1)`, lib.ID); err != nil {
 		t.Fatal(err)
 	}
 	return &Store{DB: d, Loc: time.UTC}, ls
@@ -450,15 +446,6 @@ func TestRulesPick(t *testing.T) {
 		}
 		if st.Titles != c.want {
 			t.Errorf("%s: %d titles, want %d", c.name, st.Titles, c.want)
-		}
-	}
-	pool, err := s.LoadPool(ctx, Rules{}, 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range pool {
-		if e.Title == "Locked" {
-			t.Fatal("a scrambled disc reached a pool")
 		}
 	}
 }

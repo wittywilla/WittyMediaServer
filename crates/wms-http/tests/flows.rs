@@ -489,6 +489,7 @@ async fn a_code_signs_a_device_in_once() {
     );
     let answer = |code: &str, account: Option<&str>| PairingAnswer {
         code: code.into(),
+        pin: p.pin.clone(),
         approve: true,
         account_id: account.map(Into::into),
     };
@@ -509,7 +510,8 @@ async fn a_code_can_be_refused_or_taken_back() {
     let owner = server.owner().await;
     let device = server.client();
     let claim = |p: &Pairing| PairingClaim { secret: p.secret.clone() };
-    let answer = |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), approve, account_id: None };
+    let answer =
+        |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), pin: p.pin.clone(), approve, account_id: None };
 
     let p = device.start_pairing(&pairing()).await.unwrap();
     owner.answer_pairing(&p.id, &answer(&p, false)).await.unwrap();
@@ -528,6 +530,93 @@ async fn a_code_can_be_refused_or_taken_back() {
         device.start_pairing(&pairing()).await.unwrap();
     }
     assert_eq!(code(device.start_pairing(&pairing()).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let device = server.client();
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let pin = p.pin.clone().expect("a new server asks for one");
+    assert!(pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()), "{pin}");
+    let claim = PairingClaim { secret: p.secret.clone() };
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().pin.is_some(), "and asking gives the one for now");
+    assert!(owner.find_pairing(&PairingCode { code: p.code.clone() }).await.unwrap().pin_needed);
+
+    let answer = |pin: Option<&str>, approve| PairingAnswer {
+        code: p.code.clone(),
+        pin: pin.map(Into::into),
+        approve,
+        account_id: Some(kid.id.clone()),
+    };
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(None, true)).await), "invalid");
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(Some("nope"), true)).await), "invalid");
+    assert!(!device.claim_pairing(&p.id, &claim).await.unwrap().approved);
+    // As people type it.
+    let spaced = format!("{} {}", &pin[..3], &pin[3..]);
+    owner.answer_pairing(&p.id, &answer(Some(&spaced), true)).await.unwrap();
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().signed_in.is_some());
+
+    // Refusing one never takes it, and the settings can do without.
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let refuse = PairingAnswer { code: p.code.clone(), pin: None, approve: false, account_id: None };
+    owner.answer_pairing(&p.id, &refuse).await.unwrap();
+    let off = SettingsChange { pairing_pin: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().pairing_pin);
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    assert_eq!(p.pin, None);
+    let approve = PairingAnswer { code: p.code.clone(), pin: None, approve: true, account_id: Some(kid.id.clone()) };
+    owner.answer_pairing(&p.id, &approve).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_code_made_for_a_device_signs_it_in_once() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let second = add(&owner, "second", Role::Admin).await;
+    let to = |account: Option<&str>| NewDeviceInvite { account_id: account.map(Into::into) };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Living room".into(), platform: "tvos".into() };
+
+    // Only an adult makes one, and never for another adult.
+    let child = server.sign_in("kid").await;
+    assert_eq!(code(child.invite_device(&to(None)).await), "forbidden");
+    assert_eq!(code(owner.invite_device(&to(Some(&second.id))).await), "not_allowed");
+
+    let made = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    let device = server.client();
+    assert_eq!(code(device.redeem_invite(&typed("AAAAA-AAAAA")).await), "not_found");
+    let as_typed = made.code.to_lowercase().replace('-', " ");
+    let signed_in = device.redeem_invite(&typed(&as_typed)).await.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    server.client().with_token(signed_in.token).get_me().await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&made.code)).await), "not_found", "once only");
+
+    // A new one replaces the one before.
+    let old = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&old.code)).await), "not_found");
+}
+
+#[tokio::test]
+async fn a_code_for_an_administrator_takes_the_password_and_ends_with_its_session() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let to_me = NewDeviceInvite { account_id: None };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Desk".into(), platform: "web".into() };
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.invite_device(&to_me).await), "confirm_needed");
+    confirm(&elsewhere).await;
+    let made = elsewhere.invite_device(&to_me).await.unwrap();
+    let session = elsewhere.list_sessions().await.unwrap().sessions.into_iter().find(|s| s.current).unwrap();
+    owner.delete_session(&session.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&typed(&made.code)).await), "not_found", "its session ended");
+
+    confirm(&owner).await;
+    let made = owner.invite_device(&to_me).await.unwrap();
+    assert_eq!(server.client().redeem_invite(&typed(&made.code)).await.unwrap().account.name, "owner");
 }
 
 #[tokio::test]

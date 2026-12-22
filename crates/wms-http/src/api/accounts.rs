@@ -356,27 +356,45 @@ impl AccountsApi for App {
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
         let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
-        let core::Pairing { id, code, secret, expires_at } = made;
-        Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
+        let core::Pairing { id, code, secret, pin, expires_at } = made;
+        Ok(Pairing { id, code, secret: secret.into(), pin, expires_at: when(expires_at) }.into())
     }
 
     async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
         let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
-        Ok(PairingState { approved: claimed.is_some(), signed_in: claimed.map(signed_in) }.into())
+        let state = match claimed {
+            core::Claim::Waiting(pin) => PairingState { approved: false, pin, signed_in: None },
+            core::Claim::SignedIn(s) => PairingState { approved: true, pin: None, signed_in: Some(signed_in(*s)) },
+        };
+        Ok(state.into())
     }
 
     async fn find_pairing(&self, caller: Caller, body: PairingCode) -> Outcome<PairingRequest> {
         let asking = self.core.find_pairing(&body.code, caller.origin.address).map_err(problem)?;
         let core::Asking { id, device, platform, address, expires_at } = asking;
         let address = address.to_string();
-        Ok(PairingRequest { id, device, platform, address, expires_at: when(expires_at) }.into())
+        let pin_needed = self.core.pairing_needs_pin();
+        Ok(PairingRequest { id, device, platform, address, pin_needed, expires_at: when(expires_at) }.into())
     }
 
     async fn answer_pairing(&self, caller: Caller, pairing_id: String, body: PairingAnswer) -> Outcome<()> {
         let account = body.account_id.as_deref().map(number).transpose()?;
         let (viewer, address) = (caller.viewer()?, caller.origin.address);
-        let answer = self.core.answer_pairing(viewer, &pairing_id, &body.code, body.approve, account, address);
-        answer.await.map_err(problem)?;
+        let answer = core::Answer { code: &body.code, pin: body.pin.as_deref(), approve: body.approve, account };
+        self.core.answer_pairing(viewer, &pairing_id, answer, address).await.map_err(problem)?;
         Ok(().into())
+    }
+
+    async fn invite_device(&self, caller: Caller, body: NewDeviceInvite) -> Outcome<DeviceInvite> {
+        let account = body.account_id.as_deref().map(number).transpose()?;
+        let core::Invite { code, expires_at } =
+            self.core.invite_device(caller.viewer()?, account).await.map_err(problem)?;
+        Ok(DeviceInvite { code, expires_at: when(expires_at) }.into())
+    }
+
+    async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
+        let InviteCode { code, device, platform } = body;
+        let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
     }
 }

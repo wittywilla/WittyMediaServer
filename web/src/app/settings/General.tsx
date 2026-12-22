@@ -16,7 +16,7 @@ import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
@@ -51,6 +51,7 @@ export function General() {
     if (draft.adultsManageKids !== saved.adultsManageKids) change.adultsManageKids = draft.adultsManageKids
     if (draft.signInScreen !== saved.signInScreen) change.signInScreen = draft.signInScreen
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
+    if (draft.pairingPin !== saved.pairingPin) change.pairingPin = draft.pairingPin
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -88,6 +89,9 @@ export function General() {
           </Row>
           <Row label={t('Show the pictures away from home')} desc={t('Away from home everyone still needs their password, and kids’ accounts without one can’t sign in.')}>
             <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
+          </Row>
+          <Row label={t('Devices show a PIN')} desc={t('A device that asks to be approved shows a PIN that changes every 30 seconds. Approving it takes the PIN, so nobody can trick you into approving a device you can’t see.')}>
+            <Switch label={t('Devices show a PIN')} checked={draft.pairingPin} onChange={(v) => setDraft({ ...draft, pairingPin: v })} />
           </Row>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
         </Section>

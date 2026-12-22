@@ -467,6 +467,46 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PairingRequest' }
         default: { $ref: '#/components/responses/Problem' }
+  /pairings/invites:
+    post:
+      operationId: inviteDevice
+      tags: [accounts]
+      summary: Make a code that signs a device in once, to type on that device.
+      description: >-
+        It works for ten minutes, and ends with the session that made it. Another for the same account replaces it.
+        Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe).
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewDeviceInvite' }
+      responses:
+        '201':
+          description: The code to type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceInvite' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/redeem:
+    post:
+      operationId: redeemInvite
+      tags: [accounts]
+      summary: Sign this device in with a code someone made for it.
+      description: 429 with Retry-After after repeated wrong codes.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteCode' }
+      responses:
+        '201':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
   /pairings/{pairingId}/answer:
     post:
       operationId: answerPairing
@@ -651,6 +691,7 @@ components:
         id: { type: string }
         code: { type: string, description: The code to show the person. }
         secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
+        pin: { type: string, description: 'Show it beside the code, when it''s there. It changes every 30 seconds: claimPairing gives the one for now.' }
         expiresAt: { type: string, format: date-time }
     PairingClaim:
       type: object
@@ -663,6 +704,7 @@ components:
       required: [approved]
       properties:
         approved: { type: boolean }
+        pin: { type: string, description: 'The PIN to show now, while nobody has answered and the settings ask for one.' }
         signedIn: { $ref: '#/components/schemas/SignedIn' }
     PairingCode:
       type: object
@@ -672,12 +714,13 @@ components:
         code: { type: string, minLength: 1, maxLength: 20 }
     PairingRequest:
       type: object
-      required: [id, device, platform, address, expiresAt]
+      required: [id, device, platform, address, pinNeeded, expiresAt]
       properties:
         id: { type: string }
         device: { type: string }
         platform: { type: string }
         address: { type: string, description: 'Where it''s asking from, so a stranger''s device stands out.' }
+        pinNeeded: { type: boolean, description: 'Approving it takes the PIN it shows.' }
         expiresAt: { type: string, format: date-time }
     PairingAnswer:
       type: object
@@ -685,8 +728,28 @@ components:
       required: [code, approve]
       properties:
         code: { type: string, minLength: 1, maxLength: 20, description: 'The code again, so an id alone approves nothing.' }
+        pin: { type: string, maxLength: 12, description: 'The PIN the device shows now, to approve it when pinNeeded.' }
         approve: { type: boolean }
         accountId: { type: string, description: 'Sign it in to this kids or guest account instead, which the person asked looks after.' }
+    NewDeviceInvite:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId: { type: string, description: 'Sign it in to this kids or guest account instead, which the person asked looks after.' }
+    DeviceInvite:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: { type: string, description: The code to type on the device. }
+        expiresAt: { type: string, format: date-time }
+    InviteCode:
+      type: object
+      additionalProperties: false
+      required: [code, device, platform]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        device: { type: string, minLength: 1, maxLength: 100 }
+        platform: { type: string, minLength: 1, maxLength: 40 }
     AccountInput:
       type: object
       additionalProperties: false

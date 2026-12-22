@@ -67,6 +67,16 @@ fn step_of(secret: &[u8], code: &str, now: i64) -> Option<i64> {
         .find(|&step| bool::from(code_at(secret, step).as_bytes().ct_eq(code.as_bytes())))
 }
 
+/// The code to show now for a secret both sides hold.
+pub(crate) fn code_now(secret: &[u8], now: i64) -> String {
+    code_at(secret, now / STEP)
+}
+
+/// Whether this is the code for about now.
+pub(crate) fn is_now(secret: &[u8], code: &str, now: i64) -> bool {
+    step_of(secret, &tidy(code), now).is_some()
+}
+
 /// Authenticator apps show "123 456", and people type recovery codes as "abcde-fghij".
 fn tidy(code: &str) -> String {
     let code: String = code.trim().to_lowercase().chars().filter(|c| !matches!(c, ' ' | '-')).collect();

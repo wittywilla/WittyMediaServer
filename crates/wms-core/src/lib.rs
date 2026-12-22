@@ -29,7 +29,7 @@ pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
-pub use pairing::{Asking, Pairing};
+pub use pairing::{Answer, Asking, Claim, Invite, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
@@ -135,6 +135,8 @@ struct Inner {
     server_id: String,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
+    pairing_pin: AtomicBool,
 }
 
 impl Core {
@@ -149,7 +151,7 @@ impl Core {
                 Ok::<String, Error>(id)
             })
             .await?;
-        let update_check = db.read(settings::Settings::read).await?.update_check;
+        let settings = db.read(settings::Settings::read).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -161,7 +163,8 @@ impl Core {
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 server_id,
-                update_check: AtomicBool::new(update_check),
+                update_check: AtomicBool::new(settings.update_check),
+                pairing_pin: AtomicBool::new(settings.pairing_pin),
             }),
         })
     }

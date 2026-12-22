@@ -387,6 +387,7 @@ impl Core {
     }
 
     fn session_ended(&self, session: i64) {
+        self.inner.pairings.forget_session(session);
         self.inner.hub.check_session(session);
     }
 }

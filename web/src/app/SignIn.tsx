@@ -16,12 +16,13 @@ import { Spinner, StandaloneCard } from './ui/parts'
 import { why } from './words'
 
 const Pairing = lazy(() => import('./Pairing'))
+const TypeCode = lazy(() => import('./TypeCode'))
 
 type Problems = { name?: string; password?: string; code?: string }
 
 /**
  * Sign in. At home this is "Who's watching?", a tile for each profile, unless the server's settings ask for names. Or
- * with a name and a password, or with a phone that is already signed in.
+ * with a name and a password, with a phone that is already signed in, or with a code someone made for this device.
  */
 export default function SignIn() {
   const { http, server, keep } = useSession()
@@ -32,6 +33,7 @@ export default function SignIn() {
     listProfiles(http).then((p) => setProfiles(p.shown && p.profiles.length ? p.profiles : null)).catch(() => setProfiles(null))
   }, [http])
   const [phone, setPhone] = useState(false)
+  const [typing, setTyping] = useState(false)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -42,7 +44,7 @@ export default function SignIn() {
   const form = useRef<HTMLFormElement>(null)
   const picking = !!profiles && !other
   useTitle(picking ? t('Who’s watching?') : t('Sign in'))
-  useHeadingFocus(phone ? 'phone' : picking ? 'pick' : 'form')
+  useHeadingFocus(phone ? 'phone' : typing ? 'typing' : picking ? 'pick' : 'form')
   const device = () => deviceName(navigator.userAgent, LIMITS.Credentials.device.maxLength)
 
   const submit = async (e: FormEvent) => {
@@ -79,7 +81,19 @@ export default function SignIn() {
       </Suspense>
     )
   }
-  const withPhone = <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
+  if (typing) {
+    return (
+      <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}>
+        <TypeCode back={() => setTyping(false)} />
+      </Suspense>
+    )
+  }
+  const withPhone = (
+    <>
+      <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
+      <button type="button" className="sa-text-btn" onClick={() => setTyping(true)}>{t('Type a code')}</button>
+    </>
+  )
   if (profiles === undefined) return <StandaloneCard server={server}><Spinner /></StandaloneCard>
   if (picking) {
     return (

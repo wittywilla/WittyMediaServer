@@ -19,6 +19,7 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
+const PAIRING_PIN: &str = "pairing-pin";
 // These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
 // so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
 // encoder code) need nothing translated.
@@ -78,6 +79,8 @@ pub struct Settings {
     pub sign_in_screen: SignInScreen,
     /// Whether it shows profiles away from home too. There, every profile needs its password.
     pub profiles_away: bool,
+    /// Whether a device that asks to be approved shows a PIN that changes every 30 seconds, which approving it takes.
+    pub pairing_pin: bool,
     /// Whether there's a parents' PIN.
     pub parents_pin_set: bool,
     /// Whose age certificates titles use, and how letters such as M are read: one of
@@ -113,6 +116,8 @@ pub struct SettingsChange {
     pub sign_in_screen: Option<SignInScreen>,
     /// See [`Settings::profiles_away`].
     pub profiles_away: Option<bool>,
+    /// See [`Settings::pairing_pin`].
+    pub pairing_pin: Option<bool>,
     /// Four to twelve digits, or empty to take it away.
     pub parents_pin: Option<String>,
     /// See [`Settings::rating_country`].
@@ -154,6 +159,7 @@ impl Settings {
                 _ => SignInScreen::Profiles,
             },
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
+            pairing_pin: get(c, PAIRING_PIN)?.is_none_or(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
             update_check: get(c, UPDATE_CHECK)?.is_none_or(|v| v != "0"),
@@ -284,6 +290,9 @@ impl Core {
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;
             }
+            if let Some(on) = change.pairing_pin {
+                set(tx, PAIRING_PIN, yes(on))?;
+            }
             if let Some(on) = change.update_check {
                 set(tx, UPDATE_CHECK, one(on))?;
             }
@@ -318,6 +327,7 @@ impl Core {
         });
         let settings = write.await?;
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
+        self.inner.pairing_pin.store(settings.pairing_pin, Ordering::Relaxed);
         self.tell(Change::Server);
         Ok(settings)
     }

@@ -110,6 +110,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
+        core::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Too many at once")
+            .detail(words)
+            .retry_after(std::time::Duration::from_secs(5)),
         core::Error::ScreenTime(_) => {
             Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
         }

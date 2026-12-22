@@ -128,7 +128,7 @@ Names: `witty-*` crates are for use outside the server, and `wms-*` crates are t
 | Database | **SQLite**, with **rusqlite** 0.44 and SQLite built in | Nothing to set up, one file to back up, proven for this job on 0.9. Gives us FTS5 search and the online backup API | sqlx: async on top of a library that isn't, and its checked queries need a database at build time. An ORM: hides the queries we have to tune. Newer SQLite rewrites in Rust: not mature enough for people's data. PostgreSQL: a second server for a home to run |
 | TLS | **rustls** | Memory-safe, the same on every platform, no system OpenSSL | OpenSSL: a C dependency to ship and patch. The system's TLS: three behaviours to test |
 | FFmpeg | **A child process** | See [Media](#media-scanning-probing-and-playing) | Linking libav*: a hostile file or a graphics driver crash would take the server down, and couldn't be sandboxed |
-| Passwords | **Argon2id** (19 MiB, 2 passes), at most two at once | Current guidance. The limit keeps sign-ins from using up a small machine's memory | bcrypt: what 0.9 uses. Weaker against graphics cards |
+| Passwords | **Argon2id** (19 MiB, 2 passes), one at a time on a thread of its own | Current guidance. One piece of memory, given back when idle, keeps sign-ins from using up a small machine's memory | bcrypt: what 0.9 uses. Weaker against graphics cards |
 | Logging | **tracing**, as JSON lines and readable text | Structured, and follows a request across tasks | log: no structure |
 | Config | **clap**, and one **TOML** file | One file instead of `wms.json` and `settings.ini`. TOML takes comments | JSON: no comments. YAML: surprises people |
 | Outgoing HTTP | **reqwest** on rustls, behind our own connector | The connector checks every address as it connects, so a feed can't point the server at the home network | |
@@ -348,7 +348,7 @@ The people it's defended against, and most of the rules, carry over from [SECURI
 
 **Signing in with a code:** the device shows a six-character code, and an adult approves it after seeing what is asking and from where. A code lasts ten minutes, works once, and is worth nothing without a secret that only the device has. An adult can approve a device for a child they look after, but nobody can sign a device in as another adult. A new password takes back approvals that haven't been used.
 
-**Guessing passwords:** tries are limited per name and per address, with waits that grow. Signing in to an account of one's own doesn't clear the others. An unknown name takes as long to refuse as a wrong password.
+**Guessing passwords:** tries are limited per name and per address, with waits that grow. Signing in to an account of one's own doesn't clear the others. An unknown name takes as long to refuse as a wrong password. Passwords are hashed one at a time, and 32 may wait in each of three lines: people already signed in (changing or confirming), then sign-ins at home, then sign-ins from away. A full line answers 429 `busy`, so a flood from outside can't hold up the household.
 
 **Signing in with a tap:** a kid's or guest's account can have no password, kept as an empty hash. It signs in with a tap only from the home network, and only while the sign-in screen shows pictures. Home means a private address, no forwarding headers, a local host name, and our own page as the origin. Behind a reverse proxy everyone is away until RS7 adds a list of trusted proxies. A refused tap takes as long as a wrong password. Adults always have a password.
 
@@ -410,12 +410,13 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 | Processor, 20 devices listening | 0.5% of one core | 0% |
 | Memory, eight people browsing at once (its own) | 20 MB | 11.8 MB |
 | Memory, 32 sign-ins at once | 80 MB | 49.9 MB |
+| Memory, idle again after those sign-ins (its own) | 8 MB | 5.6 MB (2026-12-22, linux-box) |
 | Answer time while eight people browse, 95th percentile | 25 ms | 3.4 ms |
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
-**Budgets warn; they don't veto features (2026-12-19).** Memory and processor while idle, and while devices
-only listen for events, fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
+**Budgets warn; they don't veto features (2026-12-19).** Memory and processor while idle, while devices
+only listen for events, and memory once idle again after a flood of sign-ins, fail the build (`FAILING` in budgets.py): idling well costs no feature. Every other budget is an alarm: CI
 warns, and the pull request whose feature needs more raises the budget in budgets.json with a one-line reason. Nothing
 is dropped, shrunk or put off to fit a number. Release builds are optimised for speed (opt-level 3, fat LTO, one
 codegen unit), not size. Memory budgets count the server's own memory (anonymous, shared memory and swap); the
@@ -497,7 +498,7 @@ A stream that falls behind steps down in quality by itself. It never stops with 
 | SQLite built in | Over 1 MB of program | Kept. It replaces a database server |
 | FFmpeg as a process | Its own memory, for each stream | Kept. The memory goes back to the system when the stream ends |
 | iroh or libp2p | Large either way | A Cargo feature, loaded only when the owner turns it on. Measured in the trial before choosing |
-| Argon2id | 19 MB for a moment | Kept, two at once |
+| Argon2id | 19 MB while signing in | Kept, one at a time; the memory goes back after 10 idle seconds |
 | The allocator | macOS holds on to freed memory, so its idle figure looks higher | Budgets are checked on the Linux build. An alternative is measured in RS4 |
 
 ## Testing

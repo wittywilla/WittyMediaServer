@@ -6,7 +6,7 @@ use std::fmt;
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    Core, Error, Limits, Settings, Viewer, clean_name_within, events::Change, happened::end_sessions, limits, now,
+    Core, Error, Limits, Settings, Turn, Viewer, clean_name_within, events::Change, happened::end_sessions, limits, now,
 };
 
 /// The longest name an account signs in with, in characters.
@@ -355,7 +355,7 @@ impl Core {
             Some(password) => {
                 check_password(role, &password, "/password")?;
                 weak = Some(is_weak_password(name, &password));
-                Some(self.inner.passwords.hash(password).await?)
+                Some(self.inner.passwords.hash(Turn::SignedIn, password).await?)
             }
             None => None,
         };
@@ -577,7 +577,7 @@ pub async fn recover_password(db: &wms_db::Db, name: &str, password: String) -> 
     let account = read.await?.ok_or(Error::NotFound)?;
     check_password(account.role, &password, "/password")?;
     let weak = is_weak_password(&account.name, &password);
-    let hash = crate::password::Passwords::new().await?.hash(password).await?;
+    let hash = crate::password::Passwords::new().hash(Turn::SignedIn, password).await?;
     let id = account.id;
     let write = db.write(move |tx| {
         let sql = "UPDATE accounts SET password_hash = ?1, password_weak = ?2 WHERE id = ?3";

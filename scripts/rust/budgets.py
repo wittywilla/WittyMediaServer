@@ -91,7 +91,10 @@ def call(connection, method, path, body=None, token=None):
 
 # The budgets that fail a build: an idle server uses next to no memory and no processor.
 FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "connectIdleMB", "connectIdleCpuPercent"}
-
+FAILING = {
+    "idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "idleAfterFloodMB", "connectIdleMB",
+    "connectIdleCpuPercent",
+}
 def measure_connect(binary):
     """The helper's memory and processor time once it is up and nothing is connected."""
     import socket
@@ -151,7 +154,8 @@ def main():
             status, body = call(connect(), "POST", "/setup/account", first)
             assert status == 201, body
             token = json.loads(body)["token"]
-            time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
+            # Threads only needed for a moment go: most after five seconds, the one that hashes passwords after ten.
+            time.sleep(13)
             found["idleMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
             found["idleFileMB"] = file_mb(server.pid)
             time.sleep(10)
@@ -170,7 +174,7 @@ def main():
                 answer = connection.getresponse()
                 assert answer.status == 200
                 listening.append((connection, answer))
-            time.sleep(7)
+            time.sleep(13)
             found["listeningMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
             time.sleep(10)
             found["listeningCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
@@ -199,6 +203,9 @@ def main():
                 tries = crowd.map(lambda n: call(connect(), "POST", "/sessions", {**first, "name": f"n{n}"}), range(64))
                 assert all(status in (403, 429) for status, _ in tries)
             found["signInFloodMB"] = peak.mb
+            # The thread that hashes passwords ends after ten idle seconds, and its memory goes with it.
+            time.sleep(17)
+            found["idleAfterFloodMB"] = memory_mb(server.pid)
         finally:
             server.terminate()
             assert server.wait(20) == 0, "the server didn't stop cleanly"

@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use wms_db::rusqlite::{OptionalExtension, params};
 
 use crate::{
-    Account, AgeLimit, Core, Error, KindAges, Limits, MediaKind, Role, TimeRules, Verdict, Viewer, accounts,
+    Account, AgeLimit, Core, Error, KindAges, Limits, MediaKind, Role, TimeRules, Turn, Verdict, Viewer, accounts,
     accounts::name_key, events::Change, limits, settings, two_factor,
 };
 
@@ -145,7 +145,7 @@ impl Core {
             Ok::<_, Error>(row.optional()?)
         });
         let (account, stored) = read.await?.unzip();
-        let right = self.inner.passwords.check(password, stored.filter(|s| !s.is_empty())).await?;
+        let right = self.inner.passwords.check(Turn::SignedIn, password, stored.filter(|s| !s.is_empty())).await?;
         let (Some(parent), true) = (account, right) else {
             tracing::warn!(target: "auth", account = child.account.id, %address, "a parent's consent was refused");
             return Err(Error::WrongPassword);

@@ -79,7 +79,7 @@ pub use wms_db::Db;
 
 use guessing::Guessing;
 pub use guessing::Lockout;
-use password::Passwords;
+use password::{Passwords, Turn};
 
 /// Why something can't be done. Each has words fit to show.
 #[derive(Debug, thiserror::Error)]
@@ -114,6 +114,9 @@ pub enum Error {
         /// How long to wait.
         wait: std::time::Duration,
     },
+    /// Too many passwords are waiting to be checked.
+    #[error("Too many are signing in at once. Try again in a moment.")]
+    Busy,
     /// This person may not do that.
     #[error("{0}")]
     NotAllowed(&'static str),
@@ -220,7 +223,7 @@ impl Core {
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
-                passwords: Passwords::new().await?,
+                passwords: Passwords::new(),
                 guessing: Guessing::default(),
                 links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),

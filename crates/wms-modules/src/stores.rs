@@ -330,7 +330,11 @@ impl Modules {
                 None
             }
         };
-        Ok(stores.into_iter().filter(|s| s.enabled && (s.official() || !self.0.only_official)).filter_map(read).collect())
+        Ok(stores
+            .into_iter()
+            .filter(|s| s.enabled && (s.official() || !self.0.only_official))
+            .filter_map(read)
+            .collect())
     }
 
     async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {

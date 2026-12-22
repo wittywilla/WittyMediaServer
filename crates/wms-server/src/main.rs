@@ -188,8 +188,7 @@ async fn start(
         only_official: config.only_official_modules,
         ..Default::default()
     };
-    let opened =
-        wms_modules::Modules::open_with(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), setup).await;
+    let opened = wms_modules::Modules::open_with(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), setup).await;
     let modules = match opened {
         Ok(m) => Some(m),
         Err(error) => {

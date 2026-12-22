@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
-use wms_modules::{Actor, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, StepState, Store, Wanted, Setup};
+use wms_modules::{Actor, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup, StepState, Store, Wanted};
 
 /// The server the modules run on.
 const SERVER: &str = "0.10.0-alpha";
@@ -217,7 +217,14 @@ fn launcher() -> Option<wms_modules::Launcher> {
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    Modules::open_with(db.clone(), data, version, Setup { launcher: launcher(), command: Some(command), ..Setup::default() }).await.unwrap()
+    Modules::open_with(
+        db.clone(),
+        data,
+        version,
+        Setup { launcher: launcher(), command: Some(command), ..Setup::default() },
+    )
+    .await
+    .unwrap()
 }
 
 impl Server {

@@ -102,7 +102,14 @@ open-browser = false
     assert_eq!((c.max_transcodes, c.max_connections, c.p2p_port), (7, 100, 2000));
     assert_eq!(c.memory_limit, Some(1 << 30));
     assert_eq!(c.public_url.as_deref(), Some("https://file.example"));
-    assert!(c.remote_access && c.setup_from_home && c.allow_network_paths && c.gaming_custom_cores && c.only_official_modules && !c.open_browser);
+    assert!(
+        c.remote_access
+            && c.setup_from_home
+            && c.allow_network_paths
+            && c.gaming_custom_cores
+            && c.only_official_modules
+            && !c.open_browser
+    );
     assert_eq!(c.stem_separator.as_deref(), Some("sep {input} {output}"));
     assert_eq!(c.trusted_proxies.len(), 1);
 

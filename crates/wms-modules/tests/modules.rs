@@ -23,7 +23,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher, Setup};
+use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Setup, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -175,7 +175,14 @@ async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let db = wms_db::Db::open(&data).unwrap();
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_with(db.clone(), &data, "0.10.0-alpha", Setup { launcher: launcher(), command: Some(command), ..Setup::default() }).await.unwrap();
+    let m = Modules::open_with(
+        db.clone(),
+        &data,
+        "0.10.0-alpha",
+        Setup { launcher: launcher(), command: Some(command), ..Setup::default() },
+    )
+    .await
+    .unwrap();
     (db, m)
 }
 

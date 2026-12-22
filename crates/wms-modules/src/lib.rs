@@ -309,7 +309,8 @@ impl Modules {
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
         std::fs::create_dir_all(&root)?;
-        std::fs::create_dir_all(&data)?;
+        // What modules keep there may be private, such as a key.
+        let data = boxed::own(data)?;
         let temporary = folder.join("module-tmp");
         if temporary.exists() {
             stores::gone(&temporary)?;

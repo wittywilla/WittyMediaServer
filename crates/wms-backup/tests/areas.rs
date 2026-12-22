@@ -276,7 +276,7 @@ fn the_ways_in_are_off_after_a_restore_and_their_key_needs_a_password() {
             ..Options::default()
         };
         let archive = wms_backup::create(options).expect("created").0;
-        let b = Folders::new(&dir.path().join(if password.is_some() { "b" } else { "c" }));
+        let b = Folders::new(dir.path().join(if password.is_some() { "b" } else { "c" }));
         wms_db::build(&b.data, &areas()).expect("areas");
         let inn = wms_backup::inspect(&archive, password, &b, &areas(), &Hooks::default()).expect("inspected");
         let parts = inn.parts.iter().map(|p| p.id.clone()).collect();

@@ -466,7 +466,6 @@ impl BackupApi for App {
         let task = self
             .run_job("Restoring a backup", slot, move |slot, observer| async move {
                 service.restore(slot, body.parts, Some(observer)).await?;
-                service.restarting();
                 app.restart_soon();
                 Ok("Ready. The server restarts to bring it in.".into())
             })

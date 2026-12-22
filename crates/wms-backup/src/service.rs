@@ -303,6 +303,8 @@ impl Service {
 
     /// Everything the backups page shows.
     pub async fn view(&self) -> Result<View, Error> {
+        // Read before the disk: a job that is over here has everything it made in what is read next.
+        let job = lock(&self.inner.state).job.clone();
         let inner = self.inner.clone();
         let blocking = tokio::task::spawn_blocking(move || {
             let f = inner.folders();
@@ -312,7 +314,6 @@ impl Service {
         let (files, pending, last, safety, folder_problem, f) =
             blocking.await.map_err(|_| Error::Failed("It broke off.".into()))?;
         let cache = &self.inner.cache;
-        let job = lock(&self.inner.state).job.clone();
         let inspection = self.inspection();
         Ok(View {
             parts: crate::parts(),
@@ -497,7 +498,10 @@ impl Service {
         match staged {
             Ok(request) => {
                 lock(&self.inner.state).inspection = None;
-                slot.finish(|job| job.result = "Ready. The server restarts to bring it in.".into());
+                slot.finish(|job| {
+                    job.result = "Ready. The server restarts to bring it in.".into();
+                    job.restarting = true;
+                });
                 Ok(request)
             }
             Err(error) => {
@@ -505,11 +509,6 @@ impl Service {
                 Err(error)
             }
         }
-    }
-
-    /// Notes that the server is restarting to bring a restore in.
-    pub fn restarting(&self) {
-        lock(&self.inner.state).job.restarting = true;
     }
 
     /// Makes a short-lived address token for downloading one backup.

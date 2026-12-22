@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! Transport stream packets, section checksums and the PES / timestamp helpers.
 
 /// The size of one transport stream packet.

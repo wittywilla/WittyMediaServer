@@ -199,7 +199,12 @@ impl App {
             }
             let (parts, body) = request.into_parts();
             // The signature is always last.
-            let signed = parts.uri.query().and_then(|q| match q.strip_prefix("signed=") {
+            // A page asks for a picture at the width it draws it, after the signature.
+            let asked = parts.uri.query().map(|q| {
+                let width = q.rsplit_once("&w=").filter(|(_, w)| w.bytes().all(|b| b.is_ascii_digit()));
+                width.map_or(q, |(before, _)| before)
+            });
+            let signed = asked.and_then(|q| match q.strip_prefix("signed=") {
                 Some(ticket) => Some((String::new(), ticket.to_owned())),
                 None => q.rsplit_once("&signed=").map(|(q, ticket)| (format!("?{q}"), ticket.to_owned())),
             });

@@ -52,6 +52,7 @@ impl wms_screens::Modules for ModulePages {
             views: b.views,
             categories: b.categories,
             actions: b.actions.into_iter().map(offer).collect(),
+            library_actions: b.library_actions.into_iter().map(offer).collect(),
         };
         self.0.brought().into_iter().map(one).collect()
     }

@@ -160,6 +160,37 @@ impl Modules {
         tokio::time::timeout(within, ask).await.map_err(late)?
     }
 
+    /// The libraries modules made: each with the module that holds it, and whether that module is running.
+    pub async fn holders(&self) -> Result<Vec<(i64, String, bool)>, Error> {
+        let read = self.0.db.read(|c| {
+            let mut q = c.prepare("SELECT library, module FROM module_libraries")?;
+            Ok::<_, Error>(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<(i64, String)>, _>>()?)
+        });
+        let held = read.await?;
+        Ok(held
+            .into_iter()
+            .map(|(library, module)| {
+                let running = self.running(&module).is_some();
+                (library, module, running)
+            })
+            .collect())
+    }
+
+    /// The modules that can be asked to describe items of this kind of library, by id.
+    pub fn describers(&self, kind: &str) -> Vec<String> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        let mut found: Vec<String> = running
+            .iter()
+            .filter(|(_, m)| {
+                let scan = m.manifest.extends.scan.as_ref();
+                scan.is_some_and(|s| s.describe && s.library_kinds.iter().any(|k| k == kind)) && m.scans()
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// Asks the module to say what an item is (`scan.describe`). `None` when the module isn't one that can be asked:
     /// off, gone, or not describing. `path` is where the item is in its library.
     ///

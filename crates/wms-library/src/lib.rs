@@ -100,7 +100,7 @@ pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, Stored
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
-pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
+pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
@@ -281,6 +281,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0020_loudness.sql"),
     include_str!("../migrations/0022_bookmarks.sql"),
     include_str!("../migrations/0023_album_lookups.sql"),
+    include_str!("../migrations/0024_module_routes.sql"),
 ];
 
 /// Seconds since 1970.

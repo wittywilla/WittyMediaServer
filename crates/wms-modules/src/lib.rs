@@ -32,6 +32,7 @@ mod events;
 mod failure;
 mod features;
 mod fetch;
+mod files;
 mod folders;
 mod gathered;
 mod host;
@@ -55,6 +56,8 @@ mod server_calls;
 mod setup_steps;
 mod stats;
 mod stores;
+mod system;
+mod tasks;
 mod transcode;
 mod ui;
 mod uploads;
@@ -113,13 +116,14 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use library_calls::{Catalogue, ItemsAsked, SortBy};
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use scans::{ScanAsker, Scans};
-pub use server_calls::{Answer, Server, account};
+pub use server_calls::{Answer, Cancel, LibraryFolders, Server, account};
 pub use setup_steps::{DeclaredStep, StepRun};
+pub use tasks::MOST_TASKS;
 pub use transcode::{ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
 pub use ui::{Asker, Brought, Found as SourceFound, ItemOffer, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
@@ -148,6 +152,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0009_module_told.sql"),
     include_str!("../migrations/0010_moving_asked.sql"),
     include_str!("../migrations/0011_module_restored.sql"),
+    include_str!("../migrations/0012_module_writes.sql"),
 ];
 
 /// The modules' area of the database.
@@ -362,6 +367,8 @@ pub(crate) struct Inner {
     bell: Arc<Notify>,
     /// What modules show on the Tasks page.
     activities: Mutex<activities::Shown>,
+    /// The tasks modules have going on.
+    tasks_open: Mutex<tasks::OpenTasks>,
     /// What modules play for people.
     plays: Mutex<plays::Plays>,
     /// The folder the sockets are in, which goes with the modules.
@@ -600,6 +607,7 @@ impl Modules {
             tasks: tokio::runtime::Handle::current(),
             bell: Arc::default(),
             activities: Mutex::default(),
+            tasks_open: Mutex::default(),
             plays: Mutex::default(),
             run,
             eager: command.is_some(),
@@ -930,7 +938,18 @@ impl Modules {
                     tools: &self.0.tools,
                     others: row.id != TUNER || self.0.tuner_commands,
                 };
-                command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
+                let mut policy = boxed::policy(&manifest, &capabilities, &platform, &given);
+                // A helper that may open items itself reads the libraries the module is for, and never writes there.
+                if p.helper
+                    && capabilities.iter().any(|c| c == "media.read.direct")
+                    && self.0.server.get().is_some()
+                {
+                    match self.0.opened_libraries(&row.id, &manifest).await {
+                        Ok(found) => policy.read.extend(found),
+                        Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
+                    }
+                }
+                command = l.wrap(&policy, command);
             }
             let claims = Claims { module: row.id.clone(), process: name.clone(), person: None, capabilities };
             let signer = self.0.signer.clone();
@@ -971,6 +990,7 @@ impl Modules {
                         inner.end_plays(&module2, &process2);
                         let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
                         inner.end_activities(&module2, &process2, crashed);
+                        inner.end_tasks(&module2, &process2, crashed);
                     }
                     // The module manager shows that it stopped, and why.
                     if matches!(state, State::Waiting | State::Disabled)
@@ -1281,7 +1301,16 @@ impl Modules {
 
     /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
     pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
-        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))?;
+        // A helper that opens items itself was started before the server could say where the libraries are.
+        let opens: Vec<String> = {
+            let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+            running.iter().filter(|(_, m)| m.opens_items()).map(|(id, _)| id.clone()).collect()
+        };
+        for id in opens {
+            self.start_again(&id);
+        }
+        Ok(())
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
@@ -1406,6 +1435,13 @@ fn schema(dir: &Path, m: &Manifest) -> Result<Option<data::Schema>, Error> {
 }
 
 impl Running {
+    /// Whether a helper of it may open items by their path.
+    fn opens_items(&self) -> bool {
+        self.manifest.processes.iter().any(|(name, p)| {
+            p.helper && granted(&self.manifest, name, &self.grants).iter().any(|c| c == "media.read.direct")
+        })
+    }
+
     fn main(&self) -> Option<&Process> {
         self.processes.get(self.manifest.main().unwrap_or("main"))
     }

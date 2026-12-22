@@ -492,6 +492,7 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
     tokio::spawn(async move {
         let Some(modules) = shared.modules.get() else { return };
         let Ok(_turn) = shared.describing.acquire().await else { return };
+        ask_about_discs(&shared, modules, library, items.clone()).await;
         let taken = shared.library.module_items(library, items).await;
         let Ok(taken) = taken.inspect_err(|error| tracing::warn!(library, %error, "can't see what modules took"))
         else {
@@ -499,6 +500,9 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
         };
         for t in taken {
             let (item, lib) = (t.item.to_string(), library.to_string());
+            if let Err(error) = shared.library.mark_described(t.item, t.module.clone()).await {
+                tracing::warn!(item = t.item, %error, "who describes a title couldn't be kept");
+            }
             match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
@@ -513,6 +517,28 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             }
         }
     });
+}
+
+/// Asks the modules that describe this kind of library about the discs the server identified itself, so the one that
+/// plays such a disc can give it a route. What they say of the title isn't kept: the server has named it.
+async fn ask_about_discs(shared: &Shared, modules: &wms_modules::Modules, library: i64, items: Vec<i64>) {
+    let discs = shared.library.own_discs(library, items).await;
+    let Ok((kind, discs)) = discs.inspect_err(|error| tracing::warn!(library, %error, "can't see the discs")) else {
+        return;
+    };
+    let describers = modules.describers(&kind);
+    for (item, disc, path) in discs {
+        for module in &describers {
+            if let Err(error) = shared.library.mark_described(item, module.clone()).await {
+                tracing::warn!(item, %error, "who describes a title couldn't be kept");
+                continue;
+            }
+            let (id, lib) = (item.to_string(), library.to_string());
+            if let Err(error) = modules.describe(module, &id, &lib, &disc, &path, DESCRIBE_TIME).await {
+                tracing::warn!(item, module = %module, ?error, "a disc couldn't be described")
+            }
+        }
+    }
 }
 
 /// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.

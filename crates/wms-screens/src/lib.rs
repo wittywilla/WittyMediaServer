@@ -907,7 +907,13 @@ impl Screens {
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
-        let page = if source == "builtin" { ui.with_inserts(builtin::finished(page.clone())) } else { page.clone() };
+        let mut page =
+            if source == "builtin" { ui.with_inserts(builtin::finished(page.clone())) } else { page.clone() };
+        if id == "library" && source == "builtin" {
+            let library = number(ask.params.get("library"))?;
+            let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
+            modules::with_library_buttons(&mut page, &ui.library_actions, library, kind, ask.viewer.is_admin());
+        }
         Ok((page, vars, source))
     }
 }

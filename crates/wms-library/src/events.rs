@@ -77,6 +77,15 @@ pub enum LibraryEvent {
         /// The titles.
         items: Vec<ChangedItem>,
     },
+    /// Someone liked or disliked a title, or took that back.
+    Reaction {
+        /// The title.
+        item: i64,
+        /// Whose it is.
+        account: i64,
+        /// 1, -1, or 0 for none.
+        value: i64,
+    },
 }
 
 pub(crate) type Sender = broadcast::Sender<Arc<LibraryEvent>>;
@@ -155,6 +164,10 @@ impl LibraryEvent {
             LibraryEvent::ScanFinished { library, scan, added, changed, removed } => vec![(
                 "library.scan.finished",
                 json!({ "library": library.to_string(), "scan": scan, "added": added, "changed": changed, "removed": removed }),
+            )],
+            LibraryEvent::Reaction { item, account, value } => vec![(
+                "item.reaction.changed",
+                json!({ "item": item.to_string(), "person": account.to_string(), "value": value }),
             )],
             LibraryEvent::Items { library, change, items } => {
                 let kind = match change {

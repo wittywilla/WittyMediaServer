@@ -13,10 +13,10 @@ use std::{
 };
 
 use jiff::Timestamp;
-use wms_core::{Core, LibraryDraft, LibraryKind, Limits};
-use wms_library::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
+use wms_core::{Core, LibraryDraft, LibraryKind, Limits, Role};
+use wms_library::{Asked, BesidePatterns, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 use wms_modules::{
-    Answer, Catalogue, Found, ItemsAsked, ModuleProblem, Person, Place, ScanAsker, SortBy,
+    Answer, Catalogue, FacetCounts, Found, ItemsAsked, LibraryPlace, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
         ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
@@ -27,6 +27,24 @@ use crate::module_host::{problem, unread};
 
 /// The most files told of one disc folder.
 const MOST_FILES: usize = 5000;
+
+fn unlisted() -> ModuleProblem {
+    let why = "the name isn't one the module's beside list allows";
+    ModuleProblem::new(403, "WM2010", "Not a file the module may write", why)
+}
+
+/// What went wrong beside an item. A read answers as for what isn't there, so it tells nothing of the folder.
+fn beside(reading: bool) -> impl FnOnce(wms_library::Error) -> ModuleProblem {
+    move |e| match e {
+        wms_library::Error::NotFound => ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such file"),
+        wms_library::Error::Invalid { .. } if reading => {
+            ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such file")
+        }
+        wms_library::Error::Invalid { .. } => unlisted(),
+        wms_library::Error::Conflict(why) => ModuleProblem::new(409, "WM4035", "The file isn't the module's", why),
+        other => unread(other),
+    }
+}
 
 /// The library for modules.
 pub struct Shelves {
@@ -238,7 +256,52 @@ fn item(t: &Told) -> Item {
     }
 }
 
+/// The facet of a name a module asks by.
+fn facet(name: &str) -> Result<ToldFacet, ModuleProblem> {
+    ToldFacet::named(name)
+        .ok_or_else(|| ModuleProblem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet")))
+}
+
 impl Shelves {
+    /// What a module asks for, as the library is asked, with whose lists it may be told of. None: nothing can fit.
+    async fn asked(&self, q: ItemsAsked) -> Result<Option<(Asked, ListsOf)>, ModuleProblem> {
+        let library = match q.library.as_deref().map(number) {
+            Some(None) => return Ok(None),
+            l => l.flatten(),
+        };
+        // A reaction is someone's: without a person nothing has it.
+        let reaction = match (q.reaction, q.person) {
+            (Some(value), Some(person)) => Some((person, value)),
+            (Some(_), None) => return Ok(None),
+            (None, _) => None,
+        };
+        let wanted =
+            q.wanted.into_iter().map(|(n, v)| Ok::<_, ModuleProblem>((facet(&n)?, v))).collect::<Result<_, _>>()?;
+        let (limits, lists) = self.asker(q.person).await?;
+        let asked = Asked {
+            limits,
+            library,
+            kind: q.kind,
+            library_kind: q.library_kind,
+            min_score: q.min_score,
+            sort: q.sort.map(|s| match s {
+                SortBy::Title => ToldSort::Title,
+                SortBy::Added => ToldSort::Added,
+                SortBy::Year => ToldSort::Year,
+                SortBy::Score => ToldSort::Score,
+            }),
+            desc: q.desc,
+            skip: q.skip,
+            words: q.words,
+            ids: q.ids.map(|ids| ids.iter().filter_map(|i| number(i)).collect()),
+            after: q.after.as_deref().and_then(number),
+            limit: q.limit,
+            reaction,
+            wanted,
+        };
+        Ok(Some((asked, lists)))
+    }
+
     /// The library over the server's own. The pictures modules give are kept in `pictures`.
     pub fn new(core: Core, db: wms_core::Db, library: wms_library::Library, pictures: PathBuf) -> Shelves {
         Shelves { core, db, library, pictures, made: AtomicU64::new(0) }
@@ -365,32 +428,39 @@ impl wms_modules::Library for Shelves {
 impl Catalogue for Shelves {
     fn items(&self, q: ItemsAsked) -> Answer<'_, Vec<Item>> {
         Box::pin(async move {
-            let library = match q.library.as_deref().map(number) {
-                Some(None) => return Ok(vec![]),
-                l => l.flatten(),
-            };
-            let (limits, lists) = self.asker(q.person).await?;
-            let asked = Asked {
-                limits,
-                library,
-                kind: q.kind,
-                library_kind: q.library_kind,
-                min_score: q.min_score,
-                sort: q.sort.map(|s| match s {
-                    SortBy::Title => ToldSort::Title,
-                    SortBy::Added => ToldSort::Added,
-                    SortBy::Year => ToldSort::Year,
-                    SortBy::Score => ToldSort::Score,
-                }),
-                desc: q.desc,
-                skip: q.skip,
-                words: q.words,
-                ids: q.ids.map(|ids| ids.iter().filter_map(|i| number(i)).collect()),
-                after: q.after.as_deref().and_then(number),
-                limit: q.limit,
-            };
+            let detail = q.detail;
+            let Some((asked, lists)) = self.asked(q).await? else { return Ok(vec![]) };
             let all = self.library.told(asked).await.map_err(unread)?;
-            Ok(self.items_of(all, q.detail.then_some(lists)).await?.into_iter().map(|(item, _)| item).collect())
+            Ok(self.items_of(all, detail.then_some(lists)).await?.into_iter().map(|(item, _)| item).collect())
+        })
+    }
+
+    fn facets(&self, q: ItemsAsked, by: Vec<String>) -> Answer<'_, FacetCounts> {
+        Box::pin(async move {
+            let by = by.iter().map(|n| facet(n)).collect::<Result<Vec<_>, _>>()?;
+            let Some((asked, _)) = self.asked(q).await? else { return Ok((0, vec![Vec::new(); by.len()])) };
+            self.library.told_facets(asked, by).await.map_err(unread)
+        })
+    }
+
+    fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>> {
+        Box::pin(async move {
+            let ids: Vec<i64> = items.iter().map(|i| number(i).unwrap_or(-1)).collect();
+            let found = self.library.reactions_of(person, ids.clone()).await.map_err(unread)?;
+            Ok(ids.iter().map(|i| found.get(i).copied().unwrap_or(0)).collect())
+        })
+    }
+
+    fn set_reaction(&self, person: i64, item: String, value: i64) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let id = number(&item).ok_or_else(|| missing("item", &item))?;
+            // As over the server's own route: a guest keeps nothing.
+            let (account, _) = self.core.account_for_server(person).await.map_err(problem)?;
+            if account.role == Role::Guest {
+                let why = "a guest's account keeps no likes";
+                return Err(ModuleProblem::new(403, "WM2003", "Not for this person", why));
+            }
+            self.library.set_reaction_of(person, id, value).await.map_err(of("item", &item))
         })
     }
 
@@ -425,10 +495,10 @@ impl Catalogue for Shelves {
         })
     }
 
-    fn set_play_route(&self, id: String, route: Option<String>) -> Answer<'_, ()> {
+    fn set_play_route(&self, id: String, route: Option<String>, module: String, owns: bool) -> Answer<'_, bool> {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
-            self.library.set_play_route(n, route).await.map_err(of("item", &id))
+            self.library.set_module_route(n, route, module, owns).await.map_err(of("item", &id))
         })
     }
 
@@ -487,12 +557,78 @@ impl Catalogue for Shelves {
         })
     }
 
-    fn create_library(&self, name: String, kind: String) -> Answer<'_, Library> {
+    fn create_library(&self, name: String, kind: String, folder: Option<String>) -> Answer<'_, Library> {
         Box::pin(async move {
             let kind = LibraryKind::from_word(&kind)
                 .ok_or_else(|| ModuleProblem::mismatch(format!("this server has no libraries of the kind {kind}")))?;
-            let draft = LibraryDraft { name, kind, folders: vec![] };
+            let draft = LibraryDraft { name, kind, folders: folder.into_iter().collect() };
             Ok(told_library(self.core.create_library(draft).await.map_err(problem)?, &BTreeMap::new()))
+        })
+    }
+
+    fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>> {
+        Box::pin(async move {
+            let found = match self.core.library_for_server(library).await {
+                Ok(l) => l,
+                Err(wms_core::Error::NotFound) => return Ok(None),
+                Err(e) => return Err(problem(e)),
+            };
+            let read_only = self.library.switches(library).await.map_err(unread)?.read_only;
+            Ok(Some(LibraryPlace { folders: found.folders, read_only }))
+        })
+    }
+
+    fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>> {
+        Box::pin(async move {
+            let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
+            Ok(found.map(|id| id.to_string()))
+        })
+    }
+
+    fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
+            let Some(id) = found else { return Ok(()) };
+            self.library.take_out(id).await.map_err(of("item", &id.to_string()))
+        })
+    }
+
+    fn location(&self, item: String) -> Answer<'_, Option<PathBuf>> {
+        Box::pin(async move {
+            let Some(n) = number(&item) else { return Ok(None) };
+            let found = self.library.item_path(n).await.map_err(unread)?;
+            Ok(found.map(PathBuf::from).filter(|p| p.is_absolute()))
+        })
+    }
+
+    fn beside_put(
+        &self,
+        module: String,
+        patterns: Vec<String>,
+        item: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| unlisted())?;
+            self.library.beside_put(&module, &patterns, n, &name, data).await.map_err(beside(false))
+        })
+    }
+
+    fn beside_get(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, Vec<u8>> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| missing("file", &name))?;
+            self.library.beside_get(&module, &patterns, n, &name).await.map_err(beside(true))
+        })
+    }
+
+    fn beside_delete(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| unlisted())?;
+            self.library.beside_delete(&module, &patterns, n, &name).await.map_err(beside(false))
         })
     }
 

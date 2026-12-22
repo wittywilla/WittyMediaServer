@@ -350,6 +350,34 @@ fn smart_filter(rule: &CollectionRule, account: i64) -> (String, Vec<Value>) {
 
 const MANUAL_FILTER: &str = "i.id IN (SELECT item_id FROM collection_items WHERE collection_id = ?)";
 
+/// Which of these titles (a JSON list of numbers) a smart playlist holds now, worked out as `account` would open it:
+/// those its rule picks, in its order, up to its limit. A playlist in random order with more than that holds no set
+/// of its own, so none are named.
+pub(crate) fn smart_members(
+    c: &Connection,
+    rule: &CollectionRule,
+    account: i64,
+    items: &str,
+) -> Result<Vec<i64>, Error> {
+    let cap = rule.limit.clamp(1, MAX_SMART_ITEMS);
+    let (filter, mut args) = smart_filter(rule, account);
+    let picked = format!("FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND {filter}");
+    if rule.sort == "random" {
+        let all: i64 = c.query_row(&format!("SELECT count(*) {picked}"), params_from_iter(&args), |r| r.get(0))?;
+        if all > cap {
+            return Ok(Vec::new());
+        }
+    }
+    let (order, order_args) = rule.order(account);
+    args.extend(order_args);
+    args.extend([Value::Integer(cap), Value::Text(items.to_owned())]);
+    let sql = format!(
+        "SELECT id FROM (SELECT i.id AS id {picked} ORDER BY {order} LIMIT ?)
+         WHERE id IN (SELECT value FROM json_each(?))"
+    );
+    Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
+}
+
 /// How many titles a collection holds for the viewer, and one to take a picture from.
 fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<(), Error> {
     let (count, cover) = match (&found.kind, &found.rule) {

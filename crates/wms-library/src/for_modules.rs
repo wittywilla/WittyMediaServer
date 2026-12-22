@@ -10,7 +10,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde_json::Value;
 use wms_core::Limits;
 
-use crate::{ChangedItem, Error, ItemChange, Library, items, items::TOLD_KIND, search};
+use crate::{
+    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items, items::TOLD_KIND, search,
+};
+
+/// The most smart playlists worked out for one question of which lists titles are in.
+const MOST_SMART_LISTS: i64 = 200;
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
@@ -105,6 +110,87 @@ pub struct Asked {
     pub after: Option<i64>,
     /// At most this many.
     pub limit: usize,
+    /// Only what this account (first) liked (1) or disliked (-1) (second).
+    pub reaction: Option<(i64, i64)>,
+    /// Only what has, for each of these, one of its values.
+    pub wanted: Vec<(ToldFacet, Vec<String>)>,
+}
+
+/// The most values one facet is counted for.
+const MOST_VALUES: i64 = 500;
+
+/// Something titles have in common, that a module filters and counts by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToldFacet {
+    /// A genre.
+    Genre,
+    /// The first of its studios.
+    Studio,
+    /// The network it was on, or its show was.
+    Network,
+    /// Its certificate.
+    Certificate,
+    /// Its year.
+    Year,
+    /// The ten years its year is in.
+    Decade,
+    /// What it is, as modules are told it.
+    Kind,
+    /// Its library.
+    Library,
+    /// A tag.
+    Tag,
+    /// What a module keeps in it, as `<module>.<name>`.
+    Field(String),
+}
+
+impl ToldFacet {
+    /// The facet of this name. None: there is no such facet.
+    pub fn named(name: &str) -> Option<ToldFacet> {
+        Some(match name {
+            "genre" => ToldFacet::Genre,
+            "studio" => ToldFacet::Studio,
+            "network" => ToldFacet::Network,
+            "certificate" => ToldFacet::Certificate,
+            "year" => ToldFacet::Year,
+            "decade" => ToldFacet::Decade,
+            "kind" => ToldFacet::Kind,
+            "library" => ToldFacet::Library,
+            "tag" => ToldFacet::Tag,
+            _ => {
+                // The name goes into a JSON path, between quotes: it mustn't hold one.
+                let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
+                return (field && !name.contains(['"', '\\'])).then(|| ToldFacet::Field(name.to_owned()));
+            }
+        })
+    }
+
+    /// The table of its values joined beside a title, when it has several, the value of one as text, and the argument
+    /// the table takes.
+    fn sql(&self) -> (Option<&'static str>, String, Option<String>) {
+        let one = |value: &str| (None, format!("CAST({value} AS TEXT)"), None);
+        match self {
+            ToldFacet::Genre => (Some("json_each(i.genres)"), "CAST(v.value AS TEXT)".into(), None),
+            ToldFacet::Tag => (Some("json_each(i.tags)"), "CAST(v.value AS TEXT)".into(), None),
+            ToldFacet::Studio => one("json_extract(i.studios, '$[0]')"),
+            ToldFacet::Network => one("coalesce(nullif(i.extra ->> '$.network', ''), \
+                 CASE WHEN p.kind = 'show' THEN p.extra ->> '$.network' \
+                      WHEN g.kind = 'show' THEN g.extra ->> '$.network' END)"),
+            ToldFacet::Certificate => one("i.content_rating"),
+            ToldFacet::Year => one("i.year"),
+            ToldFacet::Decade => one("(i.year - i.year % 10)"),
+            ToldFacet::Kind => one(TOLD_KIND),
+            ToldFacet::Library => one("i.library_id"),
+            // One value or a list of them; an object's members aren't values of the field.
+            ToldFacet::Field(name) => (
+                Some("json_each(i.extra, ?)"),
+                "CASE WHEN typeof(v.key) = 'text' THEN NULL WHEN v.type IN ('true', 'false') THEN v.type \
+                      WHEN v.type IN ('integer', 'real', 'text') THEN CAST(v.value AS TEXT) END"
+                    .into(),
+                Some(format!("$.{FIELDS}.\"{name}\"")),
+            ),
+        }
+    }
 }
 
 /// What titles can be put in order by for a module. The same ones go by title, and one without the value comes last.
@@ -236,8 +322,9 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     })
 }
 
-/// The titles asked for, in the order asked for.
-fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
+/// What picks the titles asked for, over [`items::FROM`], with the values. None: nothing can fit (words with nothing
+/// to search for).
+fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
         let (sql, values) = items::limits_of(limits);
@@ -265,7 +352,7 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         args.push(Sql::Real(score));
     }
     if let Some(words) = asked.words.as_deref().filter(|w| !w.trim().is_empty()) {
-        let Some(words) = search::fts_query(words) else { return Ok(vec![]) };
+        let words = search::fts_query(words)?;
         filters.push("i.id IN (SELECT rowid FROM items_search WHERE items_search MATCH ?)".into());
         args.push(Sql::Text(words));
     }
@@ -273,6 +360,26 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         filters.push("i.id > ?".into());
         args.push(Sql::Integer(after));
     }
+    if let Some((account, value)) = asked.reaction {
+        filters.push("i.id IN (SELECT item_id FROM item_reactions WHERE account_id = ? AND value = ?)".into());
+        args.extend([Sql::Integer(account), Sql::Integer(value)]);
+    }
+    for (facet, values) in &asked.wanted {
+        let (table, value, argument) = facet.sql();
+        let one_of = format!("{value} IN (SELECT value FROM json_each(?))");
+        filters.push(match table {
+            Some(table) => format!("EXISTS (SELECT 1 FROM {table} AS v WHERE {one_of})"),
+            None => one_of,
+        });
+        args.extend(argument.map(Sql::Text));
+        args.push(Sql::Text(serde_json::json!(values).to_string()));
+    }
+    Some((filters, args))
+}
+
+/// The titles asked for, in the order asked for.
+fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
+    let Some((filters, mut args)) = conditions(asked) else { return Ok(vec![]) };
     args.push(Sql::Integer(i64::try_from(asked.limit).unwrap_or(i64::MAX)));
     args.push(Sql::Integer(i64::try_from(asked.skip).unwrap_or(i64::MAX)));
     let way = if asked.desc { "DESC" } else { "ASC" };
@@ -297,6 +404,33 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
+}
+
+/// How many titles fit, and for each facet its values with how many of them have each, the most common first.
+type Counted = (i64, Vec<Vec<(String, i64)>>);
+
+fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Error> {
+    let Some((filters, args)) = conditions(asked) else { return Ok((0, vec![Vec::new(); by.len()])) };
+    let fit = filters.join(" AND ");
+    let sql = format!("SELECT count(*) FROM {} WHERE {fit}", items::FROM);
+    let all = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
+    let mut facets = Vec::with_capacity(by.len());
+    for facet in by {
+        let (table, value, argument) = facet.sql();
+        let beside = table.map(|t| format!(", {t} AS v")).unwrap_or_default();
+        // A title with a value twice counts once.
+        let sql = format!(
+            "SELECT word, count(*) AS n FROM
+               (SELECT DISTINCT i.id AS id, {value} AS word FROM {}{beside} WHERE {fit})
+             WHERE word IS NOT NULL AND word <> '' GROUP BY word ORDER BY n DESC, word LIMIT {MOST_VALUES}",
+            items::FROM
+        );
+        // The table's argument comes before the conditions'.
+        let values: Vec<Sql> = argument.map(Sql::Text).into_iter().chain(args.iter().cloned()).collect();
+        let one = |r: &Row<'_>| -> wms_db::rusqlite::Result<(String, i64)> { Ok((r.get(0)?, r.get(1)?)) };
+        facets.push(c.prepare(&sql)?.query_map(params_from_iter(&values), one)?.collect::<Result<_, _>>()?);
+    }
+    Ok((all, facets))
 }
 
 /// Takes items out, with what they hold, and out of the search index.
@@ -477,7 +611,7 @@ impl Library {
             return Ok(HashMap::new());
         }
         let read = move |c: &Connection| -> Result<_, Error> {
-            let whose = match of {
+            let whose = match &of {
                 ListsOf::Server => "l.shared = 1 OR l.owner_id IN (SELECT id FROM accounts WHERE role = 'admin')",
                 ListsOf::Person { .. } => {
                     "l.owner_id = ?2 OR (l.shared = 1 AND l.id NOT IN (SELECT value FROM json_each(?3)))"
@@ -494,12 +628,63 @@ impl Library {
                 args.extend([Sql::Integer(*account), Sql::Text(serde_json::json!(blocked).to_string())]);
             }
             let mut found: HashMap<i64, Vec<(i64, String)>> = HashMap::new();
+            {
+                let mut q = c.prepare_cached(&sql)?;
+                let mut rows = q.query(params_from_iter(&args))?;
+                while let Some(r) = rows.next()? {
+                    found.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+                }
+            }
+            // Smart playlists keep no list of their titles: each is worked out, as whoever asks would open it, or
+            // for the server's own lists as its owner does.
+            let sql = format!(
+                "SELECT l.id, l.name, l.owner_id, l.rule FROM collections l
+                 WHERE l.kind = 'smart' AND l.system = '' AND ({whose}) ORDER BY l.id LIMIT {MOST_SMART_LISTS}"
+            );
+            // The titles are the first argument of the query above, and not one of this one's.
+            let theirs = match &of {
+                ListsOf::Server => vec![],
+                ListsOf::Person { .. } => args.clone(),
+            };
+            let row = |r: &Row<'_>| -> wms_db::rusqlite::Result<(i64, String, i64, String)> {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            };
             let mut q = c.prepare_cached(&sql)?;
-            let mut rows = q.query(params_from_iter(&args))?;
-            while let Some(r) = rows.next()? {
-                found.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+            let smart = q.query_map(params_from_iter(&theirs), row)?.collect::<Result<Vec<_>, _>>()?;
+            let asked = serde_json::json!(items).to_string();
+            for (id, name, owner, rule) in smart {
+                let Ok(rule) = serde_json::from_str::<CollectionRule>(&rule) else { continue };
+                let account = match &of {
+                    ListsOf::Server => owner,
+                    ListsOf::Person { account, .. } => *account,
+                };
+                for item in lists::smart_members(c, &rule, account, &asked)? {
+                    found.entry(item).or_default().push((id, name.clone()));
+                }
+            }
+            for lists in found.values_mut() {
+                lists.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then(a.0.cmp(&b.0)));
             }
             Ok(found)
+        };
+        self.db.read(read).await
+    }
+
+    /// How many titles fit, and for each facet asked for its values with how many of them have each (the most common
+    /// first, the same ones by value, at most 500). The order, the page and the words of `asked` aren't looked at
+    /// beyond what picks the titles.
+    pub async fn told_facets(&self, asked: Asked, by: Vec<ToldFacet>) -> Result<Counted, Error> {
+        self.db.read(move |c| count(c, &asked, &by)).await
+    }
+
+    /// What this account reacted to each of these titles: 1 or -1. One it didn't isn't there.
+    pub async fn reactions_of(&self, account: i64, items: Vec<i64>) -> Result<HashMap<i64, i64>, Error> {
+        let read = move |c: &Connection| -> Result<_, Error> {
+            let sql = "SELECT item_id, value FROM item_reactions
+                       WHERE account_id = ?1 AND item_id IN (SELECT value FROM json_each(?2))";
+            let mut q = c.prepare_cached(sql)?;
+            let asked = params![account, serde_json::json!(items).to_string()];
+            Ok(q.query_map(asked, |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
         };
         self.db.read(read).await
     }

@@ -301,10 +301,18 @@ pub(crate) struct Tasks {
 
 /// Work that isn't the core's own, which it only shows. Its records aren't kept, so they are numbered below 0, where
 /// no kept task is.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Shown {
     last: i64,
     all: HashMap<String, (Task, Instant)>,
+    /// What stops those someone may stop, by kind.
+    cancels: HashMap<String, Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl std::fmt::Debug for Shown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shown").field("all", &self.all).finish_non_exhaustive()
+    }
 }
 
 /// Work that isn't the core's own, as it's shown among the tasks.
@@ -682,16 +690,47 @@ impl Core {
                     shown.all.insert(kind.to_owned(), (task.clone(), Instant::now()));
                     Some(task)
                 }
-                (None, _) => shown.all.remove(kind).map(|(task, _)| Task {
-                    state: TaskState::Done,
-                    ended_at: Some(now()),
-                    ..task
-                }),
+                (None, _) => {
+                    shown.cancels.remove(kind);
+                    let done = |(task, _): (Task, Instant)| Task { state: TaskState::Done, ended_at: Some(now()), ..task };
+                    shown.all.remove(kind).map(done)
+                }
             }
         };
         if let Some(task) = news {
             self.tell(Change::Task(Box::new(task)));
         }
+    }
+
+    /// Says what stops some work that is shown, when someone may stop it: `cancel` passes the word on to whatever does
+    /// it, which says itself how the work ended.
+    pub fn shown_task_cancel(&self, kind: &str, cancel: Option<Arc<dyn Fn() + Send + Sync>>) {
+        let mut shown = self.inner.tasks.shown();
+        match cancel.filter(|_| shown.all.contains_key(kind)) {
+            Some(cancel) => shown.cancels.insert(kind.to_owned(), cancel),
+            None => shown.cancels.remove(kind),
+        };
+    }
+
+    /// Ends work that is shown, and keeps how it ended with the line that says so.
+    pub async fn shown_task_ended(&self, kind: &str, state: TaskState, detail: Option<String>) -> Result<(), Error> {
+        let task = {
+            let mut shown = self.inner.tasks.shown();
+            shown.cancels.remove(kind);
+            shown.all.remove(kind)
+        };
+        let Some((task, _)) = task else { return Ok(()) };
+        let detail = detail.or_else(|| task.detail.clone());
+        let ended = Task { state, detail, ended_at: Some(now()), ..task };
+        self.tell(Change::Task(Box::new(ended.clone())));
+        let write = self.inner.db.write(move |tx| {
+            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at, admin_only)
+                       VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)";
+            let word = ended.state.word();
+            tx.execute(sql, params![ended.kind, ended.title, word, ended.detail, ended.started_at, ended.ended_at])?;
+            trim(tx)
+        });
+        write.await
     }
 
     /// Ends work that is shown, which broke off: unlike what ended well, it's kept, with why, so that someone can find
@@ -847,7 +886,16 @@ impl Core {
     pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         self.find_task(id).await?;
         if id < 0 {
-            return Err(Error::Conflict("The server only shows this. Whatever does it has to stop it."));
+            let cancel = {
+                let shown = self.inner.tasks.shown();
+                let kind = shown.all.iter().find(|(_, (t, _))| t.id == id).map(|(k, _)| k);
+                kind.and_then(|k| shown.cancels.get(k)).cloned()
+            };
+            let Some(cancel) = cancel else {
+                return Err(Error::Conflict("The server only shows this. Whatever does it has to stop it."));
+            };
+            cancel();
+            return Ok(());
         }
         let asked = self.inner.tasks.with(|running| {
             let running = running.values().find(|r| r.task.as_ref().is_some_and(|t| t.id == id));

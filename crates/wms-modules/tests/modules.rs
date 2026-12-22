@@ -965,6 +965,8 @@ async fn a_channel_plays_slates_and_films_by_the_clock() {
     let first = list.lines().find(|l| l.ends_with(".m4s")).unwrap();
     assert!(matches!(m.transcode_file(&id, first, Watcher::Host).await, Ok(Served::File(f)) if f.is_file()));
     assert_eq!(m.transcode_file(&id, "../x.m4s", Watcher::Host).await.unwrap_err().status, 404);
+    let work = m.transcode_file(&id, "work.json", Watcher::Host).await.unwrap();
+    assert!(matches!(&work, Served::Work(w) if w.encoder.contains("264") && !w.running), "{work:?}");
     assert_eq!(why(&tv, &id).await, "done");
 
     for (wrong, want) in [

@@ -253,7 +253,9 @@ async fn a_tuners_stream_is_copied_until_less_is_asked_for() {
     let end = start(&e, "clip-t", Origin::Transport(tuner(air, 1)));
     let live = e.get("clip-t").unwrap();
     within("the first segment", live.playlist()).await.unwrap();
-    assert!(e.change("clip-t", Shape { max_height: Some(180), max_kbps: None }));
+    let making = live.making();
+    assert_eq!((making.encoder.as_str(), making.running, making.gpu_encode), ("copy", true, false));
+    assert!(e.change("clip-t", Shape { max_height: Some(180), ..Shape::default() }));
     let list = within("the smaller picture", async {
         loop {
             let l = live.playlist().await.unwrap();
@@ -265,6 +267,8 @@ async fn a_tuners_stream_is_copied_until_less_is_asked_for() {
     })
     .await;
     assert!(!list.contains("ENDLIST"));
+    let making = live.making();
+    assert!(making.running && making.encoder.contains("264"), "the encoder it changed to: {making:?}");
     let height = async |run: &str, seg: &str| {
         let joined = dir.path().join(format!("{run}.mp4"));
         let mut b = std::fs::read(live.file(&format!("{run}.mp4")).unwrap()).unwrap();

@@ -29,6 +29,8 @@ pub struct Shape {
     pub max_height: Option<u32>,
     /// The most video, kbit/s.
     pub max_kbps: Option<u32>,
+    /// Convert the picture even when a player could show it as it is.
+    pub convert: bool,
 }
 
 impl Shape {
@@ -126,7 +128,7 @@ impl Work<'_> {
     /// Whether the picture goes to the player as it is. A stretch of a file is copied only from the file's start: a
     /// copy can begin at a keyframe alone, which may be seconds before the place asked for.
     pub fn copies(&self, shape: Shape) -> bool {
-        if shape.max_kbps.is_some() {
+        if shape.convert || shape.max_kbps.is_some() {
             return false;
         }
         match self {
@@ -379,8 +381,9 @@ mod tests {
         assert!(file(0.0, facts, false).copies(any));
         assert!(!file(9.0, facts, false).copies(any), "from the middle it starts on the frame asked for");
         assert!(!file(0.0, facts, true).copies(any));
-        assert!(!file(0.0, facts, false).copies(Shape { max_height: Some(720), max_kbps: None }));
-        assert!(!file(0.0, facts, false).copies(Shape { max_height: None, max_kbps: Some(3000) }));
+        assert!(!file(0.0, facts, false).copies(Shape { max_height: Some(720), ..any }));
+        assert!(!file(0.0, facts, false).copies(Shape { max_kbps: Some(3000), ..any }));
+        assert!(!file(0.0, facts, false).copies(Shape { convert: true, ..any }), "told to convert it");
         for bad in [
             info("hevc", 1080, |_| {}),
             info("h264", 1080, |v| v.interlaced = true),
@@ -403,7 +406,7 @@ mod tests {
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
         assert!(l.contains("-hls_segment_type fmp4") && l.ends_with("list.m3u8"), "{l}");
-        let l = line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900) }, Some(8.0));
+        let l = line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), convert: false }, Some(8.0));
         assert!(l.contains("color=c=0x101012") && l.contains("min(ih,480)") && l.contains("-maxrate 900k"), "{l}");
     }
 
@@ -413,7 +416,8 @@ mod tests {
         let copies = |picture, shape| Work::Transport { picture, facts: Facts::default() }.copies(shape);
         assert!(copies(p(true, 1088), Shape::default()) && copies(p(true, 720), Shape::default()));
         assert!(!copies(p(false, 1088), Shape::default()) && !copies(None, Shape::default()));
-        assert!(!copies(p(true, 1088), Shape { max_height: Some(720), max_kbps: None }));
+        assert!(!copies(p(true, 1088), Shape { max_height: Some(720), ..Shape::default() }));
+        assert!(!copies(p(true, 1088), Shape { convert: true, ..Shape::default() }), "told to convert it");
         let l = line(Work::Transport { picture: None, facts: Facts::default() }, Shape::default(), None);
         assert!(l.contains("-f mpegts -i pipe:0") && l.contains("bwdif=mode=send_frame:deint=interlaced"), "{l}");
         assert!(
@@ -439,6 +443,6 @@ mod tests {
         };
         assert!(tall(2160, Shape::default()).contains("min(ih,720)"));
         assert!(tall(1080, Shape::default()).contains("min(ih,1080)"));
-        assert!(tall(2160, Shape { max_height: Some(480), max_kbps: None }).contains("min(ih,480)"));
+        assert!(tall(2160, Shape { max_height: Some(480), ..Shape::default() }).contains("min(ih,480)"));
     }
 }

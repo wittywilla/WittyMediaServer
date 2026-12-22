@@ -12,7 +12,7 @@
 use crate::{
     Inner, ROUTE_TIME, asked,
     host::Call,
-    transcode::{Bound, Kind, Owned, PLAYLIST, SERVED_AT, failed, later, mismatch, none, relative, session_id},
+    transcode::{Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, later, mismatch, none, relative, session_id},
 };
 use axum::{body::Body, http::Request};
 use jiff::{Timestamp, tz::TimeZone};
@@ -98,7 +98,7 @@ impl Inner {
                 return Err(later("live streams with sound alone"));
             }
         }
-        let shape = Shape { max_height: height(b.max_height)?, max_kbps: None };
+        let shape = Shape { max_height: height(b.max_height)?, ..Shape::default() };
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
         let origin = self.origin(c, &b).await?;
         self.forget_ended();
@@ -428,6 +428,7 @@ impl Inner {
         let limits = Limits {
             max_height: height(b.max_height)?.filter(|h| *h < 4320),
             max_kbps: b.max_kbps.and_then(|k| u32::try_from(k).ok()),
+            ..Limits::default()
         };
         let gone = || none(&format!("the session {id}"));
         {
@@ -459,6 +460,9 @@ impl Inner {
                 NotYet::Starting => Problem::new(503, "WM3005", "Not ready yet", e.to_string()),
                 NotYet::Over => none("the stream"),
             });
+        }
+        if name == WORK {
+            return Ok(crate::Served::Work(s.making()));
         }
         s.file(name).map(crate::Served::File).ok_or_else(|| none("the file"))
     }

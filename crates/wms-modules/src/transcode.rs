@@ -51,6 +51,9 @@ pub(crate) const SERVED_AT: &str = "/api/v2/module-transcodes";
 /// The playlist's name in a session's address.
 pub const PLAYLIST: &str = "index.m3u8";
 
+/// The name, beside the playlist, of what the session is converted with, for the player's stream information.
+pub const WORK: &str = "work.json";
+
 /// The library, as the Host API reads it for modules: the server gives one with [`crate::Modules::set_library`].
 pub trait Library: Send + Sync + 'static {
     /// The item `id` with its detail, as `person` may see it (nobody: as the module itself may), and where its files
@@ -107,6 +110,8 @@ pub enum Served {
     Playlist(String),
     /// The init segment, or a segment.
     File(PathBuf),
+    /// What converts it.
+    Work(wms_play::hls::Work),
 }
 
 /// Who asks for a file of a module's stream.
@@ -780,6 +785,9 @@ impl Inner {
         };
         if name == PLAYLIST {
             return Ok(Served::Playlist(s.playlist(wms_play::hls::INIT_NAME, |n| format!("seg{n}.m4s"))));
+        }
+        if name == WORK {
+            return Ok(Served::Work(s.work()));
         }
         if name == wms_play::hls::INIT_NAME {
             if !s.active() {

@@ -17,7 +17,7 @@ use tokio::{
     sync::{Notify, mpsc, watch},
 };
 use wms_media::{Child, Tools};
-use wms_play::hls::{ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Quality, step_down};
+use wms_play::hls::{ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Quality, Work as Making, step_down};
 
 use crate::{
     command::{Facts, Run, Shape, Work, command_line},
@@ -107,6 +107,8 @@ pub struct Live {
     /// The playlist changed.
     news: Notify,
     seen: Mutex<Instant>,
+    /// What its latest run converts with.
+    making: Mutex<Making>,
     shape: watch::Sender<Shape>,
     stop: watch::Sender<bool>,
     end: watch::Sender<Option<End>>,
@@ -151,6 +153,11 @@ impl Live {
         lock(&self.rolling).file(name)
     }
 
+    /// What converts it now, or did last: the encoder, or `copy`. Asking doesn't count as watching.
+    pub fn making(&self) -> Making {
+        lock(&self.making).clone()
+    }
+
     /// Why it ended, once it has.
     pub fn ended(&self) -> Option<End> {
         *self.end.borrow()
@@ -175,6 +182,7 @@ impl Engine {
             rolling: Mutex::new(Rolling::new(dir.clone(), s.window, 2)),
             news: Notify::new(),
             seen: Mutex::new(Instant::now()),
+            making: Mutex::default(),
             shape: watch::Sender::new(s.shape),
             stop: watch::Sender::new(false),
             end: watch::Sender::new(None),
@@ -227,13 +235,13 @@ impl Engine {
         lock(&self.0.all).remove(id);
     }
 
-    /// Changes how a running stream's picture comes out, from the next segment on. False when there is no such stream.
+    /// Changes how much of a running stream's picture there is, from the next segment on; whether it must be converted
+    /// stays as it was started. False when there is no such stream.
     pub fn change(&self, id: &str, limits: Limits) -> bool {
         let Some(live) = self.get(id).filter(|l| l.ended().is_none()) else { return false };
         live.shape.send_if_modified(|s| {
-            let new = *s != limits;
-            *s = limits;
-            new
+            let next = Shape { convert: s.convert, ..limits };
+            std::mem::replace(s, next) != next
         });
         true
     }
@@ -528,6 +536,7 @@ impl Maker {
             tracing::warn!(%error, "FFmpeg couldn't be started");
             End::Refused
         })?;
+        let _making = Converting::new(&self.live, Making { running: true, ..hw.work(copies) });
         let _used = (!copies).then(|| Used::new(&self.cfg.selector, &hw.encoder.codec));
         let said = listen(&mut child);
         let mut pipe = feed.as_ref().and_then(|_| feeder(&mut child));
@@ -650,6 +659,22 @@ async fn no(refused: &mut watch::Receiver<Option<End>>) -> End {
     match why {
         Ok(why) => why,
         Err(_) => std::future::pending().await,
+    }
+}
+
+/// Says what a run converts with while it runs.
+struct Converting(Arc<Live>);
+
+impl Converting {
+    fn new(live: &Arc<Live>, with: Making) -> Converting {
+        *lock(&live.making) = with;
+        Converting(live.clone())
+    }
+}
+
+impl Drop for Converting {
+    fn drop(&mut self) {
+        lock(&self.0.making).running = false;
     }
 }
 

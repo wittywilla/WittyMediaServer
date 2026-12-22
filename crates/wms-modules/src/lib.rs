@@ -68,7 +68,7 @@ pub use item_calls::ItemsAsk;
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use server_calls::{Answer, Server};
-pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
+pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
 pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
@@ -840,7 +840,7 @@ impl Modules {
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
-    /// ([`PLAYLIST`]) or what the playlist names, for `who`. A stream is served only to the app session of the person
+    /// ([`PLAYLIST`]), what the playlist names, or [`WORK`], for `who`. A stream is served only to the app session of the person
     /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
     /// isn't there (404), so its id alone gives nothing away and lets nobody in.
     pub async fn transcode_file(&self, session: &str, name: &str, who: Watcher) -> Result<Served, Problem> {

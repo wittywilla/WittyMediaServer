@@ -95,6 +95,18 @@ fn busy() -> Problem {
         .retry_after(Duration::from_secs(2))
 }
 
+/// What a stream is converted with, as a player is told it.
+pub(crate) fn encoder(w: wms_play::hls::Work) -> PlaybackEncoder {
+    PlaybackEncoder {
+        encoder: w.encoder,
+        gpu_encode: w.gpu_encode,
+        gpu_decode: w.gpu_decode,
+        gpu_tone_map: w.gpu_tone_map,
+        hdr_left: w.hdr_left,
+        running: w.running,
+    }
+}
+
 fn disc_problem(e: wms_play::disc::DiscError) -> Problem {
     use wms_play::disc::DiscError;
     match e {
@@ -894,19 +906,7 @@ impl PlaybackApi for App {
 
     async fn get_playback_work(&self, caller: Caller, playback_id: String) -> Outcome<PlaybackWork> {
         let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
-        let w = session.work();
-        Ok(PlaybackWork {
-            work: PlaybackEncoder {
-                encoder: w.encoder,
-                gpu_encode: w.gpu_encode,
-                gpu_decode: w.gpu_decode,
-                gpu_tone_map: w.gpu_tone_map,
-                hdr_left: w.hdr_left,
-                running: w.running,
-            },
-            pace: pace(session.pace()),
-        }
-        .into())
+        Ok(PlaybackWork { work: encoder(session.work()), pace: pace(session.pace()) }.into())
     }
 
     async fn list_playback_profiles(&self, _: Caller) -> Outcome<PlaybackProfiles> {

@@ -45,7 +45,7 @@ pub struct Server {
 
 /// How many test servers may run FFmpeg at once. Windows starts each FFmpeg slowly, and a machine that is busy with
 /// other work then runs past the waits of tests that all convert at the same time.
-const TURNS: usize = if cfg!(windows) { 2 } else { 8 };
+const TURNS: usize = if cfg!(windows) { 1 } else { 8 };
 
 static TURN: (std::sync::Mutex<usize>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
 

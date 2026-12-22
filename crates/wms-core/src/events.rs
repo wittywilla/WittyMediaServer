@@ -254,8 +254,14 @@ impl Events {
                 return Ok(Some((self.core.inner.hub.id(self.last), Change::Resync)));
             }
             if let Some(sent) = self.waiting.pop_front() {
-                if sent.change.is_for(&self.viewer) {
-                    return Ok(Some((self.core.inner.hub.id(sent.number), sent.change.clone())));
+                let hidden = matches!(sent.change, Change::Task(_))
+                    && !(self.viewer.is_admin() || self.core.sees_tasks(&self.viewer));
+                if !hidden && sent.change.is_for(&self.viewer) {
+                    let change = match sent.change.clone() {
+                        Change::Task(task) => Change::Task(Box::new(task.seen_by(&self.viewer))),
+                        other => other,
+                    };
+                    return Ok(Some((self.core.inner.hub.id(sent.number), change)));
                 }
                 continue;
             }

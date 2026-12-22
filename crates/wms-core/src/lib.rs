@@ -21,7 +21,10 @@ mod tasks;
 mod two_factor;
 
 use std::{
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU8},
+    },
     time::SystemTime,
 };
 
@@ -36,7 +39,7 @@ pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{
     MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
 };
-pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
+pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, TaskViewers, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
@@ -140,6 +143,8 @@ struct Inner {
     address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    /// Who sees what the server is doing, as [`TaskViewers::number`]; kept by the settings.
+    task_viewers: AtomicU8,
 }
 
 impl Core {
@@ -163,7 +168,7 @@ impl Core {
             })
             .await?;
         let address_key = address::decode_key(&address_key)?;
-        let update_check = db.read(settings::Settings::read).await?.update_check;
+        let kept = db.read(settings::Settings::read).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -176,7 +181,8 @@ impl Core {
                 setup_code: setup::code()?,
                 server_id,
                 address_key,
-                update_check: AtomicBool::new(update_check),
+                update_check: AtomicBool::new(kept.update_check),
+                task_viewers: AtomicU8::new(kept.task_viewers.number()),
             }),
         })
     }

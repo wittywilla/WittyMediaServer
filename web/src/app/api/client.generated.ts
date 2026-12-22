@@ -2780,6 +2780,11 @@ export interface Settings {
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
+  taskViewers: TaskViewers
+  /** How many finished tasks the history keeps. 500 when never set. */
+  taskHistoryCount: number
+  /** For how many days it keeps them. 30 when never set. */
+  taskHistoryDays: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -2804,6 +2809,9 @@ export type SignInScreen = 'profiles' | 'names' | (string & {})
 /** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
 export type RemoteStreaming = 'standard' | 'robust' | (string & {})
 
+/** Who sees what the server is doing in the background. nobody turns the list and the history off, for administrators too. Only administrators can do anything with a task, or see file names in it. */
+export type TaskViewers = 'nobody' | 'admins' | 'adults' | 'everyone' | (string & {})
+
 /** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
 export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
@@ -2827,6 +2835,11 @@ export interface SettingsChange {
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
+  taskViewers?: TaskViewers
+  /** How many finished tasks the history keeps. 500 when never set. */
+  taskHistoryCount?: number
+  /** For how many days it keeps them. 30 when never set. */
+  taskHistoryDays?: number
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -2883,8 +2896,8 @@ export interface TaskStart {
   job: Job
 }
 
-/** interrupted means the server stopped before the task was finished. */
-export type TaskState = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
+/** paused is one that somebody holds. interrupted means the server stopped before the task was finished. */
+export type TaskState = 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
 
 export interface Task {
   id: string
@@ -2910,11 +2923,21 @@ export interface Task {
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
+  /** Whether this account can pause it, or let it go on. */
+  canPause: boolean
+  /** Whether it ended unfinished and this account can have it done again. */
+  canRetry: boolean
 }
 
 export interface TaskLibrary {
   id: string
   name: string
+}
+
+export interface TaskHistory {
+  tasks: Task[]
+  /** Whether there are older ones: ask again with before. */
+  more: boolean
 }
 
 export interface TaskList {
@@ -3373,6 +3396,8 @@ export const LIMITS = {
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    taskHistoryCount: { minimum: 10, maximum: 5000 },
+    taskHistoryDays: { minimum: 1, maximum: 365 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -3381,6 +3406,8 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    taskHistoryCount: { minimum: 10, maximum: 5000 },
+    taskHistoryDays: { minimum: 1, maximum: 365 },
     tmdbKey: { maxLength: 512 },
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },
@@ -3892,6 +3919,20 @@ export interface GetPictureQuery {
   w?: number
   /** The tallest it may be, in real pixels. Clamped to 16..3840. */
   h?: number
+}
+
+/** What `listTaskHistory` can be asked. */
+export interface ListTaskHistoryQuery {
+  /** 50 when left out. */
+  limit?: number
+  /** The id of the last task of the page before. */
+  before?: string
+  /** Only this sort of work. */
+  kind?: string
+  /** Only those that ended this way. */
+  state?: TaskState
+  /** Only those about this library. */
+  library?: string
 }
 
 const search = (query: object | undefined): string => {
@@ -4827,11 +4868,29 @@ export const listTasks = (http: Http, options?: Options): Promise<TaskList> => h
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
+/** Finished tasks, the newest first. */
+export const listTaskHistory = (http: Http, query?: ListTaskHistoryQuery, options?: Options): Promise<TaskHistory> => http.json('GET', `/tasks/history${search(query)}`, undefined, options)
+
+/** Forget every finished task. What is still going on stays. */
+export const clearTaskHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/tasks/history', undefined, options)
+
+/** Forget one finished task. 409 when it is still going on. */
+export const forgetTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('DELETE', `/tasks/history/${segment(taskId)}`, undefined, options)
+
 /** One task. 404 for a task for administrators only, to anyone else. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Pause a task, where it next waits for something. 409 when it can't be paused. */
+export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
+
+/** Let a paused task go on. 409 when it isn't paused. */
+export const resumeTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/resume`, undefined, options)
+
+/** Do a task again that failed or was stopped. 409 when that can't be done. */
+export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

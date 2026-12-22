@@ -176,6 +176,7 @@ impl App {
         let spec = TaskSpec {
             by: Some(viewer.account.id),
             key: Some(item.to_string()),
+            again: serde_json::to_string(&(&item_id, &body)).ok(),
             ..TaskSpec::new("canvas", format!("Making a canvas for {}", target.title))
         };
         let started = self

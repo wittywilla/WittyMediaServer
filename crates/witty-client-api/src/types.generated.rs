@@ -10755,6 +10755,15 @@ pub struct Settings {
     /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
     #[serde(rename = "offlineCacheGb")]
     pub offline_cache_gb: i32,
+    /// `taskViewers`
+    #[serde(rename = "taskViewers")]
+    pub task_viewers: TaskViewers,
+    /// How many finished tasks the history keeps. 500 when never set.
+    #[serde(rename = "taskHistoryCount")]
+    pub task_history_count: i32,
+    /// For how many days it keeps them. 30 when never set.
+    #[serde(rename = "taskHistoryDays")]
+    pub task_history_days: i32,
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
@@ -10808,6 +10817,15 @@ impl Validate for Settings {
 
         let v = &self.offline_cache_gb;
         check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
+
+        let v = &self.task_viewers;
+        v.validate(&format!("{at}/taskViewers"))?;
+
+        let v = &self.task_history_count;
+        check::range(i64::from(*v), Some(10), Some(5000), &format!("{at}/taskHistoryCount"))?;
+
+        let v = &self.task_history_days;
+        check::range(i64::from(*v), Some(1), Some(365), &format!("{at}/taskHistoryDays"))?;
 
         let v = &self.remote_streaming;
         v.validate(&format!("{at}/remoteStreaming"))?;
@@ -10882,6 +10900,48 @@ impl Validate for RemoteStreaming {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
             Self::Unknown => Err(Invalid::new(at, "must be one of standard, robust")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Who sees what the server is doing in the background. nobody turns the list and the history off, for administrators too. Only administrators can do anything with a task, or see file names in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TaskViewers {
+    /// `nobody`
+    #[serde(rename = "nobody")]
+    Nobody,
+    /// `admins`
+    #[serde(rename = "admins")]
+    Admins,
+    /// `adults`
+    #[serde(rename = "adults")]
+    Adults,
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl TaskViewers {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nobody => "nobody",
+            Self::Admins => "admins",
+            Self::Adults => "adults",
+            Self::Everyone => "everyone",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for TaskViewers {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of nobody, admins, adults, everyone")),
             _ => Ok(()),
         }
     }
@@ -10981,6 +11041,18 @@ pub struct SettingsChange {
     #[serde(rename = "offlineCacheGb")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offline_cache_gb: Option<i32>,
+    /// `taskViewers`
+    #[serde(rename = "taskViewers")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_viewers: Option<TaskViewers>,
+    /// How many finished tasks the history keeps. 500 when never set.
+    #[serde(rename = "taskHistoryCount")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_history_count: Option<i32>,
+    /// For how many days it keeps them. 30 when never set.
+    #[serde(rename = "taskHistoryDays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_history_days: Option<i32>,
     /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
     #[serde(rename = "tmdbKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11053,6 +11125,15 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.offline_cache_gb {
             check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
+        }
+        if let Some(v) = &self.task_viewers {
+            v.validate(&format!("{at}/taskViewers"))?;
+        }
+        if let Some(v) = &self.task_history_count {
+            check::range(i64::from(*v), Some(10), Some(5000), &format!("{at}/taskHistoryCount"))?;
+        }
+        if let Some(v) = &self.task_history_days {
+            check::range(i64::from(*v), Some(1), Some(365), &format!("{at}/taskHistoryDays"))?;
         }
         if let Some(v) = &self.tmdb_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;
@@ -11314,12 +11395,15 @@ impl Validate for TaskStart {
     }
 }
 
-/// interrupted means the server stopped before the task was finished.
+/// paused is one that somebody holds. interrupted means the server stopped before the task was finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TaskState {
     /// `running`
     #[serde(rename = "running")]
     Running,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
     /// `done`
     #[serde(rename = "done")]
     Done,
@@ -11342,6 +11426,7 @@ impl TaskState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Done => "done",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -11354,7 +11439,9 @@ impl TaskState {
 impl Validate for TaskState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of running, paused, done, failed, cancelled, interrupted"))
+            }
             _ => Ok(()),
         }
     }
@@ -11402,6 +11489,12 @@ pub struct Task {
     /// Only administrators see it.
     #[serde(rename = "adminOnly")]
     pub admin_only: bool,
+    /// Whether this account can pause it, or let it go on.
+    #[serde(rename = "canPause")]
+    pub can_pause: bool,
+    /// Whether it ended unfinished and this account can have it done again.
+    #[serde(rename = "canRetry")]
+    pub can_retry: bool,
 }
 
 impl Validate for Task {
@@ -11430,6 +11523,29 @@ pub struct TaskLibrary {
 
 impl Validate for TaskLibrary {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TaskHistory`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskHistory {
+    /// `tasks`
+    pub tasks: Vec<Task>,
+    /// Whether there are older ones: ask again with before.
+    pub more: bool,
+}
+
+impl Validate for TaskHistory {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tasks;
+        {
+            let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -13181,6 +13297,42 @@ pub struct GetPictureQuery {
 
 impl Validate for GetPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listTaskHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListTaskHistoryQuery {
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// The id of the last task of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// Only this sort of work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Only those that ended this way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TaskState>,
+    /// Only those about this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListTaskHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(60), &format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.state {
+            v.validate(&format!("{at}/state"))?;
+        }
         Ok(())
     }
 }

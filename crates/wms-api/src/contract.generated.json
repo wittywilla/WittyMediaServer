@@ -8877,6 +8877,122 @@
         }
       }
     },
+    "/tasks/history": {
+      "get": {
+        "operationId": "listTaskHistory",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Finished tasks, the newest first.",
+        "description": "Who may see it is the setting taskViewers; 403 for anyone else.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "50 when left out."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the last task of the page before."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "description": "Only this sort of work."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TaskState"
+            },
+            "description": "Only those that ended this way."
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only those about this library."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearTaskHistory",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Forget every finished task. What is still going on stays.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/history/{taskId}": {
+      "delete": {
+        "operationId": "forgetTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Forget one finished task. 409 when it is still going on.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/tasks/{taskId}": {
       "get": {
         "operationId": "getTask",
@@ -8933,6 +9049,111 @@
         "responses": {
           "204": {
             "description": "Asked."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/pause": {
+      "post": {
+        "operationId": "pauseTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Pause a task, where it next waits for something. 409 when it can't be paused.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/resume": {
+      "post": {
+        "operationId": "resumeTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Let a paused task go on. 409 when it isn't paused.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Going on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/retry": {
+      "post": {
+        "operationId": "retryTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Do a task again that failed or was stopped. 409 when that can't be done.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new task.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -18006,6 +18227,9 @@
           "saveWittyinfo",
           "noPoster",
           "offlineCacheGb",
+          "taskViewers",
+          "taskHistoryCount",
+          "taskHistoryDays",
           "tmdbKeySet",
           "tvdbKeySet",
           "tvdbPinSet",
@@ -18074,6 +18298,23 @@
             "maximum": 100000,
             "description": "The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set."
           },
+          "taskViewers": {
+            "$ref": "#/components/schemas/TaskViewers"
+          },
+          "taskHistoryCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 10,
+            "maximum": 5000,
+            "description": "How many finished tasks the history keeps. 500 when never set."
+          },
+          "taskHistoryDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "For how many days it keeps them. 30 when never set."
+          },
           "tmdbKeySet": {
             "type": "boolean",
             "description": "Whether there is a TMDB key. The key itself is never shown."
@@ -18124,6 +18365,16 @@
         "enum": [
           "standard",
           "robust"
+        ]
+      },
+      "TaskViewers": {
+        "type": "string",
+        "description": "Who sees what the server is doing in the background. nobody turns the list and the history off, for administrators too. Only administrators can do anything with a task, or see file names in it.",
+        "enum": [
+          "nobody",
+          "admins",
+          "adults",
+          "everyone"
         ]
       },
       "SyncplayCreate": {
@@ -18197,6 +18448,23 @@
             "minimum": 1,
             "maximum": 100000,
             "description": "The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set."
+          },
+          "taskViewers": {
+            "$ref": "#/components/schemas/TaskViewers"
+          },
+          "taskHistoryCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 10,
+            "maximum": 5000,
+            "description": "How many finished tasks the history keeps. 500 when never set."
+          },
+          "taskHistoryDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "For how many days it keeps them. 30 when never set."
           },
           "tmdbKey": {
             "type": "string",
@@ -18373,9 +18641,10 @@
       },
       "TaskState": {
         "type": "string",
-        "description": "interrupted means the server stopped before the task was finished.",
+        "description": "paused is one that somebody holds. interrupted means the server stopped before the task was finished.",
         "enum": [
           "running",
+          "paused",
           "done",
           "failed",
           "cancelled",
@@ -18390,7 +18659,9 @@
           "title",
           "state",
           "startedAt",
-          "adminOnly"
+          "adminOnly",
+          "canPause",
+          "canRetry"
         ],
         "properties": {
           "id": {
@@ -18450,6 +18721,14 @@
           "adminOnly": {
             "type": "boolean",
             "description": "Only administrators see it."
+          },
+          "canPause": {
+            "type": "boolean",
+            "description": "Whether this account can pause it, or let it go on."
+          },
+          "canRetry": {
+            "type": "boolean",
+            "description": "Whether it ended unfinished and this account can have it done again."
           }
         }
       },
@@ -18465,6 +18744,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "TaskHistory": {
+        "type": "object",
+        "required": [
+          "tasks",
+          "more"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether there are older ones: ask again with before."
           }
         }
       },

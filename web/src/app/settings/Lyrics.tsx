@@ -12,6 +12,7 @@ import {
   changeSettings, clearLyricsCache, getKaraokeSeparator, getKaraokeStatus, getSettings, installKaraokeSeparator, removeKaraokeSeparator,
   type KaraokeSeparator, type KaraokeStatus, type Settings, type SettingsChange,
 } from '../api/client.generated'
+import { useHashTarget } from './form'
 import { useChanges } from '../events'
 import { Failed } from '../api/http'
 import { focusInvalid, useReload } from '../forms'
@@ -25,9 +26,10 @@ import { why } from '../words'
 
 // What the save bar keeps, by the server's names. lyricsOnline is a setting of its own; the rest are among the named
 // values. The key is never read back (keySet only says whether one is saved), so it is kept beside these.
-const KEPT = ['lyricsOnline', 'lyricsLrclib', 'lyricsMirror', 'karaokeAuto', 'karaokeCacheMB', 'karaokeLibrary', 'karaokeDevice'] as const
+const KEPT = ['lyricsOnline', 'musicInfoOnline', 'lyricsLrclib', 'lyricsMirror', 'karaokeAuto', 'karaokeCacheMB', 'karaokeLibrary', 'karaokeDevice'] as const
 type Kept = {
   lyricsOnline: boolean
+  musicInfoOnline: boolean
   lyricsLrclib: boolean
   lyricsMirror: string
   karaokeAuto: string
@@ -41,6 +43,7 @@ const flag = (v: unknown, unset: boolean) => (typeof v === 'boolean' ? v : unset
 const word = (v: unknown, unset: string) => (typeof v === 'string' ? v : unset)
 const keptOf = (s: Settings): Kept => ({
   lyricsOnline: s.lyricsOnline,
+  musicInfoOnline: s.musicInfoOnline,
   lyricsLrclib: flag(s.values.lyricsLrclib, true),
   lyricsMirror: word(s.values.lyricsMirror, ''),
   karaokeAuto: word(s.values.karaokeAuto, 'auto'),
@@ -103,6 +106,8 @@ export function LyricsAndKaraoke() {
     setDraft((d) => (!d || !before || same(d, before) ? now : { ...d, keySet: now.keySet }))
   }, [saved])
 
+  useHashTarget(!!draft)
+
   if (failed && !saved) return <LoadFailed what={t('Settings')} why={why(failed)} retry={reload} />
   if (!saved || !draft) return <Spinner />
   const kept = keptOf(saved)
@@ -118,6 +123,7 @@ export function LyricsAndKaraoke() {
     for (const k of KEPT) {
       if (draft[k] === kept[k]) continue
       if (k === 'lyricsOnline') change.lyricsOnline = draft.lyricsOnline
+      else if (k === 'musicInfoOnline') change.musicInfoOnline = draft.musicInfoOnline
       else values[k] = k === 'lyricsMirror' ? draft.lyricsMirror.trim() : draft[k]
     }
     if (key?.trim()) values.lyricsMusixmatchKey = key.trim()
@@ -147,7 +153,7 @@ export function LyricsAndKaraoke() {
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
       <PageHead title={t('Lyrics and karaoke')} desc={t('A .lrc file beside a song and the lyrics in its tags are always used first, with nothing sent anywhere. These add what they don’t have.')}
         actions={<LinkButton size="sm" to="/help/lyrics-karaoke">{t('Help')}</LinkButton>} />
-      <Section title={t('Lyrics')}>
+      <Section id="lyrics" title={t('Lyrics')}>
         <Row label={t('Find lyrics online')} desc={linked(t('Timed lyrics from {LRCLIB}, a free and open database. Only when someone opens the lyrics of a song with none of its own, your server sends LRCLIB that song’s artist, title, album and length. Never a file name, or who’s listening. Answers are kept in the cache on this server, aren’t shared, and don’t go into backups. The words belong to their writers.'), { LRCLIB: out('https://lrclib.net', 'LRCLIB') })}>
           <Switch label={t('Find lyrics online')} checked={online} onChange={(v) => put({ lyricsOnline: v })} />
         </Row>
@@ -173,6 +179,11 @@ export function LyricsAndKaraoke() {
               </div>}
         </Row>
         <Forget />
+      </Section>
+      <Section id="music-info" title={t('Music information')}>
+        <Row label={t('Music information online')} desc={t('Looks up what is known about your artists, which tells that service their names. Where it came from is credited on the artist’s page.')}>
+          <Switch label={t('Music information online')} checked={draft.musicInfoOnline} onChange={(v) => put({ musicInfoOnline: v })} />
+        </Row>
       </Section>
       <Section title={t('Karaoke')}>
         <Row label={t('Vocal separation')} desc={kar ? found(kar) : status.failed ? why(status.failed) : t('Looking…')}>

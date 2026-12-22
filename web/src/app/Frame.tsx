@@ -112,7 +112,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
           <RestoreMusic key={me.id} />
           <AudioKeeper key={me.id} />
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && here !== '/settings/about' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
@@ -131,6 +131,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
               <Route path="tv/guide" element={<LiveTvAddress />} />
               <Route path="tv/recordings" element={<LiveTvAddress />} />
+              <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="party" element={<PartyPage />} />
               <Route path="party/:code" element={<PartyPage />} />
               <Route path="design" element={<DesignPage />} />

@@ -458,3 +458,19 @@ async fn a_dash_manifest_is_played_at_home_alone() {
     assert_eq!(record(&t, open("/m.mpd").await.unwrap(), &to, stop).await, End::Done);
     assert!(std::fs::metadata(&to.path).unwrap().len() > 50_000);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_station_is_sound_alone() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("air.ts");
+    make(&t, "-f lavfi -i sine=d=30 -c:a mp2 -f mpegts", &p).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let _end = start(&e, "clip-r", Origin::Transport(tuner(std::fs::read(&p).unwrap().into(), 1)));
+    let live = e.get("clip-r").unwrap();
+    let list = within("the first segment", live.playlist()).await.unwrap();
+    assert_eq!(live.making().encoder, "copy", "nothing is converted but the sound");
+    let info = t.probe(&join(&live, &list, 0, dir.path())).await.unwrap();
+    assert_eq!(info.streams.iter().map(|s| s.codec.as_str()).collect::<Vec<_>>(), ["aac"], "{info:?}");
+    e.stop("clip-r").await;
+}

@@ -211,6 +211,7 @@ impl Engine {
                 at: 0.0,
                 made: 0.0,
                 level: Level::Gpu,
+                radio: false,
             };
             let why = maker.play(s.origin).await;
             tracing::info!(session = s.id, why = why.word(), "a live stream ended");
@@ -237,13 +238,14 @@ impl Engine {
         lock(&self.0.all).remove(id);
     }
 
-    /// Changes how much of a running stream's picture there is, from the next segment on; whether it must be converted
-    /// stays as it was started. False when there is no such stream.
+    /// Changes how much of a running stream's picture there is, from the next segment on; whether it must be converted,
+    /// and whether there is one, stay as it was started. False when there is no such stream.
     pub fn change(&self, id: &str, limits: Limits) -> bool {
         let Some(live) = self.get(id).filter(|l| l.ended().is_none()) else { return false };
         live.shape.send_if_modified(|s| {
-            let next = Shape { convert: s.convert, ..limits };
-            std::mem::replace(s, next) != next
+            let next = Shape { convert: s.convert, sound: s.sound, ..limits };
+            // Sound alone has no picture to change.
+            std::mem::replace(s, next) != next && !s.sound
         });
         true
     }
@@ -279,6 +281,8 @@ struct Maker {
     made: f64,
     /// How much of the graphics chip is still trusted with this stream.
     level: Level,
+    /// What a tuner sends now has no picture.
+    radio: bool,
 }
 
 impl Maker {
@@ -414,6 +418,7 @@ impl Maker {
             };
             self.at = self.elapsed();
             let before = self.at;
+            self.radio = head.radio;
             let facts = if head.hevc { self.look_at(&head.bytes).await } else { Facts::default() };
             let work = Work::Transport { picture: head.picture, facts };
             match self.run(work, None, Some((&mut feed, head.bytes)), None).await? {
@@ -514,9 +519,11 @@ impl Maker {
         mut feed: Option<(&mut Feed, Vec<u8>)>,
         refused: Option<&watch::Sender<Option<End>>>,
     ) -> Result<Ran, End> {
-        let shape = *self.shape.borrow_and_update();
+        let mut shape = *self.shape.borrow_and_update();
+        shape.sound |= self.radio;
         let small = (self.cfg.small)();
-        let copies = work.copies(shape);
+        // Sound costs next to nothing either.
+        let copies = work.sound_alone(shape) || work.copies(shape);
         let paced = length.is_some();
         let hw = self.encoder(small);
         let run = self.run;

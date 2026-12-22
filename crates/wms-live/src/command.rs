@@ -39,6 +39,8 @@ pub struct Shape {
     pub max_kbps: Option<u32>,
     /// Convert the picture even when a player could show it as it is.
     pub convert: bool,
+    /// Sound alone: no picture is read, made or sent.
+    pub sound: bool,
 }
 
 impl Shape {
@@ -154,6 +156,21 @@ impl From<&MediaInfo> for Facts {
 }
 
 impl Work<'_> {
+    /// Whether there is sound alone: it was asked for, or a network stream is radio. A piece of a playout without a
+    /// picture has a dark one instead, as the pieces around it have theirs.
+    pub fn sound_alone(&self, shape: Shape) -> bool {
+        shape.sound || matches!(self, Work::Playlist { facts, .. } if facts.video.is_none())
+    }
+
+    /// Whether it has no sound of its own.
+    fn silent(&self) -> bool {
+        match self {
+            Work::File { facts, .. } | Work::Playlist { facts, .. } => !facts.audio,
+            Work::Still(_) | Work::Nothing => true,
+            Work::Transport { .. } => false,
+        }
+    }
+
     /// Whether the picture goes to the player as it is. A stretch of a file is copied only from the file's start: a
     /// copy can begin at a keyframe alone, which may be seconds before the place asked for.
     pub fn copies(&self, shape: Shape) -> bool {
@@ -209,13 +226,14 @@ impl Args {
 /// FFmpeg's arguments for a run.
 pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut a = Args::default();
-    let copy = r.work.copies(r.shape);
+    let sound = r.work.sound_alone(r.shape);
+    let copy = !sound && r.work.copies(r.shape);
     let enc = &r.hw.encoder;
     a.add(["-hide_banner", "-loglevel", "error", "-y", "-max_error_rate", "1"]);
     if !matches!(r.work, Work::Transport { .. }) {
         a.add(["-nostdin"]);
     }
-    if !copy {
+    if !copy && !sound {
         a.add(&enc.input_args);
     }
     // At the clock's pace: a channel that ran ahead would fill the disk and leave its schedule. A tuner has a pace of
@@ -231,6 +249,12 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut facts = Facts::default();
     let mut deinterlaces = false;
     match &r.work {
+        // Silence is all there is to hear, so nothing else is read.
+        w if sound && w.silent() => {
+            a.add(&pace);
+            a.add(SILENCE);
+            audio = "0:a:0".into();
+        }
         Work::File { input, start, facts: f, deinterlace, .. } => {
             facts = *f;
             deinterlaces = *deinterlace || f.interlaced;
@@ -273,6 +297,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         inputs += 1;
     }
     let video = match facts.video {
+        _ if sound => String::new(),
         Some(i) => format!("0:v:{i}"),
         None => {
             dark(&mut a);
@@ -281,7 +306,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
     };
     let squeeze = match &r.work {
-        Work::File { squeeze, .. } => *squeeze,
+        Work::File { squeeze, .. } if !sound => *squeeze,
         _ => None,
     };
     let video = match squeeze {
@@ -293,11 +318,16 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         }
         None => video,
     };
-    a.add(["-map", &video, "-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
+    if sound {
+        a.add(["-vn"]);
+    } else {
+        a.add(["-map", &video]);
+    }
+    a.add(["-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
 
     if copy {
         a.add(["-c:v", "copy"]);
-    } else {
+    } else if !sound {
         if squeeze.is_none() {
             a.add(["-vf".to_owned(), filters(r, &facts, deinterlaces)]);
         }
@@ -503,8 +533,46 @@ mod tests {
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
         assert!(l.contains("-hls_segment_type fmp4") && l.ends_with("list.m3u8"), "{l}");
-        let l = line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), convert: false }, Some(8.0));
+        let l =
+            line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), ..Shape::default() }, Some(8.0));
         assert!(l.contains("color=c=0x101012") && l.contains("min(ih,480)") && l.contains("-maxrate 900k"), "{l}");
+    }
+
+    #[test]
+    fn sound_alone_reads_and_makes_no_picture() {
+        let i = input();
+        let alone = Shape { sound: true, ..Shape::default() };
+        let mut both = info("h264", 1080, |_| {});
+        both.streams.push(StreamInfo { kind: StreamKind::Audio, video: None, ..both.streams[0].clone() });
+        let file = |facts| Work::File { input: &i, start: 3.0, facts, deinterlace: true, squeeze: None };
+        let bare = |l: &str| {
+            assert!(l.contains(" -vn -map 0:a:0") && l.contains("-c:a aac"), "{l}");
+            for not in ["-c:v", "-vf", "0:v", "color=", "-force_key_frames", "filter_complex"] {
+                assert!(!l.contains(not), "{not}: {l}");
+            }
+        };
+        let l = line(file(Facts::from(&both)), alone, Some(8.0));
+        bare(&l);
+        assert!(l.contains("-ss 3.000") && l.contains(",apad") && l.contains("-t 8.000"), "{l}");
+        // A piece with nothing to hear is silence, at the clock's pace.
+        for work in [file(Facts::from(&info("h264", 1080, |_| {}))), Work::Still(Path::new("/s.jpg")), Work::Nothing] {
+            let l = line(work, alone, Some(8.0));
+            bare(&l);
+            assert!(l.contains("-readrate_initial_burst 12.0 -f lavfi -i anullsrc") && !l.contains("s.jpg"), "{l}");
+            assert_eq!(l.matches(" -i ").count(), 1, "{l}");
+        }
+        let mut squeezed = credits(&i, Facts::from(&both), 0.0);
+        bare(&line(squeezed.clone(), alone, Some(8.0)));
+        squeezed = Work::Transport { picture: None, facts: Facts::default() };
+        bare(&line(squeezed, alone, None));
+        // Radio from the network has no dark picture made for it; a piece of a channel has.
+        let radio = MediaInfo { streams: vec![both.streams[1].clone()], ..MediaInfo::default() };
+        let opens = ["-i".to_owned(), "http://127.0.0.1:1/x.m3u8".to_owned()];
+        let net = Work::Playlist { input: &opens, facts: Facts::from(&radio) };
+        assert!(net.sound_alone(Shape::default()));
+        bare(&line(net, Shape::default(), None));
+        let song = file(Facts::from(&radio));
+        assert!(!song.sound_alone(Shape::default()) && line(song, Shape::default(), Some(8.0)).contains("color="));
     }
 
     fn credits(input: &Input, facts: Facts, since: f64) -> Work<'_> {

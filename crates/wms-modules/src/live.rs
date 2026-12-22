@@ -110,12 +110,10 @@ impl Inner {
             if b.output.as_ref().is_some_and(other) || b.profile == TranscodeRequestProfile::AudioFile {
                 return Err(mismatch("live is a playlist: output hls to stream, and no audio file"));
             }
-            if b.profile == TranscodeRequestProfile::AudioHls {
-                return Err(later("live streams with sound alone"));
-            }
         }
-        let shape =
-            Shape { max_height: height(b.max_height)?, convert: b.copy_video == Some(false), ..Shape::default() };
+        let sound = b.profile == TranscodeRequestProfile::AudioHls;
+        let convert = b.copy_video == Some(false);
+        let shape = Shape { max_height: height(b.max_height)?, sound, convert, ..Shape::default() };
         // Before a tuner is opened for them: a channel their limits leave out, to watch or to record.
         let channel = channel_of(&b);
         if let (Some(channel), Some(person)) = (channel, &c.person)

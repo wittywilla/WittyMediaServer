@@ -366,10 +366,10 @@ mod tests {
     #[test]
     fn only_a_plain_route_is_one() {
         for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/"] {
-            target_fits(good).unwrap();
+            target_fits(good).expect(good);
         }
         for bad in ["", "rooms", "//evil.example/x", "/a/../b", "/a b", "/a#b", "/a\\b", "/a?signed=x", "/a\n"] {
-            assert_eq!(target_fits(bad).unwrap_err().code, "WM3002", "{bad:?}");
+            assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
         }
     }
 

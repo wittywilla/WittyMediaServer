@@ -2,8 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! What a module only does for someone who has just given their password: a route of its that says so, and a command of
-//! its pages. The server checks the password and the module hears only that it was right. A wrong one counts as a wrong
-//! sign-in does, with the same counter, so nobody gets more tries here than there.
+//! its pages. The server checks the password and the module hears only that it was right. Wrong ones are
+//! counted for the account, apart from wrong sign-ins, so neither can keep anyone from the other.
 
 use http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::Value;

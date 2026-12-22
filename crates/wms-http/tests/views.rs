@@ -14,7 +14,7 @@ use http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Map, Value, json};
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{BASE_PATH, Client, Error, types::*};
+use witty_client_api::{BASE_PATH, Client, Error, Secret, types::*};
 
 const PAGE: &str = "<!doctype html><script type=module src=./app.js></script>";
 
@@ -317,49 +317,114 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
     assert_eq!(code(signed), "WM4062");
 }
 
+/// Calls the route that asks for the password, with one and perhaps a code. Answers the status and what was said.
+async fn wipe(server: &Server, token: &Secret, password: &str, code: Option<&str>, away: bool) -> (StatusCode, String) {
+    let mut r = Request::get(format!("{BASE_PATH}/modules/echo/wipe"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
+        .header("x-wms-confirm-password", password);
+    if let Some(code) = code {
+        r = r.header("x-wms-confirm-code", code);
+    }
+    if away {
+        r = r.header("x-forwarded-for", "192.0.2.1");
+    }
+    let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+    let body = body.collect().await.unwrap().to_bytes();
+    (parts.status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// How long an answer says to wait. Fails when it isn't one that does.
+fn told_to_wait((status, said): (StatusCode, String)) -> std::time::Duration {
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!((status, &said["code"]), (StatusCode::TOO_MANY_REQUESTS, &json!("WM2013")), "{said}");
+    std::time::Duration::from_secs(said["retryAfter"].as_u64().unwrap() + 1)
+}
+
+fn was_wrong((status, said): (StatusCode, String)) {
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
+}
+
+async fn sign_in_as_ada(server: &Server, password: &str) -> Result<SignedIn, Error> {
+    let password = Some(password.into_secret());
+    let with = Credentials { name: "ada".into(), password, code: None, device: "test".into() };
+    server.client().create_session(&with).await
+}
+
+const WRONG: &str = "not the password";
+
 #[tokio::test(flavor = "multi_thread")]
-async fn wrong_passwords_for_a_module_count_as_wrong_sign_ins_do() {
+async fn wrong_confirmations_make_only_that_account_wait_and_never_a_sign_in() {
+    let (server, _owner, _ada) = start().await;
+    let (ada, owner) = (server.token("ada").await, server.token("owner").await);
+    // They add up for the account, wherever they come from.
+    for n in 0..5 {
+        was_wrong(wipe(&server, &ada, WRONG, None, n % 2 == 1).await);
+    }
+    // Now the right one has to wait too, and the module isn't called. Two more wrong ones make the wait longer.
+    for _ in 0..2 {
+        tokio::time::sleep(told_to_wait(wipe(&server, &ada, PASSWORD, None, false).await)).await;
+        was_wrong(wipe(&server, &ada, WRONG, None, false).await);
+    }
+    // Another account at the same address doesn't wait, and signing in to this one is as free as before.
+    assert_eq!(wipe(&server, &owner, PASSWORD, None, false).await.0, StatusCode::OK);
+    sign_in_as_ada(&server, PASSWORD).await.unwrap();
+    // Having signed in doesn't end the wait, for that session or another.
+    let wait = told_to_wait(wipe(&server, &ada, PASSWORD, None, false).await);
+    tokio::time::sleep(wait).await;
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await, (StatusCode::OK, "true false true".into()));
+    // The right one ended the count: there are as many free tries as at first.
+    for _ in 0..4 {
+        was_wrong(wipe(&server, &ada, WRONG, None, false).await);
+    }
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await.0, StatusCode::OK);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_sign_ins_never_keep_someone_from_confirming_and_confirming_does_not_forget_them() {
+    let (server, _owner, _ada) = start().await;
+    let ada = server.token("ada").await;
+    for _ in 0..5 {
+        assert_ne!(code(sign_in_as_ada(&server, WRONG).await), "too_many_tries");
+    }
+    // Two more, so that the wait is long enough for what follows.
+    for wait in [2, 3] {
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        assert_ne!(code(sign_in_as_ada(&server, WRONG).await), "too_many_tries");
+    }
+    assert_eq!(wipe(&server, &ada, PASSWORD, None, false).await.0, StatusCode::OK);
+    assert_eq!(code(sign_in_as_ada(&server, PASSWORD).await), "too_many_tries");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_right_password_with_a_wrong_code_still_counts_as_a_wrong_confirmation() {
     let (server, _owner, _ada) = start().await;
     let token = server.token("ada").await;
-    let wipe = async |password: &str| {
-        let r = Request::get(format!("{BASE_PATH}/modules/echo/wipe"))
-            .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
-            .header("x-wms-confirm-password", password);
-        let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
-        let body = body.collect().await.unwrap().to_bytes();
-        (parts, String::from_utf8_lossy(&body).into_owned())
+    let ada = server.client().with_token(server.token("ada").await);
+    ada.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let setup = ada.start_two_factor().await.unwrap();
+    let now = TwoFactorCode { code: wms_core::current_code(&setup.secret) };
+    let recovery = ada.turn_on_two_factor(&now).await.unwrap().codes;
+    // Turning it on signed the other devices out.
+    assert_eq!(wipe(&server, &token, PASSWORD, None, false).await.0, StatusCode::UNAUTHORIZED);
+    let with = Credentials {
+        name: "ada".into(),
+        password: Some(PASSWORD.into_secret()),
+        code: Some(recovery[0].clone()),
+        device: "test".into(),
     };
-    let sign_in = async |password: &str| {
-        let with = Credentials {
-            name: "ada".into(),
-            password: Some(password.into_secret()),
-            code: None,
-            device: "test".into(),
-        };
-        server.client().create_session(&with).await
-    };
-    // Tries here and at sign-in add up: five in all are free.
-    for _ in 0..3 {
-        let (parts, said) = wipe("not the password").await;
-        assert!(parts.status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{said}");
+    let token = server.client().create_session(&with).await.unwrap().token;
+    // Without a code nothing was tried, so nothing is counted.
+    for _ in 0..6 {
+        let (status, said) = wipe(&server, &token, PASSWORD, None, false).await;
+        assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     }
-    for _ in 0..2 {
-        assert_ne!(code(sign_in("not the password").await), "too_many_tries");
+    for _ in 0..5 {
+        was_wrong(wipe(&server, &token, PASSWORD, Some("not a code"), false).await);
     }
-    // Now even the right one has to wait, in both places, and the module isn't called.
-    let (parts, said) = wipe(PASSWORD).await;
-    let said: Value = serde_json::from_str(&said).unwrap();
-    assert_eq!((parts.status, &said["code"]), (StatusCode::TOO_MANY_REQUESTS, &json!("WM2013")), "{said}");
-    let wait = said["retryAfter"].as_u64().unwrap();
-    assert_eq!(parts.headers[header::RETRY_AFTER], wait.to_string().as_str());
-    assert_eq!(code(sign_in(PASSWORD).await), "too_many_tries");
-    // After that the right one works in both.
-    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
-    let (parts, said) = wipe(PASSWORD).await;
-    assert_eq!((parts.status, said.as_str()), (StatusCode::OK, "true false true"));
-    // What was wrong from this address stays counted, as after a sign-in.
-    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
-    sign_in(PASSWORD).await.unwrap();
+    let wait = told_to_wait(wipe(&server, &token, PASSWORD, Some(&recovery[1]), false).await);
+    tokio::time::sleep(wait).await;
+    // The code wasn't looked at while it waited, so it still works.
+    assert_eq!(wipe(&server, &token, PASSWORD, Some(&recovery[1]), false).await.0, StatusCode::OK);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -5,7 +5,7 @@
 // is let go only by its own tick, and only after a dialog that says what a module could then do. The password is asked
 // for by the app itself, where every call goes through (api/http.ts and Confirm.tsx), and never comes here.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { Button } from '../../../ui/Button'
 import { Notice } from '../../../ui/Notice'
@@ -42,6 +42,22 @@ const Name = ({ part }: { part: ModuleBoxPart }) => {
 
 const Without = ({ part }: { part: ModuleBoxPart }) => <>{t('Without it, a module could:')} <bdi className="mod-box-could">{part.without}</bdi></>
 
+/** More would be let go than was agreed to: these parts have to be asked about first. */
+class More extends Error {
+  readonly box: ModuleBox
+  readonly parts: ModuleBoxPart[]
+  constructor(box: ModuleBox, parts: ModuleBoxPart[]) { super('more'); this.box = box; this.parts = parts }
+}
+
+// Off or busy, a button here keeps the focus: `disabled` would drop it to the page's body, and then the dialogs have
+// nowhere to give it back to. Pressing takes the focus itself, as Safari doesn't give it to a button that is clicked.
+function Press({ off, busy, primary, press, children }: { off: boolean; busy: boolean; primary?: boolean; press: () => void; children: string }) {
+  return (
+    <Button variant={primary ? 'primary' : undefined} aria-disabled={off || undefined} style={off ? { opacity: .45, cursor: 'default' } : undefined}
+      icon={busy && <span className="ui-btn-spin" aria-hidden="true" />} onClick={(e) => { e.currentTarget.focus(); if (!off) press() }}>{children}</Button>
+  )
+}
+
 export function ModuleProtection() {
   const { http } = useSession()
   const box = useReload(() => getModuleBox(http))
@@ -51,6 +67,13 @@ export function ModuleProtection() {
   const [asking, setAsking] = useState<ModuleBoxPart[] | null>(null)
   const [busy, setBusy] = useState<'' | 'save' | 'back'>('')
   const [failure, setFailure] = useState('')
+  const failed = useRef<HTMLDivElement>(null)
+  // After this turn, as a dialog that has just closed gives the focus back first.
+  useEffect(() => {
+    if (!failure) return
+    const timer = window.setTimeout(() => failed.current?.focus())
+    return () => window.clearTimeout(timer)
+  }, [failure])
   const ticked = (p: ModuleBoxPart) => (p.there ? p.waived : changes[p.name] ?? p.waived)
 
   const send = async (what: 'save' | 'back', run: () => Promise<ModuleBox | undefined>) => {
@@ -63,13 +86,24 @@ export function ModuleProtection() {
     } catch (e) { setFailure(why(e)); box.reload() }
     setBusy('')
   }
-  // `agreed` are the parts the dialog listed. The box is read again first, so that nothing is let go that the dialog
-  // didn't list, such as a part another administrator took back in the meantime.
+  // `agreed` are the parts the dialog listed. The box is read again before anything is sent, and once more after the
+  // password was asked for, however long that took, so that nothing is let go that the dialog didn't list, such as a
+  // part another administrator took back in the meantime.
   const save = (agreed: string[]) => send('save', async () => {
-    const now = await getModuleBox(http)
-    const list = now.parts.filter(ticked), more = list.filter((p) => !p.waived)
-    if (more.some((p) => !agreed.includes(p.name))) { box.set(now); setAsking(more); return undefined }
-    return setModuleBoxWaiver(http, { without: list.map((p) => p.name) })
+    const fresh = async () => {
+      const now = await getModuleBox(http)
+      const list = now.parts.filter(ticked), more = list.filter((p) => !p.waived)
+      if (more.some((p) => !agreed.includes(p.name))) throw new More(now, more)
+      return { without: list.map((p) => p.name) }
+    }
+    try {
+      return await setModuleBoxWaiver(http, await fresh(), { renew: fresh })
+    } catch (e) {
+      if (!(e instanceof More)) throw e
+      box.set(e.box)
+      setAsking(e.parts)
+      return undefined
+    }
   })
   const takeBack = () => send('back', () => setModuleBoxWaiver(http, { without: [] }))
 
@@ -84,20 +118,20 @@ export function ModuleProtection() {
             <State box={value} />
             {!value.any && <Notice tone="warn" title={t('This system has no box to keep modules in.')}>{t('Only modules made by this project itself can run here, and only while you let them run without every missing part.')}</Notice>}
           </div>
-          <Section title={t('Parts of the box')} actions={<Button busy={busy === 'back'} disabled={!!busy || !value.parts.some((p) => p.waived)} onClick={() => void takeBack()}>{t('Take all back')}</Button>}>
+          <Section title={t('Parts of the box')} actions={<Press busy={busy === 'back'} off={!!busy || !value.parts.some((p) => p.waived)} press={() => void takeBack()}>{t('Take all back')}</Press>}>
             {value.parts.map((p) => p.there ? (
               <Row key={p.name} label={<><Name part={p} /> <span className="set-pill">{t('This system has it')}</span></>}
                 desc={p.waived && t('Should it ever go missing, modules may run without it. “Take all back” ends that.')} />
             ) : (
               <Row key={p.name} stack label={<><Name part={p} /> <span className="set-pill warn">{t('Missing')}</span></>} desc={<Without part={p} />}>
-                <Tick checked={ticked(p)} onChange={(on) => { if (!busy) setChanges((was) => ({ ...was, [p.name]: on })) }} title={t('Let modules run without this')} />
+                <Tick checked={ticked(p)} onChange={(on) => { if (!busy) setChanges((was) => ({ ...was, [p.name]: on })) }} title={<>{t('Let modules run without this')} <span className="sr-only">{label(p.name)}</span></>} />
               </Row>
             ))}
           </Section>
-          {failure && <div className="mod-box-state"><Notice tone="danger" title={t('That wasn’t saved')}>{failure}</Notice></div>}
+          {failure && <div className="mod-box-state" ref={failed} tabIndex={-1}><Notice tone="danger" title={t('That wasn’t saved')}>{failure}</Notice></div>}
           {value.parts.some((p) => !p.there) && (
             <div className="actions app-actions">
-              <Button variant="primary" busy={busy === 'save'} disabled={!!busy || !value.parts.some((p) => ticked(p) !== p.waived)} onClick={() => void save([])}>{t('Save')}</Button>
+              <Press primary busy={busy === 'save'} off={!!busy || !value.parts.some((p) => ticked(p) !== p.waived)} press={() => void save([])}>{t('Save')}</Press>
             </div>
           )}
         </>

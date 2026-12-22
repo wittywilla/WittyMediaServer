@@ -18671,7 +18671,7 @@
           },
           "shareLinks": {
             "type": "boolean",
-            "description": "Off stops new links being made. Links already made keep working."
+            "description": "Off stops new links being made, and links already made rest until it is on again."
           }
         }
       },

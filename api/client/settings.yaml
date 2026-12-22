@@ -107,7 +107,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
-        shareLinks: { type: boolean, description: 'Off stops new links being made. Links already made keep working.' }
+        shareLinks: { type: boolean, description: 'Off stops new links being made, and links already made rest until it is on again.' }
     NameColourKind:
       type: string
       description: >-

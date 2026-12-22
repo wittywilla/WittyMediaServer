@@ -11018,7 +11018,7 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
-    /// Off stops new links being made. Links already made keep working.
+    /// Off stops new links being made, and links already made rest until it is on again.
     #[serde(rename = "shareLinks")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub share_links: Option<bool>,

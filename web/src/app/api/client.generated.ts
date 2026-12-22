@@ -2841,7 +2841,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
-  /** Off stops new links being made. Links already made keep working. */
+  /** Off stops new links being made, and links already made rest until it is on again. */
   shareLinks?: boolean
 }
 

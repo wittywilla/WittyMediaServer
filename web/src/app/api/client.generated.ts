@@ -598,6 +598,26 @@ export interface StreamLimits {
 /** allowance is today's time used up, bedtime past the last hour, and early before the first. */
 export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | (string & {})
 
+/** A parent on a child's device: the parents' PIN, or the name and password of someone who looks after the profile. */
+export interface ParentConsent {
+  parentsPin?: string
+  name?: string
+  password?: string
+}
+
+export interface TimeAsked {
+  parent: ParentConsent
+  minutes: number
+}
+
+/** Each part takes the place of what was set. One that is left out is no limit. */
+export interface OwnLimits {
+  parent: ParentConsent
+  ages?: AgeLimit
+  kinds?: KindAges
+  time?: TimeRules
+}
+
 export interface ExtraTime {
   minutes: number
 }
@@ -6033,6 +6053,14 @@ export const LIMITS = {
     maxHeight: { minimum: 0, maximum: 8640 },
     maxKbps: { minimum: 0, maximum: 1000000 },
   },
+  ParentConsent: {
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 80 },
+    password: { minLength: 1, maxLength: 256 },
+  },
+  TimeAsked: {
+    minutes: { minimum: 1, maximum: 240 },
+  },
   ExtraTime: {
     minutes: { minimum: 1, maximum: 1440 },
   },
@@ -7349,6 +7377,12 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
+
+/** More time today for the profile of this device, because a parent who is there says so. */
+export const askForTime = (http: Http, body: TimeAsked, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** A parent sets the ages and the times of a Kids or Guest profile on its own device. Its other limits stay. */
+export const changeMyLimits = (http: Http, body: OwnLimits, options?: Options): Promise<Limits> => http.json('PUT', '/me/limits', body, options)
 
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)

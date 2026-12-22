@@ -75,6 +75,11 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
             .detail(words)
             .field("/parentsPin"),
+        core::Error::NotAParent => {
+            Problem::new(StatusCode::FORBIDDEN, "wrong_parent", "That isn't someone who looks after this profile")
+                .detail(words)
+                .field("/parent/password")
+        }
         core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
             .detail(words)
             .field("/code"),

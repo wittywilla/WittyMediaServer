@@ -42,6 +42,28 @@ fn adults_only() -> Problem {
     Problem::forbidden().detail("Only an adult's profile can do this.")
 }
 
+/// The parent who is at a child's device, from the form: by the PIN, or else by name and password.
+fn parent(form: &Form<'_>) -> Value {
+    let mut parent = Map::new();
+    match form.typed("parentsPin") {
+        Some(pin) => _ = parent.insert("parentsPin".into(), pin.into()),
+        None => {
+            put(&mut parent, "name", form.typed("parent"));
+            put(&mut parent, "password", form.typed("password"));
+        }
+    }
+    parent.into()
+}
+
+/// The part of a profile's limits that a parent sets on its own device.
+fn put_limits(l: &Limits, parent: Value) -> Value {
+    let mut asked = Map::from_iter([("parent".to_owned(), parent)]);
+    put(&mut asked, "ages", l.ages.as_ref().map(|v| json!(v)));
+    put(&mut asked, "kinds", l.kinds.as_ref().map(|v| json!(v)));
+    put(&mut asked, "time", l.time.as_ref().map(|v| json!(v)));
+    asked.into()
+}
+
 /// A typed password, twice: the two have to match.
 fn twice(form: &Form<'_>) -> Result<String, Problem> {
     let new = form.text("new").unwrap_or_default();
@@ -141,6 +163,27 @@ impl App {
                     self.set_my_picture(c, choice).await?;
                 }
                 Ok(done("Saved."))
+            }
+            "you.parent.time" => {
+                let asked: TimeAsked = body(json!({
+                    "minutes": form.int("minutes").unwrap_or(0),
+                    "parent": parent(&form),
+                }))?;
+                let minutes = asked.minutes;
+                self.ask_for_time(c, asked).await?;
+                Ok(done(&counted(
+                    "{count} more minute today.",
+                    "{count} more minutes today.",
+                    minutes.unsigned_abs().into(),
+                )))
+            }
+            "you.parent.limits" => {
+                let mut l = self.get_limits(c.clone(), viewer.account.id.to_string()).await?.into_value();
+                see(&mut l, &form);
+                time(&mut l, &form);
+                let asked: OwnLimits = body(put_limits(&l, parent(&form)))?;
+                self.change_my_limits(c, asked).await?;
+                Ok(done("Limits saved."))
             }
             "you.corner" => {
                 let on = form.flag("value").or_else(|| form.flag("showUsername")).unwrap_or(false);

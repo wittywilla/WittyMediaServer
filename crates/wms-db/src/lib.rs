@@ -206,7 +206,7 @@ impl Db {
     async fn read_erased(&self, work: Box<dyn FnOnce(&Connection) -> Erased + Send>) -> Result<Erased, Error> {
         let _turn = self.inner.turns.acquire().await.map_err(|_| Error::Stopped)?;
         let db = self.clone();
-        blocking(move || db.read_now(work)).await
+        blocking(move || db.read_now(|c| Ok(work(c)))).await
     }
 
     /// Reads on this thread, for a question that can't wait: one row or two, found by their key. Everything else is

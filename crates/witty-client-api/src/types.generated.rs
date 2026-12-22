@@ -2264,6 +2264,94 @@ impl Validate for ScreenTimeReason {
     }
 }
 
+/// A parent on a child's device: the parents' PIN, or the name and password of someone who looks after the profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ParentConsent {
+    /// `parentsPin`
+    #[serde(rename = "parentsPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents_pin: Option<Secret>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+}
+
+impl Validate for ParentConsent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.parents_pin {
+            check::length(v.expose(), Some(4), Some(12), &format!("{at}/parentsPin"))?;
+        }
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(80), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TimeAsked`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeAsked {
+    /// `parent`
+    pub parent: ParentConsent,
+    /// `minutes`
+    pub minutes: i32,
+}
+
+impl Validate for TimeAsked {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parent;
+        v.validate(&format!("{at}/parent"))?;
+
+        let v = &self.minutes;
+        check::range(i64::from(*v), Some(1), Some(240), &format!("{at}/minutes"))?;
+
+        Ok(())
+    }
+}
+
+/// Each part takes the place of what was set. One that is left out is no limit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnLimits {
+    /// `parent`
+    pub parent: ParentConsent,
+    /// `ages`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ages: Option<AgeLimit>,
+    /// `kinds`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<KindAges>,
+    /// `time`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<TimeRules>,
+}
+
+impl Validate for OwnLimits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parent;
+        v.validate(&format!("{at}/parent"))?;
+
+        if let Some(v) = &self.ages {
+            v.validate(&format!("{at}/ages"))?;
+        }
+        if let Some(v) = &self.kinds {
+            v.validate(&format!("{at}/kinds"))?;
+        }
+        if let Some(v) = &self.time {
+            v.validate(&format!("{at}/time"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `ExtraTime`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

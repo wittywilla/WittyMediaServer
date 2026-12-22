@@ -372,7 +372,7 @@ impl Core {
     }
 
     /// Checks the parents' PIN. Wrong tries are counted for the account and the address, like wrong passwords.
-    async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
+    pub(crate) async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
         let key = format!("pin:{}", viewer.account.id);
         self.inner.guessing.begin(address, Some(&key))?;
         let stored = self.inner.db.read(settings::parents_pin).await?;

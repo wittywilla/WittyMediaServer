@@ -792,3 +792,43 @@ async fn a_profiles_titles_genres_and_last_two_weeks() {
     assert_eq!(page(&server, &kid, &screen).await.0, StatusCode::NOT_FOUND);
     assert_eq!(page(&server, &kid, &found).await.0, StatusCode::NOT_FOUND);
 }
+
+/// "Ask a parent" on a child's own page: more time and other limits, with the parents' PIN.
+#[tokio::test]
+async fn a_parent_helps_on_the_childs_own_page() {
+    let (server, _, [_, adult, kid, _]) = household().await;
+    let owner = server.sign_in("owner").await;
+    let id = id_of(&server, "kid").await;
+    let mut limits = owner.get_limits(&id).await.unwrap();
+    limits.time = Some(serde_json::from_value(json!({"schoolDayMinutes": 60, "weekendMinutes": 60})).unwrap());
+    owner.set_limits(&id, &limits).await.unwrap();
+    let pin = witty_client_api::types::SettingsChange {
+        parents_pin: Some(support::IntoSecret::into_secret("2468")),
+        ..Default::default()
+    };
+    owner.change_settings(&pin).await.unwrap();
+
+    let screen = "you/account";
+    let (_, body) = page_on_tab(&server, &kid, screen, "parent").await;
+    assert!(body.contains("you.parent.time") && body.contains("you.parent.limits"), "{body}");
+    let more = json!({"minutes": "30", "parentsPin": "1357", "parent": "", "password": ""});
+    let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
+    assert!(answer["errors"]["parentsPin"].is_string(), "a wrong PIN is said at its field: {status} {answer}");
+    let more = json!({"minutes": "30", "parentsPin": "", "parent": "owner", "password": PASSWORD});
+    let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(owner.get_screen_time(&id).await.unwrap().extra_seconds, 1800);
+
+    page_on_tab(&server, &kid, screen, "parent").await;
+    let change =
+        json!({"age": "7", "unrated": false, "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
+    let (status, answer) = command(&server, &kid, "you.parent.limits", screen, None, change).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let now = owner.get_limits(&id).await.unwrap();
+    assert_eq!(now.ages.unwrap().age, 7);
+    assert_eq!(now.time.unwrap().school_day_minutes, Some(90));
+
+    // An adult without limits has nobody to ask.
+    let (_, body) = page(&server, &adult, screen).await;
+    assert!(!body.contains("Ask a parent"), "{body}");
+}

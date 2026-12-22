@@ -559,6 +559,12 @@ impl Core {
             return Err(Error::NotAllowed("Only whoever looks after this profile can give it more time."));
         }
         let (_, account) = self.rules_of(viewer, account).await?;
+        self.add_time(account, minutes).await?;
+        self.screen_time(viewer, account).await
+    }
+
+    /// Adds to an account's time today, once someone who may has said so.
+    pub(crate) async fn add_time(&self, account: i64, minutes: u16) -> Result<(), Error> {
         let now = self.inner.screen.now();
         let (day, until) = (day_number(now.date()), now.timestamp().as_second() + i64::from(minutes) * 60);
         let mut tracked = self.inner.screen.tracked.lock().await;
@@ -577,7 +583,7 @@ impl Core {
         tracing::info!(account, minutes, "extra screen time was given");
         self.account_changed(account);
         self.tell(Change::Accounts);
-        self.screen_time(viewer, account).await
+        Ok(())
     }
 
     /// An account's time rules, if this person may see them.

@@ -70,6 +70,17 @@ fn shown_limits(l: core::Limits) -> Limits {
     }
 }
 
+/// How a parent showed that they're there.
+fn consent(c: ParentConsent) -> Result<core::Consent, Problem> {
+    match (c.parents_pin, c.name, c.password) {
+        (Some(pin), ..) => Ok(core::Consent::Pin(text(pin))),
+        (None, Some(name), Some(password)) => Ok(core::Consent::Parent { name, password: text(password) }),
+        _ => Err(Problem::new(StatusCode::FORBIDDEN, "parents_pin", "A parent is needed")
+            .detail("It takes the parents' PIN, or the name and password of someone who looks after this profile.")
+            .field("/parent/parentsPin")),
+    }
+}
+
 /// Ids from a request. `field` is where the list is.
 fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections::BTreeSet<i64>, Problem> {
     let ids = list
@@ -468,6 +479,22 @@ impl AccountsApi for App {
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
         let verdict = self.core.give_extra_time(caller.viewer()?, number(&account_id)?, minutes).await;
         Ok(screen_time(verdict.map_err(problem)?).into())
+    }
+
+    async fn ask_for_time(&self, caller: Caller, body: TimeAsked) -> Outcome<ScreenTime> {
+        let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
+        let consent = consent(body.parent)?;
+        let verdict = self.core.ask_for_time(caller.viewer()?, consent, minutes, caller.origin).await;
+        Ok(screen_time(verdict.map_err(problem)?).into())
+    }
+
+    async fn change_my_limits(&self, caller: Caller, body: OwnLimits) -> Outcome<Limits> {
+        let asked = Limits { ages: body.ages, kinds: body.kinds, time: body.time, ..Limits::default() };
+        let asked = asked_limits(asked)?;
+        let change = core::OwnLimits { ages: asked.ages, kinds: asked.kinds, time: asked.time };
+        let consent = consent(body.parent)?;
+        let limits = self.core.change_own_limits(caller.viewer()?, consent, change, caller.origin).await;
+        Ok(shown_limits(limits.map_err(problem)?).into())
     }
 
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {

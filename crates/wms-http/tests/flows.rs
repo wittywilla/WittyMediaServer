@@ -1388,3 +1388,56 @@ async fn account_numbers_are_never_used_again() {
     let next = add(&owner, "new", Role::Adult).await;
     assert!(next.id.parse::<i64>().unwrap() > first.id.parse::<i64>().unwrap(), "{} {}", first.id, next.id);
 }
+
+/// A parent gives time and changes the limits on the child's own device, by the PIN or by their own password.
+#[tokio::test]
+async fn a_parent_agrees_on_the_childs_own_device() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    add(&owner, "sis", Role::Kids).await;
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let before = Limits { time: Some(time), blocked_tags: Some(vec!["scary".into()]), ..Limits::default() };
+    owner.set_limits(&kid.id, &before).await.unwrap();
+    let child = server.sign_in("kid").await;
+    let pin = |pin: &str| ParentConsent { parents_pin: Some(pin.into_secret()), name: None, password: None };
+    let by = |name: &str, password: &str| ParentConsent {
+        parents_pin: None,
+        name: Some(name.into()),
+        password: Some(password.into_secret()),
+    };
+    let ask = |parent: ParentConsent, minutes: i32| TimeAsked { parent, minutes };
+
+    // Nobody there, a PIN that isn't set, a wrong password, the child itself and its sister: none of them is a parent.
+    let nobody = ParentConsent { parents_pin: None, name: None, password: None };
+    assert_eq!(code(child.ask_for_time(&ask(nobody, 15)).await), "parents_pin");
+    assert_eq!(code(child.ask_for_time(&ask(pin("2468"), 15)).await), "wrong_pin");
+    assert_eq!(code(child.ask_for_time(&ask(by("kid", PASSWORD), 15)).await), "wrong_parent");
+    assert_eq!(code(child.ask_for_time(&ask(by("sis", PASSWORD), 15)).await), "wrong_parent");
+    let set = SettingsChange { parents_pin: Some("2468".into_secret()), ..Default::default() };
+    owner.change_settings(&set).await.unwrap();
+    let more = child.ask_for_time(&ask(pin("2468"), 15)).await.unwrap();
+    assert_eq!((more.extra_seconds, more.allowance_seconds), (900, Some(960)));
+    let more = child.ask_for_time(&ask(by("Owner", PASSWORD), 30)).await.unwrap();
+    assert_eq!(more.extra_seconds, 2700);
+    assert_eq!(code(child.ask_for_time(&ask(pin("2468"), 241)).await), "invalid");
+
+    // The ages and the times change, and what isn't theirs to change here stays.
+    let time = TimeRules { school_day_minutes: Some(60), ..TimeRules::default() };
+    let ages = AgeLimit { age: 7, unrated: false };
+    let change = OwnLimits { parent: pin("2468"), ages: Some(ages.clone()), kinds: None, time: Some(time.clone()) };
+    let now = child.change_my_limits(&change).await.unwrap();
+    assert_eq!((now.ages, now.time, now.blocked_tags), (Some(ages), Some(time), Some(vec!["scary".into()])));
+    let grown = server.sign_in("owner").await;
+    assert_eq!(code(grown.change_my_limits(&change).await), "not_allowed");
+
+    // Wrong tries are counted, so the PIN can't be guessed.
+    let mut last = String::new();
+    for _ in 0..30 {
+        last = code(child.ask_for_time(&ask(pin("1111"), 15)).await);
+        if last == "too_many_tries" {
+            break;
+        }
+    }
+    assert_eq!(last, "too_many_tries");
+}

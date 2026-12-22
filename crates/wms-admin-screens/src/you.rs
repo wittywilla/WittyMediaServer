@@ -7,8 +7,8 @@
 
 use serde_json::json;
 use witty_client_api::types::{
-    Account, NotificationChoices, NotificationList, P2pDeviceList, P2pInfo, Preferences, ScreenTime, SessionList,
-    TwoFactor,
+    Account, Limits, NotificationChoices, NotificationList, P2pDeviceList, P2pInfo, Preferences, ScreenTime,
+    SessionList, Settings, TwoFactor,
 };
 use witty_screens::{Control, ControlCondition, Item, Page, Section};
 use wms_screens::Ask;
@@ -21,6 +21,7 @@ use crate::{
     notifications::note_line,
     parts::*,
     people::{confirm_rows, new_password_rows, picture_rows, role_name, shown_name},
+    profiles::{age_rows, time_rows},
 };
 
 /// The page of the person signed in.
@@ -117,6 +118,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         ));
     }
     about.push(links("places", "", places));
+    let asks = may_ask(ask);
     about.push(button("sign-out", "Sign out", "session.end", json!({}), "Sign out on this device?", "secondary"));
     let mut parts = vec![("about", "You", about)];
     if adult {
@@ -137,8 +139,60 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         ));
         parts.push(("two-step", "Two-step sign-in", two_step(backend, ask).await));
     }
+    if asks {
+        parts.push(("parent", "Ask a parent", ask_a_parent(ask)));
+    }
     s.push(tabs("parts", parts));
     document("you-account", "You", "user", s)
+}
+
+/// Whether a parent can change something here, on this person's own device.
+fn may_ask(ask: &Ask) -> bool {
+    !ask.viewer.is_admin() && (!ask.viewer.account.role.is_adult() || ask.viewer.limits.time.is_some())
+}
+
+/// What a parent who is there does on a child's own device, without signing it in to another account.
+fn ask_a_parent(ask: &Ask) -> Vec<Section> {
+    let mut s = vec![text(
+        "parent-about",
+        "body",
+        "For a parent who is here: type the parents' PIN, or your own name and password. This device stays signed in to this profile.",
+    )];
+    if ask.viewer.limits.time.is_some() {
+        s.push(form(
+            "more-time",
+            "More time today",
+            "you.parent.time",
+            "",
+            "Give more time",
+            vec![list("more-time-rows", "", "server.youMoreTime", json!({}), "")],
+        ));
+    }
+    if !ask.viewer.account.role.is_adult() {
+        s.push(form(
+            "parent-limits",
+            "Ages and screen time",
+            "you.parent.limits",
+            "",
+            "Save limits",
+            vec![list("parent-limits-rows", "", "server.youLimits", json!({}), "")],
+        ));
+    }
+    s
+}
+
+/// The rows a parent shows with that they're there. Only the first is needed when there is a PIN.
+fn consent_rows(pin_set: bool) -> Vec<Item> {
+    let mut rows = Vec::new();
+    if pin_set {
+        rows.push(with_control(item("parentsPin", "Parents' PIN", ""), pin("parentsPin", false, "off")));
+    }
+    let instead = if pin_set { "Without the PIN: the name you sign in with" } else { "The name you sign in with" };
+    let mut name = field("parent", "", "text", "");
+    name.max_length = 80;
+    rows.push(with_control(item("parent", "A parent's name", instead), name));
+    rows.push(with_control(item("password", "A parent's password", ""), password("password", false, "off")));
+    rows
 }
 
 /// Two-step sign-in: a code from an app on the phone as well as the password.
@@ -494,6 +548,23 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
         "server.youToday" => {
             let t: ScreenTime = get(backend, v, Read::ScreenTime(v.account.id.to_string())).await?;
             today_rows(&t).into()
+        }
+        "server.youMoreTime" if may_ask(ask) => {
+            let s: Settings = get(backend, v, Read::Settings).await?;
+            let choices: Vec<(String, String)> =
+                [15, 30, 45, 60, 90, 120, 240].iter().map(|m| (m.to_string(), span(m * 60))).collect();
+            let choices: Vec<(&str, &str)> = choices.iter().map(|(v, l)| (v.as_str(), l.as_str())).collect();
+            let mut rows = vec![with_control(item("minutes", "How much more", ""), select("minutes", "30", &choices))];
+            rows.extend(consent_rows(s.parents_pin_set));
+            rows.into()
+        }
+        "server.youLimits" if !adult => {
+            let l: Limits = get(backend, v, Read::Limits(v.account.id.to_string())).await?;
+            let s: Settings = get(backend, v, Read::Settings).await?;
+            let mut rows = age_rows(&l, &s.rating_country);
+            rows.extend(time_rows(l.time.unwrap_or_default()));
+            rows.extend(consent_rows(s.parents_pin_set));
+            rows.into()
         }
         "server.youPassword" if adult => {
             let mut rows = vec![with_control(

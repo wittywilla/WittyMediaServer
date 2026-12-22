@@ -264,17 +264,27 @@ impl New {
 /// after kids' accounts, unless the settings say otherwise, or they have limits of their own: they could get around
 /// those in an account they control.
 fn looks_after(c: &Connection, viewer: &Viewer, role: Role) -> Result<bool, Error> {
-    Ok(match viewer.account.role {
+    may_look_after(c, viewer.account.role, viewer.limits.is_none(), role)
+}
+
+/// Whether an account of the role `by`, with or without limits of its own, looks after accounts of `role`.
+pub(crate) fn may_look_after(c: &Connection, by: Role, unlimited: bool, role: Role) -> Result<bool, Error> {
+    Ok(match by {
         Role::Admin => true,
-        Role::Adult => role == Role::Kids && viewer.limits.is_none() && Settings::read(c)?.adults_manage_kids,
+        Role::Adult => role == Role::Kids && unlimited && Settings::read(c)?.adults_manage_kids,
         Role::Kids | Role::Guest => false,
     })
 }
 
+/// An account, whoever asks.
+pub(crate) fn by_id(c: &Connection, id: i64) -> Result<Account, Error> {
+    let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
+    c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)
+}
+
 /// An account this person looks after. Any other answers "not found".
 pub(crate) fn looked_after(c: &Connection, viewer: &Viewer, id: i64) -> Result<Account, Error> {
-    let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
-    let account = c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
+    let account = by_id(c, id)?;
     if looks_after(c, viewer, account.role)? { Ok(account) } else { Err(Error::NotFound) }
 }
 

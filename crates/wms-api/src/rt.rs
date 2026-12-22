@@ -101,12 +101,6 @@ impl<T> Reply<T> {
         self.headers.append(name, value);
         self
     }
-
-    /// The value, for a caller inside the server that asks a handler the way a request would and wants the answer
-    /// itself, not its wire form.
-    pub fn into_value(self) -> T {
-        self.value
-    }
 }
 
 impl<T> From<T> for Reply<T> {

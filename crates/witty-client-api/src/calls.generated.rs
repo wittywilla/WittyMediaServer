@@ -181,6 +181,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// More time today for the profile of this device, because a parent who is there says so.
+    pub async fn ask_for_time(&self, body: &TimeAsked) -> Result<ScreenTime, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// A parent sets the ages and the times of a Kids or Guest profile on its own device. Its other limits stay.
+    pub async fn change_my_limits(&self, body: &OwnLimits) -> Result<Limits, Error> {
+        self.send(Method::PUT, path(&["me", "limits"])?, Some(body)).await
+    }
+
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
     pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
         self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await

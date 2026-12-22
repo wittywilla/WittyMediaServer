@@ -7,6 +7,7 @@ mod accounts;
 mod activity;
 mod address;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
@@ -41,6 +42,7 @@ pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
 };
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MOST_MINUTES, OwnLimits};
 pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
@@ -81,6 +83,9 @@ pub enum Error {
     /// The parents' PIN is wrong.
     #[error("That isn't the parents' PIN.")]
     WrongPin,
+    /// The name and password a child's device was given aren't those of someone who looks after that child.
+    #[error("That name and password aren't those of someone who looks after this profile.")]
+    NotAParent,
     /// The account has two-factor sign-in, and no code was given.
     #[error("Enter the 6-digit code from your authenticator app, or a recovery code.")]
     CodeNeeded,

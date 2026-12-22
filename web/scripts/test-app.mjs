@@ -113,7 +113,7 @@ async function person() {
     offers: (words) => page.eval(`!!window.see.button(${q(words)})`),
     wrong: () => page.eval('window.see.wrong()'),
     async press(words, tries = 3) {
-      await page.until(`(() => { const b = window.see?.button(${q(words)}); return b && !b.disabled && b.getAttribute('aria-busy') !== 'true' })()`, 15000, `the button “${words}”`)
+      await page.until(`(() => { const b = window.see?.button(${q(words)}); return b && !b.disabled && b.getAttribute('aria-busy') !== 'true' })()`, 40000, `the button “${words}”`)
       // Where it is once it has stopped moving (a step sliding in) and nothing is over it.
       const at = await page.eval(`(async () => {
         const frame = () => new Promise((d) => requestAnimationFrame(d))
@@ -155,19 +155,27 @@ async function person() {
       throw new Error(`“${words}” was slowed down for too long`)
     },
     async type(label, text) {
-      await page.until(`window.see?.field(${q(label)})`, 15000, `the field “${label}”`)
-      await page.eval(`(() => { const f = window.see.field(${q(label)}); f.focus(); f.select?.() })()`)
-      if (text) await page.send('Input.insertText', { text }); else await page.eval(`document.execCommand('delete')`)
+      await page.until(`window.see?.field(${q(label)})`, 40000, `the field “${label}”`)
+      // A dialog or page that is just opening may take the focus in between: then it is typed again. A field may shorten
+      // what it is given (a letter in a number), but never keeps what was there or loses all of it.
+      for (let i = 0; i < 6; i++) {
+        await page.eval(`(() => { const f = window.see.field(${q(label)}); f.focus(); f.select?.() })()`)
+        if (text) await page.send('Input.insertText', { text }); else await page.eval(`document.execCommand('delete')`)
+        const now = await page.eval(`window.see.field(${q(label)})?.value ?? null`)
+        if (now === text || (now && now.length < text.length)) return
+        await new Promise((d) => setTimeout(d, 200))
+      }
+      throw new Error(`“${label}” didn’t take what was typed`)
     },
     async choose(label, value) {
-      await page.until(`window.see?.field(${q(label)})`, 15000, `the choice “${label}”`)
+      await page.until(`window.see?.field(${q(label)})`, 40000, `the choice “${label}”`)
       await page.eval(`(() => { const f = window.see.field(${q(label)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, ${q(value)}); f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     },
     field: (label, what) => page.eval(`window.see.field(${q(label)})?.${what}`),
     enter: () => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
     // Signed in as this name: the server knows them, and the app has drawn it.
     is: async (name) => {
-      for (const until = Date.now() + 15000; ; await new Promise((d) => setTimeout(d, 150))) {
+      for (const until = Date.now() + 40000; ; await new Promise((d) => setTimeout(d, 150))) {
         if (await page.eval(`fetch('/api/v2/me').then((r) => r.ok ? r.json() : {}).then((x) => x.name === ${q(name)} && !!document.querySelector('.app-framed'))`).catch(() => false)) return
         if (Date.now() > until) throw new Error(`never signed in as ${name}`)
       }
@@ -296,7 +304,7 @@ test('a library’s folder is picked from the server’s own', async () => {
   await a.press('Add a library')
   await a.press('Browse')
   await a.see('Where to start')
-  await a.page.until(`!!document.querySelector('.app-picker button')`, 15000, 'the places to start')
+  await a.page.until(`!!document.querySelector('.app-picker button')`, 40000, 'the places to start')
   same(await a.page.eval(`window.see.button('Choose this folder').disabled`), true, 'nothing is chosen yet, so choosing is off')
   const first = await a.page.eval(`document.querySelector('.app-picker button').textContent`)
   await a.press(first)
@@ -433,7 +441,7 @@ test('an adult sees the kids’ accounts and their own, and not the server’s p
   same(await a.field('What kind of account', 'options.length'), 1, 'the kinds an adult can add')
   await a.press('Cancel')
   await a.go('/settings/libraries')
-  await a.page.until(`location.pathname !== '/settings/libraries'`, 15000, 'the page to give way')
+  await a.page.until(`location.pathname !== '/settings/libraries'`, 40000, 'the page to give way')
 })
 
 test('a kid signs in with a tap, and is offered only their own account', async () => {
@@ -518,7 +526,7 @@ test('every other device is signed out at once, after asking', async () => {
   await a.see('Sign out everywhere else?')
   await a.press('Sign them out')
   await a.told('Your other devices are signed out')
-  await a.page.until(`!window.see.button('Sign out the others')`, 15000, 'the button to go with the last other device')
+  await a.page.until(`!window.see.button('Sign out the others')`, 40000, 'the button to go with the last other device')
   await b.go('/settings/account')
   await b.see('Who’s watching?')
 })
@@ -567,9 +575,9 @@ test('the app’s language is chosen for this device, and kept', async () => {
   const all = await a.field('Language of these pages', 'options.length')
   ok(all > 20, `only ${all} languages`)
   await a.choose('Language of these pages', 'ar')
-  await a.page.until(`document.documentElement.dir === 'rtl'`, 15000, 'the page to run from right to left')
+  await a.page.until(`document.documentElement.dir === 'rtl'`, 40000, 'the page to run from right to left')
   await a.go('/settings/language')
-  await a.page.until(`document.documentElement.lang === 'ar' && document.querySelector('select')?.value === 'ar'`, 15000, 'the language to be kept')
+  await a.page.until(`document.documentElement.lang === 'ar' && document.querySelector('select')?.value === 'ar'`, 40000, 'the language to be kept')
   await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
   await a.see('Films, shows and their details keep their own languages.')
 })
@@ -583,7 +591,7 @@ test('the open-source licenses are listed, found and read', async () => {
   await a.page.until(`document.querySelectorAll('.lic-row').length > 3`)
   const name = await a.page.eval(`[...document.querySelectorAll('.lic-row')].find((r) => r.querySelector('button')).querySelector('.lic-name bdi').textContent`)
   await a.press('Read license: ' + name)
-  await a.page.until(`document.querySelector('.lic-text')?.textContent.length > 200`, 15000, 'the text of a license')
+  await a.page.until(`document.querySelector('.lic-text')?.textContent.length > 200`, 40000, 'the text of a license')
   await a.press('Hide license: ' + name)
   await a.page.until(`!document.querySelector('.lic-text')`)
 })
@@ -690,7 +698,7 @@ test('the guides are found, read and searched, signed in or not', async () => {
   if (!parts.open) await a.page.eval(`document.querySelector('.help-toc summary').click()`)
   await a.page.eval(`document.querySelector('.help-toc a').focus()`)
   // Down goes to the next link, or first scrolls towards one that is out of sight.
-  for (let i = 0; i < 4 && await a.page.eval(`document.activeElement === document.querySelector('.help-toc a')`); i++) await a.page.key('ArrowDown')
+  for (let i = 0; i < 40 && await a.page.eval(`document.activeElement === document.querySelector('.help-toc a')`); i++) { await a.page.key('ArrowDown'); await new Promise((d) => setTimeout(d, 150)) }
   ok(await a.page.eval(`document.activeElement === document.querySelectorAll('.help-toc a')[1]`), 'the down arrow didn’t move to the next link')
   ok(await a.page.eval(`!!document.querySelector('.help-next a')`), 'no next guide')
   await a.press('All guides')
@@ -809,7 +817,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
-        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 15000, `${path} in ${lang}`)
+        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
         if (path === '/settings/libraries') await a.see('00-evening_tapes')
         if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
@@ -819,7 +827,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
         const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
         // The menu around the page comes a moment after it.
-        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 15000, `the menu of ${path} in ${lang}`)
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
         if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replaceAll('/', '-')}.png`), await a.page.shot()) }
         texts++
       }

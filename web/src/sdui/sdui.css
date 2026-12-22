@@ -395,6 +395,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-hero-next:hover { opacity: 1; }
 /* A tile is a card's size and shape, as every other card is: its icon in the middle, its words at the foot. */
 .sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
+/* A phone's grid has narrower places than the card is wide. */
+.sdui .sdui-grid > .sdui-item .sdui-tile { max-inline-size: 100%; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
 .sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }

@@ -202,3 +202,20 @@
 .saved-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .saved-key-mark { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 600; color: var(--fg); }
 .saved-key-mark svg { color: var(--accent-text); flex: none; }
+
+/* Segmented (Choice.tsx; also Tabs drawn as segments). */
+.seg { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; gap: 2px; padding: var(--sp-1); background: var(--bg-3); border-radius: var(--r-md); }
+.seg :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--control-h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-2); font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--dur-2), color var(--dur-2); }
+.seg :is(button, a):hover { color: var(--fg); background: var(--hover); }
+.seg :is(button, a).active, .seg :is(button, a).active:hover { background: var(--fg); color: var(--bg); }
+.seg button:disabled { opacity: .5; cursor: default; }
+.seg.big :is(button, a) { min-height: var(--control-h); padding: 0 var(--sp-4); }
+@media (pointer: coarse) { .seg :is(button, a) { min-height: 44px; } }
+
+/* A dialog or a sheet is above everything that opens over the page, the full-screen players and readers included (and
+   their docked bar, one above them). Menus, tooltips and toasts stay above it. */
+.modal-backdrop { z-index: calc(var(--z-fullscreen) + 2); }
+
+/* A notice at the top of Home or Settings stands clear of what follows, a picture that opens the page included. */
+.upd-banner { margin-block-end: var(--sp-6); }
+.content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero { margin-top: 0; }

@@ -20,11 +20,13 @@ import { addressFor, partLevel, partOf, screenFor } from './rules'
 import './words'
 
 const NOTHING = { lines: [], addresses: [] }
-// "none" is no screen's summary: the answer is then the server's addresses alone.
-function useSummary(id = 'none'): Pick<TvSummary, 'lines' | 'addresses'> {
+// With no summary to ask for (a part of a page, or a screen that has none) nothing is asked: the server answers 404 for
+// anything that isn't a screen's summary, and the address is then the one this page was opened at.
+function useSummary(id?: string): Pick<TvSummary, 'lines' | 'addresses'> {
   const { http } = useSession()
   const [said, setSaid] = useState<Pick<TvSummary, 'lines' | 'addresses'>>(NOTHING)
   useEffect(() => {
+    if (!id || id === 'none') { setSaid(NOTHING); return }
     let live = true
     // Without it the card still says where to go.
     getTvSummary(http, id).then((s) => { if (live) setSaid(s) }, () => undefined)

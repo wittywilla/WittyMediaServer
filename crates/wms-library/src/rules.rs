@@ -92,7 +92,7 @@ impl Library {
     }
 }
 
-fn rules_of(c: &wms_db::rusqlite::Connection, library: i64) -> Result<Vec<MatchRule>, Error> {
+pub(crate) fn rules_of(c: &wms_db::rusqlite::Connection, library: i64) -> Result<Vec<MatchRule>, Error> {
     let mut q = c.prepare(
         "SELECT id, position, pattern, lookup, tags, extra, enabled FROM library_rules WHERE library_id = ?1
          ORDER BY position, id",

@@ -12,6 +12,7 @@ mod limits;
 mod name;
 mod pairing;
 mod password;
+mod play_settings;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -31,6 +32,9 @@ pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
+pub use play_settings::{
+    EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
+};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{

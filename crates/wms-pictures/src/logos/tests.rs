@@ -359,6 +359,32 @@ async fn downloads_after_consent_and_credits() {
     settled(&s.logos).await;
 }
 
+/// The names that wait are looked for when the server starts and after each scan (LIB-119).
+#[tokio::test]
+async fn pending_names_are_looked_for_at_start_and_after_a_scan() {
+    for at_start in [true, false] {
+        let s = setup("PD-textlogo");
+        s.logos.ensure(LogoKind::Studio, "Acme Studio").await.unwrap();
+        s.store.set_setting(SETTING_CONSENT, CONSENT_VERSION).await.unwrap();
+        if at_start {
+            s.logos.at_start();
+        } else {
+            s.logos.after_scan();
+        }
+        // The run is in the background; give it the turns it needs.
+        let mut found = false;
+        for _ in 0..500 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            found = s.logos.logo_for(LogoKind::Studio, "Acme Studio").await.unwrap().is_some_and(|g| g.has);
+            if found {
+                break;
+            }
+        }
+        assert!(found, "at start: {at_start}");
+        settled(&s.logos).await;
+    }
+}
+
 /// A file with a licence that does not allow this is never taken.
 #[tokio::test]
 async fn skips_unfree_files() {

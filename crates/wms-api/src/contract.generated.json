@@ -13698,7 +13698,8 @@
         "type": "string",
         "enum": [
           "dvd",
-          "bluray"
+          "bluray",
+          "cd"
         ]
       },
       "LinkKind": {
@@ -18084,7 +18085,8 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "playback"
         ],
         "properties": {
           "serverName": {
@@ -18195,6 +18197,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/PlaybackSettings"
           }
         }
       },
@@ -18344,8 +18349,250 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/PlaybackSettingsChange"
           }
         }
+      },
+      "PlaybackSettings": {
+        "type": "object",
+        "description": "What the owner decided about playing. A change counts from the next playback.",
+        "required": [
+          "directPlay",
+          "maxHeight",
+          "maxKbps",
+          "remoteMaxHeight",
+          "remoteMaxKbps",
+          "qualityMode",
+          "qualityProfile",
+          "preset",
+          "crf",
+          "videoMaxKbps",
+          "audioKbps",
+          "soundCodec",
+          "videoArgs",
+          "outputArgs",
+          "gpuPathsOff"
+        ],
+        "properties": {
+          "directPlay": {
+            "type": "boolean",
+            "description": "Whether a file the device can play is sent as it is. Off, everything is converted or repackaged."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit."
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "remoteMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines a viewer away from home is sent. 0 is no limit."
+          },
+          "remoteMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "qualityMode": {
+            "$ref": "#/components/schemas/QualityMode"
+          },
+          "qualityProfile": {
+            "$ref": "#/components/schemas/QualityProfile"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/EncoderPreset"
+          },
+          "crf": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 51,
+            "description": "Constant quality for the advanced and expert modes. Lower is better and bigger."
+          },
+          "videoMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit."
+          },
+          "audioKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 640,
+            "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
+          },
+          "soundCodec": {
+            "$ref": "#/components/schemas/SoundCodec"
+          },
+          "videoArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed."
+          },
+          "outputArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg output options for the expert mode, by the same rules. They are added to the server's own."
+          },
+          "gpuPathsOff": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          }
+        }
+      },
+      "PlaybackSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The playback settings to change. The others stay.",
+        "properties": {
+          "directPlay": {
+            "type": "boolean",
+            "description": "Whether a file the device can play is sent as it is. Off, everything is converted or repackaged."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit."
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "remoteMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines a viewer away from home is sent. 0 is no limit."
+          },
+          "remoteMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "qualityMode": {
+            "$ref": "#/components/schemas/QualityMode"
+          },
+          "qualityProfile": {
+            "$ref": "#/components/schemas/QualityProfile"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/EncoderPreset"
+          },
+          "crf": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 51,
+            "description": "Constant quality for the advanced and expert modes. Lower is better and bigger."
+          },
+          "videoMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit."
+          },
+          "audioKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 640,
+            "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
+          },
+          "soundCodec": {
+            "$ref": "#/components/schemas/SoundCodec"
+          },
+          "videoArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed."
+          },
+          "outputArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg output options for the expert mode, by the same rules. They are added to the server's own."
+          },
+          "gpuPathsOff": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          }
+        }
+      },
+      "QualityMode": {
+        "type": "string",
+        "description": "Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.",
+        "enum": [
+          "easy",
+          "advanced",
+          "expert"
+        ]
+      },
+      "QualityProfile": {
+        "type": "string",
+        "description": "For the easy mode: speed is less work for the processor, quality a better picture.",
+        "enum": [
+          "speed",
+          "balanced",
+          "quality"
+        ]
+      },
+      "EncoderPreset": {
+        "type": "string",
+        "description": "How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality.",
+        "enum": [
+          "ultrafast",
+          "superfast",
+          "veryfast",
+          "faster",
+          "fast",
+          "medium",
+          "slow",
+          "slower",
+          "veryslow"
+        ]
+      },
+      "SoundCodec": {
+        "type": "string",
+        "description": "What converted sound becomes on a device that plays both. mp3 is always stereo.",
+        "enum": [
+          "aac",
+          "mp3"
+        ]
       },
       "NameColourKind": {
         "type": "string",

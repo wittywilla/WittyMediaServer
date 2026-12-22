@@ -5025,6 +5025,9 @@ pub enum DiscKind {
     /// `bluray`
     #[serde(rename = "bluray")]
     Bluray,
+    /// `cd`
+    #[serde(rename = "cd")]
+    Cd,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5036,6 +5039,7 @@ impl DiscKind {
         match self {
             Self::Dvd => "dvd",
             Self::Bluray => "bluray",
+            Self::Cd => "cd",
             Self::Unknown => "unknown",
         }
     }
@@ -5044,7 +5048,7 @@ impl DiscKind {
 impl Validate for DiscKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray, cd")),
             _ => Ok(()),
         }
     }
@@ -10803,6 +10807,8 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// `playback`
+    pub playback: PlaybackSettings,
 }
 
 impl Validate for Settings {
@@ -10841,6 +10847,9 @@ impl Validate for Settings {
 
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
+
+        let v = &self.playback;
+        v.validate(&format!("{at}/playback"))?;
 
         Ok(())
     }
@@ -11055,6 +11064,9 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `playback`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<PlaybackSettingsChange>,
 }
 
 impl Validate for SettingsChange {
@@ -11119,7 +11131,405 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
         }
+        if let Some(v) = &self.playback {
+            v.validate(&format!("{at}/playback"))?;
+        }
         Ok(())
+    }
+}
+
+/// What the owner decided about playing. A change counts from the next playback.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackSettings {
+    /// Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.
+    #[serde(rename = "directPlay")]
+    pub direct_play: bool,
+    /// The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    pub max_kbps: i32,
+    /// The most lines a viewer away from home is sent. 0 is no limit.
+    #[serde(rename = "remoteMaxHeight")]
+    pub remote_max_height: i32,
+    /// The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "remoteMaxKbps")]
+    pub remote_max_kbps: i32,
+    /// `qualityMode`
+    #[serde(rename = "qualityMode")]
+    pub quality_mode: QualityMode,
+    /// `qualityProfile`
+    #[serde(rename = "qualityProfile")]
+    pub quality_profile: QualityProfile,
+    /// `preset`
+    pub preset: EncoderPreset,
+    /// Constant quality for the advanced and expert modes. Lower is better and bigger.
+    pub crf: i32,
+    /// The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.
+    #[serde(rename = "videoMaxKbps")]
+    pub video_max_kbps: i32,
+    /// The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.
+    #[serde(rename = "audioKbps")]
+    pub audio_kbps: i32,
+    /// `soundCodec`
+    #[serde(rename = "soundCodec")]
+    pub sound_codec: SoundCodec,
+    /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
+    #[serde(rename = "videoArgs")]
+    pub video_args: String,
+    /// FFmpeg output options for the expert mode, by the same rules. They are added to the server's own.
+    #[serde(rename = "outputArgs")]
+    pub output_args: String,
+    /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
+    #[serde(rename = "gpuPathsOff")]
+    pub gpu_paths_off: Vec<String>,
+}
+
+impl Validate for PlaybackSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.max_height;
+        check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/maxHeight"))?;
+
+        let v = &self.max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/maxKbps"))?;
+
+        let v = &self.remote_max_height;
+        check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/remoteMaxHeight"))?;
+
+        let v = &self.remote_max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/remoteMaxKbps"))?;
+
+        let v = &self.quality_mode;
+        v.validate(&format!("{at}/qualityMode"))?;
+
+        let v = &self.quality_profile;
+        v.validate(&format!("{at}/qualityProfile"))?;
+
+        let v = &self.preset;
+        v.validate(&format!("{at}/preset"))?;
+
+        let v = &self.crf;
+        check::range(i64::from(*v), Some(1), Some(51), &format!("{at}/crf"))?;
+
+        let v = &self.video_max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/videoMaxKbps"))?;
+
+        let v = &self.audio_kbps;
+        check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
+
+        let v = &self.sound_codec;
+        v.validate(&format!("{at}/soundCodec"))?;
+
+        let v = &self.video_args;
+        check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
+
+        let v = &self.output_args;
+        check::length(v, None, Some(2000), &format!("{at}/outputArgs"))?;
+
+        let v = &self.gpu_paths_off;
+        check::count(v.len(), None, Some(5), &format!("{at}/gpuPathsOff"))?;
+        {
+            let at = &format!("{at}/gpuPathsOff");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// The playback settings to change. The others stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackSettingsChange {
+    /// Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.
+    #[serde(rename = "directPlay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_play: Option<bool>,
+    /// The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i32>,
+    /// The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_kbps: Option<i32>,
+    /// The most lines a viewer away from home is sent. 0 is no limit.
+    #[serde(rename = "remoteMaxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_max_height: Option<i32>,
+    /// The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "remoteMaxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_max_kbps: Option<i32>,
+    /// `qualityMode`
+    #[serde(rename = "qualityMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_mode: Option<QualityMode>,
+    /// `qualityProfile`
+    #[serde(rename = "qualityProfile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_profile: Option<QualityProfile>,
+    /// `preset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<EncoderPreset>,
+    /// Constant quality for the advanced and expert modes. Lower is better and bigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crf: Option<i32>,
+    /// The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.
+    #[serde(rename = "videoMaxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_max_kbps: Option<i32>,
+    /// The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.
+    #[serde(rename = "audioKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_kbps: Option<i32>,
+    /// `soundCodec`
+    #[serde(rename = "soundCodec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_codec: Option<SoundCodec>,
+    /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
+    #[serde(rename = "videoArgs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_args: Option<String>,
+    /// FFmpeg output options for the expert mode, by the same rules. They are added to the server's own.
+    #[serde(rename = "outputArgs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_args: Option<String>,
+    /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
+    #[serde(rename = "gpuPathsOff")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_paths_off: Option<Vec<String>>,
+}
+
+impl Validate for PlaybackSettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/maxHeight"))?;
+        }
+        if let Some(v) = &self.max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/maxKbps"))?;
+        }
+        if let Some(v) = &self.remote_max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/remoteMaxHeight"))?;
+        }
+        if let Some(v) = &self.remote_max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/remoteMaxKbps"))?;
+        }
+        if let Some(v) = &self.quality_mode {
+            v.validate(&format!("{at}/qualityMode"))?;
+        }
+        if let Some(v) = &self.quality_profile {
+            v.validate(&format!("{at}/qualityProfile"))?;
+        }
+        if let Some(v) = &self.preset {
+            v.validate(&format!("{at}/preset"))?;
+        }
+        if let Some(v) = &self.crf {
+            check::range(i64::from(*v), Some(1), Some(51), &format!("{at}/crf"))?;
+        }
+        if let Some(v) = &self.video_max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/videoMaxKbps"))?;
+        }
+        if let Some(v) = &self.audio_kbps {
+            check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
+        }
+        if let Some(v) = &self.sound_codec {
+            v.validate(&format!("{at}/soundCodec"))?;
+        }
+        if let Some(v) = &self.video_args {
+            check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
+        }
+        if let Some(v) = &self.output_args {
+            check::length(v, None, Some(2000), &format!("{at}/outputArgs"))?;
+        }
+        if let Some(v) = &self.gpu_paths_off {
+            check::count(v.len(), None, Some(5), &format!("{at}/gpuPathsOff"))?;
+            {
+                let at = &format!("{at}/gpuPathsOff");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QualityMode {
+    /// `easy`
+    #[serde(rename = "easy")]
+    Easy,
+    /// `advanced`
+    #[serde(rename = "advanced")]
+    Advanced,
+    /// `expert`
+    #[serde(rename = "expert")]
+    Expert,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QualityMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Advanced => "advanced",
+            Self::Expert => "expert",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QualityMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of easy, advanced, expert")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// For the easy mode: speed is less work for the processor, quality a better picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QualityProfile {
+    /// `speed`
+    #[serde(rename = "speed")]
+    Speed,
+    /// `balanced`
+    #[serde(rename = "balanced")]
+    Balanced,
+    /// `quality`
+    #[serde(rename = "quality")]
+    Quality,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QualityProfile {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Speed => "speed",
+            Self::Balanced => "balanced",
+            Self::Quality => "quality",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QualityProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of speed, balanced, quality")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EncoderPreset {
+    /// `ultrafast`
+    #[serde(rename = "ultrafast")]
+    Ultrafast,
+    /// `superfast`
+    #[serde(rename = "superfast")]
+    Superfast,
+    /// `veryfast`
+    #[serde(rename = "veryfast")]
+    Veryfast,
+    /// `faster`
+    #[serde(rename = "faster")]
+    Faster,
+    /// `fast`
+    #[serde(rename = "fast")]
+    Fast,
+    /// `medium`
+    #[serde(rename = "medium")]
+    Medium,
+    /// `slow`
+    #[serde(rename = "slow")]
+    Slow,
+    /// `slower`
+    #[serde(rename = "slower")]
+    Slower,
+    /// `veryslow`
+    #[serde(rename = "veryslow")]
+    Veryslow,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl EncoderPreset {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ultrafast => "ultrafast",
+            Self::Superfast => "superfast",
+            Self::Veryfast => "veryfast",
+            Self::Faster => "faster",
+            Self::Fast => "fast",
+            Self::Medium => "medium",
+            Self::Slow => "slow",
+            Self::Slower => "slower",
+            Self::Veryslow => "veryslow",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for EncoderPreset {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What converted sound becomes on a device that plays both. mp3 is always stereo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SoundCodec {
+    /// `aac`
+    #[serde(rename = "aac")]
+    Aac,
+    /// `mp3`
+    #[serde(rename = "mp3")]
+    Mp3,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SoundCodec {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Aac => "aac",
+            Self::Mp3 => "mp3",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SoundCodec {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of aac, mp3")),
+            _ => Ok(()),
+        }
     }
 }
 

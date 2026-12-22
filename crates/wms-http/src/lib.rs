@@ -81,6 +81,20 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// How the server reaches a transcode manager.
+    manager_net: ManagerNet,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
+}
+
+/// How the server reaches a transcode manager.
+#[derive(Clone)]
+pub(crate) struct ManagerNet(pub(crate) Arc<dyn wms_play::convert::manager::Transport>);
+
+impl std::fmt::Debug for ManagerNet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ManagerNet")
+    }
 }
 
 /// What a handler is told about the caller.
@@ -124,6 +138,11 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let scan = Arc::new(scan);
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -143,9 +162,11 @@ impl App {
             engine: Arc::default(),
             module_reader: Arc::default(),
             modules: None,
+            screens,
             updater: None,
             backup: None,
             diag: None,
+            manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
         }
     }
 
@@ -182,6 +203,16 @@ impl App {
         let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
         self.scan.give_logos(logos.clone());
         App { logos, internet, ..self }
+    }
+
+    /// Reaches the transcode manager through `transport`, so tests never leave the machine.
+    pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
+        App { manager_net: ManagerNet(transport), ..self }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -332,11 +363,10 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
-        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
-        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, if_none_match) = (header("x-setup-code"), header("if-none-match"));
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = header("range").filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }

@@ -7,9 +7,12 @@
 
 mod activity;
 mod beside;
+mod browse;
 mod collections;
 mod comments;
 mod convert;
+mod convert_auto;
+mod convert_store;
 mod creators;
 mod credits;
 mod describe;
@@ -17,6 +20,7 @@ mod events;
 mod items;
 mod links;
 mod logos;
+mod lyrics;
 mod matching;
 mod modules;
 mod music_links;
@@ -35,15 +39,25 @@ use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
+pub use browse::{
+    Browse, BrowseSort, Counts, Credit, Facets, Found, Home, MAX_BROWSE, Marker, Person, SeasonRow, credit_group,
+    credit_in_part,
+};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
+pub use convert_auto::ConvertHooks;
+pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
+pub use describe::editor::{
+    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle, TitleEdit,
+    TitleInfo, TitleListings, UndoneBatch,
+};
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
-pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
@@ -53,6 +67,10 @@ pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
+pub use lyrics::{
+    Found as LyricsFound, Line as LyricLine, MAX_BYTES as MAX_LYRICS_BYTES, Song, Words, best_match,
+    decode as decode_lyrics, parse as parse_lyrics,
+};
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
@@ -103,6 +121,9 @@ pub enum Error {
         /// What's wrong, in plain words.
         message: String,
     },
+    /// A metadata source couldn't answer, or refused.
+    #[error("{0}")]
+    Source(String),
     /// The database failed.
     #[error(transparent)]
     Database(wms_db::rusqlite::Error),
@@ -119,7 +140,8 @@ impl From<wms_db::rusqlite::Error> for Error {
 }
 
 impl Error {
-    pub(crate) fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
+    /// An input that is wrong, and the field it was in.
+    pub fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
         Error::Invalid { field: field.into(), message: message.into() }
     }
 }
@@ -189,10 +211,12 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
     include_str!("../migrations/0008_collections.sql"),
+    include_str!("../migrations/0009_removed.sql"),
     include_str!("../migrations/0010_queue.sql"),
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
     include_str!("../migrations/0013_module_files.sql"),
+    include_str!("../migrations/0014_convert_runs.sql"),
 ];
 
 /// Seconds since 1970.

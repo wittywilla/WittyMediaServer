@@ -2506,10 +2506,10 @@ See [LIBRARY-TRANSCODING.md](LIBRARY-TRANSCODING.md).
 | `POST /libtranscode/files/{id}/undo` | admin | Puts the original back |
 | `POST /libtranscode/files/{id}/use-copy` | admin | Puts a converted copy into use, keeping the original |
 | `DELETE /libtranscode/files/{id}/leftover` | admin | Deletes a kept original or an unused copy, for good |
-| `GET /libtranscode/tdarr` | admin | The connection to a separately installed Tdarr. The API key is never sent back |
-| `PUT /libtranscode/tdarr` | admin | Changes that |
-| `POST /libtranscode/tdarr/test` | admin | Asks a Tdarr server about itself, without saving anything |
-| `POST /libtranscode/tdarr/send` | admin | Hands a library's files to Tdarr |
+| `GET /libtranscode/manager` | admin | The connection to a separately installed the transcode manager. The API key is never sent back |
+| `PUT /libtranscode/manager` | admin | Changes that |
+| `POST /libtranscode/manager/test` | admin | Asks a transcode manager server about itself, without saving anything |
+| `POST /libtranscode/manager/send` | admin | Hands a library's files to the transcode manager |
 
 ### Server statistics
 

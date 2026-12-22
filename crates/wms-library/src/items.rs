@@ -142,6 +142,26 @@ pub struct Item {
     pub added_at: i64,
     /// Pictures that exist, by role.
     pub pictures: Vec<String>,
+    /// A line under its name.
+    pub tagline: Option<String>,
+    /// A song's or album's artist.
+    pub artist: Option<String>,
+    /// The artist an album is filed under; a book's author.
+    pub album_artist: Option<String>,
+    /// The album a song is on; a comic's series.
+    pub album: Option<String>,
+    /// Studios.
+    pub studios: Vec<String>,
+    /// A song's disc.
+    pub disc_number: Option<i64>,
+    /// The picture's width, as the file said.
+    pub width: Option<i64>,
+    /// The picture's height, as the file said.
+    pub height: Option<i64>,
+    /// A show's network.
+    pub network: Option<String>,
+    /// A book's file format.
+    pub format: Option<String>,
 }
 
 /// How a list is sorted.
@@ -206,7 +226,10 @@ pub struct Page {
 
 pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
-    (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id)";
+    (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
+    i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
+    CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
+    json_extract(i.extra, '$.format')";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -234,6 +257,16 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         ids: json(r.get(15)?),
         added_at: r.get(16)?,
         pictures: pictures.map(|p| p.split(',').map(str::to_owned).collect()).unwrap_or_default(),
+        tagline: r.get(18)?,
+        artist: r.get(19)?,
+        album_artist: r.get(20)?,
+        album: r.get(21)?,
+        studios: json(r.get(22)?),
+        disc_number: r.get(23)?,
+        width: r.get(24)?,
+        height: r.get(25)?,
+        network: r.get(26)?,
+        format: r.get(27)?,
     })
 }
 

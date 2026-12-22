@@ -1,34 +1,78 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Pages and menus for the apps (owned by the core, RS5, planned until built), and the pictures they show.
+//! Pages, the menu and the commands pages send, for the apps.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use wms_api::{Outcome, Problem, server::ScreensApi};
+use serde_json::{Value, json};
+use witty_client_api::types::{CommandRequest, FormFactor, GetPictureQuery, ScreenParams, ScreenRequest};
+use wms_api::server::ScreensApi;
+use wms_api::{Outcome, Problem};
 use wms_library::{self as lib, ItemKind, StillOf};
 use wms_pictures::{Rounding, SmallCopy, fit_width, read_header, snap_width, sniff};
+use wms_screens::{Ask, Error, Rendered};
 
-use super::*;
+use crate::api::{library_problem, number, problem};
 use crate::{App, Caller};
 
 /// The biggest picture file sent whole.
 const MAX_SENT: u64 = 64 << 20;
 
 impl ScreensApi for App {
+    async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
+        let page = self.screens.page(ask(&caller, body)?, &screen_id).await.map_err(screen_problem)?;
+        Ok(answer(&caller, page).into())
+    }
+
+    async fn render_menu(&self, caller: Caller, body: ScreenRequest) -> Outcome<Response> {
+        let menu = self.screens.menu(ask(&caller, body)?).await.map_err(screen_problem)?;
+        Ok(answer(&caller, menu).into())
+    }
+
+    async fn run_command(&self, caller: Caller, op: String, body: CommandRequest) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        if !valid_op(&op) {
+            return Err(no_such_command());
+        }
+        // The page this person was sent has to have offered it; the command's own handler checks permission again.
+        if !self.screens.offered(viewer.session, &body.screen, &op) {
+            return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
+                .detail("Ask for the page again: the command has to be on the page this device was last sent."));
+        }
+        let answer = match op.split_once(':') {
+            Some((module, _)) => self.module_command(module, &op).await?,
+            None => self.server_command(&caller, &op, &body).await?,
+        };
+        let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
+        Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], json).into_response().into())
+    }
+
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
-        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail".
-        // A chapter's still is "12-chapter-3".
-        let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
-        let item = number(item).map_err(|_| none())?;
-        let chapter = role.strip_prefix("chapter-").map(|n| n.parse::<usize>().map_err(|_| none())).transpose()?;
-        let role = match chapter {
-            Some(_) => "chapter",
-            None => ["poster", "backdrop", "logo", "thumbnail"].into_iter().find(|r| *r == role).ok_or_else(none)?,
+        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
+        // "12-chapter-3"; or a person: "person-7".
+        let person = match picture_id.strip_prefix("person-") {
+            Some(n) => Some(number(n).map_err(|_| none())?),
+            None => None,
+        };
+        let (item, role, chapter) = match person {
+            Some(_) => (0, "poster", None),
+            None => {
+                let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
+                let item = number(item).map_err(|_| none())?;
+                match role.strip_prefix("chapter-") {
+                    Some(n) => (item, "chapter", Some(n.parse::<usize>().map_err(|_| none())?)),
+                    None => {
+                        let mut roles = ["poster", "backdrop", "logo", "thumbnail"].into_iter();
+                        (item, roles.find(|r| *r == role).ok_or_else(none)?, None)
+                    }
+                }
+            }
         };
         let clamp = |n: i32| u32::try_from(n).unwrap_or(0).clamp(16, 3840);
         let (width, height) = (query.w.map(clamp), query.h.map(clamp));
@@ -37,11 +81,14 @@ impl ScreensApi for App {
         let scan = self.scan()?;
         let pictures = scan.pictures();
 
-        let found = match chapter {
-            Some(_) => None,
-            None => self.library.item_picture(viewer, item, role).await.map_err(library_problem)?,
+        let stored = match (person, chapter) {
+            (Some(id), _) => self.person_location(viewer, id, scan).await?,
+            (None, Some(_)) => None,
+            (None, None) => {
+                self.library.item_picture(viewer, item, role).await.map_err(library_problem)?.map(|f| f.location)
+            }
         };
-        let file: PathBuf = match found {
+        let file: PathBuf = match stored {
             None if chapter.is_some() => {
                 let n = chapter.unwrap_or(0);
                 let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
@@ -77,8 +124,7 @@ impl ScreensApi for App {
                 .flatten()
                 .ok_or_else(none)?
             }
-            Some(found) => {
-                let location = found.location;
+            Some(location) => {
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();
@@ -103,7 +149,7 @@ impl ScreensApi for App {
                 .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
-            None if chapter.is_none() && matches!(role, "poster" | "thumbnail") => {
+            None if person.is_none() && matches!(role, "poster" | "thumbnail") => {
                 let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
                 let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
                 if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode) {
@@ -169,5 +215,154 @@ impl ScreensApi for App {
         }
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
         Ok((headers, bytes).into_response().into())
+    }
+}
+
+impl App {
+    /// Where a person's photo is kept. A photo that is still a web address is fetched once, through the guarded
+    /// transport, and kept in the image cache; one beside the media is given only when it lies inside a library folder.
+    async fn person_location(
+        &self,
+        viewer: &wms_core::Viewer,
+        id: i64,
+        scan: &crate::Scan,
+    ) -> Result<Option<String>, Problem> {
+        let Some(photo) = self.library.person_photo(viewer, id).await.map_err(library_problem)? else {
+            return Ok(None);
+        };
+        if !(photo.starts_with("http://") || photo.starts_with("https://")) {
+            return Ok(Some(photo));
+        }
+        let Some(kept) = scan.fetch_picture(&photo).await else { return Ok(None) };
+        self.library.set_person_photo(id, &kept).await.map_err(library_problem)?;
+        Ok(Some(kept))
+    }
+
+    /// Runs one of the server's own commands, answering WittyScreens' Answer.
+    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        match op {
+            "refresh" => Ok(json!({"refresh": true})),
+            "session.end" => {
+                self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
+                Ok(json!({"go": "/"}))
+            }
+            wms_library_screens::transcode::SAVE => self.transcode_manager_form(viewer, body.params.as_ref()).await,
+            wms_library_screens::transcode::TEST => self.transcode_manager_look(viewer).await,
+            wms_library_screens::transcode::SEND => {
+                self.transcode_manager_send_item(viewer, body.item.as_deref()).await
+            }
+            // Commands the catalogue lists that this server doesn't run yet.
+            _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
+            _ => Err(no_such_command()),
+        }
+    }
+
+    /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
+    async fn module_command(&self, module: &str, op: &str) -> Result<Value, Problem> {
+        let on = match self.modules.as_ref() {
+            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
+            None => false,
+        };
+        if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
+    }
+}
+
+fn no_such_command() -> Problem {
+    Problem::not_found().detail("There's no such command.")
+}
+
+/// A command's name: a server's (library.rescan) or a module's (<module>:<op>), letters, digits, dots and dashes.
+fn valid_op(op: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    match op.split_once(':') {
+        Some((module, name)) => word(module) && word(name),
+        None => word(op),
+    }
+}
+
+/// Who asks, from the session, and on what, from the request.
+fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
+    let viewer = caller.viewer()?.clone();
+    let form_factor = match body.form_factor {
+        FormFactor::Tv => "tv",
+        FormFactor::Phone => "phone",
+        FormFactor::Tablet => "tablet",
+        FormFactor::Desktop => "desktop",
+        // A device the contract doesn't know yet gets the web's pages.
+        FormFactor::Web | FormFactor::Unknown => "web",
+        FormFactor::Headset => "headset",
+    };
+    Ok(Ask {
+        viewer,
+        platform: body.platform,
+        form_factor: form_factor.into(),
+        width: body.width.into(),
+        height: body.height.into(),
+        scale_percent: body.scale_percent.into(),
+        locale: body.locale,
+        capabilities: body.capabilities.unwrap_or_default(),
+        native_views: body.native_views.unwrap_or_default(),
+        params: body.params.map(params).unwrap_or_default(),
+    })
+}
+
+/// What a page is about, by the routes table's names.
+fn params(p: ScreenParams) -> BTreeMap<String, String> {
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
+    [
+        ("item", item),
+        ("show", show),
+        ("library", library),
+        ("collection", collection),
+        ("person", person),
+        ("album", album),
+        ("artist", artist),
+        ("name", name),
+        ("q", q),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
+    .collect()
+}
+
+/// The document with its entity tag, or 304 when the device already has it. Never kept by a shared cache: it's one
+/// person's.
+fn answer(caller: &Caller, rendered: Rendered) -> Response {
+    let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    let has = caller
+        .if_none_match
+        .as_deref()
+        .is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == rendered.etag || t == "*"));
+    let mut response = if has {
+        (StatusCode::NOT_MODIFIED, [private]).into_response()
+    } else {
+        ([private, (header::CONTENT_TYPE, HeaderValue::from_static("application/json"))], rendered.json).into_response()
+    };
+    if let Ok(etag) = HeaderValue::from_str(&rendered.etag) {
+        response.headers_mut().insert(header::ETAG, etag);
+    }
+    response
+}
+
+fn screen_problem(error: Error) -> Problem {
+    match error {
+        Error::NotFound => Problem::not_found(),
+        Error::Core(e) => problem(e),
+        Error::Failed(why) => Problem::internal(&why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_op;
+
+    #[test]
+    fn a_command_is_a_server_name_or_a_module_and_a_name() {
+        assert!(valid_op("library.rescan"));
+        assert!(valid_op("wittyplay:room.create"));
+        for bad in ["", ":x", "x:", "a b", "../x", "a:b:c"] {
+            assert!(!valid_op(bad), "{bad}");
+        }
     }
 }

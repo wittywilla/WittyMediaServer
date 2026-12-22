@@ -27,6 +27,23 @@ pub struct ListingSettings {
     pub statements: Vec<&'static str>,
 }
 
+/// What a title's where-to-watch is looked up by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListingTarget {
+    /// Whether it is a show (else a film).
+    pub show: bool,
+    /// Its name.
+    pub title: String,
+    /// Its year.
+    pub year: Option<i32>,
+    /// Where it is matched, when it is.
+    pub provider: Option<(wms_metadata::Source, String)>,
+    /// Whether the owner said it has no match.
+    pub no_match: bool,
+    /// The region the answer is for.
+    pub region: String,
+}
+
 /// A service and how many titles here it lists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListedService {
@@ -60,6 +77,34 @@ fn read_settings(c: &wms_db::rusqlite::Connection) -> ListingSettings {
 }
 
 impl Library {
+    /// What a film or show the viewer may see is looked up by for where to watch. Nothing for another kind of title, or
+    /// when listings are off.
+    pub async fn listing_target(&self, viewer: &wms_core::Viewer, item: i64) -> Result<Option<ListingTarget>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let found = crate::items::get(c, &viewer, item)?;
+                if !matches!(found.kind, crate::items::ItemKind::Movie | crate::items::ItemKind::Show) {
+                    return Ok(None);
+                }
+                let st = read_settings(c);
+                if !st.on {
+                    return Ok(None);
+                }
+                let inp = read_inputs(c, item)?;
+                let t = &inp.title.state;
+                Ok(Some(ListingTarget {
+                    show: t.kind == TitleKind::Show,
+                    title: t.field("title").into(),
+                    year: t.field("year").parse().ok(),
+                    provider: t.provider.clone(),
+                    no_match: t.meta.match_state == wms_metadata::merge::MatchState::None,
+                    region: st.region,
+                }))
+            })
+            .await
+    }
+
     /// The listings switch as it is.
     pub async fn listing_settings(&self) -> Result<ListingSettings, Error> {
         Box::pin(self.db.read(|c| Ok::<_, Error>(read_settings(c)))).await

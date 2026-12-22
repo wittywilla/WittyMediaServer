@@ -8,7 +8,6 @@ paths:
       summary: A page built for this person and this device, as an SDUI document. The first page is called home.
       description: The document's schema belongs to WittyScreens. Read it with the witty-screens crate.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
@@ -31,7 +30,6 @@ paths:
       summary: The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
       description: Asked with the same request as a page, so it fits the same device. Read it with the witty-screens crate.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       requestBody:
         required: true
@@ -194,10 +192,9 @@ paths:
         A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this
         same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say);
         read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one
-        this person may not run (or a page that doesn't offer it), 422 params that aren't right (field errors in the
-        Problem), and 413 an upload over the action's size.
+        this person may not run (or a page that doesn't offer it), 413 an upload over the action's size, and 501 a
+        command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: op, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }

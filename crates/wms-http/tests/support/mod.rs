@@ -99,20 +99,6 @@ impl Listening {
     }
 }
 
-/// What a test's server is started with. Tools without `scanning` turn playback on.
-#[derive(Default)]
-struct Opts {
-    setup_from_home: bool,
-    fake: Option<wms_http::Fake>,
-    scanning: bool,
-    fetch: Option<wms_metadata::FixtureFetch>,
-    tools: Option<wms_media::Tools>,
-    idle: Option<std::time::Duration>,
-    updater: Option<wms_update::Updater>,
-    diag: bool,
-    offline_look: Option<std::time::Duration>,
-}
-
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -165,6 +151,11 @@ impl Server {
         Server::start_describing_with(fetch, None).await
     }
 
+    /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
+    pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tvmaze: true, ..Opts::default() }).await
+    }
+
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
         Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
@@ -180,6 +171,11 @@ impl Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
+    /// Reaching a transcode manager through `transport`.
+    pub async fn start_managing(transport: std::sync::Arc<dyn wms_play::convert::manager::Transport>) -> Server {
+        Server::start_opts(Opts { manager: Some(transport), ..Opts::default() }).await
+    }
+
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
@@ -187,7 +183,19 @@ impl Server {
     }
 
     async fn start_opts(opts: Opts) -> Server {
-        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look } = opts;
+        let Opts {
+            setup_from_home,
+            fake,
+            scanning,
+            fetch,
+            tools,
+            tvmaze,
+            idle,
+            updater,
+            diag: with_diag,
+            offline_look,
+            manager,
+        } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -203,7 +211,7 @@ impl Server {
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
         let base = wms_metadata::Config {
-            tvmaze_on: false,
+            tvmaze_on: tvmaze,
             wikidata_on: false,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
@@ -234,6 +242,9 @@ impl Server {
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if let Some(transport) = manager {
+            app = app.with_manager_transport(transport);
         }
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
@@ -332,6 +343,21 @@ impl Server {
             Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
         (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
     /// The same, with the answer's body as it came.
@@ -502,4 +528,20 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
         roomy: false,
     };
     wms_diag::service::Diag::start(setup).await.unwrap()
+}
+
+/// What a test server is started with.
+#[derive(Default)]
+struct Opts {
+    setup_from_home: bool,
+    fake: Option<wms_http::Fake>,
+    scanning: bool,
+    fetch: Option<wms_metadata::FixtureFetch>,
+    tools: Option<wms_media::Tools>,
+    tvmaze: bool,
+    idle: Option<std::time::Duration>,
+    updater: Option<wms_update::Updater>,
+    diag: bool,
+    offline_look: Option<std::time::Duration>,
+    manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
 }

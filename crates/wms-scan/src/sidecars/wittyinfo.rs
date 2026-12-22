@@ -321,9 +321,91 @@ pub struct Info {
     pub language: String,
     /// What it says about the title.
     pub metadata: Option<Metadata>,
+    /// The pictures it holds for each role: the names of members of the archive, the first shown.
+    #[serde(deserialize_with = "artwork_roles")]
+    pub artwork: std::collections::BTreeMap<String, Vec<String>>,
     /// The bytes held by its other members, for the cache.
     #[serde(skip)]
     pub member_bytes: u64,
+}
+
+/// A role holds one picture's name or a list of them (at most 32, each once).
+fn artwork_roles<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<std::collections::BTreeMap<String, Vec<String>>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum One {
+        One(String),
+        Many(Vec<String>),
+    }
+    let raw = std::collections::BTreeMap::<String, One>::deserialize(d)?;
+    Ok(raw
+        .into_iter()
+        .map(|(role, v)| {
+            let mut names = match v {
+                One::One(n) => vec![n],
+                One::Many(l) => l,
+            };
+            let mut seen = std::collections::BTreeSet::new();
+            names.retain(|n| !n.is_empty() && seen.insert(n.clone()));
+            names.truncate(32);
+            (role, names)
+        })
+        .collect())
+}
+
+/// The bytes of members of a `.wittyinfo` archive, in the order asked, at most 20 MB each. Names the archive doesn't
+/// hold, or that can't be unpacked, are left out. A bare manifest holds none.
+pub fn members(data: &[u8], names: &[String]) -> Vec<(String, Vec<u8>)> {
+    const MAX_MEMBER: u64 = 20 << 20;
+    let mut out = Vec::new();
+    if !data.starts_with(b"PK\x03\x04") || names.is_empty() {
+        return out;
+    }
+    let tail_from = data.len().saturating_sub(22 + 65_535);
+    let Some(eocd) = (tail_from..data.len().saturating_sub(21)).rev().find(|&i| data[i..].starts_with(b"PK\x05\x06"))
+    else {
+        return out;
+    };
+    let (Some(count), Some(start)) = (le16(data, eocd + 10), le32(data, eocd + 16)) else { return out };
+    let Ok(mut at) = usize::try_from(start) else { return out };
+    for _ in 0..count.min(MAX_MEMBERS) {
+        let Some(h) = data.get(at..at + 46).filter(|h| h.starts_with(b"PK\x01\x02")) else { break };
+        let method = le16(h, 10).unwrap_or(99);
+        let packed = le32(h, 20).unwrap_or(0);
+        let unpacked = le32(h, 24).unwrap_or(0);
+        let (nlen, xlen, clen) = (le16(h, 28).unwrap_or(0), le16(h, 30).unwrap_or(0), le16(h, 32).unwrap_or(0));
+        let local = usize::try_from(le32(h, 42).unwrap_or(0)).unwrap_or(usize::MAX);
+        let Some(name) = data.get(at + 46..at + 46 + nlen) else { break };
+        let name = String::from_utf8_lossy(name).into_owned();
+        at += 46 + nlen + xlen + clen;
+        if !names.contains(&name) || unpacked > MAX_MEMBER {
+            continue;
+        }
+        let Some(lh) = data.get(local..local.saturating_add(30)).filter(|h| h.starts_with(b"PK\x03\x04")) else {
+            continue;
+        };
+        let begin = local + 30 + le16(lh, 26).unwrap_or(0) + le16(lh, 28).unwrap_or(0);
+        let Some(raw) = data.get(begin..begin.saturating_add(usize::try_from(packed).unwrap_or(usize::MAX))) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        let ok = match method {
+            0 => {
+                bytes.extend_from_slice(raw);
+                true
+            }
+            8 => DeflateDecoder::new(raw).take(MAX_MEMBER + 1).read_to_end(&mut bytes).is_ok(),
+            _ => false,
+        };
+        if ok && bytes.len() as u64 <= MAX_MEMBER {
+            out.push((name, bytes));
+        }
+    }
+    // In the order the file lists its pictures.
+    out.sort_by_key(|(n, _)| names.iter().position(|x| x == n));
+    out
 }
 
 /// The fingerprint this version makes: SHA-256 over the file's size in decimal, a newline, its first MiB and its last

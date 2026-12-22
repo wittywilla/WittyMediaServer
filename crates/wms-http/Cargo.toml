@@ -37,6 +37,7 @@ wms-config.workspace = true
 wms-core.workspace = true
 wms-guard.workspace = true
 wms-library.workspace = true
+wms-library-screens.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
 wms-update.workspace = true
@@ -45,6 +46,8 @@ wms-modules.workspace = true
 wms-pictures.workspace = true
 wms-play.workspace = true
 wms-scan.workspace = true
+wms-screens.workspace = true
+witty-screens.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

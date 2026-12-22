@@ -266,7 +266,7 @@ The first makes a ZIP, sanitized unless you add `--raw`. The second makes a sani
 
 Only a build with the `updatetest` tag reads `WMS_UPDATE_FEED`, `WMS_UPDATE_KEY`, `WMS_MODULE_FEED` and `WMS_MODULE_CATALOG`.
 
-Build scripts read `WMS_SIGNING_KEY`, `WMS_STARTER`, `WMS_PREBUILT`, `WMS_MODULE_REPOS` and `WMS_FORBIDDEN_NAMES`. The rest are for tests, and do nothing in a running server: `WMS_TEST_*`, `WMS_REAL_*`, `WMS_FORMAT_*`, `WMS_MOCK_*`, `WMS_SANDBOX_*`, `WMS_CRASH_*`, `WMS_GAME_*`, `WMS_GAMES_FOLDER`, `WMS_HOSTILE_FULL`, `WMS_LOG_TEST_EXIT`, `WMS_TDARR_*`, `WMS_UPDATE_OPENAPI`, `WMS_NAME`, `WMS_PASS`, `WMS_SERVER` and `WMS_TMP`.
+Build scripts read `WMS_SIGNING_KEY`, `WMS_STARTER`, `WMS_PREBUILT`, `WMS_MODULE_REPOS` and `WMS_FORBIDDEN_NAMES`. The rest are for tests, and do nothing in a running server: `WMS_TEST_*`, `WMS_REAL_*`, `WMS_FORMAT_*`, `WMS_MOCK_*`, `WMS_SANDBOX_*`, `WMS_CRASH_*`, `WMS_GAME_*`, `WMS_GAMES_FOLDER`, `WMS_HOSTILE_FULL`, `WMS_LOG_TEST_EXIT`, `WMS_TRANSCODE_MANAGER_*`, `WMS_UPDATE_OPENAPI`, `WMS_NAME`, `WMS_PASS`, `WMS_SERVER` and `WMS_TMP`.
 
 How every part of the project logs is in [Logs](LOGGING.md).
 

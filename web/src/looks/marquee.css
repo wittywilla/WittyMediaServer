@@ -33,11 +33,3 @@ html:not(.tv-mode) .app[data-experience="marquee"] :is(.br-page, .sdui) .hub-hea
 @media (min-width: 1100px) { .app[data-experience="marquee"] { --card-w: clamp(200px, 15vw, 280px); } }
 .app[data-experience="marquee"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:not(.wide) > :is(.title, .sub) { text-align: center; }
 @media (max-width: 520px) { .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--text-lg); } }
-/* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
-.app[data-experience="marquee"] .br-page .hub { margin-block-end: 0; }
-
-/* A library's title row (the app's own shelves page): the title was the browser's own size with its own margins (a row
-   74 high over a 34 title), and "All titles" floated in the middle between the title and the tools. The title is the
-   page title every other page has, and "All titles" sits beside it; the tools keep the end edge. */
-.app[data-experience="marquee"] .br-tools > h1 { margin-block: 0; margin-inline-end: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-.app[data-experience="marquee"] .br-tools:not(:has(> .screen-title-tools)) > h1 { margin-inline-end: auto; }

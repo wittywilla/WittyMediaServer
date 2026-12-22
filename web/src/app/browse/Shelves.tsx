@@ -13,6 +13,7 @@ import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
+import { useCardSet, wideCards } from './cardSet'
 import './browse.css'
 
 /** The kinds of library that start as shelves. */
@@ -47,10 +48,13 @@ export function LibraryShelves({ library, name, search, tools, children }: { lib
   )
 }
 
-function Card({ item }: { item: Item }) {
+function Card({ item, wide }: { item: Item; wide: boolean }) {
+  // A look whose cards lie on their side gets the title's wide picture; a title with none keeps its poster, cut to fit.
+  const across = wide ? item.pictures?.backdrop || item.pictures?.thumbnail : undefined
+  const picture = across || item.pictures?.poster
   return (
-    <Link className="card" to={(item.kind === 'show' ? '/show/' : '/item/') + encodeURIComponent(item.id)}>
-      <div className="poster">{item.pictures?.poster && <img src={BASE + getPicturePath(item.pictures.poster, { w: 400 })} alt="" loading="lazy" />}</div>
+    <Link className={wide ? 'card wide' : 'card'} to={(item.kind === 'show' ? '/show/' : '/item/') + encodeURIComponent(item.id)}>
+      <div className="poster">{picture && <img src={BASE + getPicturePath(picture, { w: across ? 640 : 400 })} alt="" loading="lazy" />}</div>
       <div className="title"><bdi>{item.title}</bdi></div>
       {item.year ? <div className="sub">{item.year}</div> : null}
     </Link>
@@ -58,10 +62,11 @@ function Card({ item }: { item: Item }) {
 }
 
 function Row({ title, items, more }: { title: string; items: Item[]; more?: ReactNode }) {
+  const wide = wideCards(useCardSet())
   return (
     <section className="hub" aria-label={title}>
       <div className="hub-head"><h2><bdi>{title}</bdi></h2>{more}</div>
-      <div className="row">{items.map((i) => <Card key={i.id} item={i} />)}</div>
+      <div className="row">{items.map((i) => <Card key={i.id} item={i} wide={wide} />)}</div>
     </section>
   )
 }

@@ -4,6 +4,8 @@
 .pt { display: grid; gap: var(--sp-4); }
 .pt p { margin: 0; }
 .pt-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+/* A field with its label above it: the button beside it stands on the field's own line, not half a label higher. */
+.pt-row:has(> .ui-field) { align-items: flex-end; }
 .pt-panel { display: grid; gap: var(--sp-4); min-width: 0; }
 .pt-name { margin: 0; overflow-wrap: anywhere; }
 .pt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }

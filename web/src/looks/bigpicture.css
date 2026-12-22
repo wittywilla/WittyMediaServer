@@ -52,9 +52,3 @@ html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-ti
 html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt { padding: calc(var(--tvu) * 64) calc(var(--tvu) * 24) calc(var(--tvu) * 16); }
 /* The spotlight's larger words get a wider column, so a title of a few words stays on one line on a wide screen. */
 html:not(.tv-mode) .app[data-experience="bigpicture"] .sdui-hero .info { inline-size: min(46rem, calc(100% - 2 * var(--hero-inset))); }
-/* Right to left: the spotlight's words, their scrim, the side shade and the dots change sides with the rest of the page
-   (the shared rules place them with left and right, so they stayed on the left under a mirrored menu). */
-[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .info { left: auto; right: var(--hero-inset); }
-[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .info::before { inset: calc(-1 * var(--sp-16)) calc(-1 * var(--hero-inset)) calc(-1 * var(--sp-16)) calc(-1 * var(--hero-scrim-fade)); background: linear-gradient(270deg, rgb(var(--bg-rgb) / var(--hero-scrim)) calc(100% - var(--hero-scrim-fade)), rgb(var(--bg-rgb) / 0)); }
-[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .dots { right: auto; left: var(--hero-inset); }
-@media (min-width: 701px) { [dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(270deg, rgb(var(--bg-rgb) / .94) 0%, rgb(var(--bg-rgb) / .78) 40%, rgb(var(--bg-rgb) / 0) 82%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); } }

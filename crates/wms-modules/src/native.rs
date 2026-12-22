@@ -217,7 +217,9 @@ fn on_path(name: &str) -> Option<PathBuf> {
 impl Inner {
     fn native(&self, c: &Call, what: &str) -> Result<Arc<Native>, Problem> {
         let m = self.module_of(c)?;
-        m.native.clone().ok_or_else(|| Problem::mismatch(format!("{what}: the module's witty.json names no native list")))
+        m.native
+            .clone()
+            .ok_or_else(|| Problem::mismatch(format!("{what}: the module's witty.json names no native list")))
     }
 
     /// `verifyNative`.

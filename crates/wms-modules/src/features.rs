@@ -45,7 +45,8 @@ impl Inner {
                 .fix("Name it in the features of features.use in witty.json's permissions."));
         }
         let range = caller.manifest.uses.iter().find(|u| u.name == name).map(|u| u.range.as_str());
-        let fits = |p: &Provide| range.is_none_or(|r| r.is_empty() || witty_manifest::fits(r, &p.version) == Some(true));
+        let fits =
+            |p: &Provide| range.is_none_or(|r| r.is_empty() || witty_manifest::fits(r, &p.version) == Some(true));
         let found = all.values().find(|m| offered(m, name).is_some_and(fits)).cloned();
         found.ok_or_else(|| match range {
             Some(r) if all.values().any(|m| offered(m, name).is_some()) => {

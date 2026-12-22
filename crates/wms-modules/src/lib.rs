@@ -69,8 +69,7 @@ pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
-const STEPS: &[&str] =
-    &[
+const STEPS: &[&str] = &[
     include_str!("../migrations/0001_modules.sql"),
     include_str!("../migrations/0002_module_data.sql"),
     include_str!("../migrations/0003_module_wakes.sql"),

@@ -22,12 +22,12 @@ use run::{House, code, count, open, until};
 use support::{manifest, package};
 use witty::{
     Cx, HostSockets, Module, Problem,
-    sockets::Message,
+    Message,
     web::{Json, Router, get},
 };
 use witty_api::{
     host::{
-        ActivityPut, AuditEntry, FeatureCall, HostClient, ListAuditParams, ListStoreParams, NativeFile, PutStoreParams,
+        ActivityPut, AuditEntry, HostClient, ListAuditParams, ListStoreParams, NativeFile, PutStoreParams,
         StorePut, TicketRequest, WakePut,
     },
     module::{Event, Person},
@@ -156,10 +156,8 @@ async fn a_wake_starts_its_module_on_time_and_a_missed_one_at_the_next_start() {
     assert_eq!(got, [(soon, "soon".to_owned())]);
     assert!(now() >= soon);
     assert_eq!(m.get("tv").await.unwrap().state.unwrap().0, wms_modules::State::Running);
-    until("its row to go", || async {
-        (count(dir.path(), "SELECT count(*) FROM module_wakes") == 1).then_some(())
-    })
-    .await;
+    until("its row to go", || async { (count(dir.path(), "SELECT count(*) FROM module_wakes") == 1).then_some(()) })
+        .await;
 
     // Off while one comes due: it fires once the module is on again, and so after a restart of the server.
     let missed = now() + 1;
@@ -233,11 +231,11 @@ async fn a_shared_feature_is_called_within_its_contract() {
 
     let f = tv.get_feature("maths.add").await.unwrap();
     assert_eq!((f.name.as_str(), f.version.as_str(), f.provider.as_str()), ("maths.add", "1.2.0", "maths"));
-    let sum = |a: Value, b: Value| FeatureCall { body: json!({"a": a, "b": b}) };
-    let got = tv.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap().body;
+    let sum = |a: Value, b: Value| json!({"a": a, "b": b});
+    let got = tv.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
     assert_eq!(got, json!({"sum": 5, "for": 0}));
     let as_sam = m.host_client("tv", Some(sam())).unwrap();
-    let got = as_sam.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap().body;
+    let got = as_sam.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
     assert_eq!(got["for"], 2, "the provider acts for whoever the caller does");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!("2"), json!(3))).await), "WM3002", "the request");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!(13), json!(0))).await), "WM3006", "the answer");
@@ -256,8 +254,10 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
     let sum = |b: &[u8]| Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let entry = |name: &str, os: &str, bytes: &[u8]| json!({"name": name, "sha256": sum(bytes), "os": os,
-        "arch": std::env::consts::ARCH, "kind": "program", "size": bytes.len()});
+    let entry = |name: &str, os: &str, bytes: &[u8]| {
+        json!({"name": name, "sha256": sum(bytes), "os": os,
+        "arch": std::env::consts::ARCH, "kind": "program", "size": bytes.len()})
+    };
     let here = std::env::consts::OS;
     let list = json!([entry("core", here, b"good"), entry("other", here, b"good"), entry("alien", "plan9", b"good")]);
     // The one tool every computer that runs these tests has on its path.
@@ -360,9 +360,13 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
     };
 
     let want = |path: &str, ttl, person| TicketRequest { path: path.into(), ttl, person };
-    for bad in [want("hls", 60, None), want("/hls/../x", 60, None), want("/hls?x", 60, None), want("/hls", 0, None),
-        want("/hls", 21_601, None)]
-    {
+    for bad in [
+        want("hls", 60, None),
+        want("/hls/../x", 60, None),
+        want("/hls?x", 60, None),
+        want("/hls", 0, None),
+        want("/hls", 21_601, None),
+    ] {
         assert_eq!(code(h.create_ticket(&bad).await), "WM3002", "{bad:?}");
     }
     let t = h.create_ticket(&want("/hls/news", 60, None)).await.unwrap();
@@ -425,9 +429,8 @@ async fn a_module_notes_who_did_what_and_reads_only_its_own() {
 
     let page = |limit, cursor| ListAuditParams { limit: Some(limit), cursor };
     let first = h.list_audit(&page(2, None)).await.unwrap();
-    let seen = |rows: &[witty_api::host::AuditRow]| {
-        rows.iter().map(|r| (r.action.clone(), r.person)).collect::<Vec<_>>()
-    };
+    let seen =
+        |rows: &[witty_api::host::AuditRow]| rows.iter().map(|r| (r.action.clone(), r.person)).collect::<Vec<_>>();
     assert_eq!(seen(&first.rows), [("tidy".to_owned(), None), ("channel.stop".to_owned(), Some(1))]);
     let rest = h.list_audit(&page(2, first.next)).await.unwrap();
     assert_eq!(seen(&rest.rows), [("channel.record".to_owned(), Some(2))]);

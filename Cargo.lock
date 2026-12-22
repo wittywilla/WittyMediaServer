@@ -6799,13 +6799,16 @@ name = "wittymediaserver-tray"
 version = "0.10.0-alpha"
 dependencies = [
  "clap",
+ "jiff",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
  "tray-icon",
  "winit",
  "wms-config",
+ "wms-instance",
 ]
 
 [[package]]
@@ -6985,6 +6988,7 @@ dependencies = [
  "tracing-subscriber",
  "witty-client-api",
  "witty-screens",
+ "wittymediaserver-tray",
  "wms-admin-screens",
  "wms-api",
  "wms-backup",

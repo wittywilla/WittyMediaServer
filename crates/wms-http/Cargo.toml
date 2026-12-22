@@ -50,6 +50,7 @@ wms-p2p.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }
 hyper = { workspace = true, features = ["client"] }
 rustls.workspace = true

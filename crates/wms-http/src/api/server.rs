@@ -12,8 +12,10 @@ use super::{name::*, *};
 use crate::{App, Caller, events};
 
 impl ServerApi for App {
-    async fn get_health(&self, _: Caller) -> Outcome<Health> {
-        Ok(Health { ok: true, instance: self.instance.clone() }.into())
+    async fn get_health(&self, caller: Caller) -> Outcome<Health> {
+        // Which version a server lacks is nobody's business on the network.
+        let update = self.updater.as_ref().filter(|_| caller.origin.here).and_then(wms_update::Updater::available);
+        Ok(Health { ok: true, instance: self.instance.clone(), update }.into())
     }
 
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {

@@ -139,12 +139,18 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     let owner = server.owner().await;
     let token = server.token("owner").await;
 
+    // What the tray app asks, with its own code: this test is why the two can't come to use different addresses.
+    let ask = |base: String| tokio::task::spawn_blocking(move || wittymediaserver_tray::probe::health(&base));
+    let base = format!("http://{}", server.address);
+    assert_eq!(ask(base.clone()).await.unwrap().expect("the server answers").1, None);
+
     let before = owner.get_update().await.unwrap();
     assert_eq!((before.current.as_str(), before.latest.is_none(), before.phase), ("0.9.0", true, UpdatePhase::Idle));
     assert_eq!(before.checked_at, None);
 
     let found = owner.check_for_update().await.unwrap();
     let latest = found.latest.clone().unwrap();
+    assert_eq!(ask(base).await.unwrap().unwrap().1.as_deref(), Some("0.10.0"));
     assert_eq!((latest.version.as_str(), latest.signed, latest.published_at.is_some()), ("0.10.0", true, true));
     assert!(found.checked_at.is_some() && found.check_error.is_none(), "{found:?}");
     assert_eq!(found.method, Some(UpdateMethod::Installer));

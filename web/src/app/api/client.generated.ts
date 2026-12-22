@@ -2616,6 +2616,8 @@ export interface Health {
   ok: boolean
   /** Made fresh at every start. It says nothing about the server. */
   instance: string
+  /** A newer version the server knows of, for programs on its own computer only, such as the tray app. */
+  update?: string
 }
 
 export interface AboutModule {

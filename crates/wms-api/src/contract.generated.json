@@ -5584,7 +5584,8 @@
         "required": [
           "name",
           "kind",
-          "folders"
+          "folders",
+          "titles"
         ],
         "properties": {
           "name": {
@@ -5598,6 +5599,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles it holds."
           }
         }
       },

@@ -147,7 +147,12 @@ fn inspection(i: &backup::Inspection) -> BackupInspection {
         libraries: i
             .libraries
             .iter()
-            .map(|l| BackupLibrary { name: l.name.clone(), kind: l.kind.clone(), folders: l.folders.clone() })
+            .map(|l| BackupLibrary {
+                name: l.name.clone(),
+                kind: l.kind.clone(),
+                folders: l.folders.clone(),
+                titles: size(l.titles),
+            })
             .collect(),
         addresses: i.addresses.clone(),
         dropped: i.dropped.clone(),

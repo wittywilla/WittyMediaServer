@@ -1675,6 +1675,8 @@ pub struct BackupLibrary {
     pub kind: String,
     /// `folders`
     pub folders: Vec<String>,
+    /// How many titles it holds.
+    pub titles: i64,
 }
 
 impl Validate for BackupLibrary {

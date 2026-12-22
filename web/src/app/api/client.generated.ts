@@ -427,6 +427,8 @@ export interface BackupLibrary {
   name: string
   kind: string
   folders: string[]
+  /** How many titles it holds. */
+  titles: number
 }
 
 export interface BackupInspection {

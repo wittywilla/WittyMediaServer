@@ -415,7 +415,7 @@ impl Service {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let size = std::fs::metadata(&path).map_or(0, |m| m.len());
                 tracing::info!(%name, bytes = size, protected = manifest.protected, "a backup was made");
-                let result = format!("Backed up {} files.", manifest.files.len());
+                let result = backed_up(manifest.files.len());
                 let said = result.clone();
                 slot.finish(move |job| {
                     job.file = name;
@@ -645,7 +645,7 @@ impl Jobs for Scheduled {
         match outcome {
             Ok(ran) => {
                 let name = ran.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let result = format!("Backed up {} files.", ran.manifest.files.len());
+                let result = backed_up(ran.manifest.files.len());
                 slot.finish(move |job| {
                     job.file = name;
                     job.result = result;
@@ -833,4 +833,8 @@ fn free_bytes(dir: &Path) -> Option<u64> {
         let _ = dir;
         None
     }
+}
+/// What a finished backup says.
+fn backed_up(files: usize) -> String {
+    if files == 1 { "Backed up 1 file.".into() } else { format!("Backed up {files} files.") }
 }

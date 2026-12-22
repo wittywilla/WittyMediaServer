@@ -257,7 +257,7 @@ async fn start(
                 }
                 () = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
-                    restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
+                    restarter.request(&recorder, wms_instance::StopReason::Api, "", "");
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }

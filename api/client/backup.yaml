@@ -337,11 +337,12 @@ components:
         kind: { type: string }
     BackupLibrary:
       type: object
-      required: [name, kind, folders]
+      required: [name, kind, folders, titles]
       properties:
         name: { type: string }
         kind: { type: string }
         folders: { type: array, items: { type: string } }
+        titles: { type: integer, format: int64, description: 'How many titles it holds.' }
     BackupInspection:
       type: object
       required: [name, size, serverVersion, createdAt, protected, parts, accounts, libraries, addresses, dropped, handEdited, problems, notes, needed]

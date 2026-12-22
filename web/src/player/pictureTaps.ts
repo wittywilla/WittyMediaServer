@@ -56,11 +56,10 @@ export function usePictureTaps(root: React.RefObject<HTMLElement | null>, video:
     const hidden = from ? from.hidden : hiddenNow()
     if (isFinger(pointerType) && opts.onSkip) {
       const r = el.getBoundingClientRect()
-      const step = tapRun(run.current, { at: performance.now(), side: sideOf((e.clientX - r.left) / Math.max(1, r.width)), hidden })
+      const step = tapRun(run.current, { at: performance.now(), side: sideOf((e.clientX - r.left) / Math.max(1, r.width)) })
       run.current = step.run
       if (step.skip) {
-        if (step.restoreHidden === true) hide(el)
-        else if (step.restoreHidden === false) show(el)
+        if (step.begins) hide(el)
         opts.onSkip(step.skip)
         setMark((m) => ({ dir: step.skip as -1 | 1, total: step.total, n: (m?.n || 0) + 1 }))
         return

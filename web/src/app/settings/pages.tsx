@@ -55,6 +55,7 @@ export const PAGES: Page[] = [
   { slug: 'matches', title: () => t('Fix matches'), shown: admin, page: named(() => import('./Matches'), 'Matches'), words: () => t('unmatched wrong title naming rules renumber') },
   { slug: 'lyrics', title: () => t('Lyrics and karaoke'), shown: admin, page: named(() => import('./Lyrics'), 'LyricsAndKaraoke'), group: 'server', icon: 'Audio' },
   { slug: 'modules', title: () => t('Modules'), shown: admin, page: named(() => import('./modules/Modules'), 'Modules'), below: true, words: () => t('store install update channel nightly testing alpha beta stable') },
+  { slug: 'module-protection', group: 'modules', icon: 'Shield', title: () => t('Module protection'), shown: admin, page: named(() => import('./modules/Protection'), 'ModuleProtection'), words: () => t('box sandbox limits safety run without') },
   { slug: 'data-folder', title: () => t('Data folder'), shown: admin, page: named(() => import('./DataFolder'), 'DataFolder') },
   { slug: 'network', title: () => t('Network'), shown: admin, page: named(() => import('./network/Network'), 'NetworkSettings'), words: () => t('port address home network discovery') },
   { slug: 'remote', title: () => t('Remote access'), shown: admin, page: named(() => import('./network/Remote'), 'RemoteSettingsPage'), words: () => t('away from home domain certificate port forwarding VPN') },

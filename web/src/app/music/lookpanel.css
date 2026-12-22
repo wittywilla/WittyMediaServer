@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The Look panel's tiles: one still picture per choice. Nothing here moves: no animation, no transition.
+   A look is drawn from its id (data-look); one this file doesn't know yet shows the plain cover. */
+.lk-group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.lk-label { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--fg-2); }
+.lk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(4.75rem, 30%), 1fr)); gap: var(--sp-2); }
+.lk-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); min-inline-size: 0; min-block-size: 2.75rem; padding: var(--sp-1); border: 2px solid transparent; border-radius: var(--r-md); background: none; color: var(--fg-2); font: inherit; text-align: center; cursor: pointer; }
+.lk-tile:hover { background: var(--hover); }
+.lk-tile:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+.lk-tile[aria-checked="true"] { border-color: var(--fg); background: var(--bg-2); color: var(--fg); }
+.lk-name { font-size: var(--text-xs); line-height: var(--leading-snug); overflow-wrap: anywhere; hyphens: auto; }
+.lk-tile[aria-checked="true"] .lk-name { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+/* The chosen one: a tick in the corner as well as the frame, the bold name and its underline. */
+.lk-on { position: absolute; inset-block-start: var(--sp-1); inset-inline-end: var(--sp-1); display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem; border-radius: var(--r-full); background: var(--fg); color: var(--bg); }
+.lk-on svg { inline-size: 0.875rem; block-size: 0.875rem; }
+@media (forced-colors: active) { .lk-tile[aria-checked="true"] { border-color: Highlight; } }
+
+/* The picture. Everything inside is placed over the same square. */
+.lk-pic { position: relative; display: block; inline-size: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-sm); }
+.lk-pic > * { position: absolute; inset: 0; margin: auto; }
+.lk-pic img { object-fit: cover; }
+.lk-pic .mu-noart { font-size: var(--text-sm); background: var(--picture-bg); }
+.lk-disc, .lk-extra, .lk-behind { display: none; }
+
+/* Cover looks. */
+.lk-art { background: var(--bg-3); }
+.lk-cover { inline-size: 66%; block-size: 66%; border-radius: var(--r-xs); box-shadow: 0 var(--sp-1) var(--sp-2) var(--scrim); }
+.lk-art[data-look="circle"] .lk-cover { border-radius: var(--r-full); }
+.lk-art[data-look="tilt"] .lk-cover { transform: perspective(12rem) rotateY(-22deg) rotateX(8deg); box-shadow: var(--sp-2) var(--sp-3) var(--sp-3) var(--scrim); }
+[dir="rtl"] .lk-art[data-look="tilt"] .lk-cover { transform: perspective(12rem) rotateY(22deg) rotateX(8deg); }
+/* Drift: the cover and where it was a moment ago. */
+.lk-art[data-look="drift"] .lk-disc { display: block; inline-size: 66%; block-size: 66%; border: 1px dashed var(--fg-3); border-radius: var(--r-xs); transform: translate(-10%, 10%); }
+.lk-art[data-look="drift"] .lk-cover { transform: translate(8%, -8%); }
+/* design-ok-begin: a drawn record, disc, snapshot and cassette, which keep their own colours in every theme */
+.lk-art[data-look="vinyl"] .lk-disc, .lk-art[data-look*="sleeve"] .lk-disc, .lk-art[data-look*="deck"] .lk-disc, .lk-art[data-look*="player"] .lk-disc, .lk-art[data-look*="turntable"] .lk-disc {
+  display: block; inline-size: 88%; block-size: 88%; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), transparent 42%), repeating-radial-gradient(circle, #111 0 2px, #222 2px 3px);
+}
+.lk-art[data-look="vinyl"] .lk-cover, .lk-art[data-look*="deck"] .lk-cover, .lk-art[data-look*="player"] .lk-cover, .lk-art[data-look*="turntable"] .lk-cover { inline-size: 34%; block-size: 34%; border-radius: 50%; box-shadow: none; }
+.lk-art[data-look="vinyl"] .lk-extra, .lk-art[data-look="cd"] .lk-extra { display: block; inline-size: 7%; block-size: 7%; border-radius: 50%; background: #111; }
+.lk-art[data-look="cd"] .lk-disc { display: block; inline-size: 88%; block-size: 88%; border-radius: 50%; background: conic-gradient(#d9dde2, #f6c1d9, #c3e6f5, #f4f1c0, #d9dde2, #c9f0d3, #d5c8f3, #d9dde2); }
+.lk-art[data-look="cd"] .lk-cover { inline-size: 72%; block-size: 72%; border-radius: 50%; box-shadow: none; }
+.lk-art[data-look="cd"] .lk-extra { inline-size: 16%; block-size: 16%; background: #e8ebef; border: 2px solid #9aa0a8; }
+.lk-art[data-look="polaroid"] .lk-disc { display: block; inline-size: 68%; block-size: 82%; border-radius: 2px; background: #f7f5ef; box-shadow: 0 2px 6px rgb(0 0 0 / .45); transform: rotate(-5deg); }
+.lk-art[data-look="polaroid"] .lk-cover { inline-size: 56%; block-size: 56%; border-radius: 0; box-shadow: none; transform: translateY(-9%) rotate(-5deg); }
+/* Record in its sleeve: the cover is the sleeve, the record stands half out of its far side. */
+.lk-art[data-look*="sleeve"] .lk-disc { inline-size: 56%; block-size: 56%; inset-inline: auto 6%; }
+.lk-art[data-look*="sleeve"] .lk-cover { inline-size: 58%; block-size: 58%; inset-inline: 8% auto; border-radius: 2px; }
+.lk-art[data-look*="sleeve"] .lk-extra { display: block; inline-size: 14%; block-size: 14%; inset-inline: auto 6%; border-radius: 50%; background: #c9ccd1; clip-path: inset(0 0 0 50%); }
+[dir="rtl"] .lk-art[data-look*="sleeve"] .lk-extra { clip-path: inset(0 50% 0 0); }
+/* Record player: the record on its deck, and the arm. */
+.lk-art[data-look*="deck"] .lk-extra, .lk-art[data-look*="player"] .lk-extra, .lk-art[data-look*="turntable"] .lk-extra { display: block; inline-size: 5%; block-size: 46%; inset-block: 6% auto; inset-inline: auto 12%; border-radius: 2px; background: #c9ccd1; transform: rotate(18deg); transform-origin: top; }
+/* Cassette: the shell, its window with the cover, and two reels. */
+.lk-art[data-look*="cassette"] .lk-disc { display: block; inline-size: 88%; block-size: 58%; border-radius: 4px; background: #2a2c31; border: 1px solid #55595f; }
+.lk-art[data-look*="cassette"] .lk-cover { inline-size: 62%; block-size: 26%; border-radius: 2px; box-shadow: none; }
+.lk-art[data-look*="cassette"] .lk-extra { display: block; inline-size: 50%; block-size: 14%; background: radial-gradient(circle at 14% 50%, #f1f1f1 0 22%, transparent 24%), radial-gradient(circle at 86% 50%, #f1f1f1 0 22%, transparent 24%); }
+/* design-ok-end */
+/* Stack: the next covers behind this one. */
+.lk-art[data-look*="stack"] .lk-disc { display: block; inline-size: 58%; block-size: 58%; border-radius: var(--r-xs); background: var(--bg-4); border: 1px solid var(--border-strong); transform: translate(14%, -12%) rotate(8deg); }
+.lk-art[data-look*="stack"] .lk-cover { inline-size: 58%; block-size: 58%; transform: translate(-8%, 8%); }
+
+/* Small screens: what is behind the player, and where things sit on it. */
+.lk-screen { background: var(--bg); border: 1px solid var(--border-strong); }
+.lk-fill { inline-size: 100%; block-size: 100%; }
+.lk-screen .lk-fill.mu-noart { background: var(--bg-4); }
+.lk-mini { inline-size: 40%; block-size: 40%; border-radius: var(--r-xs); box-shadow: 0 var(--sp-1) var(--sp-2) var(--scrim); }
+.lk-back[data-look="glow"] .lk-behind { display: block; background: radial-gradient(circle at 50% 45%, var(--accent), transparent 72%); opacity: .55; }
+.lk-back[data-look="blur"] .lk-behind, .lk-back[data-look="cover"] .lk-behind { display: block; background: var(--scrim); opacity: .45; }
+.lk-back[data-look="blur"] .lk-fill { transform: scale(1.6); }
+/* A video: a darker plate with a play mark. */
+.lk-back[data-look="canvas"] .lk-behind, .lk-place[data-look="behind"] .lk-behind, .lk-place[data-look="both"] .lk-behind { display: block; background: linear-gradient(135deg, var(--bg-4), var(--bg-2)); }
+.lk-back[data-look="canvas"] .lk-extra, .lk-place .lk-extra, .lk-vizart[data-look="canvas"] .lk-extra { display: block; inline-size: 18%; block-size: 22%; background: var(--fg); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.lk-back[data-look="canvas"] .lk-extra, .lk-place[data-look="behind"] .lk-extra { inset-block: auto 8%; inset-inline: auto 8%; }
+.lk-place[data-look="art"] .lk-mini, .lk-place[data-look="both"] .lk-mini, .lk-vizart[data-look="canvas"] .lk-mini { outline: 2px solid var(--fg); outline-offset: 1px; }
+/* The visualizer: bars along the foot. */
+.lk-back[data-look="visualizer"] .lk-behind, .lk-vizart .lk-behind, .lk-viztext .lk-behind {
+  display: block; inset-block: auto 0; block-size: 70%; opacity: .7;
+  background: linear-gradient(var(--accent), var(--accent)) 6% 100% / 10% 45% no-repeat, linear-gradient(var(--accent), var(--accent)) 25% 100% / 10% 80% no-repeat, linear-gradient(var(--accent), var(--accent)) 44% 100% / 10% 60% no-repeat, linear-gradient(var(--accent), var(--accent)) 63% 100% / 10% 95% no-repeat, linear-gradient(var(--accent), var(--accent)) 82% 100% / 10% 50% no-repeat, linear-gradient(var(--accent), var(--accent)) 100% 100% / 8% 70% no-repeat;
+}
+.lk-vizart .lk-mini { inline-size: 34%; block-size: 34%; }
+.lk-vizart[data-look="off"] .lk-mini { display: none; }
+.lk-vizart[data-look="left"] .lk-mini { inset-inline: 8% auto; }
+.lk-vizart[data-look="right"] .lk-mini { inset-inline: auto 8%; }
+.lk-vizart[data-look="corner"] .lk-mini { inline-size: 22%; block-size: 22%; inset-block: auto 8%; inset-inline: auto 8%; }
+/* Words and controls: three lines, at the top, in the middle or at the foot. */
+.lk-lines { inline-size: 64%; block-size: 26%; background: linear-gradient(var(--fg), var(--fg)) 50% 0 / 100% 22% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 50% / 70% 16% no-repeat, linear-gradient(var(--fg-2), var(--fg-2)) 50% 100% / 86% 16% no-repeat; }
+.lk-viztext[data-look="top"] .lk-lines { inset-block: 10% auto; }
+.lk-viztext[data-look="bottom"] .lk-lines { inset-block: auto 10%; }

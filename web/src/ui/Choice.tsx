@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { IconClose } from '../icons'
 import { t } from '../i18n'
@@ -10,11 +10,11 @@ import { t } from '../i18n'
 // stop and move along with the arrows. At either end an arrow isn't used, so a
 // remote carries on to whatever is beside the control (see spatial.ts).
 
-function moveAlong(e: KeyboardEvent, count: number, index: number, go: (i: number) => void, vertical = false) {
+function moveAlong(e: KeyboardEvent, count: number, index: number, go: (i: number) => void, vertical = false, both = false) {
   const back = vertical ? 'ArrowUp' : 'ArrowLeft', on = vertical ? 'ArrowDown' : 'ArrowRight'
   let to = -1
-  if (e.key === back && index > 0) to = index - 1
-  else if (e.key === on && index < count - 1) to = index + 1
+  if ((e.key === back || (both && e.key === 'ArrowLeft')) && index > 0) to = index - 1
+  else if ((e.key === on || (both && e.key === 'ArrowRight')) && index < count - 1) to = index + 1
   else if (e.key === 'Home') to = 0
   else if (e.key === 'End') to = count - 1
   if (to < 0) return
@@ -50,8 +50,22 @@ export function Tabs<T extends string>({ value, onChange, items, label, panelId,
   // Manual activation: the arrows move along the tabs and Enter or Space chooses one, so a remote or a pad can pass over a
   // tab without changing the page under it (and the arrows reach every tab).
   const go = (i: number) => { box.current?.querySelectorAll<HTMLElement>('[role=tab]')[i]?.focus() }
+  // A stylesheet may stand the tabs in a column (the music library does, on a wide screen). The tablist reads how it is
+  // laid out, says so (aria-orientation) and then Up and Down move along it too; as a row nothing changes.
+  const [column, setColumn] = useState(false)
+  const isColumn = () => { const el = box.current; if (!el) return false; const cs = getComputedStyle(el); return cs.flexDirection.startsWith('column') || cs.getPropertyValue('--tabs-column').trim() === '1' }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const read = () => setColumn(isColumn())
+    read()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(read) : null
+    ro?.observe(el)
+    window.addEventListener('resize', read)
+    return () => { ro?.disconnect(); window.removeEventListener('resize', read) }
+  }, [])
   return (
-    <div ref={box} className={look + (className ? ' ' + className : '')} role="tablist" aria-label={label} onKeyDown={(e) => { const tabs = Array.from(box.current?.querySelectorAll<HTMLElement>('[role=tab]') || []); const here = tabs.indexOf(document.activeElement as HTMLElement); moveAlong(e, items.length, here >= 0 ? here : at, go) }}>
+    <div ref={box} className={look + (className ? ' ' + className : '')} role="tablist" aria-label={label} aria-orientation={column ? 'vertical' : undefined} onKeyDown={(e) => { const col = isColumn(); if (col !== column) setColumn(col); const tabs = Array.from(box.current?.querySelectorAll<HTMLElement>('[role=tab]') || []); const here = tabs.indexOf(document.activeElement as HTMLElement); moveAlong(e, items.length, here >= 0 ? here : at, go, col, col) }}>
       {items.map((t) => {
         const on = t.value === value
         const props = { ...t.data, role: 'tab', 'aria-selected': on, 'aria-controls': on ? panelId : undefined, tabIndex: on ? 0 : -1, className: on ? 'active' : '' }

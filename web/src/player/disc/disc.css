@@ -10,7 +10,7 @@
 .dp.hide-cursor { cursor: none; }
 .dp .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .dp .muted { color: var(--fg-2); font-size: var(--text-sm); }
-.dp button:focus-visible, .dp .dp-seek:focus-visible, .dp [tabindex]:focus-visible, .dp-remote button:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.dp button:focus-visible, .dp [tabindex]:focus-visible, .dp-remote button:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
 
 .dp-stage { position: absolute; inset: 0; }
 .dp.mini .dp-stage { bottom: 0; }
@@ -56,16 +56,11 @@
 .dp-bottom { bottom: 0; padding: 28px 16px max(12px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgb(var(--bg-rgb) / .9)); }
 .dp-ctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dp-ctl-left, .dp-ctl-right { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.dp-time { font-variant-numeric: tabular-nums; font-size: var(--text-sm); color: var(--fg-2); min-width: 4.2em; }
-.dp-seek-row { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: 4px; }
-.dp-seek { position: relative; flex: 1; height: 22px; cursor: pointer; touch-action: none; }
-.dp-seek::before { content: ''; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: var(--r-xs); background: var(--dp-c5); }
-.dp-seek-buf, .dp-seek-pos { position: absolute; left: 0; top: 9px; height: 4px; border-radius: var(--r-xs); }
-.dp-seek-buf { background: var(--dp-c6); }
-.dp-seek-pos { background: var(--acc); }
-.dp-seek:hover::before, .dp-seek.scrubbing::before { top: 8px; height: 6px; }
-.dp-mark { position: absolute; top: 7px; width: 2px; height: 8px; background: var(--dp-c7); }
-.dp-aim { position: absolute; bottom: 26px; transform: translateX(-50%); padding: 3px 8px; border-radius: var(--r-sm); background: var(--bg-2); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
+/* The film's bar is the film player's (app/player/bar/bar.css): this only stands it at the foot, and it fades with the rest. */
+.dp .dp-bottom.pb { inset: auto 0 0; display: block; padding: 0; background: none; }
+/* Its menus are solid surfaces in the look's colours; over a disc every surface is the player's own dark one. */
+.dp .dp-bottom.pb { --bg: #0f1115; --bg-1: #12151b; --bg-4: #2a303b; --border: var(--line-strong); }
+.dp.controls-hidden .dp-bottom.pb > * { pointer-events: none; }
 .remote-toggle svg { width: 16px; height: 16px; }
 @media (max-width: 700px) { .dp .hide-narrow { display: none !important; } .dp .remote-toggle span { display: none; } .dp-top { gap: var(--sp-2); padding-left: var(--sp-3); padding-right: var(--sp-3); } }
 @media (max-height: 500px) and (pointer: coarse) { .dp .hide-narrow { display: none !important; } }
@@ -134,6 +129,23 @@
 .dp-remote.remote-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sticky) + 2); display: grid; gap: var(--sp-3); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background: var(--bg-2); border-top: 1px solid var(--line-strong); max-height: 60%; overflow: auto; }
 .dp-remote.remote-sheet.docked { position: fixed; inset: auto 20px 20px auto; width: min(420px, calc(100vw - 40px)); max-height: calc(100vh - 40px); border: 1px solid var(--line-strong); border-radius: var(--r-md); z-index: var(--z-popover); box-shadow: 0 8px 30px rgb(0 0 0 / .5); }
 @media (max-width: 700px) { .dp-remote.remote-sheet.docked { inset: auto 8px 80px 8px; width: auto; } }
+/* The floating remote of a computer (RemoteFloat): placed by bar/useFloatPlace.ts, as see-through as --float-alpha says. */
+.dp-remote.remote-float { z-index: calc(var(--z-sticky) + 2); display: grid; gap: var(--sp-2); inline-size: 13rem; max-block-size: calc(100% - var(--sp-2)); overflow: auto; padding: var(--sp-2) var(--sp-3) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: rgb(var(--bg-rgb) / var(--float-alpha, .92)); box-shadow: 0 8px 30px rgb(0 0 0 / .5); touch-action: none; user-select: none; scrollbar-width: none; }
+.remote-float .remote-head { display: flex; align-items: center; gap: var(--sp-1); cursor: grab; border-radius: var(--r-md); touch-action: none; }
+.remote-float .remote-head:active { cursor: grabbing; }
+.remote-float .remote-head:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.remote-float .remote-brand { flex: 1; min-inline-size: 0; font-size: var(--text-2xs); letter-spacing: .9px; text-transform: uppercase; color: var(--fg-3); font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-float .remote-row { display: grid; gap: var(--sp-2); }
+.remote-float .remote-row.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.remote-float .remote-row.r3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.remote-float .remote-row.r4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dp-remote.remote-float .rk { min-inline-size: 0; block-size: 2.25rem; min-block-size: 0; padding: 0 var(--sp-1); font-size: var(--text-xs); }
+.dp-remote.remote-float .remote-head .rk.round { inline-size: 2rem; block-size: 2rem; }
+.dp-remote.remote-float .remote-colours .rk.colour { block-size: 1.5rem; min-block-size: 0; min-inline-size: 0; }
+.dp-remote.remote-float .remote-dpad .rk.d { block-size: 42px; padding: 0; }
+/* In the video player the sheet and the strip sit as they do in the disc player. */
+.ap .dp-remote.remote-sheet { z-index: calc(var(--z-sticky) + 4); }
+.ap .dp-remote.remote-strip { display: contents; }
 .dp.remote-up .dp-stage { bottom: var(--remote-space, 0); }
 .dp.remote-up .dp-top { z-index: calc(var(--z-sticky) + 3); }
 .sheet-head { display: flex; align-items: center; gap: 8px; }
@@ -271,8 +283,6 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 @media (prefers-reduced-motion: reduce) { .insert-disc .tray, .insert-disc .disc { animation-duration: .01s; } }
 /* design-ok-end */
 .insert-disc .btn { font: inherit; font-size: var(--text-sm); padding: var(--sp-1) var(--sp-3); min-height: 32px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--hover); color: var(--fg); cursor: pointer; }
-.dp-aim { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.dp-aim-pic { display: block; width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-xs); background: var(--dp-c1); }
 
 /* The viewing settings (ViewSettings) over the picture, on the player's own tokens: the panel, its rows, pills and switches. */
 .dp-settings { position: absolute; z-index: calc(var(--z-sticky) + 3); inset-block-start: 64px; inset-inline-end: var(--sp-3); inline-size: min(26rem, calc(100% - 28px)); max-block-size: calc(100% - 96px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--line-strong); padding: var(--sp-3) var(--sp-4); box-shadow: 0 8px 30px var(--dp-c2); }
@@ -297,10 +307,6 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 @media (prefers-reduced-motion: reduce) { .dp-settings .switch, .dp-settings .switch i { transition: none; } }
 @media (pointer: coarse) { .dp-settings .seg button { min-block-size: 44px; } .dp-settings .ibtn { inline-size: 44px; block-size: 44px; } }
 
-/* A double tap's skip, said over the side it was on. */
-.dp-skip { position: absolute; z-index: 7; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--dp-c7); color: var(--on); font-weight: 600; pointer-events: none; }
-.dp-skip-left { inset-inline-start: 12%; }
-.dp-skip-right { inset-inline-end: 12%; }
 .dp { touch-action: manipulation; }
 .dp-msg .box h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
 .dp-msg .box p { margin: 0 0 var(--sp-3); color: var(--fg-2); }
@@ -315,9 +321,6 @@ html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minm
 /* The system's own colours: every button keeps an edge, and what is chosen is marked. */
 @media (forced-colors: active) {
   .dp-ibtn, .dp-remote .rk, .dp-remote-bar .rb, .dp-bigplay button { border: 1px solid ButtonText; }
-  .dp-seek::before, .dp-seek-pos, .dp-seek-buf, .dp-mark { forced-color-adjust: none; }
-  .dp-seek::before { background: GrayText; }
-  .dp-seek-pos { background: Highlight; }
   .dp-ibtn.on, .dp-tile.active, .dp-layer .hit.fallback.selected, .dp-layer .hit:focus-visible { outline: 3px solid Highlight; }
   .dp-top, .dp-bottom, .dp-mini-bar { background: Canvas; }
 }

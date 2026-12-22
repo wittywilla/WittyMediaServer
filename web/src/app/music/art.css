@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The cover looks made of parts (look.ts, ART_PARTS): a platter that turns and, for some, the sleeve it stands out
+   of. Sizes come from the look's data as --ar-* on the box; this file gives the places and the materials. Motion is
+   transform only, on one layer; grooves and light are drawn once and never repainted. */
+.mu-cover.ar .mu-cover-in { block-size: auto; aspect-ratio: calc(1 + var(--ar-out) * var(--ar-size)); overflow: visible; border-radius: 0; box-shadow: none; background: none; }
+.mu-cover.ar-look-sleeve { --size: min(30rem, 86vw, 58vh); }
+.ar { --ar-dir: 1; }
+.ar:dir(rtl) { --ar-dir: -1; }
+/* The platter's place: at the inline-end side, as far out as the look says; slid back by that much it is in the sleeve. */
+.ar-slide { position: absolute; inset-inline-end: 0; inset-block-start: calc((1 - var(--ar-size)) * 50%); block-size: calc(var(--ar-size) * 100%); aspect-ratio: 1; border-radius: var(--r-full);
+  transform: translateX(calc(var(--ar-out) * -100% * var(--ar-dir))); }
+.ar-out .ar-slide { transform: none; }
+.ar-platter { position: absolute; inset: 0; border-radius: var(--r-full); }
+.ar-label { position: absolute; inset: calc((1 - var(--ar-label)) * 50%); border-radius: var(--r-full); overflow: hidden; }
+.ar-label > *, .ar-sleeve-face > * { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 0; }
+.ar-label > .mu-noart, .ar-sleeve-face > .mu-noart { display: grid; place-items: center; }
+.ar-hole { position: absolute; inset: calc((1 - var(--ar-hole)) * 50%); border-radius: var(--r-full); }
+.ar-sheen { position: absolute; inset: 0; border-radius: var(--r-full); pointer-events: none; }
+.ar-sleeve-face { position: absolute; inset-block: 0; inset-inline-start: 0; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-sm); }
+.ar-sleeve-face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+
+/* design-ok-begin: a record, a disc and a card sleeve keep their own materials in every theme */
+.ar-slide { box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / .5); }
+/* Record: black vinyl, fine grooves, two faint bands that turn with it, the cover as its label, a spindle hole. */
+.ar-vinyl { background:
+    radial-gradient(circle, transparent 0 calc(var(--ar-label) * 70.7% + .6%), rgb(255 255 255 / .06) calc(var(--ar-label) * 70.7% + 1%), transparent calc(var(--ar-label) * 70.7% + 1.6%)),
+    conic-gradient(from 40deg, transparent 0 6%, rgb(255 255 255 / .05) 10%, transparent 15% 50%, rgb(255 255 255 / .04) 55%, transparent 60%),
+    repeating-radial-gradient(circle, #121214 0 1.1px, #1d1d21 1.6px 2.4px),
+    #141416;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / .04); }
+.ar-vinyl .ar-label { box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
+.ar-vinyl .ar-hole { background: #050506; box-shadow: 0 0 0 1px rgb(255 255 255 / .12); }
+/* The light: it stays where it is while the record turns under it. */
+.ar-sheen { background: conic-gradient(from 210deg, transparent 0 8%, rgb(255 255 255 / .1) 12%, transparent 18% 58%, rgb(255 255 255 / .07) 62%, transparent 68%); }
+/* Disc: the cover printed on it, a rainbow over that, a clear hub. */
+.ar-disc { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+.ar-disc .ar-label { -webkit-mask-image: radial-gradient(circle, transparent 0 calc(var(--ar-hole) * 35.35%), #000 calc(var(--ar-hole) * 35.35% + .3%)); mask-image: radial-gradient(circle, transparent 0 calc(var(--ar-hole) * 35.35%), #000 calc(var(--ar-hole) * 35.35% + .3%)); }
+.ar-disc .ar-label::after { content: ''; position: absolute; inset: 0; opacity: .16;
+  background: conic-gradient(from 0deg, #ff6b6b, #ffd93d, #6bff95, #6bd5ff, #b06bff, #ff6bd2, #ff6b6b); }
+.ar-disc .ar-hole { background: radial-gradient(circle, transparent 0 34%, rgb(255 255 255 / .22) 35% 60%, rgb(255 255 255 / .1) 61%); }
+.ar-disc + .ar-sheen { background: conic-gradient(from 120deg, transparent 0 10%, rgb(255 255 255 / .22) 14%, transparent 20% 60%, rgb(255 255 255 / .14) 64%, transparent 70%); }
+/* Sleeve: card with a slight edge, darker where it opens. */
+.ar-sleeve-face { box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / .45); }
+.ar-sleeve-face::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 1px 0 rgb(255 255 255 / .2);
+  background: linear-gradient(to right, transparent 94%, rgb(0 0 0 / .28)); }
+.ar:dir(rtl) .ar-sleeve-face::after { background: linear-gradient(to left, transparent 94%, rgb(0 0 0 / .28)); }
+/* design-ok-end */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ar-slide { transition: transform var(--dur-4) var(--ease-standard); }
+  /* While the record is in, the sleeve stands in the middle of the box (half the record's space along), the record
+     inside it; as the record comes out both move to the pair's places. With reduced motion they are there from the start. */
+  .ar-sleeve-face { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar:not(.ar-out) .ar-sleeve-face { transform: translateX(calc(var(--ar-out) * var(--ar-size) * 50% * var(--ar-dir))); }
+  .ar:not(.ar-out):has(> .mu-cover-in > .ar-sleeve-face) .ar-slide { transform: translateX(calc(var(--ar-out) * -50% * var(--ar-dir))); }
+  .ar-platter { animation: ar-spin var(--ar-turn) linear infinite paused; }
+  .ar.mu-turning .ar-platter { animation-play-state: running; will-change: transform; }
+}
+@keyframes ar-spin { to { transform: rotate(1turn); } }

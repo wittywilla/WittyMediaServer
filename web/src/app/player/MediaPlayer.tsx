@@ -18,7 +18,7 @@ import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, outsideTicket, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
+import { clock, isHls, outsideTicket, ownHlsWhole, playedElsewhere, playPath, progressOf, SAVE_EVERY_MS, plainAudio, plainSubtitle, soundOnly, streamPlayback, titleLength, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { asked, deviceChoice, deviceStreaming, holds, qualityAsked, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
@@ -39,13 +39,16 @@ import { useViewPrefs, type Scope, type ViewPrefs } from '../../player/viewPrefs
 import { StereoLayer } from '../../player/disc/Layers'
 import { pictureRect, useViewKey, type Rect } from './stereo'
 import { useMedia } from '../../ui/useMedia'
-import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
+import { DOUBLE_TAP_MS, isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
+import { SkipMark, useSkipMark } from '../../player/SkipMark'
 import { useTvMode } from '../../tvmode/mode'
 import { keepMuted, keepVolume, mutedKept, volumeKept } from '../music/prefs'
 import { barKey, stepSpeed, type BarKey } from './bar/keys'
 import { TilePicker } from './bar/TilePicker'
 import { useBuffered } from './bar/useBuffered'
+import { SimpleChrome } from './bar/SimpleChrome'
 import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
+import { VideoRemote } from './bar/VideoRemote'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
 import './player.css'
 
@@ -68,6 +71,8 @@ type Chosen = { audioTrack?: number; subtitleTrack?: number }
 // As the Rust client: back 10 seconds and on 30.
 const BACK_S = 10
 const FORWARD_S = 30
+// How near the end of what a growing list holds a place still counts as outside it (the server is asked for it).
+const EDGE_S = 3
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
 // The media keys of a remote or a keyboard.
@@ -127,6 +132,10 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   // The bar of a computer (bar/VideoChrome.tsx): its menus, and the big picker for sound tracks and subtitles.
   const chrome = useRef<ChromeHandle | null>(null)
   const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null)
+  // WittyRemote, the remote on screen (bar/VideoRemote.tsx): its button on the bar, or R.
+  // Whether it is up is the view preference `remote` (player/viewPrefs.ts), the one the disc player keeps too.
+  const remoteUp = view_.remote
+  const setRemoteUp = (on: boolean | ((was: boolean) => boolean)) => changeView({ remote: typeof on === 'function' ? on(view_.remote) : on })
   // This device's own choice of picture size and data rate, for where it is now. Null for a stream, which plays as it is.
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
   // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
@@ -222,7 +231,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       hls.current = null
       v.removeAttribute('src')
       if (stream) v.muted = stream.muted === true || mutedKept()
-      if (isHls(p) && !v.canPlayType('application/vnd.apple.mpegurl')) {
+      // hls.js unless the browser's own HLS is a whole player (ownHlsWhole): the other kind breaks at a change of speed.
+      if (isHls(p) && !(v.canPlayType('application/vnd.apple.mpegurl') && ownHlsWhole())) {
         const { default: Hls } = await import('hls.js')
         const h = new Hls() as unknown as Hls
         let first = true
@@ -347,10 +357,11 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     if (!m || !itemId || !current.current || !isHls(current.current)) return true
     const local = at - base.current
     if (whole(m)) return local >= 0
-    // A growing list holds everything from its start to what is made so far.
-    let made = 0
-    for (const r of [m.seekable, m.buffered]) for (let i = 0; i < r.length; i++) made = Math.max(made, r.end(i))
-    return local >= 0 && local <= made + 1
+    // A growing list: only where the element says it can go (a browser's own HLS names nowhere for one, and stays
+    // where it is when told to move), and not the last seconds made, where it would be held at the edge. Anywhere
+    // else the server is asked for the title from that place.
+    for (let i = 0; i < m.seekable.length; i++) if (local >= m.seekable.start(i) && local <= m.seekable.end(i) - EDGE_S) return true
+    return false
   }
   const seekBy = (s: number) => { const m = v(); if (m) seekPlace(placeOf(m) + s) }
   const release = () => { if (scrub !== null) { seekPlace(scrub); setScrub(null) } }
@@ -477,14 +488,17 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     else if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
     else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute() }
     else if ((e.key === 'f' || e.key === 'F') && fullSupported) { e.preventDefault(); toggleFull() }
+    // R, WittyRemote, where the simple bar is drawn (the bar of a computer has it in bar/keys.ts).
+    else if (simple && !tv && !sound && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); setRemoteUp((on) => !on) }
   }
 
   // A press on the picture, by the one rule every player keeps (player/gestures.ts): a finger's tap shows or hides the
   // controls, a double tap on the left or right third skips back or on (and each more tap again), a mouse's click plays
-  // and pauses. The controls are put back as they were when a run turns out to be a skip.
+  // and pauses. The controls go when a run turns out to be a skip.
   const run = useRef<TapRun | null>(null)
-  const [skipped, setSkipped] = useState<{ side: 'left' | 'right'; total: number; n: number } | null>(null)
-  useEffect(() => { if (!skipped) return; const id = window.setTimeout(() => setSkipped(null), 700); return () => window.clearTimeout(id) }, [skipped])
+  const skips = useSkipMark()
+  const guard = useRef(0)
+  useEffect(() => () => window.clearTimeout(guard.current), [])
   const press = (e: PointerEvent<HTMLVideoElement>) => {
     if (view.docked || e.button > 0) return
     lastPointer.current = e.pointerType
@@ -492,17 +506,22 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     const hidden = !shown
     if (isFinger(e.pointerType)) {
       const x = (e.clientX - box.left) / Math.max(1, box.width)
-      const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x), hidden })
+      const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x) })
       run.current = step.run
       if (step.skip) {
         seekBy(step.skip * SKIP_SECONDS)
-        if (step.restoreHidden !== null) { if (step.restoreHidden) setShown(false); else wake() }
-        setSkipped((was) => ({ side: step.skip < 0 ? 'left' : 'right', total: step.total, n: (was?.n ?? 0) + 1 }))
+        if (step.begins && !time.paused) setShown(false)
+        skips.show({ side: step.skip < 0 ? 'left' : 'right', total: step.total, x, y: (e.clientY - box.top) / Math.max(1, box.height) })
         return
       }
     }
     const did = pictureTap({ pointerType: e.pointerType, hidden, paused: time.paused, menuOpen: !!sheet, onBar: e.clientY > box.bottom - box.height / 5 })
-    if (did === 'show') wake()
+    if (did === 'show') {
+      wake()
+      // The second tap of a double tap is meant for the picture, not for a button that has just come up under the finger.
+      const el = root.current
+      if (el && isFinger(e.pointerType)) { el.dataset.guard = ''; window.clearTimeout(guard.current); guard.current = window.setTimeout(() => delete el.dataset.guard, DOUBLE_TAP_MS + 50) }
+    }
     else if (did === 'hide') setShown(false)
     else if (did === 'toggle-play') { toggle(); wake() }
   }
@@ -533,7 +552,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     else if (k.do === 'fullscreen') { if (!fullSupported) return false; toggleFull() }
     else if (k.do === 'quality') { if (!quality) return false; chrome.current?.open('quality') }
     else if (k.do === 'help') chrome.current?.open('help')
-    else return false // the remote and "How this is playing" are not here yet
+    else if (k.do === 'remote') setRemoteUp((on) => !on)
+    else if (k.do === 'info') { if (!playback) return false; chrome.current?.open('info') }
+    else return false
     return true
   }
   // Steered from another device, and handed over to one.
@@ -604,8 +625,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {stereo && <StereoLayer video={video} rect={stereo} mode={view_.stereo as 'sbs' | 'ou'} out={view_.stereoOut} />}
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}
-      {skipped && !view.docked && <div key={skipped.n} className={'ap-skip ap-skip-' + skipped.side} role="status">
-        {skipped.side === 'left' ? t('Back {n} seconds', { n: skipped.total }) : t('Forward {n} seconds', { n: skipped.total })}</div>}
+      {!view.docked && <SkipMark mark={skips.mark} />}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
@@ -630,8 +650,29 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           onAudio={audio.length > 1 ? () => setPicker('audio') : undefined} onSubtitles={subtitles.length > 1 ? () => setPicker('subtitle') : undefined}
           quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
           speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
-          fullscreen={full} onFullscreen={toggleFull}
-          onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
+          fullscreen={full} onFullscreen={toggleFull} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
+          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
+          onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
+          switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
+          picks={itemId ? [
+            { key: 'streaming', label: t('Streaming on this device'), value: streaming, options: [['auto', t('Follow the server')], ['standard', t('Standard')], ['robust', t('Robust')]], set: (x) => chooseStreaming(x as DeviceStreaming) },
+            { key: '3d', label: t('3D video'), value: view_.stereo, options: [['off', t('Off')], ['sbs', t('Side by side')], ['ou', t('Over-under')]], set: (x) => changeView({ stereo: x as ViewPrefs['stereo'] }) },
+          ] : []}
+          modules={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, disabled: modules.busy, run: () => runControl(c) }))} />
+        ) : simple && !tv && !sound ? (
+        <SimpleChrome ref={chrome} shown={shown} title={title} sub={[item?.year ? String(item.year) : '', methodWords(playback?.method)].filter(Boolean)}
+          onBack={view.dock} onMini={view.dock} party={party?.buttons} onNextEpisode={nextEpisode}
+          topExtra={canSing ? <button ref={lyricsButton} type="button" className="pb-chip" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button> : undefined}
+          onPlayOn={itemId && remote.allowed ? () => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: here() / 1000, ...tracksNow() }) }) : undefined}
+          now={time.now} duration={time.duration} buffered={buffered} marks={marks} seekBar={view_.seekBar} chapterMarks={view_.chapterMarks}
+          locked={!!party && !party.canControl} lockedNote={t('Only the host controls this watch party.')}
+          framePicture={peekFrame.url} onAim={setPeek} onSeek={seekPlace}
+          paused={time.paused} onToggle={toggle} onSeekBy={seekBy}
+          onAudio={audio.length > 1 ? () => openSheet('audio') : undefined} onSubtitles={subtitles.length > 0 ? () => openSheet('subtitles') : undefined}
+          quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality } : undefined} onQuality={() => openSheet('quality')}
+          speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined} onSpeed={() => openSheet('speed')}
+          fullscreen={full} onFullscreen={toggleFull} canFullscreen={fullSupported} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
+          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
           onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
@@ -703,6 +744,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         </div>
         )
       )}
+      {remoteUp && !view.docked && !failed && <VideoRemote item={item} paused={time.paused} audio={audio.length} subtitles={subtitles.length} chapters={marks.length} canNext={marks.length > 1 || !!nextEpisode}
+        toggle={toggle} seekBy={seekBy} prevChapter={prevChapter} nextChapter={nextChapter} toChapter={(n) => { const m = marks[n - 1]; if (m) seekPlace(m.start) }}
+        setPicker={(which) => (detailed ? setPicker(which) : openSheet(which === 'audio' ? 'audio' : 'subtitles'))} close={view.close} onClose={() => { setRemoteUp(false); root.current?.focus({ preventScroll: true }) }} style={view_.remoteStyle} />}
       {picker && detailed && !view.docked && (picker === 'audio'
         ? <TilePicker heading={t('Audio & language')} tiles={audio.map((a) => ({ id: a.id, title: a.label, active: a.on }))} onPick={chooseAudio} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />
         : <TilePicker heading={t('Subtitles')} tiles={subtitles.map((x) => ({ id: x.id, title: x.label, active: x.on }))} onPick={(id) => chooseSubtitle(id < 0 ? null : id)} onClose={() => { setPicker(null); root.current?.focus({ preventScroll: true }) }} />)}

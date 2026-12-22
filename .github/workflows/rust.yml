@@ -106,6 +106,7 @@ jobs:
         with:
           name: test
       - run: cargo test --locked --workspace
+        shell: bash
 
   # The program as it ships on Linux, held to one processor core and 256 MB of memory.
   budgets:

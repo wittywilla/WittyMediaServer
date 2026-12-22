@@ -47,23 +47,22 @@ runs:
           echo "CARGO_BUILD_JOBS=8"
           echo "RUST_TEST_THREADS=8"
         } >> "$GITHUB_ENV"
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+    # Git's bash by its path: PowerShell scripts are turned off on windows-pc, and plain "bash" there is WSL's.
     - if: runner.environment == 'self-hosted' && runner.os == 'Windows'
-      shell: powershell
+      shell: '"C:\Program Files\Git\bin\bash.exe" --noprofile --norc -eo pipefail {0}'
       env:
         NAME: ${{ inputs.name }}
       run: |
-        $store = "D:\WittyDev\ci\$env:RUNNER_NAME\$env:NAME"
-        if (Test-Path $store) {
-          $size = (Get-ChildItem $store -Recurse -File -Force | Measure-Object Length -Sum).Sum
-          if ($size -gt 20GB) { Remove-Item $store -Recurse -Force }
-        }
-        New-Item -ItemType Directory -Force $store | Out-Null
-        $n = 0; foreach ($c in $env:RUNNER_NAME.ToCharArray()) { $n = ($n * 31 + [int]$c) % 10000 }
-        @(
-          "CARGO_TARGET_DIR=$store"
-          "RUSTC_WRAPPER=sccache"
-          "SCCACHE_DIR=D:\WittyDev\cache\sccache"
-          "SCCACHE_CACHE_SIZE=60G"
-          "SCCACHE_SERVER_PORT=$(20000 + $n)"
-          "CARGO_BUILD_JOBS=8"
-        ) | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+        store="/d/WittyDev/ci/$RUNNER_NAME/$NAME"
+        if [ -d "$store" ] && [ "$(du -sm "$store" | cut -f1)" -gt 20000 ]; then rm -rf "$store"; fi
+        mkdir -p "$store"
+        {
+          echo "CARGO_TARGET_DIR=D:/WittyDev/ci/$RUNNER_NAME/$NAME"
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_DIR=D:/WittyDev/cache/sccache"
+          echo "SCCACHE_CACHE_SIZE=60G"
+          echo "SCCACHE_SERVER_PORT=$((20000 + $(printf %s "$RUNNER_NAME" | cksum | cut -d' ' -f1) % 10000))"
+          echo "CARGO_BUILD_JOBS=8"
+        } >> "$GITHUB_ENV"
+        echo 'C:\Program Files\Git\bin' >> "$GITHUB_PATH"

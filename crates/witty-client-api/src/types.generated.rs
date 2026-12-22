@@ -5428,7 +5428,7 @@ pub struct LibraryInput {
     pub name: String,
     /// `kind`
     pub kind: LibraryKind,
-    /// Full paths of folders on the server's computer.
+    /// Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may have none.
     pub folders: Vec<String>,
 }
 
@@ -5441,6 +5441,74 @@ impl Validate for LibraryInput {
         v.validate(&format!("{at}/kind"))?;
 
         let v = &self.folders;
+        check::count(v.len(), None, Some(100), &format!("{at}/folders"))?;
+        {
+            let at = &format!("{at}/folders");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(4096), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LibraryGrouping {
+    /// `combine`
+    #[serde(rename = "combine")]
+    Combine,
+    /// `separate`
+    #[serde(rename = "separate")]
+    Separate,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LibraryGrouping {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Combine => "combine",
+            Self::Separate => "separate",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LibraryGrouping {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of combine, separate")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LibraryFoldersInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryFoldersInput {
+    /// `kind`
+    pub kind: LibraryKind,
+    /// Full paths of folders on the server's computer.
+    pub folders: Vec<String>,
+    /// What a new library is called. Needed when one is made; a library that is there keeps its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `grouping`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<LibraryGrouping>,
+}
+
+impl Validate for LibraryFoldersInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.folders;
         check::count(v.len(), Some(1), Some(100), &format!("{at}/folders"))?;
         {
             let at = &format!("{at}/folders");
@@ -5449,6 +5517,12 @@ impl Validate for LibraryInput {
             }
         }
 
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(100), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.grouping {
+            v.validate(&format!("{at}/grouping"))?;
+        }
         Ok(())
     }
 }
@@ -14962,6 +15036,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// `libraryGrouping`
+    #[serde(rename = "libraryGrouping")]
+    pub library_grouping: LibraryGrouping,
     /// `playback`
     pub playback: PlaybackSettings,
     /// `metadata`
@@ -14998,6 +15075,9 @@ impl Validate for Settings {
 
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
+
+        let v = &self.library_grouping;
+        v.validate(&format!("{at}/libraryGrouping"))?;
 
         let v = &self.playback;
         v.validate(&format!("{at}/playback"))?;
@@ -15211,6 +15291,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `libraryGrouping`
+    #[serde(rename = "libraryGrouping")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_grouping: Option<LibraryGrouping>,
     /// `playback`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<PlaybackSettingsChange>,
@@ -15274,6 +15358,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
+        }
+        if let Some(v) = &self.library_grouping {
+            v.validate(&format!("{at}/libraryGrouping"))?;
         }
         if let Some(v) = &self.playback {
             v.validate(&format!("{at}/playback"))?;

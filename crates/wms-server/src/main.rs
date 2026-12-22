@@ -168,6 +168,7 @@ async fn start(
     for area in commands::areas() {
         db.area(area).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     }
+    wms_core::follow_time_zone(&db).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
     let backups = wms_backup::Service::open(
         db.clone(),

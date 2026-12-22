@@ -30,6 +30,7 @@ tokio.workspace = true
 tracing.workspace = true
 wms-db.workspace = true
 wms-instance.workspace = true
+wms-settings.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

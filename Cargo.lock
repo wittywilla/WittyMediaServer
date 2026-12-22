@@ -6886,6 +6886,7 @@ dependencies = [
  "tracing",
  "wms-db",
  "wms-modules",
+ "wms-settings",
  "zeroize",
  "zip",
 ]
@@ -6935,6 +6936,7 @@ dependencies = [
  "unicode-general-category",
  "wms-db",
  "wms-instance",
+ "wms-settings",
 ]
 
 [[package]]
@@ -7320,6 +7322,7 @@ dependencies = [
  "tracing",
  "witty-screens",
  "wms-core",
+ "wms-settings",
 ]
 
 [[package]]

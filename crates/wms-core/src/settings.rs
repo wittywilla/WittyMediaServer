@@ -231,6 +231,15 @@ fn valid_encoders(list: &str) -> bool {
         })
 }
 
+const TIME_ZONE: &str = "timeZone";
+
+/// Makes the server go by the time zone that was chosen for it.
+pub async fn follow_time_zone(db: &wms_db::Db) -> Result<(), Error> {
+    let zone = db.read(|c| get(c, TIME_ZONE)).await?;
+    wms_settings::clock::follow(&zone.unwrap_or_default());
+    Ok(())
+}
+
 fn yes(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
@@ -279,6 +288,7 @@ impl Core {
         };
         let owner_notice = owner(change.owner_notice.clone(), "/ownerNotice", MAX_OWNER_NOTICE)?;
         let owner_contact = owner(change.owner_contact.clone(), "/ownerContact", MAX_OWNER_CONTACT)?;
+        let zone = change.stored.iter().find(|(key, _)| *key == TIME_ZONE).map(|(_, zone)| zone.clone());
         let write = self.inner.db.write(move |tx| {
             let was = Settings::read(tx)?;
             let name = match change.server_name {
@@ -379,6 +389,9 @@ impl Core {
         });
         let settings = write.await?;
         self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
+        if let Some(zone) = zone {
+            wms_settings::clock::follow(&zone);
+        }
         self.tell(Change::Server);
         Ok(settings)
     }

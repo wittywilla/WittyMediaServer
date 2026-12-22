@@ -44,7 +44,7 @@ pub use pairing::{Asking, Pairing};
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
-pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
+pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate, follow_time_zone};
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
@@ -171,6 +171,7 @@ impl Core {
             })
             .await?;
         let update_check = db.read(settings::Settings::read).await?.update_check;
+        follow_time_zone(&db).await?;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,

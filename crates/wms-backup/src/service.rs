@@ -595,15 +595,17 @@ impl Service {
         Ok(Upload { file: tokio::fs::File::from_std(file), path, dst: dir.join(&name), name, limit, written: 0 })
     }
 
+    /// Has the schedule look again when its next backup is due, as the server's clock was set to another zone.
+    pub fn clock_changed(&self) {
+        self.inner.poke.notify_one();
+    }
+
     /// Runs the schedule for as long as it's awaited. With no schedule on it only waits.
     pub async fn serve(&self) {
         let leftovers = self.inner.clone();
         let _ = tokio::task::spawn_blocking(move || crate::clean_leftovers(&leftovers.folders())).await;
         let inner = self.inner.clone();
-        let offset = || {
-            let zone = jiff::tz::TimeZone::system();
-            zone.to_offset(jiff::Timestamp::now()).seconds()
-        };
+        let offset = || wms_settings::clock::now().offset().seconds();
         schedule::serve(
             self.inner.cache.clone(),
             move || inner.folders(),

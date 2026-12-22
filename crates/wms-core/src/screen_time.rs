@@ -302,25 +302,18 @@ struct Tracked {
 }
 
 /// The clock screen time goes by, and what's held of each account's day.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Tracker {
-    zone: TimeZone,
     /// Seconds the clock is turned, for tests.
     turned: AtomicI64,
     tracked: tokio::sync::Mutex<HashMap<i64, Tracked>>,
-}
-
-impl Default for Tracker {
-    fn default() -> Tracker {
-        Tracker { zone: TimeZone::system(), turned: AtomicI64::new(0), tracked: Default::default() }
-    }
 }
 
 impl Tracker {
     fn now(&self) -> Zoned {
         let turned = self.turned.load(Ordering::Relaxed);
         let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
-        now.to_zoned(self.zone.clone())
+        now.to_zoned(wms_settings::clock::zone())
     }
 }
 

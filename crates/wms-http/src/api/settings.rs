@@ -132,7 +132,11 @@ impl SettingsApi for App {
             owner_contact: body.owner_contact,
             stored,
         };
+        let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
+        if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
+            backups.clock_changed();
+        }
         Ok(view(&self.core).await.map_err(problem)?.into())
     }
 }

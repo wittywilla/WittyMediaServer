@@ -8,6 +8,8 @@
 //! crates that read the table themselves need nothing translated. The route speaks in plain JSON instead: a switch is
 //! `true` or `false`, a count is a number, a choice is a word.
 
+pub mod clock;
+
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};

@@ -308,7 +308,7 @@ pub(crate) fn bytes(n: i64) -> String {
 /// A moment, as the contract gives it, in words for the server's own time zone: "18 Dec 2026, 14:05".
 pub(crate) fn when(stamp: &str) -> String {
     match stamp.parse::<jiff::Timestamp>() {
-        Ok(t) => t.to_zoned(jiff::tz::TimeZone::system()).strftime("%-d %b %Y, %H:%M").to_string(),
+        Ok(t) => t.to_zoned(wms_settings::clock::zone()).strftime("%-d %b %Y, %H:%M").to_string(),
         Err(_) => stamp.to_owned(),
     }
 }

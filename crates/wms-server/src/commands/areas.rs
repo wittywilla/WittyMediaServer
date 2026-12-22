@@ -154,17 +154,6 @@ impl Discovery {
     }
 }
 
-/// The library's titles, for watch parties and remote control: each account finds only what its limits let it see.
-#[derive(Debug, Clone)]
-pub struct Titles(pub wms_library::Library);
-
-impl wms_together::service::Items for Titles {
-    fn find(&self, user_id: i64, item_id: i64) -> Option<wms_together::ItemInfo> {
-        let item = self.0.item_for(user_id, item_id)?;
-        Some(wms_together::ItemInfo { title: item.title, kind: item.kind.word().to_owned() })
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

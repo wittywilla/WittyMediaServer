@@ -3,6 +3,7 @@ on:
   push:
     branches: [master, main, 'v0.*']
   pull_request:
+    branches-ignore: [rust-server-0.10]
   workflow_dispatch:
 
 # Nothing in CI needs to write to the repository.

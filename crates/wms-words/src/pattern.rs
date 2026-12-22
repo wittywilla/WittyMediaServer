@@ -44,7 +44,30 @@ pub fn filled<'p, 't>(
     numbers: &dyn Fn(&str) -> bool,
 ) -> Option<Vec<(&'p str, &'t str)>> {
     let mut found = Vec::new();
-    fits(pieces, text, numbers, &mut found).then_some(found)
+    if !fits(pieces, text, numbers, &mut found) {
+        return None;
+    }
+    let mut values = found.iter().map(|(_, value)| *value);
+    let mut before = "";
+    for piece in pieces {
+        match piece {
+            Piece::Words(words) => before = words,
+            Piece::Name(_) if a_name_may_be(values.next()?, before) => before = "",
+            Piece::Name(_) => return None,
+        }
+    }
+    Some(found)
+}
+
+/// Whether a name can have stood for this after these words: whole sentences only come after a colon, a quote or the
+/// end of a sentence. So `Remove "Ana"? This can't be undone.` isn't "Remove {name}" of something with a long name.
+fn a_name_may_be(value: &str, before: &str) -> bool {
+    const ENDS: [char; 3] = ['.', '!', '?'];
+    if before.trim_end().ends_with([':', '"', '“', '(', '.', '!', '?', '\n']) {
+        return true;
+    }
+    let own: String = unmarked(value).collect();
+    ![". ", "! ", "? "].iter().any(|end| own.contains(end)) && (before.is_empty() || !own.ends_with(ENDS))
 }
 
 fn fits<'p, 't>(
@@ -93,20 +116,23 @@ fn fits<'p, 't>(
 
 /// The words of a text: its runs of letters and digits, outside what is [`crate::isolate`]d.
 pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    unmarked(text).flat_map(|part| part.split(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty())
+}
+
+/// The parts of a text outside what is [`crate::isolate`]d.
+fn unmarked(text: &str) -> impl Iterator<Item = &str> {
     let mut inside = false;
-    text.split_inclusive([FSI, PDI])
-        .filter(move |part| {
-            let skip = inside;
-            inside = part.ends_with(FSI);
-            !skip
-        })
-        .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
-        .filter(|w| !w.is_empty())
+    text.split_inclusive([FSI, PDI]).filter(move |part| {
+        let skip = inside;
+        inside = part.ends_with(FSI);
+        !skip
+    })
 }
 
 /// How many letters and digits a text has of its own, besides its names.
 pub fn letters(pieces: &[Piece<'_>]) -> usize {
-    let own = |p: &Piece<'_>| if let Piece::Words(w) = p { w.chars().filter(|c| c.is_alphanumeric()).count() } else { 0 };
+    let own =
+        |p: &Piece<'_>| if let Piece::Words(w) = p { w.chars().filter(|c| c.is_alphanumeric()).count() } else { 0 };
     pieces.iter().map(own).sum()
 }
 
@@ -158,6 +184,17 @@ mod tests {
         let found = filled(&pieces("Copied {from} to {to}"), &text, &|_| false).unwrap_or_default();
         assert_eq!(found, [("from", isolate("a to b").as_str()), ("to", isolate("c").as_str())]);
         assert_eq!(words(&text).collect::<Vec<_>>(), ["Copied", "to"]);
+    }
+
+    #[test]
+    fn a_name_is_not_the_rest_of_the_sentences() {
+        let yes = |_: &str| false;
+        let remove = pieces("Remove {name}");
+        assert!(filled(&remove, "Remove Ana", &yes).is_some());
+        assert!(filled(&remove, &format!("Remove {}", isolate("Who? Me! No.")), &yes).is_some());
+        assert!(filled(&remove, "Remove \"Ana\"? This can't be undone.", &yes).is_none());
+        assert!(filled(&remove, &format!("Remove {}?", isolate("Ana")), &yes).is_none());
+        assert!(filled(&pieces("It failed: {why}"), "It failed: No room. Free some.", &yes).is_some());
     }
 
     #[test]

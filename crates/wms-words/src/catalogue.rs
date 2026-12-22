@@ -30,9 +30,10 @@ include!(concat!(env!("OUT_DIR"), "/packed.rs"));
 
 /// The longest text that is compared with texts that have names in them: the server fills in sentences, not pages.
 const LONGEST: usize = 2000;
-/// The names of a text with fewer letters of its own than this ("{m} min") stand only for numbers, or it would match
-/// just anything. One with none ("{kind} {number}") matches nothing.
+/// The names of a text with fewer letters of its own than this ("{m} min"), or than `FEWEST_FOR_EACH` for each of its
+/// names, stand only for numbers, or it would match just anything. One with none ("{kind} {number}") matches nothing.
 const FEWEST_LETTERS: usize = 4;
+const FEWEST_FOR_EACH: usize = 3;
 /// What the server puts between two texts: paragraphs, and parts of one line. Each part is said on its own.
 const BETWEEN: [&str; 2] = ["\n\n", " · "];
 
@@ -159,7 +160,9 @@ impl Catalogue {
         candidates.into_iter().find_map(|start| {
             let (english, said) = self.entry(start);
             let parts = pieces(english);
-            let (few, counted) = (letters(&parts) < FEWEST_LETTERS, !matches!(said, Said::Text(_)));
+            let names = parts.iter().filter(|p| matches!(p, Piece::Name(_))).count();
+            let few = letters(&parts) < FEWEST_LETTERS.max(FEWEST_FOR_EACH * names);
+            let counted = !matches!(said, Said::Text(_));
             let found = filled(&parts, text, &|name| few || (counted && name == "count"))?;
             let forms = match said {
                 Said::Text(said) => return Some(self.fill(said, &found, None, deeper)),
@@ -229,8 +232,7 @@ fn may_be_a_name(value: &str) -> bool {
 /// Whether a value has letters written left to right, or digits with something beside them that would be moved.
 fn needs_isolating(value: &str) -> bool {
     let left_to_right = |c: char| {
-        c.is_ascii_alphabetic()
-            || matches!(c, '\u{c0}'..='\u{24f}' | '\u{370}'..='\u{3ff}' | '\u{400}'..='\u{4ff}')
+        c.is_ascii_alphabetic() || matches!(c, '\u{c0}'..='\u{24f}' | '\u{370}'..='\u{3ff}' | '\u{400}'..='\u{4ff}')
     };
     let digits = value.chars().filter(char::is_ascii_digit).count();
     value.contains(left_to_right) || (digits > 0 && digits < value.chars().count())
@@ -294,7 +296,8 @@ mod tests {
     fn made(language: &str, entries: &[(&str, &str)]) -> Catalogue {
         let mut sorted = entries.to_vec();
         sorted.sort_unstable();
-        let text = sorted.iter().map(|(key, said)| format!("{key}\u{1f}{}\u{1e}", said.replace('|', "\u{1f}"))).collect();
+        let text =
+            sorted.iter().map(|(key, said)| format!("{key}\u{1f}{}\u{1e}", said.replace('|', "\u{1f}"))).collect();
         Catalogue::new(language, text).expect("a language there is")
     }
 
@@ -356,7 +359,10 @@ mod tests {
         let one = ("{count} album", "|{count} albums");
         let polish = made(
             "pl",
-            &[one, ("{count} albums", "one|{count} album|few|{count} albumy|many|{count} albumów|other|{count} albumu")],
+            &[
+                one,
+                ("{count} albums", "one|{count} album|few|{count} albumy|many|{count} albumów|other|{count} albumu"),
+            ],
         );
         for (english, said) in [
             ("1 album", "1 album"),
@@ -369,7 +375,10 @@ mod tests {
         }
         let arabic = made(
             "ar",
-            &[one, ("{count} albums", "zero|لا ألبومات|one|ألبوم واحد|two|ألبومان|few|{count} ألبومات|other|{count} ألبوم")],
+            &[
+                one,
+                ("{count} albums", "zero|لا ألبومات|one|ألبوم واحد|two|ألبومان|few|{count} ألبومات|other|{count} ألبوم"),
+            ],
         );
         assert_eq!(arabic.say("0 albums"), "لا ألبومات");
         assert_eq!(arabic.say("1 album"), "ألبوم واحد");

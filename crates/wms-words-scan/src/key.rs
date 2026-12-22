@@ -53,7 +53,8 @@ fn next_name(text: &str) -> Option<(&str, &str, &str)> {
     Some((&text[..start], &text[start + 1..end], &text[end + 1..]))
 }
 
-/// The parts of a text that are said one by one, without those that are only a name or a sign.
+/// The parts of a text that are said one by one, without those that are only a name, a sign, an address or what a
+/// format or a unit is called (MP3, MB), which is the same in every language.
 pub fn parts(text: &str) -> impl Iterator<Item = &str> {
     text.split("\n\n").flat_map(|p| p.split(" · ")).filter(|part| {
         let mut own = String::new();
@@ -63,7 +64,7 @@ pub fn parts(text: &str) -> impl Iterator<Item = &str> {
             rest = after;
         }
         own.push_str(rest);
-        own.contains(char::is_alphabetic)
+        own.contains(char::is_lowercase) && !own.starts_with(['/', '[']) && !own.starts_with("http")
     })
 }
 
@@ -104,14 +105,29 @@ pub fn from_format(template: &str, arguments: &[String]) -> String {
 /// Whether a text reads as a sentence: a capital, then at least three words.
 pub fn is_sentence(text: &str) -> bool {
     const SQL: [&str; 17] = [
-        "ALTER ", "ANALYZE", "ATTACH ", "BEGIN", "CASE WHEN", "CREATE ", "DELETE ", "DETACH ", "DROP ", "INSERT ",
-        "PRAGMA ", "REINDEX", "REPLACE ", "SELECT ", "UPDATE ", "VACUUM", "WITH ",
+        "ALTER ",
+        "ANALYZE",
+        "ATTACH ",
+        "BEGIN",
+        "CASE WHEN",
+        "CREATE ",
+        "DELETE ",
+        "DETACH ",
+        "DROP ",
+        "INSERT ",
+        "PRAGMA ",
+        "REINDEX",
+        "REPLACE ",
+        "SELECT ",
+        "UPDATE ",
+        "VACUUM",
+        "WITH ",
     ];
     text.starts_with(char::is_uppercase)
         && text.split_whitespace().count() >= 3
         && text.contains(char::is_lowercase)
         && !SQL.iter().any(|word| text.starts_with(word))
-        && !text.contains(['\\', '<', '>', '=', '%', '|'])
+        && !text.contains(['\\', '<', '>', '=', '|'])
         && !text.contains("://")
 }
 
@@ -139,8 +155,11 @@ mod tests {
 
     #[test]
     fn a_line_is_as_many_texts_as_are_said_one_by_one() {
-        assert_eq!(parts("{path} · {free} free of {total} · in use").collect::<Vec<_>>(), ["{free} free of {total}", "in use"]);
-        assert!(parts("{a} ({b})").next().is_none());
+        assert_eq!(
+            parts("{path} · {free} free of {total} · in use").collect::<Vec<_>>(),
+            ["{free} free of {total}", "in use"]
+        );
+        assert!(parts("{a} ({b})").chain(parts("{n} MB · MP3")).chain(parts("/port")).next().is_none());
     }
 
     #[test]

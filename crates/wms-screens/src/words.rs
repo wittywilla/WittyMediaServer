@@ -351,9 +351,65 @@ fn text(props: &mut Props, name: &str, f: &mut Each<'_>) {
 
 /// A property that is a length of time as the renderer writes it, and nothing else.
 fn length(props: &mut Props, name: &str, f: &mut Each<'_>) {
-    let is =
-        |s: &str| s.starts_with(|c: char| c.is_ascii_digit()) && [" hr", " min", " sec"].iter().any(|e| s.ends_with(e));
+    let is = |s: &str| s.starts_with(|c: char| c.is_ascii_digit()) && [" hr", " min", " sec"].iter().any(|e| s.ends_with(e));
     if props.get(name).and_then(Value::as_str).is_some_and(is) {
         text(props, name, f);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// Marks each text it is given.
+    fn mark(s: &mut String) {
+        if !s.is_empty() {
+            *s = format!("*{s}");
+        }
+    }
+
+    #[test]
+    fn an_answer_has_its_words_said_and_nothing_else() {
+        let mut answer: Answer = serde_json::from_value(json!({
+            "message": "Saved.",
+            "tone": "success",
+            "errors": {"password": "Type it twice."},
+            "go": {"type": "copy", "text": "the link"},
+            "replace": [{"type": "QR", "id": "q", "props": {"value": "secret", "label": "Scan it"}}],
+        }))
+        .expect("an answer");
+        answer_texts(&mut answer, &mut mark);
+        let said = serde_json::to_value(&answer).expect("JSON");
+        assert_eq!((&said["message"], &said["errors"]["password"]), (&json!("*Saved."), &json!("*Type it twice.")));
+        assert_eq!(said["replace"][0]["props"], json!({"value": "secret", "label": "*Scan it"}));
+        assert_eq!((&said["go"]["text"], &said["tone"]), (&json!("the link"), &json!("success")));
+    }
+
+    #[test]
+    fn a_film_keeps_its_title_and_a_genre_its_name() {
+        let mut film = Item { title: "Settings".into(), badges: vec!["New".into()], ..Item::default() };
+        item_texts(&mut film, false, &mut mark);
+        assert_eq!((film.title.as_str(), film.badges[0].as_str()), ("Settings", "*New"));
+        item_texts(&mut film, true, &mut mark);
+        assert_eq!(film.title, "*Settings", "a row of the server's own");
+
+        let facet = |id: &str| -> Facet {
+            serde_json::from_value(json!({"id": id, "label": "Filter", "options": [{"value": "a", "label": "Action"}]}))
+                .expect("a filter")
+        };
+        let (mut genre, mut watched) = (facet("genre"), facet("watched"));
+        facet_texts(&mut genre, &mut mark);
+        facet_texts(&mut watched, &mut mark);
+        assert_eq!((genre.label.as_str(), genre.options[0].label.as_str()), ("*Filter", "Action"));
+        assert_eq!(watched.options[0].label, "*Action");
+    }
+
+    #[test]
+    fn the_texts_of_witty_screens_are_known() {
+        let all = screens_texts();
+        assert!(all.iter().any(|s| s == "Settings") && all.iter().any(|s| s == "Continue watching"));
+        assert!(all.iter().all(|s| !s.trim().is_empty()));
     }
 }

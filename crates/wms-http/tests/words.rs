@@ -19,7 +19,13 @@ use wms_screens::{Ask, BoxFuture, Screens, Source};
 
 /// Asks for a page or the menu as a device in this language does.
 async fn ask(server: &Server, token: &str, path: &str, locale: &str) -> (HeaderMap, String) {
-    let device = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": locale});
+    ask_tab(server, token, path, locale, "").await
+}
+
+/// The same, with one of the page's tabs open.
+async fn ask_tab(server: &Server, token: &str, path: &str, locale: &str, tab: &str) -> (HeaderMap, String) {
+    let params = if tab.is_empty() { json!({}) } else { json!({"tab": tab}) };
+    let device = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": locale, "params": params});
     let (status, headers, body) = server.json(path, &[("authorization", token)], &device.to_string()).await;
     assert_eq!(status, StatusCode::OK, "{path}: {body}");
     (headers, body)
@@ -61,10 +67,27 @@ async fn an_admin_page_is_in_the_language_of_the_device_and_leaves_names_alone()
     assert!(body.contains("Was sie sehen") && !body.contains("What they see"), "{body}");
     // The kid and the library are called what the German for "Remove" and "Music" would be.
     assert!(body.contains(r#""Remove""#) && !body.contains(r#""title":"Entfernen""#), "{body}");
-    assert!(body.contains(r#""Music""#) && !body.contains(r#""Musik""#), "{body}");
+    let (_, see) = ask_tab(&server, &token, &path, "de", "see").await;
+    assert!(see.contains(r#""Music""#) && !see.contains(r#""Musik""#) && see.contains("Musik und Audio"), "{see}");
     // What a form sends back and where a button leads are the same.
     let (english, german) = (server_words(&ask(&server, &token, &path, "en").await.1), server_words(&body));
     assert_eq!(english, german);
+}
+
+#[tokio::test]
+async fn only_words_change_with_the_language_on_every_page() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let (token, _) = house(&server).await;
+    for id in ["admin/settings/general", "admin/settings/people", "admin/backup", "admin/connect", "admin/data", "you/playing"] {
+        let path = format!("/api/v2/screens/{}", id.replace('/', "%2F"));
+        let (_, english) = ask(&server, &token, &path, "en").await;
+        for language in ["de", "ar"] {
+            let (_, other) = ask(&server, &token, &path, language).await;
+            assert_ne!(english, other, "{id} in {language}");
+            assert_eq!(server_words(&english), server_words(&other), "{id} in {language}");
+        }
+        assert!(!english.contains(['\u{2068}', '\u{2069}']), "{id}: no marks where they aren't needed");
+    }
 }
 
 /// Everything in a page that isn't for reading: ids, commands, routes and values.

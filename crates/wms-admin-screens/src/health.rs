@@ -68,34 +68,29 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     };
     let bad = checks.iter().filter(|c| c.state == State::Bad).count();
     let look = checks.iter().filter(|c| c.state == State::Look).count();
-    let mut s = Vec::new();
-    s.push(match (bad, look) {
-        (0, 0) => notice("verdict", "success", "Everything looks fine", "Nothing needs your attention."),
-        (0, n) => notice(
-            "verdict",
-            "warning",
-            "Worth a look",
-            &counted("{count} thing could use a look.", "{count} things could use a look.", n as u64),
-        ),
-        (n, _) => notice(
-            "verdict",
-            "danger",
-            "Needs attention",
-            &counted("{count} thing needs attention.", "{count} things need attention.", n as u64),
-        ),
-    });
-    s.push(button("refresh", "Check again", "refresh", json!({}), "", "secondary"));
-    s.push(list("checks", "Checks", "server.healthChecks", json!({}), ""));
-    s.push(list("now", "Right now", "server.healthNow", json!({}), ""));
-    s.push(list("drives", "Drives", "server.healthDrives", json!({}), "No drives were found."));
-    s.push(list("system", "This computer", "server.healthSystem", json!({}), ""));
-    s.push(list(
-        "encoders",
-        "Hardware encoders",
-        "server.healthEncoders",
-        json!({}),
-        "No hardware encoders were found.",
-    ));
+    let s = vec![
+        match (bad, look) {
+            (0, 0) => notice("verdict", "success", "Everything looks fine", "Nothing needs your attention."),
+            (0, n) => notice(
+                "verdict",
+                "warning",
+                "Worth a look",
+                &counted("{count} thing could use a look.", "{count} things could use a look.", n as u64),
+            ),
+            (n, _) => notice(
+                "verdict",
+                "danger",
+                "Needs attention",
+                &counted("{count} thing needs attention.", "{count} things need attention.", n as u64),
+            ),
+        },
+        button("refresh", "Check again", "refresh", json!({}), "", "secondary"),
+        list("checks", "Checks", "server.healthChecks", json!({}), ""),
+        list("now", "Right now", "server.healthNow", json!({}), ""),
+        list("drives", "Drives", "server.healthDrives", json!({}), "No drives were found."),
+        list("system", "This computer", "server.healthSystem", json!({}), ""),
+        list("encoders", "Hardware encoders", "server.healthEncoders", json!({}), "No hardware encoders were found."),
+    ];
     let parts = vec![
         ("health", "Health", s),
         ("legal", "Legal", legal(backend, ask).await),

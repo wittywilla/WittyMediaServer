@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use crate::{find::Found, key::Shapes};
 
 /// Files and folders under `crates` whose texts stay English, and why.
-const LEFT_OUT: [(&str, &str); 12] = [
+const LEFT_OUT: [(&str, &str); 14] = [
     ("witty-client-api/", "generated; its checks say which field is wrong, and the app says the rest"),
     ("wittymediaserver-connect/", "a program of its own, not the server"),
     ("wittymediaserver-tray/", "a program of its own, not the server"),
@@ -43,6 +43,8 @@ const LEFT_OUT: [(&str, &str); 12] = [
     ("wms-instance/", "said in a terminal or by the system, before the server runs"),
     ("wms-server/", "the command line"),
     ("wms-screens/src/words.rs", "the scanner asks it for its texts"),
+    ("wms-together/src/protocol.rs", "says to an app what it sent wrong"),
+    ("wms-update/src/uninstall/", "said in a terminal"),
     ("wms-words-scan/", "this tool"),
     ("wms-words/", "says texts, and has none"),
 ];
@@ -50,7 +52,7 @@ const LEFT_OUT: [(&str, &str); 12] = [
 /// The texts kept as data, and the names of what a person reads in them.
 const DATA: [(&str, &[&str]); 2] = [
     ("wms-diag/data/legal.json", &["title", "body", "gets", "when", "control"]),
-    ("wms-diag/data/notices.json", &["ack", "text", "section"]),
+    ("wms-diag/data/notices.json", &["ack", "text"]),
 ];
 
 #[derive(Parser)]
@@ -88,8 +90,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     }
     if let Some(language) = asked.missing {
         let all = languages.get(&language).ok_or_else(|| format!("there is no catalogue for {language}"))?;
-        let gaps: Vec<Value> =
-            lacks(&found, all).map(|(key, at)| json!({"key": key, "at": at})).collect();
+        let gaps: Vec<Value> = lacks(&found, all).map(|(key, at)| json!({"key": key, "at": at})).collect();
         println!("{}", serde_json::to_string_pretty(&gaps)?);
         return Ok(ExitCode::SUCCESS);
     }
@@ -137,8 +138,8 @@ fn languages(folder: &Path) -> Result<BTreeMap<String, Json>, Box<dyn Error>> {
         let language = language?;
         let mut catalogue = Json::new();
         for file in sorted(&language.path())? {
-            let part: Json = serde_json::from_str(&fs::read_to_string(&file)?)
-                .map_err(|e| format!("{}: {e}", file.display()))?;
+            let part: Json =
+                serde_json::from_str(&fs::read_to_string(&file)?).map_err(|e| format!("{}: {e}", file.display()))?;
             catalogue.extend(part);
         }
         all.insert(language.file_name().to_string_lossy().into_owned(), catalogue);

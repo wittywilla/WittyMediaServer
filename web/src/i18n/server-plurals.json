@@ -1,9 +1,19 @@
 {
-  "Updates for {count} module": "Updates for {count} modules",
+  "Signed out on {count} other device.": "Signed out on {count} other devices.",
   "{count} album": "{count} albums",
+  "{count} day left": "{count} days left",
   "{count} episode": "{count} episodes",
-  "{count} module": "{count} modules",
-  "{count} module still needs a choice": "{count} modules still need a choice",
+  "{count} file": "{count} files",
+  "{count} hour": "{count} hours",
+  "{count} library": "{count} libraries",
+  "{count} minute": "{count} minutes",
+  "{count} new crash report": "{count} new crash reports",
+  "{count} recovery code left.": "{count} recovery codes left.",
+  "{count} thing could use a look.": "{count} things could use a look.",
+  "{count} thing needs attention.": "{count} things need attention.",
+  "{count} thing turned off": "{count} things turned off",
   "{count} title": "{count} titles",
-  "{count} track": "{count} tracks"
+  "{count} title or collection": "{count} titles and collections",
+  "{count} track": "{count} tracks",
+  "{name} has {count} more minute today.": "{name} has {count} more minutes today."
 }

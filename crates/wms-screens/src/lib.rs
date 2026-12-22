@@ -225,7 +225,7 @@ impl Screens {
         let screen = id.to_owned();
         let screen_for_url = screen.clone();
         let job = tokio::task::spawn_blocking(move || {
-            let words = Words::of(chosen(&settings.ui_language, &ask.locale));
+            let words = Words::of(chosen(settings.ui_language, &ask.locale));
             words::page_texts(&mut page, &mut |s| words.put(s));
             let bridge = Bridge {
                 handle,
@@ -278,7 +278,7 @@ impl Screens {
         let session = ask.viewer.session;
         let job = tokio::task::spawn_blocking(move || {
             let catalogue = ws::catalogue::catalogue();
-            let words = Words::of(chosen(&settings.ui_language, &ask.locale));
+            let words = Words::of(chosen(settings.ui_language, &ask.locale));
             let mut ctx = ask::context(&ask, &settings, &libraries);
             let look = ask::look();
             ctx.experience = look;

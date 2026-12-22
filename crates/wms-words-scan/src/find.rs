@@ -24,7 +24,7 @@ use syn::{
 use crate::key::{Shapes, from_format, is_sentence, parts};
 
 /// Functions and methods that show the arguments with these numbers (a method's own value isn't one).
-const SHOWN_BY: [(&str, &[usize]); 27] = [
+const SHOWN_BY: [(&str, &[usize]); 9] = [
     ("Problem::new", &[2]),
     ("Invalid::new", &[1]),
     ("Error::invalid", &[1]),
@@ -34,6 +34,10 @@ const SHOWN_BY: [(&str, &[usize]); 27] = [
     (".fix", &[0]),
     (".wrong", &[1]),
     (".with_message", &[0]),
+];
+
+/// The same, for the helpers of the crates that make pages and answer commands. Elsewhere such a name may be anything.
+const SHOWN_BY_HELPERS: [(&str, &[usize]); 18] = [
     ("done", &[0]),
     ("noted", &[0]),
     ("said", &[0]),
@@ -56,21 +60,68 @@ const SHOWN_BY: [(&str, &[usize]); 27] = [
 
 /// Fields, of a struct or of `json!`, whose text is shown.
 const SHOWN_IN: [&str; 14] = [
-    "caption", "description", "detail", "emptyText", "fix", "help", "hint", "label", "message", "placeholder",
-    "subtitle", "summary", "title", "trailing",
+    "caption",
+    "description",
+    "detail",
+    "emptyText",
+    "fix",
+    "help",
+    "hint",
+    "label",
+    "message",
+    "placeholder",
+    "subtitle",
+    "summary",
+    "title",
+    "trailing",
 ];
 
 /// Functions, methods and macros whose texts nobody is shown.
-const QUIET: [&str; 34] = [
-    ".context", ".execute", ".execute_batch", ".expect", ".expect_err", ".header", ".prepare", ".prepare_cached",
-    ".query_row", ".starts_with", ".ends_with", ".contains", ".strip_prefix", ".strip_suffix", ".split_once",
-    ".trim_start_matches", "Regex::new", "assert", "assert_eq", "assert_ne", "cfg", "compile_error", "debug",
-    "debug_assert", "eprintln", "error", "info", "isolate", "panic", "params", "println", "trace", "unreachable",
+const QUIET: [&str; 35] = [
+    ".context",
+    ".execute",
+    ".execute_batch",
+    ".expect",
+    ".expect_err",
+    ".header",
+    ".prepare",
+    ".prepare_cached",
+    ".query_row",
+    ".starts_with",
+    ".ends_with",
+    ".contains",
+    ".strip_prefix",
+    ".strip_suffix",
+    ".split_once",
+    ".trim_start_matches",
+    "Regex::new",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "cfg",
+    "cmd",
+    "compile_error",
+    "debug",
+    "debug_assert",
+    "eprintln",
+    "error",
+    "info",
+    "isolate",
+    "panic",
+    "params",
+    "println",
+    "trace",
+    "unreachable",
     "warn",
 ];
 
+/// The helpers that take what a part of a page is made of, by the number of that argument.
+const NAMES_A_COMPONENT: [(&str, usize); 3] = [("holding", 1), ("node", 1), ("section", 1)];
+
 /// Where whole pages are written, so that a word with a capital is one of theirs.
 const PAGES: &str = "crates/wms-admin-screens/";
+/// Where commands are answered.
+const COMMANDS: &str = "crates/wms-http/";
 
 /// What was found in all the files.
 pub struct Found<'s> {
@@ -182,8 +233,12 @@ impl Walk<'_, '_> {
             self.found.count(&one, &many, &self.at(args));
             return;
         }
-        let shown = SHOWN_BY.iter().find(|(n, _)| *n == name).map_or(&[][..], |(_, shown)| shown);
+        let helpers = if self.pages || self.name.starts_with(COMMANDS) { &SHOWN_BY_HELPERS[..] } else { &[] };
+        let shown = SHOWN_BY.iter().chain(helpers).find(|(n, _)| *n == name).map_or(&[][..], |(_, shown)| shown);
         for (n, arg) in args.iter().enumerate() {
+            if NAMES_A_COMPONENT.contains(&(name, n)) {
+                continue;
+            }
             if shown.contains(&n) { self.shown(arg) } else { self.visit_expr(arg) }
         }
     }
@@ -203,14 +258,22 @@ impl Walk<'_, '_> {
         while let Some(token) = all.get(n) {
             match (token, all.get(n + 1), all.get(n + 2)) {
                 // name!(…) and name(…), so that nothing quiet is looked into.
-                (TokenTree::Ident(name), Some(TokenTree::Punct(p)), Some(TokenTree::Group(g))) if p.as_char() == '!' => {
+                (TokenTree::Ident(name), Some(TokenTree::Punct(p)), Some(TokenTree::Group(g)))
+                    if p.as_char() == '!' =>
+                {
                     let source = quote_macro(name, g);
                     if let Ok(mac) = source {
-                        if named { self.shown(&Expr::Macro(ExprMacro { attrs: Vec::new(), mac })) } else { self.visit_macro(&mac) }
+                        if named {
+                            self.shown(&Expr::Macro(ExprMacro { attrs: Vec::new(), mac }))
+                        } else {
+                            self.visit_macro(&mac)
+                        }
                     }
                     n += 2;
                 }
-                (TokenTree::Ident(name), Some(TokenTree::Group(g)), _) if QUIET.contains(&name.to_string().as_str()) => {
+                (TokenTree::Ident(name), Some(TokenTree::Group(g)), _)
+                    if QUIET.contains(&name.to_string().as_str()) =>
+                {
                     let _ = g;
                     n += 1;
                 }
@@ -269,7 +332,9 @@ fn template(expr: &Expr) -> Option<String> {
             _ => None,
         },
         Expr::Reference(r) => template(&r.expr),
-        Expr::Macro(m) if m.mac.path.is_ident("format") => format_parts(&m.mac).map(|(text, args)| key_of(&text, &args)),
+        Expr::Macro(m) if m.mac.path.is_ident("format") => {
+            format_parts(&m.mac).map(|(text, args)| key_of(&text, &args))
+        }
         _ => None,
     }
 }

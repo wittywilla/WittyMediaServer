@@ -101,6 +101,8 @@ impl Inner {
             let why = format!("{} isn't a socket: its route doesn't say x-witty-socket, or isn't GET", op.id);
             return Err(Problem::mismatch(why));
         }
+        // No person is asked for their password here.
+        routes::confirmed(routes::confirms(op), None)?;
         let name = match routes::process(op) {
             "" => m.manifest.main().unwrap_or("main"),
             n => n,

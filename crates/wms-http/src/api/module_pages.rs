@@ -203,23 +203,32 @@ impl App {
         }
     }
 
-    /// Passes a module's command to it, for whoever pressed the button.
+    /// The name a module knows a command of its by, when this person may run it.
+    pub(super) async fn command_of<'a>(&self, caller: &Caller, module: &str, op: &'a str) -> Result<&'a str, Problem> {
+        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
+            return Err(Problem::not_found().detail("There's no such command."));
+        }
+        self.modules_for(caller.viewer()?, module)?;
+        Ok(op.split_once(':').map_or(op, |(_, name)| name))
+    }
+
+    /// Passes a module's command to it, for whoever pressed the button. `confirmed` is whether they gave their password
+    /// for it just now.
     pub(crate) async fn module_command(
         &self,
         caller: &Caller,
         module: &str,
         op: &str,
+        confirmed: bool,
         body: CommandRequest,
     ) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
-        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
-            return Err(Problem::not_found().detail("There's no such command."));
-        }
-        let name = op.split_once(':').map_or(op, |(_, name)| name);
+        let name = self.command_of(caller, module, op).await?;
         let CommandRequest { screen, section, item, params } = body;
         let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
         let locale = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
-        let who = Asker { person: acting(viewer), came: caller.came(), locale: locale.into() };
+        let came = Came { confirmed, ..caller.came() };
+        let who = Asker { person: acting(viewer), came, locale: locale.into() };
         let answer = self.modules_for(viewer, module)?.command(module, name, &who, &body).await.map_err(said)?;
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
     }

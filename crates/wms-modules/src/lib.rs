@@ -120,7 +120,7 @@ pub use setup_steps::{DeclaredStep, StepRun};
 pub use transcode::{
     ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,
 };
-pub use ui::{Asker, Brought, Found as SourceFound, ItemOffer, Unanswered};
+pub use ui::{Asker, Brought, CONFIRM, Found as SourceFound, ItemOffer, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
@@ -1254,10 +1254,38 @@ impl Modules {
     }
 
     /// Whether the route a request is for asks for the person's password with it (`x-witty-confirm`). The server checks
-    /// it, and says so in [`Came::confirmed`].
-    pub fn asks_password(&self, id: &str, method: &str, path: &str) -> bool {
+    /// it, and says so in [`Came::confirmed`]: without that, the route isn't asked. A person who may not call the route is
+    /// refused here already, so nobody's password is checked for one that isn't theirs.
+    pub fn asks_password(
+        &self,
+        id: &str,
+        person: Option<&Person>,
+        method: &str,
+        address: &axum::http::Uri,
+    ) -> Result<bool, Problem> {
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
-        m.is_some_and(|m| m.routes.as_ref().and_then(|r| r.find(method, path)).is_some_and(calls::confirms))
+        let m = m.ok_or_else(|| module_off(id))?;
+        let (op, _) = self.allowed(id, &m, person, method, address, false)?;
+        Ok(calls::confirms(op))
+    }
+
+    /// The route of a request, when this person, the ticket in its address or the server's own signature may call it; and
+    /// whom the ticket was made for.
+    fn allowed<'m>(
+        &self,
+        id: &str,
+        m: &'m Running,
+        person: Option<&Person>,
+        method: &str,
+        address: &axum::http::Uri,
+        signed: bool,
+    ) -> Result<(&'m witty_doc::Op, Option<Option<Person>>), Problem> {
+        let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
+        let routes = m.routes.as_ref().ok_or_else(none)?;
+        let ticket = address.query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
+        let given = ticket.and_then(|t| self.0.ticket(id, t, address.path()));
+        let good = |_: &witty_doc::Op| signed || given.is_some();
+        Ok((routes.allow(method, address.path(), person, good)?, given))
     }
 
     /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`), who asked as `came`
@@ -1282,17 +1310,12 @@ impl Modules {
         r: Request<Body>,
         signed: bool,
     ) -> Result<Response<Body>, Problem> {
-        let off =
-            || Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"));
+        let off = || module_off(id);
         let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(off)?;
-        let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
-        let routes = m.routes.as_ref().ok_or_else(none)?;
-        let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
-        let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
-        let good = |_: &witty_doc::Op| signed || given.is_some();
-        let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
-        // Only a route that asks for the password hears that it was given.
-        came.confirmed &= calls::confirms(op);
+        let (op, given) = self.allowed(id, &m, person.as_ref(), r.method().as_str(), r.uri(), signed)?;
+        // A route that asks for the password isn't called without it, however the request got here: neither a ticket nor
+        // a signed address says that a person just gave theirs. Only such a route hears that it was given.
+        came.confirmed = calls::confirmed(calls::confirms(op), came.confirmed.then_some(true))?;
         let r = calls::limit(op, r)?;
         // A ticket made for a person acts for them, as they are now, when nobody signed in.
         let person = match (person, given.flatten()) {
@@ -1323,6 +1346,11 @@ impl Modules {
         );
         answer
     }
+}
+
+/// What is answered about a module that isn't running.
+fn module_off(id: &str) -> Problem {
+    Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"))
 }
 
 /// How long the host remembers how the request came that a person's token was made for: longer than such a token lasts.

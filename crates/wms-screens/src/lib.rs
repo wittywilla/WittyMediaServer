@@ -279,6 +279,8 @@ struct Setup {
     looks: InForce,
     /// The look of live TV the theme suggests.
     tv_theme: String,
+    /// Whether confirming with the password takes a code too.
+    second_factor: bool,
     /// The colours of each module's pages, by module.
     scopes: BTreeMap<String, BTreeMap<String, String>>,
     /// The conditions' flags that hold.
@@ -720,6 +722,7 @@ impl Screens {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
         let tv_theme = self.tv_theme(&ask.viewer, &looks).await?;
+        let second_factor = self.0.core.two_factor(&ask.viewer).await?.on;
         let ui = self.ui_for(&ask.viewer).await?;
         let mut scopes = self.scopes(&ask.viewer, &looks).await?;
         // A module's own colours, where nobody chose others.
@@ -741,7 +744,7 @@ impl Screens {
         if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
             flags.push("hasQuery");
         }
-        Ok(Setup { ui, vars, personal, source, looks, tv_theme, scopes, flags })
+        Ok(Setup { ui, vars, personal, source, looks, tv_theme, second_factor, scopes, flags })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered, and the words
@@ -790,6 +793,7 @@ impl Screens {
             ctx.source = setup.source.into();
             ctx.experience = Some(setup.looks.look);
             ctx.tv_theme = setup.tv_theme;
+            ctx.second_factor = setup.second_factor;
             ctx.placements = setup.looks.placements;
             ctx.scopes = setup.scopes;
             work(&ctx, &words)

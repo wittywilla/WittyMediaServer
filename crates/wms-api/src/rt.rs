@@ -130,6 +130,7 @@ impl Problem {
             errors: None,
             tries_left: None,
             retry_at: None,
+            retry_after: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
     }
@@ -195,7 +196,9 @@ impl Problem {
 
     /// Says how long to wait before trying again.
     pub fn retry_after(mut self, wait: Duration) -> Self {
-        self.headers.insert(header::RETRY_AFTER, HeaderValue::from(wait.as_secs().max(1)));
+        let seconds = wait.as_secs().max(1);
+        self.headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        self.body.retry_after = Some(i32::try_from(seconds).unwrap_or(i32::MAX));
         self
     }
 

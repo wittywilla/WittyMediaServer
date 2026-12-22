@@ -575,12 +575,17 @@ async fn a_route_hears_how_a_request_came() {
     let limits = json!({"memory": "100MB", "cpu": 1});
     let more = json!({"processes": {"main": {"limits": limits}, "helper": {"entry": "main", "limits": limits}}});
     on(&m, dir.path(), &manifest("tv", &[], more), &[("api.json", routes())]).await;
-    assert!(m.asks_password("tv", "GET", "/told/confirm"));
-    assert!(!m.asks_password("tv", "GET", "/told") && !m.asks_password("nope", "GET", "/told/confirm"));
+    let asks = |id: &str, who: Option<Person>, path: &str| {
+        m.asks_password(id, who.as_ref(), "GET", &path.parse().unwrap()).map_err(|p| p.code)
+    };
+    assert_eq!(asks("tv", Some(ada()), "/told/confirm"), Ok(true));
+    assert_eq!(asks("tv", Some(ada()), "/told"), Ok(false));
+    assert_eq!(asks("tv", None, "/told/confirm"), Err("WM2006".into()), "who may call it comes first");
+    assert_eq!(asks("nope", Some(ada()), "/told/confirm"), Err("WM5004".into()));
     let ask = async |path: &str, person: Person, came: Came| {
         let r = Request::get(path).header("x-wms-confirm-password", "x").body(Body::empty()).unwrap();
         let (status, told) = read(m.request("tv", Some(person), came, r).await).await;
-        assert_eq!(status, 200, "{told}");
+        assert!([200, 403].contains(&status), "{told}");
         told
     };
     let reached = Some(Reached { host: "nas".into(), port: 80 });
@@ -592,7 +597,9 @@ async fn a_route_hears_how_a_request_came() {
     assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
     let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false,
         "reached": null});
-    assert_eq!(ask("/told/confirm", ada(), Came::default()).await, nothing, "a header alone says nothing");
+    assert_eq!(ask("/told", ada(), Came::default()).await, nothing);
+    let refused = ask("/told/confirm", ada(), Came::default()).await;
+    assert_eq!(refused["code"], "WM4062", "a header alone says nothing, and the module isn't called: {refused}");
     m.stop().await;
 }
 

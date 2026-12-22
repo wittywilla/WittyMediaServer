@@ -251,6 +251,8 @@ impl Modules {
                 let why = if kind == "socket" { "isn't a socket" } else { "is a socket, not media" };
                 return Err(Problem::mismatch(format!("{} {why}", op.id)));
             }
+            // An address says who asked, never that they just gave their password.
+            routes::confirmed(routes::confirms(op), None)?;
         }
         let made = [kind, target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
         let lasts = if matches!(what, Use::Book { .. }) { *self.0.book_lasts.get().unwrap_or(&lasts) } else { lasts };
@@ -347,6 +349,7 @@ impl Modules {
         if !socket::is_socket(op) {
             return Err(refused("the route isn't a socket any more"));
         }
+        routes::confirmed(routes::confirms(op), None)?;
         let wanted = wanted(&pass.view, op, target)?;
         let slot = m.sockets.slot()?;
         if !self.0.used.first(ticket) {

@@ -289,12 +289,61 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, String::from_utf8_lossy(&body).into_owned())
     };
-    assert_eq!(call(None, false).await, (StatusCode::OK, "false false true".into()));
-    assert_eq!(call(None, true).await, (StatusCode::OK, "false true true".into()), "from somewhere else");
+    let (status, said) = call(None, false).await;
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
+    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
     let (status, said) = call(Some("not the password"), false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
-    assert_eq!(call(None, false).await.1, "false false true", "it was for that request alone");
+    assert!(call(None, false).await.1.contains("WM4062"), "it was for that request alone");
+    // An address signed for it would run it without a password.
+    let signed = sign(&server.client().with_token(ada), ViewSignKind::Media, Some("/wipe")).await;
+    assert_eq!(code(signed), "WM4062");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_passwords_for_a_module_count_as_wrong_sign_ins_do() {
+    let (server, _owner, _ada) = start().await;
+    let token = server.token("ada").await;
+    let wipe = async |password: &str| {
+        let r = Request::get(format!("{BASE_PATH}/modules/echo/wipe"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", token.expose()))
+            .header("x-wms-confirm-password", password);
+        let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts, String::from_utf8_lossy(&body).into_owned())
+    };
+    let sign_in = async |password: &str| {
+        let with = Credentials {
+            name: "ada".into(),
+            password: Some(password.into_secret()),
+            code: None,
+            device: "test".into(),
+        };
+        server.client().create_session(&with).await
+    };
+    // Tries here and at sign-in add up: five in all are free.
+    for _ in 0..3 {
+        let (parts, said) = wipe("not the password").await;
+        assert!(parts.status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{said}");
+    }
+    for _ in 0..2 {
+        assert_ne!(code(sign_in("not the password").await), "too_many_tries");
+    }
+    // Now even the right one has to wait, in both places, and the module isn't called.
+    let (parts, said) = wipe(PASSWORD).await;
+    let said: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!((parts.status, &said["code"]), (StatusCode::TOO_MANY_REQUESTS, &json!("WM2013")), "{said}");
+    let wait = said["retryAfter"].as_u64().unwrap();
+    assert_eq!(parts.headers[header::RETRY_AFTER], wait.to_string().as_str());
+    assert_eq!(code(sign_in(PASSWORD).await), "too_many_tries");
+    // After that the right one works in both.
+    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
+    let (parts, said) = wipe(PASSWORD).await;
+    assert_eq!((parts.status, said.as_str()), (StatusCode::OK, "true false true"));
+    // What was wrong from this address stays counted, as after a sign-in.
+    tokio::time::sleep(std::time::Duration::from_secs(wait + 1)).await;
+    sign_in(PASSWORD).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

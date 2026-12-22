@@ -8,20 +8,21 @@
 
 /* Quiet cinema: one billboard whose title leads the page, then calm rows that show a sliver of the next card.
    Values this look sets (the apps copy them; the report of the design pass lists old and new):
-   - the spotlight's title is the display size (--display, 30 to 48), not the page's 28;
-   - a section's heading is --text-xl (20) from a tablet up, --text-lg (17) on a phone, on every page;
-   - a phone's spotlight is 5:4 (at least 19.5rem tall) and a tablet's 2:1, so the artwork leads instead of hiding behind its own words;
+   The server's page now sends the spotlight's title size (30 phone, 40 tablet, 48 computer), a section's heading size
+   (17 phone, 20 above) and the spotlight's shape (5:4 phone, 2:1 tablet): no rule for those here. Still set here:
+   - a section's heading on the pages the app draws itself (a library's shelves): --text-xl (20), --text-lg (17) on a phone;
+   - a phone's spotlight is at least 19.5rem tall;
    - a phone's greeting over the spotlight is --text-xl (20), not the page title's 28. */
-.app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
 .app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
-.app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
-.app[data-experience="lumen"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
+html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+/* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
+.app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 /* A phone: 5:4, but never shorter than its own words (text enlarged to 200% put the title under the dots and out of the top): the picture is cropped instead. */
-.app[data-experience="lumen"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 5 / 4; min-height: 19.5rem; }
+.app[data-experience="lumen"] .sdui.ff-phone .hero.sdui-hero { min-height: 19.5rem; }
 /* A phone's greeting is a quiet line (--text-xl, 20) over the billboard: at the page title's 28 it stood two lines tall beside the spotlight's 30 and the two fought for the lead. */
 .app[data-experience="lumen"] .sdui.ff-phone.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-xl); }
 @media (max-width: 700px) {
-  .app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-lg); }
+  html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-lg); }
 }
 /* The artwork leads: the side shade is lighter than the shared one (it washed out the left half of the picture, worst in the light themes, which now show the picture clear with the words on a plate: finish.css, html[data-scheme="light"]). The words keep their own scrim (.info::before, the theme's --hero-scrim), so they read as before. */
 @media (min-width: 701px) {

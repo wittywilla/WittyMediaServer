@@ -15,7 +15,8 @@
    - focus ring 4px wide, 4px off the thing (2 and 2), scale 1.04;
    - a row's card is 1.25 times the width the page gives it; a library's shelf card is clamp(132px, 20vw, 340px)
      (clamp(180px, 13.8vw, 300px) on a computer, 148 and 104 below);
-   - the spotlight's title is the display size, a section's heading --text-2xl (24 before the scale), --text-xl on a phone.
+   - the spotlight's title, its shape and a section's heading come with the server's page (heading 1.5rem, 1.25rem on a
+     phone); on the pages the app draws itself a section's heading is --text-2xl (24 before the scale), --text-xl on a phone.
    The look's id is on .app, not on <html> (finish.css's html[data-experience="bigpicture"] never matched), and rem
    follows <html>: so the scale is set from here with :has(). */
 html:not(.tv-mode):has(.app[data-experience="bigpicture"]) { font-size: 125%; /* design-ok: the look's own type scale, the same step as the ten-foot rule in styles.css */ }
@@ -23,16 +24,15 @@ html:not(.tv-mode):has(.app[data-experience="bigpicture"]) { font-size: 125%; /*
 html:has(.app[data-experience="bigpicture"]) { --focus-width: 4px; --focus-offset: 4px; --focus-scale: 1.04; --control-h: 3rem; --control-h-sm: 2.5rem; --control-h-lg: 3.5rem; }
 html:not(.tv-mode) .app[data-experience="bigpicture"] { --card-w: clamp(132px, 20vw, 340px); --card-wide-w: clamp(260px, 30vw, 560px); }
 .app[data-experience="bigpicture"] .sdui:not(.ff-tv) [data-card-style] .row :is(.card, .card.wide) { inline-size: calc(var(--card-w) * 1.25); }
-.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
 .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
-.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-2xl); letter-spacing: var(--tracking-heading); }
+html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-2xl); letter-spacing: var(--tracking-heading); }
+/* A title page's cast heading is a section heading like the others, at the size the page sends (the shared rule, sdui.css, draws it a role larger). */
+.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
 html:not(.tv-mode) .app[data-experience="bigpicture"] .card .title { font-size: var(--text-base); }
 html:not(.tv-mode) .app[data-experience="bigpicture"] .card .sub { font-size: var(--text-sm); color: var(--fg-2); }
 @media (max-width: 700px) {
-  .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-xl); }
+  html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-xl); }
 }
-.app[data-experience="bigpicture"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
-.app[data-experience="bigpicture"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 1 / 1; }
 /* The look's own card, the tile: its picture fills it and its name lies over the foot on the image plate. (A tile with
    a picture was drawn as one without: the picture squeezed into the top three fifths, cut to a strip, over a blank foot,
    with the no-picture mark showing through behind it.) */

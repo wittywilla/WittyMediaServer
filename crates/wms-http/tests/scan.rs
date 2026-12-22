@@ -344,41 +344,39 @@ fn has_file(folder: &std::path::Path, ending: &str) -> bool {
     std::fs::read_dir(folder).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(ending))
 }
 
-#[tokio::test]
-async fn details_are_written_beside_the_media_only_while_saving_is_on() {
+/// Whether an NFO is beside the films once a scan has matched them, with "saveMetadata" at this.
+async fn nfo_after_a_scan(save: bool) -> bool {
     let server = Server::start_describing(lantern_services()).await;
     let owner = server.sign_in("owner").await;
-    let off = [("saveMetadata", serde_json::json!(false)), ("tmdbKey", serde_json::json!("a-test-key"))];
-    owner.change_settings(&by_name(&off)).await.unwrap();
+    let choice = [("saveMetadata", serde_json::json!(save)), ("tmdbKey", serde_json::json!("a-test-key"))];
+    owner.change_settings(&by_name(&choice)).await.unwrap();
     let folder = tempfile::tempdir().unwrap();
     let films_dir = folder.path().join("films");
     let library = films(&server, &owner, &films_dir).await;
-    let described = || async {
-        for _ in 0..200 {
-            let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
-            let page = owner.list_items(&query).await.unwrap();
-            if page.items.iter().any(|i| i.overview.is_some()) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        panic!("nothing was learned about the film");
-    };
-    described().await;
-    // Writing follows describing: give it the time it gets when saving is on.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(!has_file(&films_dir, ".nfo"), "saving beside the media is off");
-
-    owner.change_settings(&by_name(&[("saveMetadata", serde_json::json!(true))])).await.unwrap();
-    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
-    finished(&owner, &library).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut described = false;
     for _ in 0..200 {
+        described = owner.list_items(&query).await.unwrap().items.iter().any(|i| i.overview.is_some());
+        if described {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(described, "nothing was learned about the film");
+    // Writing follows the title's details by a moment.
+    for _ in 0..if save { 200 } else { 10 } {
         if has_file(&films_dir, ".nfo") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(has_file(&films_dir, ".nfo"), "written once saving is on");
+    has_file(&films_dir, ".nfo")
+}
+
+#[tokio::test]
+async fn details_are_written_beside_the_media_only_while_saving_is_on() {
+    assert!(!nfo_after_a_scan(false).await, "saving beside the media is off");
+    assert!(nfo_after_a_scan(true).await, "written once saving is on");
 }
 
 #[tokio::test]

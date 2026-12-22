@@ -96,7 +96,7 @@ impl Viewer {
     /// Writes down that they were refused something, when their profile has limits. It never holds up the answer, and
     /// never fails it.
     pub fn was_refused(&self, what: Refused) {
-        self.refusals.0.note_refused(self, what);
+        self.refusals.0.note_refused(self.account.id, &self.limits, what);
     }
 }
 
@@ -203,12 +203,13 @@ impl Core {
         Ok(())
     }
 
-    fn note_refused(&self, viewer: &Viewer, what: Refused) {
-        if viewer.limits.is_none() {
+    /// The same for an account by its number, with its limits as they are now.
+    pub(crate) fn note_refused(&self, account: i64, limits: &Limits, what: Refused) {
+        if limits.is_none() {
             return;
         }
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
-        let (core, account) = (self.clone(), viewer.account.id);
+        let core = self.clone();
         let day = day_number(self.screen_now().date());
         let (kind, what, title) = what.kept();
         runtime.spawn(async move {

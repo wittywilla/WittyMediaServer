@@ -509,7 +509,7 @@ impl Core {
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
             if let Some(reason) = verdict.reason {
-                viewer.was_refused(crate::Refused::Time(reason));
+                self.note_refused(account, limits, crate::Refused::Time(reason));
             }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }

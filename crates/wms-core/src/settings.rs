@@ -143,6 +143,8 @@ pub struct Settings {
     pub save_metadata: bool,
     /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
     pub save_wittyinfo: bool,
+    /// Whether a song with no lyrics of its own is looked up on a free lyrics service (default off). Kept on this server.
+    pub lyrics_online: bool,
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
@@ -268,6 +270,8 @@ pub struct SettingsChange {
     pub save_metadata: Option<bool>,
     /// See [`Settings::save_wittyinfo`].
     pub save_wittyinfo: Option<bool>,
+    /// See [`Settings::lyrics_online`].
+    pub lyrics_online: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.

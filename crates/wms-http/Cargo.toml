@@ -56,7 +56,6 @@ wms-lyrics.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
 wms-midi.workspace = true
-sha2.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
 wms-instance.workspace = true

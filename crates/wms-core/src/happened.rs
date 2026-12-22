@@ -135,9 +135,9 @@ mod tests {
         });
         let told = || std::mem::take(&mut *heard.lock().expect("heard"));
         let address = std::net::IpAddr::from([127, 0, 0, 1]);
-        let origin = Origin { address, here: true, home: true };
+        let origin = Origin { address, here: true, home: true, secure: false, proxied: false };
         let (first, code) = ("a long password", Some(core.setup_code()));
-        let ada = core.create_first_account("Ada", first.into(), "PC".into(), code, address).await.expect("set up");
+        let ada = core.create_first_account("Ada", first.into(), "PC".into(), code, origin).await.expect("set up");
         let ada = core.viewer(&ada.token).await.expect("read").expect("signed in");
         let again = async |name: &str, password: &str| {
             let s = core.sign_in(name, Some(password.into()), None, "TV".into(), origin).await.expect("signed in");

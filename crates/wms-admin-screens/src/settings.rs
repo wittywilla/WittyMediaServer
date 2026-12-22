@@ -13,7 +13,7 @@ use wms_screens::Ask;
 use wms_words::{LANGUAGES, isolate};
 
 use crate::{
-    Fault, Listing,
+    Fault, LOGO_UPLOAD, Listing,
     backend::{Backend, Read, get},
     parts::*,
     values,
@@ -158,6 +158,25 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 with_control(
                     item("markText", "Badge text", "One or two characters, when the badge shows your own"),
                     field("markText", s.name_mark.text.as_deref().unwrap_or(""), "text", ""),
+                ),
+                with_actions(
+                    item(
+                        "picture",
+                        "Your own picture",
+                        "For the badge, in place of the app's own. A PNG or JPEG of up to 2 MB.",
+                    ),
+                    vec![
+                        (
+                            "send",
+                            "Choose a picture",
+                            upload("admin.logo.set", LOGO_UPLOAD, "image/png,image/jpeg,.png,.jpg,.jpeg", 2),
+                        ),
+                        (
+                            "remove",
+                            "Remove",
+                            command("admin.logo.remove", json!({}), "Take the server's own picture away?"),
+                        ),
+                    ],
                 ),
                 with_control(
                     item("uiLanguage", "Language", "What the server and its apps speak, for everyone who uses them"),

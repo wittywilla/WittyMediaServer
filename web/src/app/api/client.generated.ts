@@ -6038,6 +6038,8 @@ export interface NameBadge {
   kind: NameMarkKind
   /** What the badge shows, unless it's the picture. */
   shown: string
+  /** For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own. */
+  picture?: string
 }
 
 /** default: nothing sets it, so it's 9797. file: config.toml. command: a flag or a variable, which the settings can't change. */
@@ -8708,6 +8710,12 @@ export interface UploadForCommandQuery {
   action: string
 }
 
+/** What `getServerLogo` can be asked. */
+export interface GetServerLogoQuery {
+  /** Which picture. ServerInfo's mark carries it. */
+  v?: string
+}
+
 /** What `listShares` can be asked. */
 export interface ListSharesQuery {
   /** Everyone's links. Administrators only. */
@@ -10260,6 +10268,22 @@ export const getHealth = (http: Http, options?: Options): Promise<Health> => htt
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
+
+/**
+ * The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getServerLogoPath = (query?: GetServerLogoQuery): string => `/server/logo${search(query)}`
+
+/** The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it. */
+export const getServerLogo = (http: Http, query?: GetServerLogoQuery, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(query), undefined, options)
+
+/** Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB. */
+export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
+
+/** Take the owner's own picture away. The app's own is shown again. */
+export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
 
 /** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
 export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)

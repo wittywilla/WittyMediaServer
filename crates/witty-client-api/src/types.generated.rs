@@ -22954,6 +22954,9 @@ pub struct NameBadge {
     pub kind: NameMarkKind,
     /// What the badge shows, unless it's the picture.
     pub shown: String,
+    /// For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 impl Validate for NameBadge {
@@ -29278,6 +29281,24 @@ impl Validate for UploadForCommandQuery {
         let v = &self.action;
         check::length(v, Some(3), Some(300), &format!("{at}/action"))?;
 
+        Ok(())
+    }
+}
+
+/// What `getServerLogo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetServerLogoQuery {
+    /// Which picture. ServerInfo's mark carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<String>,
+}
+
+impl Validate for GetServerLogoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.v {
+            check::length(v, None, Some(40), &format!("{at}/v"))?;
+        }
         Ok(())
     }
 }

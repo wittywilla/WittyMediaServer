@@ -341,6 +341,20 @@ impl App {
                 self.change_settings(c, body(json!({"values": {key: ""}}))?).await?;
                 Ok(done("It was taken away."))
             }
+            "admin.logo.set" => {
+                let sent =
+                    upload.ok_or_else(|| Problem::new(StatusCode::BAD_REQUEST, "invalid", "Choose a picture first"))?;
+                if sent.size > crate::brand::MAX_MB << 20 {
+                    return Err(crate::uploads::too_large(crate::brand::MAX_MB));
+                }
+                let bytes = tokio::fs::read(sent.path()).await.map_err(|e| Problem::internal(&e))?;
+                self.set_brand_picture(bytes).await?;
+                Ok(done("The picture is beside the server's name now."))
+            }
+            "admin.logo.remove" => {
+                self.remove_brand_picture().await?;
+                Ok(done("The picture was taken away."))
+            }
             op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,

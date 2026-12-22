@@ -2388,6 +2388,23 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["server"])?, None::<&()>).await
     }
 
+    /// The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_server_logo_path(&self, query: &GetServerLogoQuery) -> Result<String, Error> {
+        with_query(path(&["server", "logo"])?, query)
+    }
+
+    /// Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.
+    pub async fn upload_server_logo(&self, content_type: &str, body: bytes::Bytes) -> Result<(), Error> {
+        self.upload_empty(Method::PUT, path(&["server", "logo"])?, content_type, body).await
+    }
+
+    /// Take the owner's own picture away. The app's own is shown again.
+    pub async fn remove_server_logo(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["server", "logo"])?, None::<&()>).await
+    }
+
     /// The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in.
     pub async fn prove_identity(&self, body: &IdentityChallenge) -> Result<IdentityProof, Error> {
         self.send(Method::POST, path(&["identity"])?, Some(body)).await

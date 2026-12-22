@@ -15709,6 +15709,81 @@
         }
       }
     },
+    "/server/logo": {
+      "get": {
+        "operationId": "getServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Which picture. ServerInfo's mark carries it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "uploadServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.",
+        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2097152,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {}
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "It is shown now."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeServerLogo",
+        "tags": [
+          "server"
+        ],
+        "summary": "Take the owner's own picture away. The app's own is shown again.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "It is gone."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/identity": {
       "post": {
         "operationId": "proveIdentity",
@@ -37813,6 +37888,10 @@
           "shown": {
             "type": "string",
             "description": "What the badge shows, unless it's the picture."
+          },
+          "picture": {
+            "type": "string",
+            "description": "For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own."
           }
         }
       },

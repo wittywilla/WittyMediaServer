@@ -5,6 +5,7 @@
 
 mod api;
 mod asks;
+mod brand;
 mod events;
 mod files;
 mod folders;

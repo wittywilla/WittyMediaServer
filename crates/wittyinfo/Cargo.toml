@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+
+[package]
+name = "wittyinfo"
+description = "Makes, checks, unpacks, packs and edits .wittyinfo files, without a server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+image.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http = { workspace = true, features = ["fs"] }
+url.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true

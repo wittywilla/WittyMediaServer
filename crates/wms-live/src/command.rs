@@ -95,6 +95,22 @@ impl Default for Facts {
 }
 
 impl Facts {
+    /// The picture's index among the picture streams, when every player shows it as it is and it may be passed through
+    /// unchanged.
+    pub fn copyable(&self) -> Option<u32> {
+        self.video.filter(|_| self.plain && self.range.is_none())
+    }
+
+    /// The lines of the picture; 0 when that isn't known.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Whether there is sound.
+    pub fn has_audio(&self) -> bool {
+        self.audio
+    }
+
     /// What the start of a transport stream tells. Sound may only come later in it, so it is taken to have some.
     pub(crate) fn of_head(info: &MediaInfo) -> Facts {
         let f = Facts::from(info);

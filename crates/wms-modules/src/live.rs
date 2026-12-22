@@ -14,7 +14,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative, session_id,
+        Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, fixed, inside, later, mismatch, none, relative,
+        session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -417,9 +418,9 @@ impl Inner {
 
     // ------------------------------------------------------------------------------------------------ while it runs
 
-    /// `changeTranscode`: new limits for a live stream of the module's own. A person the call acts for may watch the
+    /// `changeTranscode`: new limits for a stream of the module's own. A person the call acts for may watch the
     /// stream from now on.
-    pub(crate) fn change_transcode(&self, c: &Call, id: &str, b: &TranscodeLimits) -> Result<(), Problem> {
+    pub(crate) async fn change_transcode(&self, c: &Call, id: &str, b: &TranscodeLimits) -> Result<(), Problem> {
         if b.max_height.is_none() && b.max_kbps.is_none() {
             return Err(mismatch("give maxHeight, maxKbps or both"));
         }
@@ -433,16 +434,20 @@ impl Inner {
             ..Limits::default()
         };
         let gone = || none(&format!("the session {id}"));
-        {
+        let film = {
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
             let o = all.get_mut(id).filter(|o| o.module == c.module).ok_or_else(gone)?;
-            if !matches!(o.kind, Kind::Live) {
-                return Err(later("other limits for a stream that isn't live"));
+            if matches!(o.kind, Kind::Recording { .. }) {
+                return Err(fixed("a recording keeps the limits it began with, as it is one file"));
             }
             let who = Self::bound(c)?;
             if matches!(who, Bound::Person { session: Some(_), .. }) && !o.bound.contains(&who) {
                 o.bound.push(who);
             }
+            matches!(o.kind, Kind::Film)
+        };
+        if film {
+            return self.change_film(id, &limits).await;
         }
         if self.engine()?.change(id, limits) { Ok(()) } else { Err(gone()) }
     }

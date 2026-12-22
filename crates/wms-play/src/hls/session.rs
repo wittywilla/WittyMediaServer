@@ -15,6 +15,7 @@
 //! Locks: the manager's map lock may be taken before a session's state lock, never the other way round, and no lock is
 //! held across an await.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -322,6 +323,8 @@ pub struct Session {
     rate: AtomicU64,
     /// How many times the stream went to a faster setting to keep up with its player.
     pace_step: AtomicU32,
+    /// The most bitrate the picture has from now on, when that changed since the stream was made.
+    bitrate: Mutex<Option<String>>,
     allowed: Mutex<Option<StillAllowed>>,
     news: watch::Sender<News>,
 }
@@ -535,7 +538,7 @@ impl Session {
                 || !s.holes.is_empty()
                 || !s.quality.video_args.is_empty(),
             target_codec: s.target_codec.clone(),
-            cap_rate: s.cap_rate(),
+            cap_rate: self.spec_now().cap_rate(),
         }
     }
 
@@ -998,7 +1001,7 @@ impl Session {
             cpus: mgr.cfg.cpus,
             host_cpus: mgr.cfg.host_cpus,
         };
-        let cmd = command_line(&self.spec, from, &params);
+        let cmd = command_line(&self.spec_now(), from, &params);
         let id = st.log_id.clone();
         if let Some(why) = why_processor(&self.spec, &hw, mgr.cfg.selector.report().as_ref()) {
             // Why not the graphics chip, in words: what an owner with one needs to put right. Said once per run.
@@ -1093,6 +1096,59 @@ impl Session {
                 me.log_failed_start("could not restart a transcode with a faster setting", &e);
             }
         });
+    }
+
+    /// What was asked for, with the bitrate as it is now.
+    fn spec_now(&self) -> Cow<'_, Spec> {
+        match lock(&self.bitrate).clone() {
+            Some(rate) => Cow::Owned(Spec { video_bitrate: Some(rate), ..self.spec.clone() }),
+            None => Cow::Borrowed(&self.spec),
+        }
+    }
+
+    /// Holds the picture to another bitrate, in kilobits a second, from the segment after the one a player asked for last.
+    /// What was made further ahead is made again. False when this stream has no bitrate of its own to change: its picture
+    /// is passed through, there is none, or the owner's expert options set it.
+    pub async fn set_bitrate(self: &Arc<Self>, kbps: u32) -> Result<bool, HlsError> {
+        let s = &self.spec;
+        if s.copy_video || s.no_video || s.growing || s.hold_last_frame || !s.quality.video_args.is_empty() {
+            return Ok(false);
+        }
+        let rate = Some(format!("{kbps}k"));
+        if self.spec_now().video_bitrate == rate {
+            return Ok(true);
+        }
+        *lock(&self.bitrate) = rate;
+        let mgr = self.mgr()?;
+        let (old, started) = {
+            let mut st = self.st();
+            if st.ended {
+                return Err(HlsError::Ended);
+            }
+            (Self::stop_locked(&mut st), st.last_start.is_some())
+        };
+        if !started {
+            return Ok(true); // nothing was made yet
+        }
+        let running = old.is_some();
+        if let Some(old) = old {
+            old.wait_gone(mgr.cfg.timings.exit_wait).await;
+        }
+        // A player may be fetching the next segment this moment, so that one stays as it is.
+        let from = u32::try_from(self.last_asked.load(Ordering::Relaxed) + 2).unwrap_or(0);
+        for n in from..self.segment_count() {
+            let _ = std::fs::remove_file(self.seg_path(n));
+        }
+        // The next one may not be made yet: then it is the first to make.
+        let next = if from > 0 && !file_ready(&self.seg_path(from - 1)) { from - 1 } else { from };
+        if running && next < self.segment_count() {
+            match self.start_for(next, next).await {
+                // A player's own request got there first, or its next one starts it.
+                Ok(_) | Err(HlsError::Superseded | HlsError::Busy) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(true)
     }
 
     /// Stops the running job and starts one at segment `from`, with what the stream's settings are now.
@@ -1499,6 +1555,7 @@ impl Manager {
             fallback: AtomicU32::new(0),
             rate: AtomicU64::new(rate),
             pace_step: AtomicU32::new(0),
+            bitrate: Mutex::new(None),
             allowed: Mutex::new(None),
             news: watch::channel(News::default()).0,
         });

@@ -4,7 +4,7 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t } from '../../i18n'
 import { toast } from '../../ui/Toast'
@@ -23,6 +23,7 @@ import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
+import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { firstOf } from '../../sdui/model'
@@ -140,6 +141,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // What is drawn: for an administrator, Home's libraries end in a tile that adds one.
   const adds = !place && page === 'home' && me?.role === 'admin'
   const drawn = useMemo(() => (doc && adds ? withAddLibrary(doc) : doc), [doc, adds])
+  useFramePage(place ? undefined : doc, said)
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
@@ -404,13 +406,15 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   const manage = about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
   // A library's actions stand on its title's row.
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
-  const tools = about?.page === 'library' ? (
+  const toolsWith = (first?: ReactNode) => about?.page === 'library' ? (
     <div className="screen-title-tools">
+      {first}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
       {manage}
     </div>
-  ) : undefined
+  ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} /></div> : undefined
+  const tools = toolsWith()
   return (
     <ControlErrors.Provider value={errors}>
       {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
@@ -421,11 +425,9 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       </div>}
       {about?.page !== 'library' && manage}
       {home && !firstOf(doc.root, 'Hero') && <Greeting />}
-      {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
-      {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
       <ControlSets.Provider value={sets}>
         {about && shelved
-          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} /></LibraryShelves>
+          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>
           : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}

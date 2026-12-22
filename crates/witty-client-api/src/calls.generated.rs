@@ -375,6 +375,25 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["search", "recent"])?, query)?, None::<&()>).await
     }
 
+    /// A stream from outside, by the signed address a play action was given.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_outside_stream_path(&self, ticket: &str) -> Result<String, Error> {
+        path(&["streams", "outside", ticket])
+    }
+
+    /// A signed address of a book's or comic's file, for a reader that draws the file itself.
+    pub async fn sign_book_file(&self, item_id: &str) -> Result<SignedAddress, Error> {
+        self.send(Method::POST, path(&["items", item_id, "book-file"])?, None::<&()>).await
+    }
+
+    /// A book's file, by its signed address. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_book_file_path(&self, ticket: &str) -> Result<String, Error> {
+        path(&["book-files", ticket])
+    }
+
     /// Which modules don't run on this version, and what can be done about each. installFromStore updates one.
     pub async fn get_after_update(&self) -> Result<AfterUpdate, Error> {
         self.send(Method::GET, path(&["server", "after-update"])?, None::<&()>).await
@@ -484,6 +503,26 @@ impl<T: Transport> Client<T> {
     /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
     pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
+    /// This profile's bookmarks in a book or comic, in the order of their places.
+    pub async fn list_bookmarks(&self, item_id: &str) -> Result<BookmarkList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "bookmarks"])?, None::<&()>).await
+    }
+
+    /// Mark a place. Tells this profile's other devices as saving progress does.
+    pub async fn add_bookmark(&self, item_id: &str, body: &BookmarkInput) -> Result<Bookmark, Error> {
+        self.send(Method::POST, path(&["items", item_id, "bookmarks"])?, Some(body)).await
+    }
+
+    /// Rename a bookmark.
+    pub async fn rename_bookmark(&self, item_id: &str, bookmark_id: &str, body: &BookmarkName) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "bookmarks", bookmark_id])?, Some(body)).await
+    }
+
+    /// Delete a bookmark.
+    pub async fn delete_bookmark(&self, item_id: &str, bookmark_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "bookmarks", bookmark_id])?, None::<&()>).await
     }
 
     /// Films, shows and videos by any of the filters getBrowseFilters lists.
@@ -2160,6 +2199,18 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
+    /// Everything a module keeps, as the ZIP the module makes of it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_module_data_path(&self, module_id: &str) -> Result<String, Error> {
+        path(&["module-exports", module_id])
+    }
+
+    /// Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.
+    pub async fn run_module_step(&self, module_id: &str, step_id: &str) -> Result<ModuleStepRan, Error> {
+        self.send(Method::POST, path(&["setup", "module-steps", module_id, step_id, "run"])?, None::<&()>).await
+    }
+
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await
@@ -3521,6 +3572,20 @@ impl<T: Transport> Client<T> {
     /// Do a task again that failed or was stopped. 409 when that can't be done.
     pub async fn retry_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
+    }
+
+    /// A photo, or a frame of a video, no wider than asked.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_image_path(&self, item_id: &str, query: &GetItemImageQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "image"])?, query)
+    }
+
+    /// The untouched file of a photo or a video, to keep. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_original_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "original"])
     }
 
     /// The cast and crew of a title, in order.

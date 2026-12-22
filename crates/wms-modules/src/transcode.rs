@@ -241,6 +241,12 @@ pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
 }
 
+/// A running stream can't be changed this way.
+pub(crate) fn fixed(why: &str) -> Problem {
+    Problem::new(422, "WM3002", "The stream can't be changed this way", why)
+        .fix("End it, and start another with the limits it should have.")
+}
+
 /// The guard's refusal, in the words every disc module uses for an encrypted disc.
 fn refused(r: &wms_guard::Refused) -> Problem {
     Problem::new(403, "DISC403", "This media is copy-protected", r.message())
@@ -920,12 +926,45 @@ impl Inner {
         }
     }
 
+    /// Whether a stream's picture can be passed through: `copyVideo` asks for it, and the server converts it when it
+    /// can't. It can when every player shows it as it is and nothing has to be done to it, for a file from its start: a
+    /// copy begins at a keyframe alone, which may be seconds before the place asked for.
+    async fn copied(&self, s: &Source, b: &TranscodeRequest) -> Option<wms_live::Facts> {
+        let changed = s.deinterlace || b.deinterlace == Some(true) || b.profile == TranscodeRequestProfile::AudioHls;
+        if b.copy_video != Some(true) || s.lists.is_some() || s.start > 0.0 || changed {
+            return None;
+        }
+        let info = self.transcoding.get()?.tools.probe_input(&s.input.args()).await.ok()?;
+        let facts = wms_live::Facts::from(&info);
+        let tall = b.max_height.and_then(|h| u32::try_from(h).ok()).is_some_and(|h| h < facts.height());
+        facts.copyable().filter(|_| !tall).map(|_| facts)
+    }
+
     async fn begin(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
+        let copied = self.copied(&s, b).await;
         let mut spec = Spec::new(id.clone(), s.input, s.length);
-        // Its limits may change while it plays.
-        spec.inline_headers = true;
+        if let Some((facts, index)) = copied.and_then(|f| Some((f, f.copyable()?))) {
+            // Its playlist grows as the picture is copied: where its segments begin is where the keyframes are.
+            spec.video_index = index;
+            spec.height = Some(facts.height());
+            spec.copy_video = true;
+            spec.growing = true;
+            if !facts.has_audio() {
+                spec.audio = None;
+            }
+        } else {
+            // Its limits may change while it plays.
+            spec.inline_headers = true;
+            if b.copy_video == Some(true) {
+                tracing::debug!(
+                    module = c.module,
+                    session = id,
+                    "the picture can't be passed through, so it's converted"
+                );
+            }
+        }
         spec.stretch = Some(s.start);
         spec.max_height = b.max_height.and_then(|h| u32::try_from(h).ok());
         spec.no_video = b.profile == TranscodeRequestProfile::AudioHls;
@@ -1120,6 +1159,13 @@ impl Inner {
             wms_play::hls::Meaning::Over => none("the segment"),
             wms_play::hls::Meaning::Failure => failed("a segment couldn't be made", e),
         };
+        if name == PLAYLIST && s.spec().growing {
+            let named = |n: Option<u32>| match n {
+                Some(n) => format!("seg{n}.m4s"),
+                None => wms_play::hls::INIT_NAME.to_owned(),
+            };
+            return s.growing_playlist(named).await.map(Served::Playlist).map_err(hls);
+        }
         if name == PLAYLIST {
             return Ok(Served::Playlist(s.playlist(wms_play::hls::INIT_NAME, |n| format!("seg{n}.m4s"))));
         }

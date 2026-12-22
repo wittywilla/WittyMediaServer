@@ -18,6 +18,7 @@ mod midi;
 pub mod module_jobs;
 mod module_watching;
 mod network;
+mod newer_notice;
 mod offline;
 mod page_sources;
 mod pages;
@@ -148,6 +149,8 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// The signed addresses of outside streams and books' files.
+    signed: std::sync::Arc<api::Signed>,
     /// Where the data is. Without it the operations that move it answer 503.
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
@@ -313,7 +316,7 @@ impl App {
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
         let _ = scan.shared.playing.set(Arc::clone(&engine));
-        App {
+        let app = App {
             core,
             library,
             logos,
@@ -349,6 +352,7 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            signed: Arc::default(),
             place: None,
             allow_network_paths: false,
             picker: None,
@@ -359,7 +363,9 @@ impl App {
             shares: None,
             shared_streams: Arc::default(),
             figures: Arc::default(),
-        }
+        };
+        app.bring_newer_notice();
+        app
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -418,9 +424,16 @@ impl App {
         App { manager_net: ManagerNet(transport), ..self }
     }
 
+    /// Lets Home tell administrators of a newer server. Every set of screens needs it, the first and one given later.
+    fn bring_newer_notice(&self) {
+        let newer = newer_notice::Newer { updater: Arc::clone(&self.page_updater), core: self.core.clone() };
+        self.screens.set_newer_server(Arc::new(newer));
+    }
+
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.bring_newer_notice();
         app.bring_module_pages();
         app
     }

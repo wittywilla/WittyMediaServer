@@ -46,9 +46,7 @@ so, instead of jumping into its first page.
 
 ## Where the levels are declared
 
-One table, `web/src/tvmode/tvlevels.json`, is the list. The server sends it in the SDUI catalogue
-(`GET /sdui/catalog`, `tvLevels`), and the web app builds it in, so the web app and every client make the same
-choices.
+One table, `web/src/tvmode/tvlevels.json`, is the list. The web app builds it in.
 
 - **screens** are found by address: `"/settings/libraries"`, `"/tv/channels/:id"` (one part), `"/settings/pages/*"`
   (the rest, or nothing). The first match wins, so a narrower address comes before a wider one. A screen may name a
@@ -56,18 +54,15 @@ choices.
 - **parts** are found by id, for a part of a screen that is otherwise usable (the theme maker in Appearance).
 - A **server-driven page** can say `"tv": "view"` or `"desktopOnly"` itself (`Page.tv`; rendered documents carry it
   as `page.tv`).
-- A **module's settings page** (`sdui.SettingsPage.tv`) and each of its **rows** (`SettingRow.tv`) can say the same.
+- A **module's settings page** and each of its **rows** can say the same.
   On a television such a row shows its value, read only, with a line that says where it is changed.
-- A module with a frame of its own (WittyPlay) uses `host.tv` (web host feature `tvLevels` 1): `screenFor(path)`,
-  `partLevel(id)`, and the parts `OnAComputer`, `OnAComputerDialog`, `PartNote`, `TvPart` and `ViewOnly`.
 
-`GET /sdui/tv-summary/{id}` gives a card its lines of what is set now (only what the person may already see: an
+The server gives a card its lines of what is set now (only what the person may already see: an
 administrator's screens say nothing to anyone else) and the server's addresses on the home network, for a QR code
 that a phone can open when the television itself uses an address only it can reach.
 
 In the web app: `web/src/tvmode/levels.ts` (the rules, tested by `levels.test.mjs`, which has a test for each kind of
-client), `mode.ts` (`tvClient()`, `leaveTvMode()`, `backToTvMode()`), `levelTable.ts` (the table),
-`TvLevelGate.tsx` (every page TV mode shows passes through it) and `OnAComputer.tsx` (the card, the dialog, the part
+client), `mode.ts` (`tvClient()`, `leaveTvMode()`, `backToTvMode()`), and `OnAComputer.tsx` (the card, the dialog, the part
 note and the read-only wrapper). In the Android app: `net/TvLevels.kt` and `Nav.serverPage()`.
 
 `npm run test:tv-levels` in `web/` walks both kinds of client on a running test server at 1920x1080 with keys: the TV
@@ -80,8 +75,7 @@ A television never shows a computer's keys. The legend of keys a page's Dock car
 in TV mode (`KeyInfoButton` in `web/src/ui/KeyLegend.tsx`), which opens the Keys dialog with the remote's keys, or the
 controller's when a pad is in use; Back closes it. Keycaps on buttons, the now-playing and karaoke footers and More
 info's "I" are left out, and the player's Keyboard shortcuts is Keys. The keys all still work. A screen that can't be
-used without knowing a key shows that one hint itself, in the remote's words. `npm run test:tv-keys` in `web/` checks
-every TV page on a running test server at 1920x1080 and 1280x720, before and after a key is pressed, and the dialog.
+used without knowing a key shows that one hint itself, in the remote's words.
 
 ## Adding a feature
 
@@ -91,10 +85,9 @@ Every new screen or editor decides its TV level when it is made:
    it is `full` and needs nothing.
 2. Does it need typing, a file or folder, a drag handle, a colour picker, or many fields? Add it to
    `web/src/tvmode/tvlevels.json` as `desktopOnly` (or `view` when seeing the values on a television helps), with a
-   `summary` if a line or two of what is set now would help, and implement that summary in
-   `internal/server/api_tv_levels.go`.
+   `summary` if a line or two of what is set now would help.
 3. A button that opens an editor stays on a television and opens `OnAComputerDialog` instead (Customise this page,
-   Edit layout). The walls for advanced settings on phones (`web/src/ui/advanced.tsx`, `UseAComputer`: the Canvas
+   Edit layout). The walls for advanced settings on phones (the Canvas
    studio, Advanced quality) show the same dialog in TV mode. Karaoke's Voice settings open everywhere on their
    simple presets (`full`); only their Advanced pane is walled, as the part `karaoke.voice-advanced`.
 4. Whatever it sets is kept on the server, per person or per server, never only in the browser, so that a change

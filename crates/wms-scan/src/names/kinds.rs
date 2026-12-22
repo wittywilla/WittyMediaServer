@@ -437,8 +437,22 @@ const NEVER_SNIFFED: &[&str] = &[
 /// Extensions of subtitle, artwork and sidecar files, which are never titles.
 const SIDECAR: &[&str] = &[".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".jpg", ".jpeg", ".png", ".nfo"];
 
+/// One volume of a comic split into numbered parts (`Name.cb7.001`): the name without the number, and the number.
+pub fn comic_volume(name: &str) -> Option<(&str, u32)> {
+    let (whole, number) = name.rsplit_once('.')?;
+    if number.len() != 3 || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (_, ext) = whole.rsplit_once('.')?;
+    let comic = ["cbz", "cbr", "cb7", "cbt"].iter().any(|c| ext.eq_ignore_ascii_case(c));
+    comic.then(|| Some((whole, number.parse().ok()?)))?
+}
+
 /// Says what a file is from its name.
 pub fn classify(name: &str) -> FileClass {
+    if comic_volume(name).is_some() {
+        return FileClass::Book;
+    }
     let ext = ext_of(name).to_ascii_lowercase();
     if ext.is_empty() {
         return FileClass::Unnamed;

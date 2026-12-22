@@ -7,7 +7,7 @@
 //! Each process's outbox holds at most 1,000 events and 1 MiB of them, for a day. When it is full the oldest go and the
 //! log says how many: the SDK has no way to tell a module it missed some. One the module refuses is tried five times.
 
-use crate::{Inner, ItemChange, Modules, Running, State, gathered::GATHER};
+use crate::{Failure, Inner, ItemChange, Modules, Running, State, gathered::GATHER};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, PoisonError, Weak},
@@ -239,8 +239,9 @@ pub(crate) async fn deliver(inner: Weak<Inner>, module: String, process: String,
             .await;
             match answer {
                 Ok(()) => Sent::Yes,
-                // The supervisor's problems and no answer at all are about the process, not the event.
-                Err(p) if p.code.starts_with("WM5") || p.code == "WM3005" => Sent::Unreachable,
+                // The supervisor's problems and no answer at all are about the process, not the event; so is one that
+                // is busy.
+                Err(p) if p.code.starts_with("WM5") || Failure::of(&p).passes() => Sent::Unreachable,
                 Err(problem) => {
                     tracing::info!(module, process, kind = e.r#type, %problem, "a module didn't take an event");
                     Sent::Refused

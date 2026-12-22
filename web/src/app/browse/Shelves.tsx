@@ -19,13 +19,13 @@ import './browse.css'
 export const SHELVED = ['movies', 'shows', 'anime', 'discs', 'videos']
 const ROW = 20
 
-export function LibraryShelves({ library, name, search, tools, children }: { library: string; name: string; search: string; tools?: ReactNode; children: ReactNode }) {
+export function LibraryShelves({ library, name, search, tools, children }: { library: string; name: string; search: string; tools?: ReactNode; children: (back?: ReactNode) => ReactNode }) {
   const { http } = useSession()
   const { value, failed } = useReload(() => getBrowseShelves(http, { library }))
   const here = '/library/' + encodeURIComponent(library)
   const bare = !!value && !value.categories.some((c) => !c.hidden) && !value.studios.length && !value.networks.length
-  if (failed || bare) return <>{children}</>
-  if (search) return <><div className="br-tools"><LinkButton size="sm" variant="ghost" to={here}>{t('Back to shelves')}</LinkButton></div>{children}</>
+  if (failed || bare) return <>{children()}</>
+  if (search) return <>{children(<LinkButton size="sm" variant="ghost" to={here}>{t('Back to shelves')}</LinkButton>)}</>
   if (!value) return <Spinner />
   const categories = value.categories.filter((c) => !c.hidden).sort((a, b) => (a.position || Infinity) - (b.position || Infinity))
   const to = (key: string, v: string) => here + '?' + key + '=' + encodeURIComponent(v)

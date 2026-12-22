@@ -118,6 +118,16 @@ components:
       required: [state]
       properties:
         state: { $ref: '#/components/schemas/ModuleStepOutcome' }
+    ModuleStepAction:
+      type: object
+      description: 'What pressing the step does. runModuleStep does it; a page or view the app may also open itself.'
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/ModuleStepKind' }
+        to: { type: string, description: 'For a page or a view, the route of the app.' }
+    ModuleStepKind:
+      type: string
+      enum: [page, view, call]
     ModuleStep:
       type: object
       required: [module, moduleName, step, label, version, state]
@@ -128,6 +138,7 @@ components:
         label: { type: string }
         later: { type: string, description: 'Where to find the step once it is put off, in the module''s words.' }
         version: { type: integer, format: int32, description: 'A step with a new version is waiting again.' }
+        run: { $ref: '#/components/schemas/ModuleStepAction' }
         state: { $ref: '#/components/schemas/ModuleStepState' }
     ModuleStepList:
       type: object

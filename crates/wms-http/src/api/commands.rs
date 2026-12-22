@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, DefaultModuleChannel, ForgetRecentSearchesQuery, ForgetRequest,
-    InterfaceChange, LibraryInput, MatchChoice, ModuleChannelChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest,
-    SubscribeInput,
+    InterfaceChange, IntroRequest, LibraryInput, MatchChoice, ModuleChannelChoice, QueueAdd, QueuePlace, ScanMode,
+    ScanRequest, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
@@ -129,7 +129,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 28] = [
+const SAME_AS: [(&str, &str); 29] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -159,6 +159,7 @@ const SAME_AS: [(&str, &str); 28] = [
     ("interface.save", "changeMyInterface"),
     (channel_rows::FOR_ALL, "setDefaultModuleChannel"),
     (channel_rows::FOR_ONE, "setModuleChannel"),
+    ("intros.find", "detectIntros"),
 ];
 
 /// The catalogue's commands that an app carries out by itself.
@@ -254,6 +255,10 @@ impl App {
             "library.checkArtwork" => {
                 self.check_library_artwork(me, said.item.to_owned()).await?;
                 Ok(done("The artwork is being checked"))
+            }
+            "intros.find" => {
+                self.detect_intros(me, said.title()?, IntroRequest { season: None }).await?;
+                Ok(done("Listening for intros and credits"))
             }
             "library.forgetMetadata" => {
                 self.forget_library_metadata(me, said.item.to_owned(), forget_all()).await?;

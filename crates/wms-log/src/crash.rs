@@ -244,12 +244,8 @@ impl Drop for RunMarker {
 /// The last `n` lines of the newest log file, as text.
 pub fn last_lines(log_dir: &Path, n: usize) -> String {
     let at = |p: &Path| p.file_name().and_then(|f| crate::limits::day_and_part(&f.to_string_lossy()));
-    let names = fs::read_dir(log_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter_map(|p| Some((at(&p)?, p)));
+    let names =
+        fs::read_dir(log_dir).into_iter().flatten().flatten().map(|e| e.path()).filter_map(|p| Some((at(&p)?, p)));
     let Some((_, newest)) = names.max() else { return "(no log file)\n".into() };
     let text = fs::read_to_string(newest).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();

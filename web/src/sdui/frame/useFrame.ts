@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
-import type { Document, Menu } from '../screens'
+import type { Menu } from '../screens'
 import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { frameCode, type Pkg } from './code'
 import { currentEntry, measure, windowJson } from './inputs'
@@ -40,7 +40,8 @@ function serverName(name: string, colouring: string, served: StyledPart[] | unde
 // (the old shell from its theme, the app from GET /server). A custom coloured name is drawn as sent.
 export type Brand = { name: string; colouring: string; parts?: StyledPart[]; mark?: string }
 
-export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pathname: string; search: string }, brand: Brand) {
+// `doc`: the page's document as JSON, '' with no server-drawn page (pageDocument.ts).
+export function useFrame(menu: Menu | null, doc: string, at: { pathname: string; search: string }, brand: Brand) {
   const [pkg, setPkg] = useState<Pkg | null>(null)
   const [failed, setFailed] = useState(false)
   const [tries, setTries] = useState(0)
@@ -106,7 +107,12 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
   const dock = usePageDock()
   const full: FrameState = { ...state, corner: cornerState(corner), dock }
 
-  const docJson = useMemo(() => (doc ? JSON.stringify(doc) : 'null'), [doc])
+  // The page's document, the same one for all the frame is asked. One it can't read is left out: a menu without the
+  // page's extras, never no menu.
+  const docJson = useMemo(() => {
+    if (!frame || !doc) return ''
+    try { frame.page(doc); return doc } catch (e) { console.warn('The app\'s frame:', e); return '' }
+  }, [frame, doc])
   const stateJson = JSON.stringify(full)
   const scene = useMemo<Scene | null>(() => { try { return frame ? JSON.parse(frame.scene(stateJson, docJson)) : null } catch (e) { console.warn('The app\'s frame:', e); return null } }, [frame, stateJson, docJson])
   // Where the corner's view goes, drawn after the frame's scene (Frame::corner_at).

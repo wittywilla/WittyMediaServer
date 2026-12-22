@@ -1120,7 +1120,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "canvas"])?, Some(body)).await
     }
 
-    /// Remove a title's canvas.
+    /// Remove the canvas cut here for a title. A file beside the media is never removed.
     pub async fn delete_canvas(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "canvas"])?, None::<&()>).await
     }

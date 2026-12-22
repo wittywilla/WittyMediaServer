@@ -42,9 +42,12 @@ fn machine() -> canvas::Machine {
     }
 }
 
+/// A file as it is now: its path, size and date.
+type AsRead = (PathBuf, u64, i64);
+
 /// How long each canvas beside the media is, kept by its path, size and date so that a player asking for pieces of one
 /// doesn't have it read again each time.
-static LENGTHS: Mutex<Option<HashMap<(PathBuf, u64, i64), i64>>> = Mutex::new(None);
+static LENGTHS: Mutex<Option<HashMap<AsRead, i64>>> = Mutex::new(None);
 
 impl App {
     /// Whether a file beside the media is short enough to loop behind a page. One whose length can't be read is taken.

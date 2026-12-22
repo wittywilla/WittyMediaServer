@@ -4608,7 +4608,7 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove a title's canvas. */
+/** Remove the canvas cut here for a title. A file beside the media is never removed. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
 
 /**

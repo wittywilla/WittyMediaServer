@@ -18,6 +18,9 @@ use wms_pictures::TitlePoster;
 use super::*;
 use crate::{App, Caller};
 
+/// The biggest picture shown before it is chosen.
+const MAX_PREVIEW: u64 = 64 << 20;
+
 const ARTS: [&str; 4] = ["poster", "backdrop", "banner", "logo"];
 
 fn invalid(field: &str, words: &str) -> Problem {
@@ -234,6 +237,73 @@ impl MetaApi for App {
             .map_err(library_problem)?;
         self.persist(item, &s).await;
         Ok(self.edited(item, done.batch).await?.into())
+    }
+
+    async fn accept_matches(&self, caller: Caller, body: MatchChoices) -> Outcome<MatchesAccepted> {
+        let account = account_of(&caller)?;
+        let s = self.scan.sources().await.map_err(problem)?;
+        let mut out = MatchesAccepted { done: 0, batches: Vec::new(), failed: Vec::new() };
+        for choice in body.choices {
+            let (item, info) = match self.title_ref(&choice.target, &choice.id).await {
+                Ok(found) => found,
+                Err(_) => {
+                    out.failed.push(format!("{} {}: There is no such title.", choice.target, choice.id));
+                    continue;
+                }
+            };
+            let source = Source::parse(&choice.source);
+            match self.library.match_apply(item, source, &choice.source_id, None, account, &s).await {
+                Ok(done) => {
+                    self.persist(item, &s).await;
+                    out.done += 1;
+                    out.batches.push(done.batch);
+                }
+                Err(e) => out.failed.push(format!("{}: {e}", info.name)),
+            }
+        }
+        Ok(out.into())
+    }
+
+    async fn get_artwork_credits(&self, caller: Caller) -> Outcome<ArtworkCredits> {
+        let found = self.library.art_credits(caller.viewer()?).await.map_err(library_problem)?;
+        let text = |t: String| (!t.is_empty()).then_some(t);
+        let pictures = found
+            .into_iter()
+            .map(|c| ArtworkCredit {
+                target: if c.show { "show" } else { "item" }.to_owned(),
+                id: c.item.to_string(),
+                title: c.title,
+                kind: c.kind,
+                page: c.picture.page,
+                license: c.picture.license,
+                license_url: text(c.picture.license_url),
+                credit: text(c.picture.credit),
+            })
+            .collect();
+        Ok(ArtworkCredits { pictures }.into())
+    }
+
+    async fn preview_artwork(&self, _: Caller, query: PreviewArtworkQuery) -> Outcome<Response> {
+        let s = self.scan.sources().await.map_err(problem)?;
+        // A web address is fetched through the guarded transport and kept; a file has to lie in a library.
+        let kept = self.library.check_picture(&query.src, &s).await.map_err(library_problem)?;
+        let path = match kept.strip_prefix("cache:") {
+            Some(name) => s.images.path_of(name).map_err(|_| Problem::not_found())?,
+            None if kept.is_empty() => return Err(invalid("/src", "Say which picture.")),
+            None => std::path::PathBuf::from(&kept),
+        };
+        let not_one = || invalid("/src", "That isn't a picture.");
+        if std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len() > MAX_PREVIEW {
+            return Err(not_one());
+        }
+        let bytes = tokio::fs::read(path).await.map_err(|_| Problem::not_found())?;
+        let kind = wms_pictures::sniff(&bytes).ok_or_else(not_one)?;
+        let mut response = axum::response::IntoResponse::into_response(bytes);
+        let headers = response.headers_mut();
+        headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static(kind.mime()));
+        headers.insert(http::header::CACHE_CONTROL, http::HeaderValue::from_static("private, max-age=300"));
+        headers.insert(http::header::X_CONTENT_TYPE_OPTIONS, http::HeaderValue::from_static("nosniff"));
+        Ok(response.into())
     }
 
     async fn unmatch_title(&self, caller: Caller, target: String, id: String) -> Outcome<EditorResult> {

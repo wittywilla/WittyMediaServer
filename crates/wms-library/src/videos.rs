@@ -288,7 +288,7 @@ fn related(c: &Connection, viewer: &Viewer, id: i64, limit: usize) -> Result<Vec
 }
 
 /// Tags as a person types them: no leading `#`, no repeats, none empty or too long.
-fn tidy_tags(tags: &[String]) -> Vec<String> {
+pub(crate) fn tidy_tags(tags: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
     tags.iter()
         .map(|t| t.trim().trim_start_matches('#').trim().replace('|', " "))

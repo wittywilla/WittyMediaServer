@@ -347,6 +347,7 @@ impl App {
             enabled: st.on,
             region: st.region,
             accepted: st.accepted,
+            accepted_at: st.accepted_at.map(super::when),
             statements: st.statements.into_iter().map(str::to_owned).collect(),
             services: services
                 .into_iter()

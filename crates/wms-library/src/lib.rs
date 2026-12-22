@@ -27,6 +27,7 @@ mod lyrics;
 mod matching;
 mod modules;
 mod music_links;
+mod next;
 mod options;
 mod playing;
 mod progress;
@@ -58,8 +59,8 @@ pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::editor::{
-    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle, TitleEdit,
-    TitleInfo, TitleListings, UndoneBatch,
+    ArtChoice, ArtChoices, ArtCredit, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle,
+    TitleEdit, TitleInfo, TitleListings, UndoneBatch,
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};

@@ -138,7 +138,7 @@ pub(crate) fn read(
         vertical: size.is_some_and(|(w, h)| w > 0 && h > w),
         orig_views: side.views,
         orig_likes: side.likes,
-        tags: side.tags.clone(),
+        tags: crate::videos::tidy_tags(&side.tags),
         custom: serde_json::to_string(&side.custom).unwrap_or_else(|_| "{}".into()),
         comments: side
             .comments

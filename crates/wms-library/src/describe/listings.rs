@@ -23,6 +23,8 @@ pub struct ListingSettings {
     pub region: String,
     /// The version of the statements the owner accepted ("" for none).
     pub accepted: String,
+    /// When they accepted them, in seconds since 1970.
+    pub accepted_at: Option<i64>,
     /// The statements to accept.
     pub statements: Vec<&'static str>,
 }
@@ -77,6 +79,7 @@ fn read_settings(c: &wms_db::rusqlite::Connection) -> ListingSettings {
         on: listings_on(c),
         region: kv(c, "listingsRegion").unwrap_or_else(|| "US".into()),
         accepted: kv(c, "listingsAccepted").unwrap_or_default(),
+        accepted_at: kv(c, "listingsAcceptedAt").and_then(|t| t.parse().ok()),
         statements: ACKNOWLEDGEMENTS.to_vec(),
     }
 }
@@ -140,6 +143,7 @@ impl Library {
                 .map_err(|e: ListingsError| Error::invalid("listings", e.to_string()))?;
                 if on && !already {
                     set_kv(tx, "listingsAccepted", LISTINGS_VERSION)?;
+                    set_kv(tx, "listingsAcceptedAt", &crate::now().to_string())?;
                 }
                 set_kv(tx, "listingsOn", if on { "1" } else { "0" })?;
                 if !region.is_empty() {

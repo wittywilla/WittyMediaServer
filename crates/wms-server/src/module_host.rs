@@ -3,14 +3,22 @@
 
 //! What the server gives its modules: answers about itself, news of what happened, and FFmpeg to transcode with.
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
+
+use serde::{Serialize, de::DeserializeOwned};
 
 use wms_config::Config;
-use wms_core::{Core, Happened, Limits, Showing};
-use wms_diag::pace::{MachineClass, Pace};
+use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
+use wms_diag::{
+    pace::{MachineClass, Pace},
+    service::{self as diag, Diag},
+};
 use wms_modules::{
-    Answer, ModuleProblem, Modules, Person, Server, Transcoding,
-    host_api::{ActivityPut, Library, ServerInfo, User},
+    Answer, ModuleProblem, Modules, Person, Play, Server, Transcoding,
+    host_api::{
+        ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives, StatsHistory,
+        StatsNow, StatsReport, StatsReportLibrary, User,
+    },
 };
 use wms_play::hls;
 
@@ -21,11 +29,20 @@ struct ForModules {
     listen: SocketAddr,
     /// The address its owner gives out, when they set one.
     public_url: Option<String>,
+    library: wms_library::Library,
+    /// The statistics, when they could start.
+    diag: Option<Diag>,
 }
 
 /// The server, for [`Modules::set_server`].
-pub fn server(core: Core, listen: SocketAddr, public_url: Option<String>) -> Arc<dyn Server> {
-    Arc::new(ForModules { core, listen, public_url })
+pub fn server(
+    core: Core,
+    library: wms_library::Library,
+    listen: SocketAddr,
+    public_url: Option<String>,
+    diag: Option<Diag>,
+) -> Arc<dyn Server> {
+    Arc::new(ForModules { core, library, listen, public_url, diag })
 }
 
 /// What went wrong in the core, as a module is told it.
@@ -36,6 +53,77 @@ fn problem(e: wms_core::Error) -> ModuleProblem {
             tracing::error!(error = %other, "the server couldn't answer a module");
             ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the server couldn't read it")
         }
+    }
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// The library couldn't be read.
+fn unread(error: wms_library::Error) -> ModuleProblem {
+    tracing::error!(%error, "the library couldn't answer a module");
+    ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the library couldn't be read")
+}
+
+/// A play of a module's, as the core counts it.
+struct Counted(Playing);
+
+impl Play for Counted {
+    fn goes_on(&self) {
+        self.0.sent();
+    }
+
+    fn ended(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.0.ended())
+    }
+}
+
+fn refused(code: &str, title: &str, why: &str) -> ModuleProblem {
+    ModuleProblem::new(403, code, title, why)
+}
+
+/// What the statistics say, as the Host API's type: both sides use the same words.
+fn same<T: DeserializeOwned>(view: impl Serialize) -> Result<T, ModuleProblem> {
+    serde_json::to_value(view).and_then(serde_json::from_value).map_err(|error| {
+        tracing::error!(%error, "the statistics don't fit what modules are told");
+        ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the statistics couldn't be written")
+    })
+}
+
+impl ForModules {
+    fn diag(&self) -> Result<&Diag, ModuleProblem> {
+        self.diag.as_ref().ok_or_else(|| {
+            ModuleProblem::new(503, "WM5004", "There are no statistics", "this server couldn't start them")
+        })
+    }
+
+    /// The libraries a person may open, and with `full` the server's upkeep.
+    async fn report(&self, person: i64, full: bool) -> Result<StatsReport, ModuleProblem> {
+        let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+        let sizes = self.library.sizes().await.map_err(unread)?;
+        let all = self.core.libraries_for_server().await.map_err(problem)?;
+        let one = |l: wms_core::Library| {
+            let size = sizes.get(&l.id).copied().unwrap_or_default();
+            StatsReportLibrary {
+                id: l.id,
+                name: l.name,
+                r#type: l.kind.word().into(),
+                items: size.titles,
+                bytes: size.bytes,
+                missing: size.missing,
+                last_scan_at: None,
+            }
+        };
+        let libraries = all.into_iter().filter(|l| limits.allows_library(l.id)).map(one).collect();
+        let mut report = StatsReport { generated_at: now(), libraries, ..Default::default() };
+        if full {
+            let upkeep = self.diag()?.upkeep(false).await;
+            report.database = Some(same(upkeep.database)?);
+            report.caches = same(upkeep.caches)?;
+            report.logs = same(upkeep.logs)?;
+        }
+        Ok(report)
     }
 }
 
@@ -83,6 +171,114 @@ impl Server for ForModules {
         })
     }
 
+    fn items_allowed(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<bool>> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            // No item has a number below 1, so what isn't a number is one that isn't there.
+            let ids = items.iter().map(|i| i.parse().unwrap_or(-1)).collect();
+            self.library.allowed(&limits, ids).await.map_err(unread)
+        })
+    }
+
+    fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            Ok(ratings.iter().map(|r| limits.allows_rating(&r.system, &r.value)).collect())
+        })
+    }
+
+    fn library_folders(&self) -> Answer<'_, Vec<String>> {
+        Box::pin(async move {
+            let all = self.core.libraries_for_server().await.map_err(problem)?;
+            Ok(all.into_iter().flat_map(|l| l.folders).collect())
+        })
+    }
+
+    fn play(&self, person: i64, kind: PlayStartKind) -> Answer<'_, Arc<dyn Play>> {
+        Box::pin(async move {
+            let (account, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            if !self.core.is_signed_in(account.id).await.map_err(problem)? {
+                return Err(refused("WM4014", "The person is signed out", "they aren't signed in anywhere"));
+            }
+            if kind == PlayStartKind::Game && !limits.can(Feature::Games) {
+                return Err(refused("WM4013", "That kind of play is off", "games are turned off for this person"));
+            }
+            match self.core.start_playing_for(account.id, &limits).await {
+                Ok(p) => Ok(Arc::new(Counted(p)) as Arc<dyn Play>),
+                Err(wms_core::Error::ScreenTime(v)) => {
+                    Err(refused("WM4012", "Screen time is used up", v.message()))
+                }
+                Err(e) => Err(problem(e)),
+            }
+        })
+    }
+
+    fn stats_access(&self, person: i64) -> Answer<'_, StatsAccess> {
+        Box::pin(async move {
+            let (account, _) = self.core.account_for_server(person).await.map_err(problem)?;
+            let full = account.role == wms_core::Role::Admin;
+            Ok(StatsAccess { visible: self.diag()?.may_see(full, account.role.is_adult()).await, full })
+        })
+    }
+
+    fn stats_catalog(&self, full: bool) -> Answer<'_, StatsCatalog> {
+        Box::pin(async move {
+            let mut view = serde_json::to_value(self.diag()?.catalog(full).await).unwrap_or_default();
+            // Whose it is, the module host fills in.
+            view["access"] = serde_json::json!({ "visible": true, "full": full });
+            same(view)
+        })
+    }
+
+    fn stats_now(&self, full: bool, sections: Vec<String>) -> Answer<'_, StatsNow> {
+        Box::pin(async move {
+            let name = if full { Some(self.core.settings().await.map_err(problem)?.server_name) } else { None };
+            let asked: Vec<&str> = sections.iter().map(String::as_str).collect();
+            let mut view = self.diag()?.now(full, &asked, name).await;
+            // Lists are there even when they're empty; and a server without a garbage collector has nothing to say of
+            // one.
+            for list in ["gpu", "disks", "volumes", "net", "modules", "streams", "games"] {
+                if view[list].is_null() {
+                    view[list] = serde_json::json!([]);
+                }
+            }
+            if let Some(p) = view.get_mut("process").and_then(serde_json::Value::as_object_mut) {
+                for none in ["heapAlloc", "heapSys", "goroutines", "gcPauseMs", "numGC"] {
+                    p.entry(none).or_insert(0.into());
+                }
+            }
+            same(view)
+        })
+    }
+
+    fn stats_history(&self, range: String, series: Vec<String>) -> Answer<'_, StatsHistory> {
+        Box::pin(async move {
+            let h = self.diag()?.history(&range, &series).await.map_err(|e| match e {
+                diag::Error::Invalid { .. } => ModuleProblem::mismatch(e.to_string()),
+                other => {
+                    tracing::error!(error = %other, "the statistics' history couldn't be read");
+                    ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the history couldn't be read")
+                }
+            })?;
+            let mut out = StatsHistory { from: h.from, to: h.to, step_sec: h.step_sec, times: h.times, ..Default::default() };
+            for s in h.series {
+                if let Some(peak) = s.peak {
+                    out.peak.insert(s.name.clone(), peak);
+                }
+                out.series.insert(s.name, s.values);
+            }
+            Ok(out)
+        })
+    }
+
+    fn stats_drives(&self) -> Answer<'_, StatsDrives> {
+        Box::pin(async move { same(serde_json::json!({ "drives": self.diag()?.drives().await })) })
+    }
+
+    fn stats_report(&self, person: i64, full: bool) -> Answer<'_, StatsReport> {
+        Box::pin(async move { self.report(person, full).await })
+    }
+
     fn playing(&self) -> usize {
         self.core.playing_now()
     }
@@ -104,6 +300,7 @@ fn showing(a: ActivityPut) -> Showing {
 pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
+        Happened::AccountChanged(id) => m.person_changed(*id),
         Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id })),
         Happened::SessionEnded(session) => {
             let (m, session) = (m.clone(), *session);
@@ -166,7 +363,10 @@ mod tests {
         web::{Json, Router, get},
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
-    use wms_modules::{Watcher, host_api::TranscodeRequest};
+    use wms_modules::{
+        Watcher,
+        host_api::{PlayStart, RatingsAllowedRequest, TranscodeRequest},
+    };
 
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]
@@ -202,10 +402,11 @@ mod tests {
         let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
         let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
         let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
-        let core = Core::new(db).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db, core.clone()).await.unwrap();
         listen(&core, &m);
         let at: SocketAddr = "192.168.1.20:9797".parse().unwrap();
-        m.set_server(server(core.clone(), at, None)).unwrap();
+        m.set_server(server(core.clone(), library, at, None, None)).unwrap();
 
         // People, libraries, and a child who may open one of them.
         let origin = Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true };
@@ -230,7 +431,13 @@ mod tests {
         limits.libraries = Some([home.id].into());
         core.set_limits(&ada, kim.id, limits).await.unwrap();
 
-        let asks = [("library.read", false), ("users.read", false), ("transcode", false), ("data", false)];
+        let asks = [
+            ("library.read", false),
+            ("users.read", false),
+            ("transcode", false),
+            ("data", false),
+            ("sessions", false),
+        ];
         m.install(&package(dir.path(), &manifest("about", &asks, json!({})), &[])).await.unwrap();
         m.set("about", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
 
@@ -250,6 +457,27 @@ mod tests {
         let seen = ask(&m, &as_kim).await;
         assert_eq!(seen["libraries"].as_array().unwrap().len(), 1, "only what Kim may open");
         assert_eq!(seen["users"], "WM2003", "and nobody's names");
+
+        // What Kim may see and play follows the limits as they are now.
+        let h = m.host_client("about", None).unwrap();
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: false });
+        limits.off = [Feature::Games].into();
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+        let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
+        let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of")];
+        let asked = RatingsAllowedRequest { person: kim.id, ratings: ratings.clone() };
+        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, false, false]);
+        let asked = RatingsAllowedRequest { person: ada.account.id, ratings };
+        assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, true, true]);
+        let play = |kind| PlayStart { kind, item: None, title: "Blocks".into(), person: kim.id };
+        let refused = async |kind| h.start_session(&play(kind)).await.unwrap_err().code;
+        assert_eq!(refused(PlayStartKind::Video).await, "WM4014", "Kim isn't signed in anywhere");
+        core.sign_in("Kim", None, None, "Tablet".into(), origin).await.unwrap();
+        assert_eq!(refused(PlayStartKind::Game).await, "WM4013");
+        let film = h.start_session(&play(PlayStartKind::Video)).await.unwrap().session;
+        assert_eq!(h.get_activity().await.unwrap().playing, 1);
+        h.end_session(&film).await.unwrap();
 
         // A stream started for Ada's second device ends when that signs out.
         let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await else {

@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The server's folders, for modules: what a page for administrators shows of them (`listPlaces`, `listFolder`), how
+//! much room there is where a folder setting points (`getFolderSpace`), and which folders a module may be given to
+//! write to. Only names, sizes and times are read, never what is in a file.
+
+use crate::{Inner, data::Failed, host::Call, native::apart};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    fs::Metadata,
+    path::{Path, PathBuf},
+};
+use witty_api::{
+    Problem,
+    host::{Drive, Folder, FolderAccess, FolderEntry, FolderSpace, ListFolderParams, Place, Places},
+};
+
+/// The most of a folder that is read: past this the rest is left out, so a folder of millions of files doesn't fill
+/// the memory.
+const MOST_READ: usize = 50_000;
+
+/// Whether a path is on another computer: it starts with two slashes, however they are written. Windows' own long
+/// form of a drive's path (`\\?\C:\…`) is this computer's.
+fn on_network(path: &str) -> bool {
+    let p = path.trim().replace('/', "\\");
+    if !p.starts_with(r"\\") {
+        return false;
+    }
+    let long = p.strip_prefix(r"\\?\").or_else(|| p.strip_prefix(r"\\.\")).map(str::as_bytes);
+    !long.is_some_and(|b| matches!(b, [d, b':'] | [d, b':', b'\\', ..] if d.is_ascii_alphabetic()))
+}
+
+/// Names nobody keeps media in: those with a dot or a dollar first, and what Windows keeps for itself.
+fn hidden_name(name: &str) -> bool {
+    const SYSTEM: [&str; 7] = [
+        "system volume information",
+        "recovery",
+        "config.msi",
+        "pagefile.sys",
+        "hiberfil.sys",
+        "swapfile.sys",
+        "dumpstack.log.tmp",
+    ];
+    name.starts_with(['.', '$']) || SYSTEM.contains(&name.to_lowercase().as_str())
+}
+
+#[cfg(windows)]
+fn hidden(name: &str, m: &Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_attributes() & 0x2 != 0 || hidden_name(name)
+}
+
+#[cfg(not(windows))]
+fn hidden(name: &str, _: &Metadata) -> bool {
+    hidden_name(name)
+}
+
+fn whole_number(n: u64) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// The drives, and the folders people keep things in.
+fn places() -> Places {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let drive = |d: &sysinfo::Disk| Drive {
+        path: d.mount_point().to_string_lossy().into_owned(),
+        label: d.name().to_string_lossy().into_owned(),
+        free: whole_number(d.available_space()),
+        total: whole_number(d.total_space()),
+    };
+    // An empty card reader has no room at all.
+    let mut drives: Vec<Drive> = disks.list().iter().filter(|d| d.total_space() > 0).map(drive).collect();
+    drives.sort_by(|a, b| a.path.cmp(&b.path));
+    drives.dedup_by(|a, b| a.path == b.path);
+    let mut folders = Vec::new();
+    if let Some(home) = std::env::home_dir().filter(|h| h.is_absolute()) {
+        let named = |kind: &'static str, names: &'static [&'static str]| {
+            let home = home.clone();
+            names.iter().map(move |n| (kind, *n, home.join(n)))
+        };
+        let all = [("home", "Home", home.clone())]
+            .into_iter()
+            .chain(named("media", &["Movies", "Music", "Pictures", "Videos"]))
+            .chain(named("folder", &["Desktop", "Documents", "Downloads"]));
+        folders = all
+            .filter(|(_, _, path)| path.is_dir())
+            .map(|(kind, name, path)| Place {
+                kind: kind.into(),
+                name: name.into(),
+                path: path.to_string_lossy().into_owned(),
+            })
+            .collect();
+    }
+    Places { drives, folders }
+}
+
+/// What the server is, as far as a folder it can't read depends on it.
+#[derive(Debug, Clone, Default)]
+struct Here {
+    /// It runs in a container, where a folder that can't be read is most often one whose owner isn't the server's
+    /// user, and an empty one a drive that wasn't mounted.
+    container: bool,
+    /// The user, the group and the other groups it runs as, where the system says.
+    runs_as: Option<(u32, u32, Vec<u32>)>,
+}
+
+impl Here {
+    fn now() -> Here {
+        let container = Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists();
+        Here { container, runs_as: std::fs::read_to_string("/proc/self/status").ok().and_then(|t| runs_as(&t)) }
+    }
+
+    /// The numbers to compare, for the folder in the way.
+    #[cfg(unix)]
+    fn access(&self, folder: &Path) -> Option<FolderAccess> {
+        use std::os::unix::fs::MetadataExt;
+        let (uid, gid, groups) = self.runs_as.as_ref().filter(|_| self.container)?;
+        let owner = std::fs::metadata(folder).ok()?;
+        Some(FolderAccess {
+            folder: folder.to_string_lossy().into_owned(),
+            uid: (*uid).into(),
+            gid: (*gid).into(),
+            groups: groups.iter().map(|g| i64::from(*g)).collect(),
+            owner_uid: owner.uid().into(),
+            owner_gid: owner.gid().into(),
+        })
+    }
+
+    #[cfg(not(unix))]
+    fn access(&self, _: &Path) -> Option<FolderAccess> {
+        None
+    }
+}
+
+/// The effective user and group, and the other groups, in `/proc/self/status`.
+fn runs_as(status: &str) -> Option<(u32, u32, Vec<u32>)> {
+    let numbers = |name: &str| -> Option<Vec<u32>> {
+        let line = status.lines().find_map(|l| l.strip_prefix(name))?;
+        Some(line.split_whitespace().filter_map(|n| n.parse().ok()).collect())
+    };
+    let (uid, gid) = (*numbers("Uid:")?.get(1)?, *numbers("Gid:")?.get(1)?);
+    let groups = numbers("Groups:").unwrap_or_default().into_iter().filter(|g| *g != gid).collect();
+    Some((uid, gid, groups))
+}
+
+/// Whether something is mounted on a folder: it is on another device than the one above it.
+#[cfg(unix)]
+fn is_mount(folder: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let device = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
+    let above = folder.parent().and_then(device);
+    above.is_some() && device(folder).is_some_and(|d| Some(d) != above)
+}
+
+#[cfg(not(unix))]
+fn is_mount(_: &Path) -> bool {
+    false
+}
+
+/// A path as it was typed, without the spaces around it. On Windows a drive's letter alone is the drive.
+fn typed(path: &str) -> String {
+    let p = path.trim();
+    if !cfg!(windows) {
+        return p.to_owned();
+    }
+    let p = p.replace('/', "\\");
+    if p.len() == 2 && p.ends_with(':') { p + "\\" } else { p }
+}
+
+/// One entry of a folder; none for one that went while it was read, or that is hidden and wasn't asked for.
+fn entry(e: &std::fs::DirEntry, show_hidden: bool) -> Option<FolderEntry> {
+    let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+    let own = path.symlink_metadata().ok()?;
+    let hidden = hidden(&name, &own);
+    if hidden && !show_hidden {
+        return None;
+    }
+    // What a link leads to is what counts, when it leads anywhere.
+    let to = if own.is_symlink() { path.metadata().ok() } else { None };
+    let link = own.is_symlink().then(|| match &to {
+        Some(m) if m.is_dir() => "dir",
+        Some(_) => "file",
+        None => "missing",
+    });
+    let m = to.as_ref().unwrap_or(&own);
+    Some(FolderEntry {
+        dir: m.is_dir(),
+        size: (!m.is_dir()).then(|| whole_number(m.len())),
+        modified: m.modified().ok().and_then(|t| jiff::Timestamp::try_from(t).ok()),
+        hidden,
+        link: link.map(Into::into),
+        path: path.to_string_lossy().into_owned(),
+        name,
+    })
+}
+
+/// A page of a folder: folders first, then files, each by name.
+fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    if on_network(&q.path) {
+        let why = format!("{:?} is on the network, and only this computer's own folders are listed", q.path);
+        return Err(Problem::new(400, "WM4005", "A network path", why)
+            .fix("Mount the share on this computer and give the path it has here."));
+    }
+    let given = typed(&q.path);
+    let path = Path::new(&given);
+    if given.contains('\0') || !path.is_absolute() {
+        return Err(Problem::mismatch("path must be a whole path on this computer"));
+    }
+    // Nothing to list, and why. `way` is the folder that is in the way.
+    let nothing = |note: &str, way: Option<&Path>| Folder {
+        path: given.clone(),
+        note: Some(note.into()),
+        access: way.and_then(|w| here.access(w)),
+        ..Default::default()
+    };
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => {
+            return Err(Problem::new(400, "WM4006", "Not a folder", format!("{given:?} isn't a folder"))
+                .fix("List the folder that holds it: the path without its last name."));
+        }
+        // One above it can't be gone through: the nearest that can be seen is in the way.
+        Err(e) if e.kind() == PermissionDenied => {
+            return Ok(nothing("denied", path.ancestors().skip(1).find(|a| std::fs::metadata(a).is_ok())));
+        }
+        Err(e) if e.kind() == NotFound => {
+            return Err(Problem::new(404, "WM4001", "It isn't there", format!("there is no folder {given:?}")));
+        }
+        Err(e) => return Err(Problem::mismatch(format!("{given:?}: {e}"))),
+    }
+    let read = match std::fs::read_dir(path) {
+        Ok(r) => r,
+        Err(e) if e.kind() == PermissionDenied => return Ok(nothing("denied", Some(path))),
+        Err(e) => return Err(Problem::mismatch(format!("{given:?}: {e}"))),
+    };
+    let mut read = read.flatten().take(MOST_READ).peekable();
+    if read.peek().is_none() && here.container && is_mount(path) {
+        return Ok(nothing("empty-mount", Some(path)));
+    }
+    let show = q.show_hidden.unwrap_or(false);
+    let mut all: Vec<FolderEntry> = read.filter_map(|e| entry(&e, show)).collect();
+    all.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase(), e.name.clone()));
+    let total = all.len();
+    let limit = usize::try_from(q.limit.unwrap_or(100).clamp(1, 500)).unwrap_or(100);
+    let offset = usize::try_from(q.offset.unwrap_or(0).max(0)).unwrap_or(usize::MAX);
+    let entries: Vec<_> = all.into_iter().skip(offset).take(limit).collect();
+    let more = offset.saturating_add(entries.len()) < total;
+    Ok(Folder { path: given, more, total: whole_number(total as u64), entries, note: None, access: None })
+}
+
+/// The bytes free and in all on the volume a folder is on, or will be on once it's made.
+fn space(folder: &Path) -> Option<FolderSpace> {
+    let real = folder.ancestors().find_map(|a| a.canonicalize().ok())?;
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    // Windows writes real paths in its long form, and its mount points without.
+    let plain = |p: &Path| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"));
+    let real = plain(&real);
+    let on = disks.list().iter().filter(|d| real.starts_with(plain(d.mount_point())));
+    let d = on.max_by_key(|d| d.mount_point().as_os_str().len())?;
+    Some(FolderSpace { free: whole_number(d.available_space()), total: whole_number(d.total_space()) })
+}
+
+/// Folders nothing is ever written to, nor to anything in them.
+const SYSTEM: [&str; 19] = [
+    "/etc",
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/boot",
+    "/dev",
+    "/proc",
+    "/sys",
+    "/system",
+    "/library",
+    "/applications",
+    "/private/etc",
+    "c:/windows",
+    "c:/program files",
+    "c:/program files (x86)",
+    "c:/programdata",
+];
+
+/// Folders that hold other people's: not written to themselves, though a folder in them may be.
+const SHARED: [&str; 10] =
+    ["/home", "/users", "/volumes", "/mnt", "/media", "/var", "/opt", "/root", "/private", "c:/users"];
+
+/// A path in one form to compare: forward slashes, `.` and `..` resolved, no slash at the end, and lower case, as
+/// most computers people have don't tell cases apart.
+fn one_form(path: &str) -> String {
+    let p = path.trim().replace('\\', "/");
+    let p = p.strip_prefix("//?/").unwrap_or(&p);
+    let mut parts: Vec<&str> = Vec::new();
+    for part in p.split('/') {
+        match part {
+            "" | "." => {}
+            // Not above a drive.
+            ".." if parts.last().is_some_and(|l| !l.ends_with(':')) => drop(parts.pop()),
+            ".." => {}
+            name => parts.push(name),
+        }
+    }
+    let joined = parts.join("/").to_lowercase();
+    if parts.first().is_some_and(|f| f.len() == 2 && f.ends_with(':')) { joined } else { format!("/{joined}") }
+}
+
+/// The forms of a path to check: as written, and where its links lead.
+fn forms(path: &str) -> Vec<String> {
+    let mut all = vec![one_form(path)];
+    if let Ok(real) = Path::new(path.trim()).canonicalize() {
+        all.push(one_form(&real.to_string_lossy()));
+    }
+    all
+}
+
+/// Why a module can't be given a folder to write to, when it can't: it is a system folder, one of the server's own or
+/// a library's, or has one of those in it.
+fn not_to_write(path: &str, own: &[String], libraries: &[String]) -> Option<&'static str> {
+    let within = |child: &str, parent: &str| child.strip_prefix(parent).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    let touches = |f: &str, others: &[String]| {
+        others.iter().flat_map(|o| forms(o)).any(|o| within(f, &o) || within(&o, f))
+    };
+    forms(path).iter().find_map(|f| {
+        if f == "/" || (f.len() == 2 && f.ends_with(':')) {
+            Some("the root of a drive")
+        } else if SHARED.contains(&f.as_str()) || SYSTEM.iter().any(|s| within(f, s)) {
+            Some("a system folder")
+        } else if touches(f, own) {
+            Some("the server's own folder, or has it inside")
+        } else if touches(f, libraries) {
+            Some("a library's folder, or has one inside")
+        } else {
+            None
+        }
+    })
+}
+
+/// Only an administrator is shown the server's folders.
+fn for_admins(c: &Call) -> Result<(), Problem> {
+    if c.person.as_ref().is_some_and(|p| p.admin) {
+        return Ok(());
+    }
+    let why = "browsing the server's folders is for an administrator";
+    Err(Problem::new(403, "WM4004", "Only for administrators", why)
+        .fix("Call it for an administrator, from a route marked x-witty-auth admin."))
+}
+
+impl Inner {
+    /// `listPlaces`.
+    pub(crate) async fn list_places(&self, c: &Call) -> Result<Places, Problem> {
+        for_admins(c)?;
+        apart(places).await
+    }
+
+    /// `listFolder`.
+    pub(crate) async fn list_folder(&self, c: &Call, q: ListFolderParams) -> Result<Folder, Problem> {
+        for_admins(c)?;
+        apart(move || folder(&q, &Here::now())).await?
+    }
+
+    /// `getFolderSpace`: the room where one of the module's folder settings points.
+    pub(crate) async fn folder_space(&self, c: &Call, setting: String) -> Result<FolderSpace, Problem> {
+        let m = self.module_of(c)?;
+        let is_folder = m.settings.as_ref().is_some_and(|s| s.0["properties"][&setting]["format"] == "folder");
+        if !is_folder {
+            return Err(Problem::mismatch(format!("{setting} isn't a setting with format folder")));
+        }
+        let (module, schema) = (c.module.clone(), m.settings.clone());
+        let read = self.db.read(move |db| crate::data::settings(db, &module, schema.as_deref(), None)).await?;
+        let set = read.values.get(&setting).and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty());
+        let folder = PathBuf::from(set.ok_or_else(|| {
+            Problem::new(404, "WM4001", "It isn't there", format!("the setting {setting} has no folder set"))
+        })?);
+        apart(move || space(&folder)).await?.ok_or_else(|| {
+            let why = format!("the volume of {setting} can't be read");
+            Problem::new(500, "WM3004", "Something went wrong inside", why)
+        })
+    }
+
+    /// Refuses settings that would let the module write where it mustn't (`x-witty-access`: `write`).
+    pub(crate) async fn check_write_folders(
+        &self,
+        schema: Option<&Value>,
+        changed: &BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let writes = |k: &str| {
+            schema.map(|s| &s["properties"][k]).is_some_and(|p| p["format"] == "folder" && p["x-witty-access"] == "write")
+        };
+        let folders = changed.iter().filter(|(k, _)| writes(k)).filter_map(|(k, v)| Some((k.clone(), v.as_str()?)));
+        // An empty one is the module's own data folder.
+        let folders: Vec<(String, String)> =
+            folders.filter(|(_, f)| !f.trim().is_empty()).map(|(k, f)| (k, f.to_owned())).collect();
+        if folders.is_empty() {
+            return Ok(());
+        }
+        let libraries = self.server().await?.library_folders().await?;
+        let own = self.root.parent().map(|p| p.to_string_lossy().into_owned()).into_iter().collect::<Vec<_>>();
+        let refused = apart(move || {
+            folders.into_iter().find_map(|(k, f)| not_to_write(&f, &own, &libraries).map(|why| (k, f, why)))
+        });
+        match refused.await? {
+            None => Ok(()),
+            Some((key, folder, why)) => {
+                let why = format!("{key}: {folder:?} is {why}");
+                Err(Failed::Said(
+                    Problem::new(400, "WM4020", "That folder can't be written to", why)
+                        .fix("Pick a folder of its own, away from the system, the server and the libraries."),
+                ))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn asked(path: &Path) -> ListFolderParams {
+        ListFolderParams { path: path.to_string_lossy().into_owned(), ..Default::default() }
+    }
+
+    #[test]
+    fn another_computers_folders_are_refused_however_they_are_written() {
+        for p in [
+            r"\\nas\share",
+            "//nas/share",
+            " //nas/share",
+            r"\/nas/share",
+            r"\\?\UNC\nas\share",
+            r"\\.\UNC\nas",
+            r"\\?\C",
+            r"\\?\C:x",
+        ] {
+            assert!(on_network(p), "{p}");
+            let q = ListFolderParams { path: p.into(), ..Default::default() };
+            assert_eq!(folder(&q, &Here::default()).unwrap_err().code, "WM4005", "{p}");
+        }
+        for p in [r"C:\Music", "/srv/media", "/a//b", "", r"\\?\C:\Users", "//?/E:/m", r"\\?\C:"] {
+            assert!(!on_network(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn a_folder_is_listed_a_page_at_a_time() {
+        let t = tempfile::tempdir().unwrap();
+        for d in ["beta", "Alpha", ".cache", "$RECYCLE.BIN"] {
+            std::fs::create_dir(t.path().join(d)).unwrap();
+        }
+        for f in ["zed.mkv", "Apple.mkv", ".hidden"] {
+            std::fs::write(t.path().join(f), b"four").unwrap();
+        }
+        let names = |f: &Folder| f.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        let all = folder(&asked(t.path()), &Here::default()).unwrap();
+        assert_eq!(names(&all), ["Alpha", "beta", "Apple.mkv", "zed.mkv"]);
+        assert_eq!((all.total, all.more, all.entries[0].size, all.entries[2].size), (4, false, None, Some(4)));
+        let page = ListFolderParams { limit: Some(2), offset: Some(1), ..asked(t.path()) };
+        let page = folder(&page, &Here::default()).unwrap();
+        assert_eq!((names(&page), page.total, page.more), (vec!["beta".into(), "Apple.mkv".into()], 4, true));
+        let shown = ListFolderParams { show_hidden: Some(true), ..asked(t.path()) };
+        assert_eq!(folder(&shown, &Here::default()).unwrap().total, 7);
+
+        let code = |p: &Path| folder(&asked(p), &Here::default()).unwrap_err().code;
+        assert_eq!(code(&t.path().join("zed.mkv")), "WM4006");
+        assert_eq!(code(&t.path().join("nope")), "WM4001");
+        assert_eq!(code(Path::new("some/where")), "WM3002");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_say_what_they_lead_to_and_a_closed_folder_says_who_owns_it() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+        let t = tempfile::tempdir().unwrap();
+        let shut = t.path().join("shut");
+        std::fs::create_dir_all(shut.join("in")).unwrap();
+        std::fs::write(t.path().join("file"), b"").unwrap();
+        for (name, to) in [("a", "shut"), ("b", "file"), ("c", "gone")] {
+            symlink(t.path().join(to), t.path().join(name)).unwrap();
+        }
+        let all = folder(&asked(t.path()), &Here::default()).unwrap();
+        let link = |n: &str| all.entries.iter().find(|e| e.name == n).unwrap().link.clone().unwrap();
+        assert_eq!((link("a"), link("b"), link("c")), ("dir".into(), "file".into(), "missing".into()));
+
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0)).unwrap();
+        // Root may read it all the same.
+        if std::fs::read_dir(&shut).is_err() {
+            let here = Here { container: true, runs_as: Some((12, 34, vec![56])) };
+            for path in [shut.clone(), shut.join("in")] {
+                let f = folder(&asked(&path), &here).unwrap();
+                assert_eq!((f.note.as_deref(), f.entries.len()), (Some("denied"), 0));
+                let a = f.access.unwrap();
+                let owner = std::fs::metadata(&shut).unwrap().uid();
+                assert_eq!((a.folder, a.uid, a.groups), (shut.to_string_lossy().into_owned(), 12, vec![56]));
+                assert_eq!(a.owner_uid, i64::from(owner));
+            }
+            assert!(folder(&asked(&shut), &Here::default()).unwrap().access.is_none(), "only in a container");
+        }
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn who_the_server_runs_as_is_read() {
+        let text = "Name:\tx\nUid:\t1\t1000\t1\t1\nGid:\t2\t1001\t2\t2\nGroups:\t10 1001 20 \n";
+        assert_eq!(runs_as(text), Some((1000, 1001, vec![10, 20])));
+        assert_eq!(runs_as("Name:\tx\n"), None);
+    }
+
+    #[test]
+    fn a_module_writes_only_where_nobody_elses_things_are() {
+        let (own, libraries) = (["/srv/witty".to_owned()], ["/srv/films".to_owned(), "D:\\Films".to_owned()]);
+        for bad in [
+            "/",
+            "C:\\",
+            "/etc/witty",
+            "/ETC",
+            "/home",
+            "/srv/x/../../etc",
+            "C:\\Windows\\Temp",
+            "/srv/witty/modules",
+            "/srv",
+            "/srv/films/new",
+            "d:/films",
+            "D:\\",
+        ] {
+            assert!(not_to_write(bad, &own, &libraries).is_some(), "{bad}");
+        }
+        for fine in ["/srv/recordings", "/home/ada/tv", "/srv/films-new", "D:\\Recordings", "/mnt/disk"] {
+            assert_eq!(not_to_write(fine, &own, &libraries), None, "{fine}");
+        }
+    }
+
+    #[test]
+    fn a_folder_that_isnt_there_yet_has_the_room_of_where_it_will_be() {
+        let t = tempfile::tempdir().unwrap();
+        let s = space(&t.path().join("not/yet")).unwrap();
+        assert!(s.total > 0 && s.free <= s.total);
+    }
+}

@@ -189,7 +189,7 @@ async fn start(
             None
         }
     };
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
     if let Some(m) = &modules {
         module_host::listen(&core, m);
         module_host::transcoding(m.clone(), &config, kept.pace.clone());
@@ -198,8 +198,11 @@ async fn start(
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
     if let Some(m) = &modules {
-        m.set_server(module_host::server(core.clone(), address, config.public_url.clone()))
+        let library = wms_library::Library::start(db, core.clone())
+            .await
             .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let server = module_host::server(core.clone(), library, address, config.public_url.clone(), diag.clone());
+        m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {

@@ -451,8 +451,13 @@ impl Core {
     /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
     /// keeps the [`Playing`], tells it as they send, and stops when [`Playing::ended`] does.
     pub async fn start_playing(&self, viewer: &Viewer) -> Result<Playing, Error> {
-        let account = viewer.account.id;
-        let rules = viewer.limits.time.clone().filter(|r| !r.is_empty());
+        self.start_playing_for(viewer.account.id, &viewer.limits).await
+    }
+
+    /// The same for an account by its number, with its limits as they are now: for what the server plays for someone
+    /// without a request of theirs. See [`Core::account_for_server`].
+    pub async fn start_playing_for(&self, account: i64, limits: &Limits) -> Result<Playing, Error> {
+        let rules = limits.time.clone().filter(|r| !r.is_empty());
         let Some(rules) = rules else {
             self.tick(account).await; // counted for the report, though nothing limits it
             return Ok(Playing::new(self, account, None, None));

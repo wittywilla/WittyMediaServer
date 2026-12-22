@@ -13,7 +13,7 @@ mod search;
 
 use std::time::SystemTime;
 
-pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use logos::LogoRows;
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};

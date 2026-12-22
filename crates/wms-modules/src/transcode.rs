@@ -591,7 +591,7 @@ impl Inner {
             }
             (None, None) => self.playout_source(c, &b.playout).await?,
         };
-        self.start_session(c, source, &b).await
+        self.begin(c, source, &b).await
     }
 
     /// The source of a playout list: one entry, an item or a disc's title, from `from` to `to`.
@@ -619,7 +619,7 @@ impl Inner {
         }
     }
 
-    async fn start_session(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
+    async fn begin(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
         let mut spec = Spec::new(id.clone(), s.input, s.length);

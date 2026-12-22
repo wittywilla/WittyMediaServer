@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, happened::end_sessions,
+    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, happened::{Happened, end_sessions},
     now, settings, token, two_factor,
 };
 
@@ -238,6 +238,15 @@ impl Core {
         self.find_viewer("s.token_hash = ?1", hash(token)).await
     }
 
+    /// Whether an account is signed in anywhere.
+    pub async fn is_signed_in(&self, account: i64) -> Result<bool, Error> {
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM sessions WHERE account_id = ?1 AND expires_at > ?2)";
+            Ok::<_, Error>(c.prepare_cached(sql)?.query_row([account, now()], |r| r.get(0))?)
+        });
+        read.await
+    }
+
     /// Who's using a session, as things are now, if it's still good.
     pub(crate) async fn viewer_of(&self, session: i64) -> Result<Option<Viewer>, Error> {
         self.find_viewer("s.id = ?1", session).await
@@ -374,5 +383,6 @@ impl Core {
         self.inner.pairings.forget(account);
         self.tell(Change::Me(account));
         self.inner.hub.check_account(account);
+        self.happened(Happened::AccountChanged(account));
     }
 }

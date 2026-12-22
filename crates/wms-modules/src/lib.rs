@@ -22,10 +22,14 @@ mod audit;
 mod data;
 mod events;
 mod features;
+mod folders;
 mod host;
 mod native;
+mod plays;
 mod routes;
 mod server_calls;
+mod stats;
+mod system_libraries;
 mod transcode;
 mod wakes;
 
@@ -59,6 +63,7 @@ use wms_db::Db;
 
 pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use wakes::MOST_WAKES;
@@ -175,6 +180,8 @@ pub(crate) struct Inner {
     bell: Arc<Notify>,
     /// What modules show on the Tasks page.
     activities: Mutex<activities::Shown>,
+    /// What modules play for people.
+    plays: Mutex<plays::Plays>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
@@ -297,6 +304,7 @@ impl Modules {
             serving: std::sync::Mutex::default(),
             bell: Arc::default(),
             activities: Mutex::default(),
+            plays: Mutex::default(),
             run,
             command,
             transcoding: OnceLock::new(),
@@ -561,6 +569,7 @@ impl Modules {
                         && let Some(inner) = inner.upgrade()
                     {
                         inner.end_activities(&module2, &process2);
+                        inner.end_plays(&module2, &process2);
                     }
                 }),
             };
@@ -806,9 +815,10 @@ impl Modules {
     }
 
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
-    /// their addresses stop working.
+    /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {
         self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.end_plays_of(session);
         self.0.end_bound(session).await;
     }
 

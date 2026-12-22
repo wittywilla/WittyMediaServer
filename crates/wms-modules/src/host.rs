@@ -17,11 +17,7 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, GetItemParams, Grant,
-        Grants, HostApi, HostInfo, Item, Libraries, ListAuditParams, ListStoreParams, NativeFile, NativePath,
-        Notification, OpenSocketParams, PersonSettings, PlayingNow, Progress, PutStoreParams, RouteTicket, Secret,
-        ServerInfo, Settings, SettingsPut, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
-        TranscodeRequest, TranscodeStream, Users, WakePut,
+        ActivityPut, FoundLibrary, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HostApi, HostInfo, Item, Libraries, ListAuditParams, ListFolderParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, Places, PlayChange, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -77,6 +73,7 @@ impl Inner {
         schema: Option<Arc<Schema>>,
         changed: BTreeMap<String, Value>,
     ) -> Result<(), Failed> {
+        self.check_write_folders(schema.as_deref().map(|s| &s.0), &changed).await?;
         let keys: Vec<String> = changed.keys().cloned().collect();
         let module = id.to_owned();
         self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed)).await?;
@@ -389,5 +386,61 @@ impl HostApi for Api {
 
     async fn list_audit(&self, c: Call, q: ListAuditParams) -> Result<AuditPage, Problem> {
         self.inner()?.list_audit(&c, q).await
+    }
+
+    async fn find_library(&self, c: Call, name: String) -> Result<FoundLibrary, Problem> {
+        self.inner()?.find_library(&c, name).await
+    }
+
+    async fn items_allowed(&self, c: Call, b: AllowedRequest) -> Result<Allowed, Problem> {
+        self.inner()?.items_allowed(&c, b).await
+    }
+
+    async fn ratings_allowed(&self, c: Call, b: RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        self.inner()?.ratings_allowed(&c, b).await
+    }
+
+    async fn list_places(&self, c: Call) -> Result<Places, Problem> {
+        self.inner()?.list_places(&c).await
+    }
+
+    async fn list_folder(&self, c: Call, q: ListFolderParams) -> Result<Folder, Problem> {
+        self.inner()?.list_folder(&c, q).await
+    }
+
+    async fn get_folder_space(&self, c: Call, setting: String) -> Result<FolderSpace, Problem> {
+        self.inner()?.folder_space(&c, setting).await
+    }
+
+    async fn start_session(&self, c: Call, b: PlayStart) -> Result<PlaySession, Problem> {
+        self.inner()?.start_session(&c, b).await
+    }
+
+    async fn change_session(&self, c: Call, id: String, b: PlayChange) -> Result<(), Problem> {
+        self.inner()?.change_session(&c, &id, &b)
+    }
+
+    async fn end_session(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.end_session(&c, &id)
+    }
+
+    async fn get_stats_catalog(&self, c: Call) -> Result<StatsCatalog, Problem> {
+        self.inner()?.stats_catalog(&c).await
+    }
+
+    async fn get_stats_now(&self, c: Call, q: GetStatsNowParams) -> Result<StatsNow, Problem> {
+        self.inner()?.stats_now(&c, q.sections).await
+    }
+
+    async fn get_stats_history(&self, c: Call, q: GetStatsHistoryParams) -> Result<StatsHistory, Problem> {
+        self.inner()?.stats_history(&c, q.range, q.series).await
+    }
+
+    async fn get_stats_drives(&self, c: Call) -> Result<StatsDrives, Problem> {
+        self.inner()?.stats_drives(&c).await
+    }
+
+    async fn get_stats_report(&self, c: Call) -> Result<StatsReport, Problem> {
+        self.inner()?.stats_report(&c).await
     }
 }

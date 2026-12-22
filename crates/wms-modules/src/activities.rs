@@ -74,7 +74,7 @@ impl Inner {
         });
     }
 
-    fn process_lives(&self, module: &str, process: &str) -> bool {
+    pub(crate) fn process_lives(&self, module: &str, process: &str) -> bool {
         let all = self.running.read().unwrap_or_else(PoisonError::into_inner);
         let state = all.get(module).and_then(|m| m.processes.get(process)).map(|p| p.state());
         matches!(state, Some(State::Starting | State::Running))

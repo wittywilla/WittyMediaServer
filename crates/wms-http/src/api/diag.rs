@@ -90,15 +90,8 @@ impl App {
     /// What this account may see of the statistics: whether any, and whether the whole machine.
     async fn metrics_access(&self, caller: &Caller) -> Result<(bool, bool), Problem> {
         let viewer = caller.viewer()?;
-        if viewer.is_admin() {
-            return Ok((true, true));
-        }
-        let visible = match self.system()?.stats_viewers().await.as_str() {
-            "everyone" => true,
-            "adults" => viewer.account.role.is_adult(),
-            _ => false,
-        };
-        Ok((visible, false))
+        let full = viewer.is_admin();
+        Ok((self.system()?.may_see(full, viewer.account.role.is_adult()).await, full))
     }
 
     async fn metrics_visible(&self, caller: &Caller) -> Result<bool, Problem> {
@@ -111,71 +104,10 @@ impl App {
         }
     }
 
-    async fn metrics_now(&self, caller: &Caller, full: bool, sections: &Option<String>) -> Result<MetricsNow, Problem> {
-        let diag = self.system()?;
+    async fn metrics_now(&self, full: bool, sections: &Option<String>) -> Result<MetricsNow, Problem> {
         let asked: Vec<&str> = sections.as_deref().unwrap_or_default().split(',').filter(|s| !s.is_empty()).collect();
-        let want = |id: &str| (full || id == "server") && (asked.is_empty() || asked.contains(&id));
-        let sample = if full
-            && ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s))
-        {
-            Some(diag.reading().await)
-        } else {
-            None
-        };
-        let now = jiff::Timestamp::now().as_second();
-        let mut out = serde_json::json!({ "time": sample.as_ref().map_or(now, |s| s.time.max(now)) });
-        if let Some(map) = out.as_object_mut() {
-            let mut put = |k: &str, v: serde_json::Value| {
-                map.insert(k.into(), v);
-            };
-            if want("server") {
-                let name = if full { self.core.settings().await.map_err(problem)?.server_name } else { String::new() };
-                put(
-                    "server",
-                    serde_json::json!({
-                        "name": (!name.is_empty()).then_some(name),
-                        "version": env!("CARGO_PKG_VERSION"),
-                        "os": std::env::consts::OS,
-                        "arch": std::env::consts::ARCH,
-                        "uptimeSec": diag.uptime_secs(),
-                    }),
-                );
-            }
-            if let Some(s) = sample {
-                let mut keep = |on: bool, k: &str, v: serde_json::Value| {
-                    if on && !v.is_null() {
-                        put(k, v);
-                    }
-                };
-                let json = |v: &dyn erased::Json| v.value();
-                keep(want("cpu") || want("temperature"), "cpu", json(&s.cpu));
-                keep(want("memory"), "memory", json(&s.memory));
-                keep(want("disks") || want("diskio"), "disks", json(&s.disks));
-                keep(want("disks") || want("diskio"), "volumes", json(&s.volumes));
-                keep(want("network"), "net", json(&s.net));
-                keep(want("process"), "process", json(&s.process));
-            }
-            if want("gpu") {
-                let gpus = diag.gpus().await;
-                if !gpus.is_empty() {
-                    map.insert("gpu".into(), serde_json::to_value(gpus).map_err(|e| Problem::internal(&e))?);
-                }
-            }
-        }
-        let _ = caller;
-        serde_json::from_value(out).map_err(|e| Problem::internal(&e))
-    }
-}
-
-mod erased {
-    /// Something that can be written as JSON.
-    pub trait Json {
-        fn value(&self) -> serde_json::Value;
-    }
-    impl<T: serde::Serialize> Json for T {
-        fn value(&self) -> serde_json::Value {
-            serde_json::to_value(self).unwrap_or_default()
-        }
+        let name = if full { Some(self.core.settings().await.map_err(problem)?.server_name) } else { None };
+        serde_json::from_value(self.system()?.now(full, &asked, name).await).map_err(|e| Problem::internal(&e))
     }
 }
 
@@ -439,7 +371,7 @@ impl SystemApi for App {
 
     async fn get_metrics_now(&self, caller: Caller, query: GetMetricsNowQuery) -> Outcome<MetricsNow> {
         let full = self.metrics_visible(&caller).await?;
-        Ok(self.metrics_now(&caller, full, &query.sections).await?.into())
+        Ok(self.metrics_now(full, &query.sections).await?.into())
     }
 
     async fn get_metrics_report(&self, caller: Caller, query: GetMetricsReportQuery) -> Outcome<MetricsReport> {
@@ -487,7 +419,7 @@ impl SystemApi for App {
             if app.core.is_stopping() {
                 return None;
             }
-            let now = app.metrics_now(&caller, full, &sections).await.ok()?;
+            let now = app.metrics_now(full, &sections).await.ok()?;
             let json = serde_json::to_string(&now).ok()?;
             let sent = Bytes::from(format!("event: sample\ndata: {json}\n\n"));
             Some((Ok(sent), (app, caller, full, sections, changed, false, keep)))

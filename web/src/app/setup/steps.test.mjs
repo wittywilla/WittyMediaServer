@@ -14,7 +14,7 @@ test('quick setup asks little, and a module’s step comes with the media', () =
 
 test('advanced setup and a server without a data folder chosen add steps', () => {
   assert.ok(ids({ ...quick, askData: true }).includes('storage'))
-  for (const id of ['locale', 'name', 'details', 'logos', 'music', 'network', 'remote', 'twostep']) assert.ok(ids({ ...quick, advanced: true }).includes(id))
+  for (const id of ['locale', 'name', 'details', 'logos', 'music', 'listings', 'network', 'remote', 'twostep']) assert.ok(ids({ ...quick, advanced: true }).includes(id))
 })
 
 test('the account steps are only for a server without one', () => {

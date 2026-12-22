@@ -5,7 +5,7 @@ import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, LIMITS, listModuleSteps, saveFirstRun } from '../api/client.generated'
+import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, getFirstRun, LIMITS, listModuleSteps, saveFirstRun } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
@@ -16,6 +16,7 @@ import { Bar, Brand, BrandMark, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { keepAdvanced, keepStep, leftAdvanced, setupLeft } from './left'
 import { LogosStep, DetailsStep } from './Details'
+import { ListingsStep } from './Listings'
 import { LookStep } from './Look'
 import { MediaStep } from './Media'
 import { ModulesStep, ModuleStepPage } from './ModulesStep'
@@ -44,6 +45,7 @@ const label = (s: Step): string => {
     case 'details': return t('Posters and details')
     case 'logos': return t('Logos')
     case 'music': return t('Lyrics and karaoke')
+    case 'listings': return t('Streaming listings')
     case 'look': return t('Look')
     case 'network': return t('Network')
     case 'remote': return t('Away from home')
@@ -192,6 +194,17 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   const signedIn = !!me
   const [advanced, setAdvanced] = useState(leftAdvanced)
   const [wanted, show] = useState(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
+  // Another browser, or one that forgot, carries on from the stage the server kept.
+  useEffect(() => {
+    if (!signedIn || setupLeft()) return
+    let live = true
+    getFirstRun(http).then((run) => {
+      if (!live || run.complete) return
+      const stage = ({ modules: 'modules', media: 'media', look: 'look', ready: 'ready' } as Record<string, string>)[run.step]
+      if (stage) show(stage)
+    }, () => {})
+    return () => { live = false }
+  }, [http, signedIn])
   // What the steps depend on, which can only be asked with an account. A question the server can't answer adds no step.
   const facts = useReload(async () => {
     if (!signedIn) return { askData: false, moduleSteps: [] }
@@ -214,7 +227,13 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
     if (signedIn) saveFirstRun(http, { step: to.stage, done: doneBefore(to.stage) }).catch(() => {})
   }
   const next = () => go(steps[at + 1])
-  const finish = (to?: string) => { finishFirstRun(http).catch(() => {}); keepStep(null); onFinish(to) }
+  // Until the server knows setup is finished, only administrators can sign in: a failed save keeps the person here to
+  // try again, and setup still carries on from this step next time.
+  const finish = async (to?: string) => {
+    try { await finishFirstRun(http) } catch (e) { toast(t('Setup couldn’t be marked as finished. {why}', { why: why(e) }), { tone: 'danger' }); return }
+    keepStep(null)
+    onFinish(to)
+  }
   const start = (all: boolean) => { setAdvanced(all); keepAdvanced(all); show(all ? 'locale' : 'account') }
   // Back to a step that was done: never to the welcome or the account, which are over once there is an account.
   const before = at > 0 && beforeAccount(steps[at - 1].id) === beforeAccount(step.id) ? steps[at - 1] : undefined
@@ -238,11 +257,12 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
       case 'details': return <DetailsStep head={head(t('Posters and details'), t('Where the server looks up what your files are.'))} actions={actions} />
       case 'logos': return <LogosStep head={head(t('Logos'))} actions={actions} />
       case 'music': return <MusicStep head={head(t('Lyrics and karaoke'), t('Lyrics beside your songs work already. These find the rest online.'))} actions={actions} />
+      case 'listings': return <ListingsStep head={head(t('Streaming listings'), t('See which of your own titles a streaming service lists. Off unless you turn it on, and nothing plays from those services.'))} actions={actions} />
       case 'look': return <LookStep head={head(t('Choose a look'), t('This is what everyone gets until they choose for themselves.'))} actions={actions} />
       case 'network': return <NetworkStep head={head(t('Your home network'), t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.'))} actions={actions} />
       case 'remote': return <RemoteStep head={head(t('Away from home'))} actions={actions} />
       case 'twostep': return <TwoStepStep head={head(t('Two-step sign-in'), t('A code from your phone as well as your password. Keep the recovery codes somewhere safe.'))} actions={actions} />
-      default: return <ReadyStep head={head(t('You’re all set'))} actions={<StepActions back={before && (() => go(before))}><Button size="big" onClick={() => finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => finish()}>{t('Finish')}</Button></StepActions>} />
+      default: return <ReadyStep head={head(t('You’re all set'))} actions={<StepActions back={before && (() => go(before))}><Button size="big" onClick={() => void finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => void finish()}>{t('Finish')}</Button></StepActions>} />
     }
   }
   // Setup loads the facts before it shows a step after the account, so none appears out of order.

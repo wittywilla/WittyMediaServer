@@ -15,6 +15,7 @@ const MatchDialog = named(() => import('../edit/MatchPanel').then((m) => m.Match
 const RefreshDialog = named(() => import('../edit/RefreshDialog').then((m) => m.RefreshDialog))
 const LibraryRefreshDialog = named(() => import('../edit/RefreshDialog').then((m) => m.LibraryRefreshDialog))
 const ArtworkPicker = named(() => import('../edit/ArtworkPicker').then((m) => m.ArtworkPicker))
+const CanvasManager = named(() => import('../canvas/CanvasStudio').then((m) => m.CanvasManager))
 const MarkersEditor = named(() => import('../edit/MarkersEditor').then((m) => m.MarkersEditor))
 const FindIntros = named(() => import('../edit/FindIntros').then((m) => m.FindIntros))
 const TitleExtrasDialog = named(() => import('../edit/TitleExtras').then((m) => m.TitleExtrasDialog))
@@ -33,6 +34,7 @@ export default function Dialogs({ opened: { what, id, name }, close, onChanged }
       case 'match': return <MatchDialog {...title} />
       case 'refresh': return <RefreshDialog {...title} />
       case 'artwork': return <ArtworkPicker {...title} />
+      case 'canvas': return <CanvasManager itemId={id} close={close} />
       case 'markers': return <MarkersEditor {...title} />
       case 'intros': return <FindIntros {...title} />
       case 'extras': return <TitleExtrasDialog itemId={id} close={close} />

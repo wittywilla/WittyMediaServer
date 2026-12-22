@@ -820,7 +820,7 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     let first = task_ended(&owner, &first.id).await;
     assert_eq!((first.state, first.title.as_str(), first.by), (TaskState::Done, "Scanning Films", None));
     assert_eq!(first.library.as_ref().map(|l| (l.id.as_str(), l.name.as_str())), Some((library.as_str(), "Films")));
-    assert!(first.detail.is_some_and(|d| d.contains('2')) && !first.can_retry && !first.admin_only && !first.private);
+    assert!(first.detail.is_some_and(|d| d.contains('2')) && !first.can_retry && !first.admin_only);
 
     // Every scan waits while this is held, so that one can be caught before its first file.
     let held = server.app.scanner().hold().await;

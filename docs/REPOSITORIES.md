@@ -69,7 +69,7 @@ git -C D:/projects/WittyPlay worktree add .claude/worktrees/my-branch -b my-bran
 
 Run the module's tests in its worktree, as its own README says. Commit there, on your branch, and report the branch.
 
-A change to what the server calls, in WittyPlay and WittyCouch, means rerunning the generator, which writes the stubs on both sides. See [Developing a server and a module together](MODULES.md#developing-a-server-and-a-module-together).
+A change to what the server calls, in WittyPlay and WittyCouch, means rerunning the generator, which writes the stubs on both sides. See [Developing a server and a module together](MODULES.md).
 
 ### From WSL
 

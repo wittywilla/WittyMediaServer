@@ -48,7 +48,7 @@ This hasn't been checked on Safari, on phones, with hardware decoding of HEVC or
 
 For viewers away from home, the limits in [Remote access](REMOTE.md) leave playback at home alone, and they always win.
 
-How many conversions can run at once is set with `maxTranscodes` in the [config file](CONFIG.md). When that many are running and all have someone watching, the next viewer is told the server is busy. A viewer who has asked for nothing for 20 seconds gives up their place if someone else needs it, and carries on when they come back.
+Only so many conversions run at once. When that many are running and all have someone watching, the next viewer is told the server is busy. A viewer who has asked for nothing for 20 seconds gives up their place if someone else needs it, and carries on when they come back.
 
 ## Hardware encoders
 
@@ -58,7 +58,7 @@ Your graphics chip can convert video for a fraction of the processor work, which
 |---|---|
 | **NVIDIA NVENC** | GeForce, RTX and Quadro cards, on Windows and Linux |
 | **Intel Quick Sync** | Intel CPUs with built-in graphics, and Intel Arc, on Windows and Linux |
-| **Apple VideoToolbox** | Macs. Seen encoding on an Apple silicon Mac; not yet compared with the CPU on real films |
+| **Apple VideoToolbox** | Macs |
 | **AMD AMF** | Radeon cards and Ryzen APUs, on Windows |
 | **VAAPI** | Intel and AMD graphics on Linux, through the first render node in `/dev/dri` that the server can open, Intel's or AMD's before any other. FreeBSD also tries it, and it has not been run there |
 
@@ -144,7 +144,7 @@ Everything in Advanced, plus two fields for FFmpeg options:
   - VAAPI: `-qp 20 -quality 1`
 - **Extra options** are added to the output, such as `-threads 4`.
 
-Keyframes stay on segment boundaries, so seeking keeps working. Quotes group words: `-x264-params "aq-mode=3:psy-rd=1.0"`. A wrong option makes conversions fail, and **Settings → WittyLog** explains why. Starting the server with `-log debug` shows every FFmpeg command line.
+Keyframes stay on segment boundaries, so seeking keeps working. Quotes group words: `-x264-params "aq-mode=3:psy-rd=1.0"`. A wrong option makes conversions fail, and **Settings → WittyLog** explains why.
 
 Only options that tune encoding are accepted, each with a plain value: presets, tunes, profiles, quality and bitrate settings, keyframe settings, threads, `-pix_fmt`, `-movflags`, and `-x264-params` and `-x265-params` without parameters that name a file. Anything that can open or write files or reach the network, such as `-i`, output names, `-vf`, `-filter_complex` or `-attach`, is refused, because a web account must not be able to read or change files on the machine that way.
 
@@ -168,7 +168,7 @@ Direct play matters most on small machines: MP4 files with H.264 and AAC cost no
 - FFmpeg stops once it's about 6 minutes ahead of the viewer, and starts again as they near that point, so a fast machine doesn't convert a whole film for someone who stops after a minute.
 - Parts more than about 10 minutes behind the viewer are removed, so a long film stays small on disk.
 - FFmpeg stops 90 seconds after the last request, such as a paused player, and when the player closes.
-- The transcode folder (`transcodeDir` in the [config file](CONFIG.md)) is cleaned of the server's own stream folders at every start. Anything else in it stays.
+- The transcode folder is cleaned of the server's own stream folders at every start. Anything else in it stays.
 
 ## NVIDIA NVENC by GPU
 
@@ -222,7 +222,7 @@ Quick Sync is part of the built-in graphics. **CPUs ending in F, such as the i5-
 
 ## Apple, Linux and Raspberry Pi
 
-- **Apple VideoToolbox.** Macs have a hardware H.264 encoder, and Apple silicon encodes many 1080p streams at once with little power. Use Balanced. On Apple silicon it's set by quality; on an Intel Mac, whose FFmpeg won't take a quality for it, by a bitrate for the picture's size. Seen encoding on an M3 Pro; not yet compared with the CPU on real films.
+- **Apple VideoToolbox.** Macs have a hardware H.264 encoder, and Apple silicon encodes many 1080p streams at once with little power. Use Balanced. On Apple silicon it's set by quality; on an Intel Mac, whose FFmpeg won't take a quality for it, by a bitrate for the picture's size.
 - **VAAPI on Linux.** Covers Intel (iHD driver) and AMD (Mesa radeonsi). The server's user needs access to `/dev/dri/renderD128`, usually through the `render` or `video` group.
 - **Raspberry Pi.** The Pi 5 has no hardware H.264 encoder, and this server doesn't use the Pi 4's. Use software with Speed, 720p and **Low-power mode for discs**.
 

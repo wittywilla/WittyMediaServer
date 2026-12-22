@@ -84,7 +84,7 @@ Start with [If it won't play](PLAYING.md#if-it-wont-play) for anything to do wit
 |---|---|
 | **"ffmpeg not found"** | Keep the program's `bin` folder as it was installed, install FFmpeg on your `PATH`, or set [`WITTY_FFMPEG`](CONFIG.md#what-you-can-set). **Settings → About** shows which one is in use |
 | **Video stalls, or has no sound, in one browser** | Some Linux builds of Chromium can't play AAC. Set **Settings → Live transcoding → Sound format while converting** to MP3 |
-| **"this server is busy with other streams"** | As many videos are converting as the server allows, all with someone watching. Wait for one to finish. The `max-transcodes` setting [isn't used yet](CONFIG.md#what-you-can-set) |
+| **"this server is busy with other streams"** | As many videos are converting as the server allows, all with someone watching. Wait for one to finish. |
 | **Video stalls, or a folder or drive misbehaves** | **Settings → WittyDiagnoser → Storage** checks free space, permissions, read speed and known trouble. See [WittyDiagnoser](DIAGNOSER.md) |
 
 ## Discs

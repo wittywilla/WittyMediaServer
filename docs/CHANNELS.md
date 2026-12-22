@@ -24,7 +24,6 @@ Use this guide to make always-on TV channels from your own library, add live TV 
 - [ATSC 3.0](#atsc-30)
 - [What costs what](#what-costs-what)
 - [What hasn't been tested](#what-hasnt-been-tested)
-- [For developers](#for-developers)
 
 ## Your first channel
 
@@ -116,7 +115,7 @@ WittyTV has themes of its own, apart from the app's theme. Press **Look** on the
 | **Compact** | Small type and tight rows, with the top reduced to a strip, for seeing the most channels at once | From your app theme |
 | **Custom** | Your own: choose the layout from any of the above, the type and the colours. It starts from what was on your screen, and it stays as you left it if you try another theme | Your choice |
 
-**Which wins.** Your own choice comes first. Then what your [app theme](THEMES.md#wittytv-themes) suggests. Then the theme the server's owner chose for new viewers, under **Options** in **Settings → Library channels & WittyTV**. **Look** always says which of these you're seeing. **Stop choosing, and use the default** goes back down that list, and **Back to how it started** undoes all your choices. Custom is each viewer's own, so an owner or an app theme can't set it. Looks saved before there were themes moved over as they were: anything that wasn't one of the themes became that theme's overrides, or Custom.
+**Which wins.** Your own choice comes first. Then what your [app theme](THEMES.md#wittytv-themes) suggests. Then the theme the server's owner chose for new viewers, under **Options** in **Settings → Library channels & WittyTV**. **Look** always says which of these you're seeing. **Stop choosing, and use the default** goes back down that list, and **Back to how it started** undoes all your choices. Custom is each viewer's own, so an owner or an app theme can't set it.
 
 **Colours.** Under **Colours**, choose **Background**, **Programmes**, **On now**, **Highlight**, **Accent** or **Text**, and pick one of the swatches, any colour, or type its code. A colour you pick overrides that one for this theme only, and **Back to following the app theme** or **Back to its own colours** undoes them. Text is always worked out to be readable on what it's on, and a colour that can't be read is moved until it can, whatever you choose, and it says so when that happens.
 
@@ -496,7 +495,7 @@ What works: the channel list (`lineup.json`), a scan for Antenna channels, watch
 1. The model and firmware: on the device's label, in the HDHomeRun app, or at `http://<its address>/discover.json` (`ModelNumber` and `FirmwareVersion`).
 2. Whether **Search for it** finds it, or only adding it by its address works.
 3. What the page says, word for word, at the step where it stops: adding it, reading its channels, scanning, or **Try a channel**.
-4. The log: **Settings → WittyLog → Download logs as ZIP**, with **Sanitize for sharing** on. Or copy the lines with `module=wittytuner` from `wms-<date>.log` in the `logs` folder of the data folder, from the time you tried. The lines that matter say `network tuner` (the model and firmware that answered), `network tuner found`, and `the network tuner refused a channel` (the device's own error, such as `805 All Tuners In Use`).
+4. The log: **Settings → WittyLog → Download logs as ZIP**, with **Sanitize for sharing** on. Or copy the lines with `module=wittytuner` from `server-<date>.log` in the `logs` folder of the data folder, from the time you tried. The lines that matter say `network tuner` (the model and firmware that answered), `network tuner found`, and `the network tuner refused a channel` (the device's own error, such as `805 All Tuners In Use`).
 
 ## Live TV playlists
 
@@ -625,68 +624,6 @@ A channel is treated as ATSC 3.0 when its source names HEVC or AC-4. The server 
 **Not tried:** every physical tuner, because none was available, real logo downloads, real phones and Safari, a real IPTV or Xtream provider, catch-up in any form but `shift`, and the Apple TV and Android TV guides on a device or simulator.
 
 **Not built:** Windows digital tuning (BDA), dish switches on Linux DVB, ATSC 3.0 sound, ATSC huffman-compressed guide text, and a viewer and a recording sharing one tuner. The Apple TV and Android TV apps have guides of their own; on phones and tablets the apps show this guide. Old recordings are cleaned up only by a series recording's **Keep the newest**.
-
-## For developers
-
-Everything here lives on the server behind JSON, so apps can draw their own guide. The full route list is in [Client API](CLIENT-API.md).
-
-**Playing.** `GET /api/tv/{key}/tune?viewer=<id>` gives `url`, standard live HLS. Add the same `viewer`, and `POST /api/tv/{key}/leave?viewer=<id>` on leaving, so the channel stops promptly. A token in the playlist's address carries on to its segments, for players that can't set headers. The stream is H.264 and stereo AAC in MPEG-TS, which every native player handles. Viewers share one stream, so the codec isn't chosen per client.
-
-**The guide.** `GET /api/guide`, with `list=1` for numbers only, and `favourites=1`, `group=` or `channel=` to narrow it. It returns any window of any channels in one format, and the web page loads only the rows on screen, so a playlist of thousands stays quick. A TV app needs a grid that moves with a remote and D-pad focus: arrows, Page keys, 0 to 9 to dial and Enter to watch. `now` in the tune answer is the programme as the guide tells it, and `playing` is what's on the screen when that's a bumper inside it.
-
-**The look.** An account's WittyTV look is kept under `tvLook` in `GET /api/me/ui`, so an app can follow it: `theme`, with `custom` for its layout and type and `themeColours` for what's overridden, per theme. Which look shows: the person's own choice, then what their UI suggests, then the owner's, which `GET /api/guide` gives as `theme` (empty when the owner chose none).
-
-**More info.** `GET /api/tv/{key}/programme?start=<a moment in it>` is one programme in full, for the Design 2 More info screen: the guide's facts, which buttons apply, the library title when there is one (its credits, trailers and page), else the guide's own credits, and the title's other airings in the next 14 days. The SDUI `credits` source takes `programme: "<key>@<start>"` for the same cast and crew. See [Client API](CLIENT-API.md#more-info).
-
-**Encrypted channels.** The guide, the tune answer and the tuner settings give each tuner channel `security: {state, label, detail, reason, helpUrl}`, where state is `encrypted`, `clear` or `unknown`, and `alternative` names a clear version. Show those, and the page from `GET /api/modules/wittytuner/encrypted-help` (WittyTuner's), rather than wording of your own. Keep the device notes here in step with WittyTuner's `api/help.go`.
-
-**A channel's definition:**
-
-```
-Definition
-  mode      simple | rules | timetable    how much of the editor the owner has opened
-  rules     what may play by default      library, genre, network, decade, rating, show, season,
-                                          watched state, length, kind, hand-picked items, clips
-  order     how it plays                  rotate | sequential | aired | shuffle, keep episodes in order
-  blocks[]  day parts and timetable slots days, start, end, own rules, own order, fit, season, marathon
-  filler    between programmes            commercials libraries, how many between shows
-  bumpers   around programmes             bumper rules, and what gives way to keep to the timetable
-  alignMin  start times snap to a grid    0, 5, 15, 30 or 60 minutes
-```
-
-`GenerateDay` is a pure function of the definition, the seed, the day and the state left by the previous day, so the same input gives the same day. Each block's pool is an SQL query in a stable order. A cursor per pool remembers the last item by id, so a strip of weekday slots carries on from yesterday's episode, and a newly scanned episode slots in without disturbing it. Trimming is worked out at the same time, and each stretch records what it lost in `trimmed`.
-
-**The shared stream** is in `internal/hls/live.go`: FFmpeg is paced to real time with a short start-up burst, and its segments make a rolling timeline with a discontinuity between runs. **Drivers** are in the WittyTuner project, and describe their own settings, so the web form is generated from them. Raw MPEG-TS passes through the server's `mpegts.Guard` on its way to FFmpeg, which reads the scrambling bits and collects guide data.
-
-| Method and path | Who | What |
-|---|---|---|
-| `GET /api/guide?from&hours&offset&limit&kind&group&favourites&channel` | Signed in | Channels and programmes |
-| `GET /api/guide/search?q&days&limit` | Signed in | Search what's coming up. 429 with `Retry-After` when several are running |
-| `GET /api/tv/favourites`, `PUT` and `DELETE /api/tv/favourites/{key}` | Signed in | This account's favourite channels |
-| `GET` and `POST /api/tv/reminders`, `DELETE /api/tv/reminders/{id}` | Signed in | This account's reminders |
-| `GET` and `POST /api/channels/bumpers`, `POST .../upload`, `DELETE .../item/{id}` | Admin | The bumper library |
-| `GET /api/channels/videos` | Admin | A page of the videos in some libraries (`libraries=`), the bumper list (`own=1`) or chosen ones (`ids=`), with `search=`, `offset=` and `limit=` |
-| `GET /api/channels/discs`, `POST /api/channels/clip-preview` | Admin | Discs for scenes, and trying one |
-| `GET /api/tv/{key}/tune` | Signed in | What's on, and the stream |
-| `GET /api/tv/{key}/programme?start` | Signed in | One programme in full, for More info |
-| `GET /api/tv/{key}/live/playlist.m3u8`, `/seg/{name}` | Signed in | The shared stream |
-| `POST /api/tv/{key}/leave?viewer=` | Signed in | A player has gone |
-| `GET /api/time` | Signed in | The server's clock, for keeping viewers to the same moment |
-| `GET /api/tv/{key}/logo` | May watch the channel | A tuner channel's logo, through the server. Internet addresses only |
-| `GET /api/channels` | Signed in | Library channels this account may see |
-| `POST /api/channels`, `PUT` and `DELETE /api/channels/{id}` | Admin | Manage |
-| `GET /api/channels/{id}`, `/history`, `POST /restore` | Admin | Definition and earlier versions |
-| `POST /api/channels/preview` | Admin | Size and first day of a draft, without saving |
-| `GET /api/channels/suggestions`, `/options` | Admin | One-click channels, and choices for the editor |
-| `POST /api/channels/from-network` | Admin | A definition for one network |
-| `POST /api/channels/{id}/rebuild` | Admin | Regenerate after what's on now |
-| `POST /api/channels/networks/refresh` | Admin | Fill in missing network facts |
-| `PUT` and `DELETE /api/channels/{id}/logo`, `GET` (signed in) | Admin | The owner's own logo |
-| `GET` and `POST /api/recordings`, `DELETE /api/recordings/{id}` | May use tuner channels | Recordings. Each person sees and cancels their own, an administrator all of them |
-| `GET` and `POST /api/recording-rules`, `DELETE /api/recording-rules/{id}` | May use tuner channels | Every airing of a title |
-| `GET` and `PUT /api/tv/settings` | Admin | Buffers, recordings folder, conversion limits, commercials on new channels |
-
-Tuners, their channels, checks, duplicates and guide sources, and the encrypted-channels page, are WittyTuner's own routes under `/api/modules/wittytuner/`: see [CLIENT-API.md](CLIENT-API.md) and WittyTuner's `integration.json`. WittyTuner fetches each guide source and hands the guide to the server (host API `POST /tv/guide/{source}`), which keeps it.
 
 ---
 

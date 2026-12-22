@@ -126,26 +126,6 @@ The server keeps only a fingerprint of a link, so **a link is shown once**. Copy
 
 Each library can be limited per account, as everywhere. Pictures have no age rating, so **Kids and Guest profiles see no photos** unless you allow titles without a rating, or that library, in their limits under **Settings → Profiles**. Kids can favourite but can't upload or share. A Guest can only look.
 
-## For developers
-
-Every route is in [Client API](CLIENT-API.md#every-route), and everything is on the server as JSON. Clips are ordinary video items, played with `GET /api/items/{id}/play`, direct or HLS.
-
-| Route | What it gives |
-|---|---|
-| `GET /api/photos/months?library=` | Months with pictures, for a timeline |
-| `GET /api/photos/list?library=&ym=&ids=&folder=&favorites=&kind=&search=&bbox=&limit=&cursor=` | One page, newest first, with `nextCursor`. `ids` (up to 5000) keeps to some pictures: an album's |
-| `GET /api/photos/{id}` | One picture's details, including EXIF and place |
-| `GET /api/photos/folders?library=` | Folders |
-| `GET /api/photos/map?library=&zoom=&bbox=&fit=1` | Groups of pictures for a map zoom (Web Mercator, 256 pixels across the world at zoom 0), in the box `south,west,north,east` (west greater than east crosses the date line). Each group has its place, count, newest picture, box and dates. `fit=1` adds `bounds`, the box around every placed picture. Takes the list's filters too |
-| `GET /api/items/{id}/image?w=` | A JPEG at 160, 320, 480, 640, 1280, 1920 or 2560 pixels. Without `w`, the original if it's a web format, otherwise a large JPEG |
-| `GET /api/items/{id}/original` | The file, to download |
-| `GET /api/items/{id}/motion` | A live photo's clip |
-| `PUT /api/items/{id}/reaction` `{value}` | Favourite (1) or not (0) |
-| `POST /api/libraries/{id}/upload` | Multipart upload, field `file` |
-| `POST /api/shares` | Make a link: `{kind: "item", id}` or a set of pictures `{kind: "photos", ids, title}`, with `days` and `allowDownload` |
-| `GET /api/share/{token}` | What a link opens, without an account. `…/image/{id}`, `…/play/{id}` and `…/original/{id}` serve its contents |
-| `/api/modules/wittyphotos/…` | WittyPhotos' own: albums (`/albums`, `/albums/{id}`, `/albums/{id}/items`) and the online map (`/map`), in [Client API](CLIENT-API.md#photos) |
-
 ---
 
 <sub>WittyMediaServer documentation</sub>

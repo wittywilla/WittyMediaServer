@@ -1,8 +1,8 @@
 # Supported formats
 
-This page is made from the server's own list of formats (`internal/mediatypes`), so it always matches what
+This page is made from the server's own list of formats, so it always matches what
 the server does. The same list is in the app, under **Settings, About, Supported formats**, where it also says what
-your own FFmpeg can do, and at `GET /api/media-types` for modules and apps.
+your own FFmpeg can do.
 
 **A file's content decides, not its name.** A file with a missing or wrong extension is recognised from its first
 bytes. A name that other things also use, such as `.ts`, is checked the same way. A file whose content clearly isn't

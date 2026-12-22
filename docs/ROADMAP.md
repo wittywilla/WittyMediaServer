@@ -86,7 +86,7 @@ These are written and tested as far as this machine allows, and haven't been tri
 | **Screen readers** with real speech | A person |
 | **Real tuners** through a helper | Hardware |
 | **Retail Blu-rays,** with Java menus, UHD HDR and MVC 3D | Discs |
-| **A real game with a real GPU** on a game PC | A gaming PC: [the checklist](GAME-RIGS.md#a-checklist-for-the-first-real-test) |
+| **A real game with a real GPU** on a game PC | A gaming PC: [the checklist](GAME-RIGS.md) |
 | **Game delay on a real screen:** the figures are headless, on one machine | Someone playing, and a slow-motion camera |
 | **A real 3DS game:** the only file here is encrypted, so it's refused | An unencrypted dump |
 | **WittyMediaPlayer's release build** on GitHub's Windows machines | A fix: [WittyMediaPlayer#1](https://github.com/wittywilla/WittyMediaPlayer/issues/1) |

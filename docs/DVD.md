@@ -53,14 +53,13 @@ To find the film, **Play movie** ranks every title rather than taking the longes
 
 ## Which title is the film
 
-WittyDVD 0.4.0 and later rank every title of a disc and explain their pick. The scan keeps that answer with the disc, so its length and languages in your library are the film's, and the disc's page shows it under the feature as **Why this title**: one sentence, how sure the engine is (high, medium or low, and a percentage), and under **How the engine decided** the reasons for and against, decoys left out, and what was wrong with the copy (tables mended from the backup copy, unreadable sectors passed over as blank).
+WittyDVD ranks every title of a disc and explains its pick. The scan keeps that answer with the disc, so its length and languages in your library are the film's, and the disc's page shows it under the feature as **Why this title**: one sentence, how sure the engine is (high, medium or low, and a percentage), and under **How the engine decided** the reasons for and against, decoys left out, and what was wrong with the copy (tables mended from the backup copy, unreadable sectors passed over as blank).
 
 - **A film in pieces.** When the film runs through several titles in a row, or only the disc's own commands join its parts, **Play movie** plays the whole of it as one stream, with one timeline and its chapters counted along all of it.
 - **Episodes.** On a TV disc, **Episodes** lists them in viewing order. An episode with no title of its own (a disc with only a "play all" title) starts at its own place in that title.
 - **Other versions.** Camera angles, cuts chosen by the parental level and other cuts sharing the film's video are listed under **Other versions**, each to play.
 - **Choosing another title.** An administrator can pick another title under **Why this title** and **Make it the film**. The server remembers it for that disc, for everyone: **Play movie**, the page, the item's length and languages all follow it, and a rescan keeps it as long as the disc has that title. **Use the engine's pick** forgets it. Anyone can still play any title from the page once.
 - **Rank again** works it out afresh, for example after updating WittyDVD.
-- **Older modules.** With a WittyDVD from before rankings, everything still works with the older rule: the longest sensible title.
 - **Small machines.** In low-power mode, a disc whose ranking is missing or from another WittyDVD version is ranked in the background, one disc at a time, and its page updates by itself.
 
 Ranking reads only the disc's index files and menu buttons, never its video. An encrypted disc's structure can still be read to say what is on it, and it still won't play.
@@ -147,7 +146,6 @@ When reporting a problem, attach that report, and never the disc image.
 - CSS-scrambled discs are refused. Encrypted media isn't supported.
 - Bans on skipping that a disc sets inside individual video units aren't enforced, so **Skip** works on warning screens a player wouldn't let you skip. Bans set on a whole program are obeyed unless you turn off **Disc restrictions** in the viewing settings.
 - There's no parental PIN. The parental level and country choose which version of a scene plays, and profiles limit what people can open.
-- On FreeBSD and macOS, the module's helper program runs without a sandbox.
 - Blu-rays have their own module and guide: see [Blu-rays](BLURAY.md).
 - Later: HD DVDs, Video CDs and Super Video CDs, and raw-sector images of video discs (`.bin` files with 2,352-byte sectors). Until then, a loose `.evo` file plays as a copy, with no menus.
 
@@ -155,11 +153,7 @@ When reporting a problem, attach that report, and never the disc image.
 
 WittyDVD is a project of its own. What odd discs do, and what it does about each, is in [DVD disc quirks](DVD-QUIRKS.md).
 
-**Looking inside a disc.** The server's old `dvd` command has gone. The tool now comes from the WittyDVD project, and needs Go 1.26 or newer:
-
-```bash
-go install github.com/wittywilla/wittydvd/cmd/wittydvd@latest
-```
+**Looking inside a disc.** The tool comes from the WittyDVD project:
 
 ```bash
 wittydvd info    MY_DISC.ISO             # titles, menus, languages, first-play program
@@ -175,13 +169,12 @@ wittydvd disc ls MY_DISC.ISO             # the files inside the image
 **How it works:**
 
 1. WittyDisc reads the image directly, with no mounting.
-2. The IFO files, the disc's program, are parsed: titles, program chains, cells, menus, and sound and subtitle tables (`ifo.go`).
-3. A virtual machine runs the disc's commands, with 16 general and 24 system registers (`vm.go`).
-4. A navigator follows first-play, menus and titles as the commands dictate, including resume points, still frames and looping menus (`nav.go`).
-5. For each menu or interactive cell, it reads the NAV packs for button positions and links, and decodes the sub-picture for the highlight artwork (`navpack.go`, `menu.go`, `spu.go`).
-6. On the server, `internal/dvdsession` converts each cell's video to HLS with FFmpeg, and the player puts the button and subtitle layers on top. A title is read in runs (`runs.go`): cells that follow each other on the disc are one recording and are read as one, so nothing happens at their chapters. `internal/seamcheck` measures this.
+2. The IFO files, the disc's program, are parsed: titles, program chains, cells, menus, and sound and subtitle tables.
+3. A virtual machine runs the disc's commands, with 16 general and 24 system registers.
+4. A navigator follows first-play, menus and titles as the commands dictate, including resume points, still frames and looping menus.
+5. For each menu or interactive cell, it reads the NAV packs for button positions and links, and decodes the sub-picture for the highlight artwork.
 
-Everything is written from the public DVD-Video structure. The engine runs as a helper program, one for each open disc, so it can update without a new server. Refusing encrypted discs stays with the server, on purpose, so a different helper can't change it.
+Everything is written from the public DVD-Video structure.
 
 ---
 

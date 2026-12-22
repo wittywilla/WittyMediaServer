@@ -148,7 +148,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 | **Apps on your devices** | Connect again. With a password this server keeps its identity. Without one it gets a new one, so an app may ask you to trust it again |
 | **Devices that connect away from home** | With a password, they connect as before. Without one, the server has a new connection ID: administrators are told, **Settings → Remote access** lists each such device as **Needs a new invite**, and you invite it again with **Connect a device**. While the server is used away from home, the Back up tab says this before you make a backup with no password |
 | **Remote access** | Off until you turn it on again from home. A file never turns it on |
-| **Settings naming a program or folder** | Left out, such as a Java path or a log folder, since they name something on the old machine. Set them again |
+| **Settings naming a program or folder** | Left out, such as a log folder, since they name something on the old machine. Set them again |
 | **Modules** | One already installed here stays as it is. The others are listed as off: install them again under **Settings → Module store**, and agree to what each one asks for |
 | **Game PCs, custom cores, BIOS files** | Pair and add them again |
 
@@ -209,7 +209,7 @@ A password can't be given on the command line, where other programs could see it
 
 ## For developers
 
-The code is the `wms-backup` crate (`crates/wms-backup`), the routes are under `/api/v2/backup` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
+The code is the `wms-backup` crate (`crates/wms-backup`), the routes are under `/api/v2/backup` ([API](CLIENT-API.md)).
 
 New tables must be listed in `TABLE_PARTS` or `NEVER_TABLES` in `crates/wms-backup/src/parts.rs`.
 

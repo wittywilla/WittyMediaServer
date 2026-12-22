@@ -25,7 +25,7 @@ futures.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 # Only seconds since 1970 are needed: no time zone data in this program.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 libp2p.workspace = true
 libp2p-autonat.workspace = true
 libp2p-stream.workspace = true

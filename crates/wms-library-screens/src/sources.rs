@@ -896,7 +896,8 @@ impl LibrarySources {
             "libraries" => WatchBy::Library,
             _ => WatchBy::Title,
         };
-        let first = jiff::Zoned::now().date().checked_sub(jiff::Span::new().days(days)).ok().filter(|_| days > 0);
+        let first =
+            jiff::ZonedDateTime::now().date().checked_sub(jiff::Span::new().days(days)).ok().filter(|_| days > 0);
         let query = WatchQuery {
             // Everyone's is an administrator's to see; anyone else asking gets nothing.
             account: (req.source.text("who") != "everyone").then_some(ask.viewer.account.id),
@@ -935,8 +936,9 @@ impl LibrarySources {
 
     /// The viewer's year: the headline numbers, or the top of one part of it.
     async fn year(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
-        let year =
-            Some(req.source.int("year", 0)).filter(|y| *y > 0).unwrap_or_else(|| i64::from(jiff::Zoned::now().year()));
+        let year = Some(req.source.int("year", 0))
+            .filter(|y| *y > 0)
+            .unwrap_or_else(|| i64::from(jiff::ZonedDateTime::now().year()));
         let review = self.library.year_in_review(&ask.viewer, year).await.map_err(failed)?;
         let top = |list: &[wms_library::ReviewEntry], icon: &str| -> Vec<ws::Item> {
             list.iter()

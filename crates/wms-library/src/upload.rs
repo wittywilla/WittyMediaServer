@@ -131,7 +131,7 @@ impl Library {
                 let name = wms_scan::sidecars::clean::safe_name(&from.name);
                 root.join(FOLDER).join(format!("{name} ({})", from.account))
             });
-            let folder = own.join(jiff::Zoned::now().strftime("%Y-%m").to_string());
+            let folder = own.join(jiff::ZonedDateTime::now().strftime("%Y-%m").to_string());
             std::fs::create_dir_all(&folder)?;
             // A link in the library must not lead a file out of it.
             if !std::fs::canonicalize(&folder)?.starts_with(std::fs::canonicalize(&root)?) {

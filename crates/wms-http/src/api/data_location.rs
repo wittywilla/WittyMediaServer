@@ -9,7 +9,6 @@ use std::{
 };
 
 use http::StatusCode;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::DataLocationApi};
 use wms_config::DataFrom;
 use wms_instance::{StopReason, datahome, movedata};

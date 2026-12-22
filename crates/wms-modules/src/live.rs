@@ -861,7 +861,7 @@ fn draw_card(over: &str, title: &str, art: Option<&Path>, to: &Path) -> Result<(
 
 /// A time of day here, as 20:30.
 fn clock(t: Timestamp) -> String {
-    t.to_zoned(TimeZone::system()).strftime("%H:%M").to_string()
+    t.to_zoned_datetime(TimeZone::system()).strftime("%H:%M").to_string()
 }
 
 impl Pieces for Playing {

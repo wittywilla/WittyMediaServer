@@ -1290,7 +1290,7 @@ async fn time_that_runs_out_while_playing_is_counted_when_it_stops() {
     let child = server.client().with_token(token.clone());
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     // Midday, so the minute below never crosses into the next day.
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
     server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     let playing = server.core.start_playing(&viewer).await.unwrap();
@@ -1320,7 +1320,7 @@ async fn screen_time_is_counted_and_runs_out() {
     let child = server.client().with_token(token.clone());
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     // Midday, so the 70 seconds below never cross into the next day.
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
     server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     let playing = server.core.start_playing(&viewer).await.unwrap();

@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::UpdateApi};
 use wms_update as up;
 

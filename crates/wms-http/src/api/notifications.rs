@@ -4,7 +4,7 @@
 //! Each profile's notifications, and an administrator's channels for them.
 
 use http::StatusCode;
-use witty_client_api::{Secret, types::*};
+use witty_client_api::Secret;
 use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
 use wms_words::{Words, isolate};

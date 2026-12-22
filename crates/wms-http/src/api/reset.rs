@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ResetApi};
 use wms_backup::{self as backup, reset};
 

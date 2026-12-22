@@ -5,7 +5,6 @@
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, header};
-use witty_client_api::types::*;
 use wms_api::{Outcome, rt::Upload, server::ServerApi};
 
 use super::{name::*, *};

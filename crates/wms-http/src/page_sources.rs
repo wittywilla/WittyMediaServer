@@ -142,7 +142,7 @@ fn ago(now: i64, then: i64) -> String {
 /// A moment (in seconds) as a date and a time of the server's own zone.
 fn moment(at: i64) -> String {
     Timestamp::from_second(at)
-        .map(|t| t.to_zoned(TimeZone::system()).strftime("%-d %b %Y %H:%M").to_string())
+        .map(|t| t.to_zoned_datetime(TimeZone::system()).strftime("%-d %b %Y %H:%M").to_string())
         .unwrap_or_default()
 }
 

@@ -61,7 +61,7 @@ fn history(c: &Connection, viewer: &Viewer, account: i64, query: &HistoryQuery) 
     let mut filter = format!("i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND pl.account_id = ?");
     args.push(Value::Integer(account));
     if let Some(days) = query.days {
-        let first = jiff::Zoned::now().date().checked_sub(jiff::Span::new().days(i64::from(days.max(1)) - 1));
+        let first = jiff::ZonedDateTime::now().date().checked_sub(jiff::Span::new().days(i64::from(days.max(1)) - 1));
         filter.push_str(" AND pl.day >= ?");
         args.push(Value::Integer(first.map_or(0, day_number)));
     }

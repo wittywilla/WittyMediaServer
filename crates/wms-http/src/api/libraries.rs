@@ -4,7 +4,6 @@
 //! Libraries, as records.
 
 use axum::response::Response;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
 use wms_library as lib;

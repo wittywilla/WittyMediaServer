@@ -63,11 +63,11 @@ pub(crate) fn this_second() -> Timestamp {
 
 /// The first time after `after` that the clock shows `at`.
 fn next_at(at: Time, after: Timestamp, zone: &TimeZone) -> Option<Timestamp> {
-    let day = after.to_zoned(zone.clone()).date();
+    let day = after.to_zoned_datetime(zone.clone()).date();
     [Some(day), day.tomorrow().ok()]
         .into_iter()
         .flatten()
-        .filter_map(|day| Some(day.to_datetime(at).to_zoned(zone.clone()).ok()?.timestamp()))
+        .filter_map(|day| Some(day.to_datetime(at).to_zoned_datetime(zone.clone()).ok()?.timestamp()))
         .find(|time| *time > after)
 }
 

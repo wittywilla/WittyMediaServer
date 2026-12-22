@@ -5,7 +5,6 @@
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::AccountsApi};
 use wms_core as core;
 

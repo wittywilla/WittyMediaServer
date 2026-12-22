@@ -7,7 +7,7 @@
 
 use std::sync::{PoisonError, RwLock};
 
-use jiff::{Zoned, tz::TimeZone};
+use jiff::{ZonedDateTime, tz::TimeZone};
 
 static CHOSEN: RwLock<Option<TimeZone>> = RwLock::new(None);
 
@@ -27,8 +27,8 @@ pub fn zone() -> TimeZone {
 }
 
 /// The time it is there.
-pub fn now() -> Zoned {
-    Zoned::now().with_time_zone(zone())
+pub fn now() -> ZonedDateTime {
+    ZonedDateTime::now().with_time_zone(zone())
 }
 
 #[cfg(test)]

@@ -109,7 +109,7 @@ impl Record {
 
     /// The line shown on a console: time, level, area, message and attributes.
     pub fn to_console(&self) -> String {
-        let t = self.time.to_zoned(TimeZone::UTC);
+        let t = self.time.to_zoned_datetime(TimeZone::UTC);
         let mut s = format!(
             "{:02}:{:02}:{:02} {:<5} {} {}",
             t.hour(),

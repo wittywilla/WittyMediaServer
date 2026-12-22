@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
@@ -20,14 +20,22 @@ const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 const PAIRING_PIN: &str = "pairing-pin";
-// These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
+// These six are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
 // so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
-// encoder code) need nothing translated.
+// encoder code, finding the server on the home network) need nothing translated.
 const UPDATE_CHECK: &str = "updateCheck";
 const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+const LAN_DISCOVERY: &str = "lanDiscovery";
+const OWNER_NOTICE: &str = "legalOwnerNotice";
+const OWNER_CONTACT: &str = "legalOwnerContact";
+
+/// The most characters of the owner's own notice.
+pub const MAX_OWNER_NOTICE: usize = 4000;
+/// The most characters of the owner's contact details.
+pub const MAX_OWNER_CONTACT: usize = 300;
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -97,6 +105,12 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether apps on the home network can find this server.
+    pub lan_discovery: bool,
+    /// What whoever runs this server wrote for everyone using it, as plain text. Empty for none.
+    pub owner_notice: String,
+    /// How to reach whoever runs this server. Empty for none.
+    pub owner_contact: String,
 }
 
 /// Settings to change. What's `None` stays.
@@ -132,6 +146,15 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::lan_discovery`].
+    pub lan_discovery: Option<bool>,
+    /// See [`Settings::owner_notice`]. Empty takes it away.
+    pub owner_notice: Option<String>,
+    /// See [`Settings::owner_contact`]. Empty takes it away.
+    pub owner_contact: Option<String>,
+    /// Plain stored settings to save with the rest, as name and text. The caller has checked them: they are kept as
+    /// given, in the same step as everything else.
+    pub stored: Vec<(String, String)>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -174,6 +197,10 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            // On unless it says 0, as finding the server reads it.
+            lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
+            owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
+            owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
         })
     }
 
@@ -221,6 +248,22 @@ impl Core {
         self.inner.update_check.load(Ordering::Relaxed)
     }
 
+    /// What is kept for these keys, by key. Nothing for a key that was never saved.
+    pub async fn stored(&self, keys: Vec<String>) -> Result<BTreeMap<String, String>, Error> {
+        self.inner
+            .db
+            .read(move |c| {
+                let mut found = BTreeMap::new();
+                for key in keys {
+                    if let Some(value) = get(c, &key)? {
+                        found.insert(key, value);
+                    }
+                }
+                Ok::<_, Error>(found)
+            })
+            .await
+    }
+
     /// Every setting.
     pub async fn settings(&self) -> Result<Settings, Error> {
         self.inner.db.read(Settings::read).await
@@ -236,6 +279,12 @@ impl Core {
             Some(_) => return Err(Error::invalid("/parentsPin", "The PIN is four to twelve digits.")),
             None => None,
         };
+        let owner = |text: Option<String>, field: &'static str, most: usize| match text.map(|t| t.trim().to_owned()) {
+            Some(t) if t.chars().count() > most => Err(Error::invalid(field, format!("At most {most} characters."))),
+            t => Ok(t),
+        };
+        let owner_notice = owner(change.owner_notice.clone(), "/ownerNotice", MAX_OWNER_NOTICE)?;
+        let owner_contact = owner(change.owner_contact.clone(), "/ownerContact", MAX_OWNER_CONTACT)?;
         let write = self.inner.db.write(move |tx| {
             let was = Settings::read(tx)?;
             let name = match change.server_name {
@@ -320,8 +369,20 @@ impl Core {
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
             }
+            if let Some(on) = change.lan_discovery {
+                set(tx, LAN_DISCOVERY, one(on))?;
+            }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
+            }
+            if let Some(notice) = &owner_notice {
+                set(tx, OWNER_NOTICE, notice)?;
+            }
+            if let Some(contact) = &owner_contact {
+                set(tx, OWNER_CONTACT, contact)?;
+            }
+            for (key, text) in &change.stored {
+                set(tx, key, text)?;
             }
             Settings::read(tx)
         });

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::net::IpAddr;
+use std::{
+    collections::HashMap,
+    net::IpAddr,
+    sync::{Mutex, PoisonError},
+};
 
 use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
@@ -14,8 +18,20 @@ use crate::{
 /// How long a session lasts without being used.
 const LIFETIME: i64 = 90 * 24 * 60 * 60;
 
-/// How old "last seen" may get before it's written again. Writing it on every request would keep a disk awake.
-const SEEN_EVERY: i64 = 5 * 60;
+/// How long a sign-in lasts once its token has crossed the internet without encryption: whoever read it on the way can
+/// use it only this long.
+const PLAIN_AWAY_LIFETIME: i64 = 24 * 60 * 60;
+
+/// How old "last seen" may get before it's written again, unless the address, place or way of connecting changed.
+/// Playing video makes a request every few seconds, which mustn't mean a disk write every few seconds.
+const WRITE_EVERY: i64 = 60;
+
+/// How long a sign-in counts as streaming after a request for video or sound.
+const STREAM_HOLD: i64 = 30;
+
+/// How many peer-to-peer devices a sign-in remembers being used from. A sign-in belongs to one device; more than one
+/// means its token was carried elsewhere, and each of them signs it out when it is ended.
+const MAX_P2P_DEVICES: usize = 4;
 
 /// Where a request came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +43,42 @@ pub struct Origin {
     /// Whether it was made on the home network, or at the server's own computer. Kids and guests without a password
     /// sign in only here.
     pub home: bool,
+    /// Whether it came over the encrypted port, or through a private connection, which encrypts it itself.
+    pub secure: bool,
+    /// Whether another server passed it on (a reverse proxy), which may have taken the encryption off.
+    pub proxied: bool,
+}
+
+impl Origin {
+    /// Where it came from, for the list of signed-in devices: `machine`, `home`, `vpn` or `internet`.
+    pub fn place(&self) -> &'static str {
+        let vpn = match self.address {
+            // 100.64.0.0/10 is what VPNs of the shared-address kind hand out.
+            IpAddr::V4(a) => a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 0x40,
+            IpAddr::V6(a) => a.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+        };
+        match (self.here, self.home, vpn) {
+            (true, ..) => "machine",
+            (_, true, _) => "home",
+            (_, _, true) => "vpn",
+            _ => "internet",
+        }
+    }
+
+    /// How it connected: `https`, `proxy` (passed on by another server) or `http`.
+    pub fn via(&self) -> &'static str {
+        match (self.secure, self.proxied) {
+            (true, _) => "https",
+            (_, true) => "proxy",
+            _ => "http",
+        }
+    }
+
+    /// Whether the sign-in's token crossed the internet with nothing to hide it. A proxy is taken to have encrypted
+    /// it, as the server can't tell.
+    pub fn plain_away(&self) -> bool {
+        !self.home && !self.secure && !self.proxied
+    }
 }
 
 /// Someone signed in. Everything that depends on who's asking takes one.
@@ -40,6 +92,17 @@ pub struct Viewer {
     pub limits: Limits,
     /// Until when this session may do things that can't be undone without the password again.
     pub(crate) confirmed_until: i64,
+}
+
+/// What an account may see, whoever is asking: for telling whether a title may be shown to someone who isn't the
+/// caller. `None` when there is no such account.
+pub fn limits_of(c: &Connection, account: i64) -> Result<Option<Limits>, Error> {
+    let row = c
+        .prepare_cached("SELECT role, limits FROM accounts WHERE id = ?1")?
+        .query_row([account], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+        .optional()?;
+    let Some((role, limits)) = row else { return Ok(None) };
+    Limits::kept(Role::kept(&role), limits.as_deref()).map(Some).map_err(|e| Error::Kept(e.to_string()))
 }
 
 impl Viewer {
@@ -94,21 +157,98 @@ impl std::fmt::Debug for SignedIn {
 pub struct Session {
     /// Its number.
     pub id: i64,
+    /// Whose it is.
+    pub account: i64,
+    /// The name of that account.
+    pub account_name: String,
     /// What it called itself.
     pub device: String,
     /// When it signed in.
     pub created_at: i64,
-    /// When it was last used, to within a few minutes.
+    /// When it was last used.
     pub last_seen_at: i64,
+    /// When it ends, unless it is used again.
+    pub expires_at: i64,
+    /// The address it was last used from; empty when that isn't known.
+    pub address: String,
+    /// Where that is: `machine`, `home`, `vpn` or `internet`; empty when not known.
+    pub place: String,
+    /// How it connected: `http`, `https` or `proxy`; empty when not known.
+    pub via: String,
+    /// Whether it asked for video or sound a moment ago.
+    pub streaming: bool,
+    /// Whether its token crossed the internet without encryption, so it ends within a day.
+    pub plain_away: bool,
+}
+
+/// An account whose password would fall quickly to guessing, or hasn't been judged yet.
+#[derive(Debug, Clone)]
+pub struct WeakAccount {
+    /// Its number.
+    pub id: i64,
+    /// The name it signs in with.
+    pub name: String,
+    /// Whether it's an administrator.
+    pub admin: bool,
+    /// Nobody has set its password since passwords were judged, so it isn't known.
+    pub unknown: bool,
+}
+
+/// What administrators should look at to keep the server safe.
+#[derive(Debug, Clone)]
+pub struct Security {
+    /// Accounts to change the password of: adults and administrators with a weak or unjudged one, and kids and guests
+    /// with a short PIN.
+    pub weak: Vec<WeakAccount>,
+    /// How many administrators sign in with a password only.
+    pub admins_without_two_factor: u32,
+    /// How many sign-ins have crossed the internet without encryption and haven't ended.
+    pub plain_sessions: u32,
+}
+
+/// What is known of one sign-in's use, held in memory.
+#[derive(Debug, Default)]
+pub(crate) struct Seen {
+    seen_at: i64,
+    written_at: i64,
+    streamed_at: i64,
+    address: String,
+    place: &'static str,
+    via: &'static str,
+    plain: bool,
+    p2p: String,
+}
+
+/// The use of every sign-in since the server started.
+#[derive(Debug, Default)]
+pub(crate) struct Activity(Mutex<HashMap<i64, Seen>>);
+
+impl Activity {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Seen>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn forget(&self, session: i64) {
+        self.lock().remove(&session);
+    }
 }
 
 /// Makes a session for `account`.
-pub(crate) fn issue(c: &Connection, account: Account, device: &str) -> Result<SignedIn, Error> {
+pub(crate) fn issue(
+    c: &Connection,
+    account: Account,
+    device: &str,
+    origin: Option<&Origin>,
+) -> Result<SignedIn, Error> {
     let (token, now) = (token(32)?, now());
+    let plain = origin.is_some_and(|o| o.plain_away());
+    let lasts = if plain { PLAIN_AWAY_LIFETIME } else { LIFETIME };
+    let address = origin.map(|o| o.address.to_string()).unwrap_or_default();
+    let (place, via) = origin.map_or(("", ""), |o| (o.place(), o.via()));
     c.execute(
-        "INSERT INTO sessions (account_id, token_hash, device, created_at, last_seen_at, expires_at)
-         VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
-        params![account.id, hash(&token), device, now, now + LIFETIME],
+        "INSERT INTO sessions (account_id, token_hash, device, created_at, last_seen_at, expires_at, address, place, via, plain_away)
+         VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![account.id, hash(&token), device, now, now + lasts, address, place, via, plain],
     )?;
     c.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
     Ok(SignedIn { token, account })
@@ -169,7 +309,7 @@ impl Core {
                     return Err(Error::CodeWrong);
                 }
             }
-            issue(tx, account, &device)
+            issue(tx, account, &device, Some(&origin))
         });
         let signed_in = write.await?;
         // Counted as right only once the code is too, so codes can't be guessed faster than passwords.
@@ -256,7 +396,7 @@ impl Core {
         let now = now();
         let read = self.inner.db.read(move |c| {
             let sql = format!(
-                "SELECT {}, a.limits, s.id, s.last_seen_at, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
+                "SELECT {}, a.limits, s.id, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
                  WHERE {which} AND s.expires_at > ?2",
                 Account::COLUMNS
             );
@@ -264,50 +404,127 @@ impl Core {
             let mut query = c.prepare_cached(&sql)?;
             let row = query.query_row(params![value, now], |r| {
                 let limits: Option<String> = r.get(NEXT)?;
-                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get::<_, i64>(NEXT + 2)?, r.get(NEXT + 3)?))
+                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?))
             });
-            let Some((account, limits, session, seen, confirmed_until)) = row.optional()? else { return Ok(None) };
+            let Some((account, limits, session, confirmed_until)) = row.optional()? else { return Ok(None) };
             let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until }, seen)))
-        });
-        let Some((viewer, seen)) = read.await? else { return Ok(None) };
-        if now - seen >= SEEN_EVERY {
-            let session = viewer.session;
-            let write = self.inner.db.write(move |tx| {
-                let sql = "UPDATE sessions SET last_seen_at = ?1, expires_at = ?2 WHERE id = ?3";
-                tx.execute(sql, params![now, now + LIFETIME, session])?;
-                Ok::<(), Error>(())
-            });
-            write.await?;
-        }
-        Ok(Some(viewer))
-    }
-
-    /// The devices this account is signed in on, the newest first.
-    pub async fn sessions(&self, viewer: &Viewer) -> Result<Vec<Session>, Error> {
-        let account = viewer.account.id;
-        let read = self.inner.db.read(move |c| {
-            let mut query = c.prepare_cached(
-                "SELECT id, device, created_at, last_seen_at FROM sessions
-                 WHERE account_id = ?1 AND expires_at > ?2 ORDER BY id DESC",
-            )?;
-            let rows = query.query_map([account, now()], |r| {
-                Ok(Session { id: r.get(0)?, device: r.get(1)?, created_at: r.get(2)?, last_seen_at: r.get(3)? })
-            })?;
-            Ok::<_, Error>(rows.collect::<Result<_, _>>()?)
+            Ok::<_, Error>(Some(Viewer { account, session, limits, confirmed_until }))
         });
         read.await
     }
 
-    /// Signs out one of this account's devices. Another account's answers "not found". A child's account that's kept
-    /// on its device can't sign out: a parent switches it to another account with the PIN.
+    /// Notes that a sign-in was just used, from where and how, and whether for video or sound. Written to the
+    /// database at most once a minute unless the address, place or way of connecting changed, and the sign-in's
+    /// lifetime starts over, unless its token crossed the internet without encryption: then it ends within a day.
+    pub async fn touch(&self, session: i64, origin: &Origin, streaming: bool) -> Result<(), Error> {
+        let now = now();
+        let (address, place, via) = (origin.address.to_string(), origin.place(), origin.via());
+        let plain = origin.plain_away();
+        let (write, mark) = {
+            let mut active = self.inner.activity.lock();
+            if active.len() > 4096 {
+                active.retain(|_, s| now - s.seen_at < 60 * 60);
+            }
+            let seen = active.entry(session).or_default();
+            let write = now - seen.written_at >= WRITE_EVERY
+                || seen.address != address
+                || seen.place != place
+                || seen.via != via;
+            let mark = plain && !seen.plain;
+            seen.seen_at = now;
+            if streaming {
+                seen.streamed_at = now;
+            }
+            if write {
+                seen.written_at = now;
+                seen.address = address.clone();
+                seen.place = place;
+                seen.via = via;
+            }
+            seen.plain |= mark;
+            (write, mark)
+        };
+        if !write && !mark {
+            return Ok(());
+        }
+        let done = self.inner.db.write(move |tx| {
+            if mark {
+                let sql = "UPDATE sessions SET plain_away = 1, expires_at = min(expires_at, ?1) WHERE id = ?2";
+                tx.execute(sql, params![now + PLAIN_AWAY_LIFETIME, session])?;
+            }
+            if write {
+                let sql = "UPDATE sessions SET last_seen_at = ?1, address = ?2, place = ?3, via = ?4,
+                           expires_at = CASE WHEN plain_away = 1 THEN expires_at ELSE ?5 END WHERE id = ?6";
+                tx.execute(sql, params![now, address, place, via, now + LIFETIME, session])?;
+            }
+            Ok::<(), Error>(())
+        });
+        done.await?;
+        if mark {
+            tracing::warn!(session, "a sign-in crossed the internet without encryption, so it ends within a day");
+        }
+        Ok(())
+    }
+
+    /// The devices this account is signed in on, the most recently used first. An administrator sees everyone's.
+    pub async fn sessions(&self, viewer: &Viewer) -> Result<Vec<Session>, Error> {
+        // 0 is no account's number: it means all of them.
+        let account = if viewer.is_admin() { 0 } else { viewer.account.id };
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let mut query = c.prepare_cached(
+                "SELECT s.id, s.account_id, a.name, s.device, s.created_at, s.last_seen_at, s.expires_at, s.address,
+                        s.place, s.via, s.plain_away
+                 FROM sessions s JOIN accounts a ON a.id = s.account_id
+                 WHERE (?1 = 0 OR s.account_id = ?1) AND s.expires_at > ?2
+                 ORDER BY s.last_seen_at DESC, s.id DESC LIMIT 500",
+            )?;
+            let rows = query.query_map(params![account, now], |r| {
+                Ok(Session {
+                    id: r.get(0)?,
+                    account: r.get(1)?,
+                    account_name: r.get(2)?,
+                    device: r.get(3)?,
+                    created_at: r.get(4)?,
+                    last_seen_at: r.get(5)?,
+                    expires_at: r.get(6)?,
+                    address: r.get(7)?,
+                    place: r.get(8)?,
+                    via: r.get(9)?,
+                    streaming: false,
+                    plain_away: r.get(10)?,
+                })
+            })?;
+            Ok::<_, Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        });
+        let mut sessions = read.await?;
+        // What was used since it was last written is newer.
+        let active = self.inner.activity.lock();
+        for s in &mut sessions {
+            if let Some(seen) = active.get(&s.id) {
+                s.last_seen_at = s.last_seen_at.max(seen.seen_at);
+                s.streaming = seen.streamed_at > 0 && now - seen.streamed_at < STREAM_HOLD;
+                if !seen.address.is_empty() {
+                    s.address = seen.address.clone();
+                    s.place = seen.place.into();
+                    s.via = seen.via.into();
+                }
+            }
+        }
+        Ok(sessions)
+    }
+
+    /// Signs out one of this account's devices; an administrator may sign out anyone's. Another account's answers "not
+    /// found". A child's account that's kept on its device can't sign out: a parent switches it to another account
+    /// with the PIN.
     pub async fn sign_out(&self, viewer: &Viewer, session: i64) -> Result<(), Error> {
         if self.kept(viewer).await? {
             return Err(Error::PinNeeded);
         }
-        let account = viewer.account.id;
+        let (account, admin) = (viewer.account.id, viewer.is_admin());
         let write = self.inner.db.write(move |tx| {
-            match tx.execute("DELETE FROM sessions WHERE id = ?1 AND account_id = ?2", [session, account])? {
+            let sql = "DELETE FROM sessions WHERE id = ?1 AND (account_id = ?2 OR ?3)";
+            match tx.execute(sql, params![session, account, admin])? {
                 0 => Err(Error::NotFound),
                 _ => Ok(()),
             }
@@ -315,6 +532,139 @@ impl Core {
         write.await?;
         self.session_ended(session);
         Ok(())
+    }
+
+    /// Signs the account out everywhere except on the device asking, and says how many it ended.
+    pub async fn sign_out_others(&self, viewer: &Viewer) -> Result<usize, Error> {
+        let (account, session) = (viewer.account.id, viewer.session);
+        let write = self.inner.db.write(move |tx| {
+            let ids: Vec<i64> = tx
+                .prepare("SELECT id FROM sessions WHERE account_id = ?1 AND id <> ?2")?
+                .query_map([account, session], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
+            Ok::<_, Error>(ids)
+        });
+        let ids = write.await?;
+        for id in &ids {
+            self.session_ended(*id);
+        }
+        Ok(ids.len())
+    }
+
+    /// What an administrator should look at: weak passwords, administrators with no second factor, and sign-ins whose
+    /// token crossed the internet without encryption.
+    pub async fn security(&self, viewer: &Viewer) -> Result<Security, Error> {
+        if !viewer.is_admin() {
+            return Err(Error::NotAllowed("Only an administrator can see this."));
+        }
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let mut query = c.prepare(
+                "SELECT id, name, role, password_weak FROM accounts
+                 WHERE (role IN ('admin', 'adult') AND (password_weak IS NULL OR password_weak = 1))
+                    OR (role IN ('kids', 'guest') AND password_hash <> '' AND password_weak = 1)
+                 ORDER BY role <> 'admin', name_key",
+            )?;
+            let weak = query
+                .query_map([], |r| {
+                    let role: String = r.get(2)?;
+                    let weak: Option<bool> = r.get(3)?;
+                    Ok(WeakAccount { id: r.get(0)?, name: r.get(1)?, admin: role == "admin", unknown: weak.is_none() })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            let sql = "SELECT count(*) FROM accounts WHERE role = 'admin' AND totp_on = 0";
+            let admins_without_two_factor = c.query_row(sql, [], |r| r.get::<_, u32>(0))?;
+            let sql = "SELECT count(*) FROM sessions WHERE plain_away = 1 AND expires_at > ?1";
+            let plain_sessions = c.query_row(sql, [now], |r| r.get::<_, u32>(0))?;
+            Ok::<_, Error>(Security { weak, admins_without_two_factor, plain_sessions })
+        });
+        read.await
+    }
+
+    /// How many sign-ins have crossed the internet without encryption and haven't ended.
+    pub async fn plain_sessions(&self) -> Result<u32, Error> {
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT count(*) FROM sessions WHERE plain_away = 1 AND expires_at > ?1";
+            Ok::<_, Error>(c.query_row(sql, [now], |r| r.get::<_, u32>(0))?)
+        });
+        read.await
+    }
+
+    /// Signs out every sign-in whose token crossed the internet without encryption, and says how many it ended.
+    pub async fn end_plain_away(&self, viewer: &Viewer) -> Result<usize, Error> {
+        if !viewer.is_admin() {
+            return Err(Error::NotAllowed("Only an administrator can do this."));
+        }
+        let write = self.inner.db.write(move |tx| {
+            let ids: Vec<i64> = tx
+                .prepare("SELECT id FROM sessions WHERE plain_away = 1")?
+                .query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            tx.execute("DELETE FROM sessions WHERE plain_away = 1", [])?;
+            Ok::<_, Error>(ids)
+        });
+        let ids = write.await?;
+        for id in &ids {
+            self.session_ended(*id);
+        }
+        tracing::info!(
+            count = ids.len(),
+            by = viewer.account.id,
+            "sign-ins that crossed the internet unencrypted were ended"
+        );
+        Ok(ids.len())
+    }
+
+    /// Notes that a sign-in was used over a private connection from this device, so that taking the device off the
+    /// list signs it out. A sign-in remembers up to four.
+    pub async fn mark_p2p_device(&self, session: i64, device: &str) -> Result<(), Error> {
+        if device.is_empty() || device.contains(',') {
+            return Ok(());
+        }
+        if self.inner.activity.lock().get(&session).is_some_and(|s| s.p2p == device) {
+            return Ok(());
+        }
+        let device_name = device.to_owned();
+        let write = self.inner.db.write(move |tx| {
+            let have: Option<String> =
+                tx.query_row("SELECT p2p_devices FROM sessions WHERE id = ?1", [session], |r| r.get(0)).optional()?;
+            let Some(have) = have else { return Ok::<_, Error>(()) };
+            let mut list: Vec<&str> = have.split(',').filter(|d| !d.is_empty()).collect();
+            if !list.contains(&device_name.as_str()) {
+                list.push(&device_name);
+                let skip = list.len().saturating_sub(MAX_P2P_DEVICES);
+                let kept = list[skip..].join(",");
+                tx.execute("UPDATE sessions SET p2p_devices = ?1 WHERE id = ?2", params![kept, session])?;
+            }
+            Ok(())
+        });
+        write.await?;
+        self.inner.activity.lock().entry(session).or_default().p2p = device.to_owned();
+        Ok(())
+    }
+
+    /// Signs out every sign-in that was used from a private-connection device, and says how many it ended.
+    pub async fn end_p2p_device(&self, device: &str) -> Result<usize, Error> {
+        if device.is_empty() || device.contains(',') {
+            return Ok(0);
+        }
+        let device = device.to_owned();
+        let write = self.inner.db.write(move |tx| {
+            const MATCH: &str = "instr(',' || p2p_devices || ',', ',' || ?1 || ',') > 0";
+            let ids: Vec<i64> = tx
+                .prepare(&format!("SELECT id FROM sessions WHERE {MATCH}"))?
+                .query_map([&device], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            tx.execute(&format!("DELETE FROM sessions WHERE {MATCH}"), [&device])?;
+            Ok::<_, Error>(ids)
+        });
+        let ids = write.await?;
+        for id in &ids {
+            self.session_ended(*id);
+        }
+        Ok(ids.len())
     }
 
     /// Changes the account's own password, and signs out its other devices.
@@ -337,10 +687,12 @@ impl Core {
             return Err(Error::WrongPassword);
         }
         self.inner.guessing.right(address, Some(&key));
+        accounts::check_password(viewer.account.role, &new, "/new")?;
+        let weak = accounts::is_weak_password(&viewer.account.name, &new);
         let hash = self.inner.passwords.hash(new).await?;
         let write = self.inner.db.write(move |tx| {
-            let sql = "UPDATE accounts SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3";
-            if tx.execute(sql, params![hash, account, stored])? == 0 {
+            let sql = "UPDATE accounts SET password_hash = ?1, password_weak = ?4 WHERE id = ?2 AND password_hash = ?3";
+            if tx.execute(sql, params![hash, account, stored, weak])? == 0 {
                 return Err(Error::WrongPassword);
             }
             tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
@@ -361,12 +713,16 @@ impl Core {
         let asking = viewer.clone();
         let find = self.inner.db.read(move |c| accounts::looked_after(c, &asking, id));
         // Taking over another administrator is what a stolen session would want.
-        if find.await?.role == Role::Admin {
+        let target = find.await?;
+        if target.role == Role::Admin {
             viewer.confirmed()?;
         }
+        accounts::check_password(target.role, &new, "/password")?;
+        let weak = accounts::is_weak_password(&target.name, &new);
         let hash = self.inner.passwords.hash(new).await?;
         let write = self.inner.db.write(move |tx| {
-            if tx.execute("UPDATE accounts SET password_hash = ?1 WHERE id = ?2", params![hash, id])? == 0 {
+            let sql = "UPDATE accounts SET password_hash = ?1, password_weak = ?3 WHERE id = ?2";
+            if tx.execute(sql, params![hash, id, weak])? == 0 {
                 return Err(Error::NotFound);
             }
             tx.execute("DELETE FROM sessions WHERE account_id = ?1", [id])?;
@@ -388,6 +744,37 @@ impl Core {
 
     fn session_ended(&self, session: i64) {
         self.inner.pairings.forget_session(session);
+        self.inner.activity.forget(session);
         self.inner.hub.check_session(session);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn origin(address: &str, here: bool, home: bool, secure: bool, proxied: bool) -> Origin {
+        Origin { address: address.parse().unwrap_or(IpAddr::from([0, 0, 0, 0])), here, home, secure, proxied }
+    }
+
+    #[test]
+    fn where_and_how_a_request_came_are_named() {
+        assert_eq!(origin("127.0.0.1", true, true, false, false).place(), "machine");
+        assert_eq!(origin("192.168.1.9", false, true, false, false).place(), "home");
+        assert_eq!(origin("100.100.1.2", false, false, false, false).place(), "vpn");
+        assert_eq!(origin("fd7a:115c:a1e0::1", false, false, false, false).place(), "vpn");
+        assert_eq!(origin("100.200.1.2", false, false, false, false).place(), "internet", "outside 100.64.0.0/10");
+        assert_eq!(origin("203.0.113.9", false, false, false, false).place(), "internet");
+        assert_eq!(origin("203.0.113.9", false, false, true, false).via(), "https");
+        assert_eq!(origin("203.0.113.9", false, false, false, true).via(), "proxy");
+        assert_eq!(origin("203.0.113.9", false, false, false, false).via(), "http");
+    }
+
+    #[test]
+    fn only_an_unprotected_request_from_away_is_plain() {
+        assert!(origin("203.0.113.9", false, false, false, false).plain_away());
+        assert!(!origin("203.0.113.9", false, false, true, false).plain_away(), "encrypted");
+        assert!(!origin("203.0.113.9", false, false, false, true).plain_away(), "a proxy is taken to encrypt");
+        assert!(!origin("192.168.1.9", false, true, false, false).plain_away(), "at home");
     }
 }

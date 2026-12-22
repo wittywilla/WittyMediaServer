@@ -192,7 +192,8 @@ paths:
         The body is the raw ZIP (Content-Type application/zip), streamed to a file in the backups folder and never held
         in memory. It stops at the drive's free space less what the server keeps for itself (507). While the server has
         no account, at most 3 wait (409). Administrators, or whoever may restore then (X-Setup-Code). The answer is
-        {"file": name, "size": bytes}: give the name to inspectBackup. This one is served before the router, as the
+        {"file": name, "size": bytes}: give the name to inspectBackup. A refusal is answered after reading what is left
+        of the body (up to 1 MiB), or with the connection closed. This one is served before the router, as the
         generated code can't hand a handler a body that isn't JSON.
       x-witty-auth: public
       x-witty-raw: true
@@ -235,6 +236,28 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/BackupUndo' }
+      responses:
+        '202':
+          description: Asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Restarting' }
+        default: { $ref: '#/components/responses/Problem' }
+  /reset:
+    post:
+      operationId: resetServer
+      tags: [backup]
+      summary: Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session.
+      description: >-
+        Everything moves into a copy inside the data folder, unless delete is true, which removes it for good with the
+        earlier copies. Refused with 409 when the install can't be reset as it is set up: someone's media or the
+        program itself is inside the data folder.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetRequest' }
       responses:
         '202':
           description: Asked.
@@ -475,6 +498,13 @@ components:
       required: [copy]
       properties:
         copy: { type: string, minLength: 1, maxLength: 120, description: 'The copy to bring back.' }
+    ResetRequest:
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: { type: string, maxLength: 20, description: 'The word RESET, typed to be sure.' }
+        delete: { type: boolean, description: 'Keep no copy, and remove earlier copies too. Off by default.' }
     Restarting:
       type: object
       required: [restarting]

@@ -14,8 +14,8 @@ use std::{
 };
 
 use super::{
-    AppControl, DoctorEnv, FixResult, Issue, MetadataSource, ModuleHost, ModuleStore, Safety, all_checks, apply_fixes,
-    apply_remap, plan_remap, run_doctor, selected,
+    AppControl, DoctorEnv, FixResult, Issue, MetadataSource, ModuleHost, Safety, all_checks, apply_fixes, apply_remap,
+    plan_remap, run_doctor, selected,
 };
 
 /// Nothing needs attention.
@@ -33,8 +33,6 @@ pub struct Hooks {
     pub module_host: Option<Arc<dyn ModuleHost>>,
     /// The metadata area's tables.
     pub metadata: Option<Arc<dyn MetadataSource>>,
-    /// How installed modules are read, if the module host does it better than the built-in way.
-    pub module_store: Option<Arc<dyn ModuleStore>>,
     /// Windows' Smart App Control.
     pub app_control: Option<Arc<dyn AppControl>>,
 }
@@ -180,9 +178,6 @@ fn make_env(options: wms_config::Options, hooks: &Hooks, try_port: bool) -> Resu
     env.try_port = try_port;
     if let Some(m) = &hooks.metadata {
         env.metadata = Arc::clone(m);
-    }
-    if let Some(s) = &hooks.module_store {
-        env.module_store = Arc::clone(s);
     }
     env.app_control = hooks.app_control.clone();
     Ok(env)

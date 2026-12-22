@@ -9,6 +9,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use crate::{
+    another::Choice,
     menu::{self, Item, Model, Phase, Remote, View},
     stop::StopReason,
 };
@@ -118,6 +119,13 @@ pub enum Event {
         /// Where it is.
         place: Place,
     },
+    /// A server had the data folder already, and the person said what to do about it.
+    Chose {
+        /// Where the running server is.
+        place: Place,
+        /// What they chose.
+        choice: Choice,
+    },
     /// The server couldn't be started.
     SpawnFailed {
         /// Which start it was.
@@ -181,6 +189,13 @@ pub enum Effect {
     },
     /// Start the updated app with the same arguments, in place of this one.
     RelaunchTray,
+    /// Start this app again for a second server, in this folder and on this port.
+    StartAnother {
+        /// Its data folder.
+        folder: PathBuf,
+        /// Its port.
+        port: u16,
+    },
     /// Draw the menu again.
     Redraw,
     /// Close the app.
@@ -301,6 +316,18 @@ impl Machine {
                 self.want_run = false;
                 self.last_error.clear();
             }
+            Event::Chose { place, choice } => {
+                // Whatever was chosen, the running server is another app's or a terminal's: this one has nothing to
+                // show, so it goes.
+                self.running = false;
+                self.want_run = false;
+                match choice {
+                    Choice::Open => out.push(Effect::OpenUrl(place.url)),
+                    Choice::Another { folder, port } => out.push(Effect::StartAnother { folder, port }),
+                    Choice::Exit => {}
+                }
+                out.push(Effect::Quit);
+            }
             Event::SpawnFailed { serial, place, error } => {
                 if serial == self.serial {
                     self.place = place;
@@ -358,8 +385,8 @@ impl Machine {
         let url = |path: &str| Effect::OpenUrl(format!("{}{path}", self.place.url));
         match item {
             Item::Open => out.push(url("")),
-            Item::Remote => out.push(url("/settings/remote")),
-            Item::Update => out.push(url("/settings/about#updates")),
+            Item::Remote => out.push(url("/page/admin%2Fconnect")),
+            Item::Update => out.push(url("/page/admin%2Fupdate")),
             Item::About => out.push(url("/settings/about")),
             Item::DataFolder => out.push(Effect::OpenFolder(self.place.data_dir.clone())),
             Item::Log => out.push(Effect::OpenFile(self.place.log_file.clone())),
@@ -780,8 +807,8 @@ mod tests {
             pages,
             [
                 "http://localhost:9797",
-                "http://localhost:9797/settings/remote",
-                "http://localhost:9797/settings/about#updates",
+                "http://localhost:9797/page/admin%2Fconnect",
+                "http://localhost:9797/page/admin%2Fupdate",
                 "http://localhost:9797/settings/about"
             ]
         );
@@ -846,5 +873,22 @@ mod tests {
         let fastest =
             [PollMode::Starting, PollMode::Watching, PollMode::Healthy].map(|m| m.every().map(|d| d.as_secs()));
         assert_eq!(fastest, [Some(2), Some(10), Some(30)]);
+    }
+
+    #[test]
+    fn what_was_chosen_beside_a_running_server_is_done_and_the_app_goes() {
+        let chose = |choice| {
+            let mut m = Machine::new("0.10.0", place(), false);
+            m.handle(Event::Boot { start: true });
+            let out =
+                m.handle(Event::Chose { place: Place { url: "http://localhost:9800".into(), ..place() }, choice });
+            assert!(out.contains(&Effect::Quit), "{out:?}");
+            assert!(out.iter().any(|e| matches!(e, Effect::Poll(p) if p.mode == PollMode::Off)));
+            out
+        };
+        assert!(chose(Choice::Open).contains(&Effect::OpenUrl("http://localhost:9800".into())));
+        let another = chose(Choice::Another { folder: "/two".into(), port: 9798 });
+        assert!(another.contains(&Effect::StartAnother { folder: "/two".into(), port: 9798 }));
+        assert!(!chose(Choice::Exit).iter().any(|e| matches!(e, Effect::OpenUrl(_) | Effect::StartAnother { .. })));
     }
 }

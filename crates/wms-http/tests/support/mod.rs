@@ -27,6 +27,13 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    /// The areas' services, when this server has them.
+    pub notify: Option<wms_notify::Service>,
+    pub remote: Option<wms_remote::service::Service>,
+    /// Private connections, when the server was started with them.
+    pub p2p: Option<wms_p2p::Service>,
+    /// What the service's helper was told, when it was.
+    pub helper: Option<wms_p2p::FakeHelper>,
     pub network: wms_http::Network,
     /// The server's data folder.
     pub data: std::path::PathBuf,
@@ -95,6 +102,9 @@ impl Listening {
     }
 }
 
+/// What a proxy that encrypts adds to a request from the internet.
+pub const AWAY: [(&str, &str); 2] = [("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "https")];
+
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -117,21 +127,79 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(true, setup_from_home, None, false, true, None, |app| app).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(true, false, Some(updater), false, true, None, |app| app).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(true, false, None, true, true, None, |app| app).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// Without the areas' services (notifications, remote access): what they answer is 503.
+    pub async fn start_bare() -> Server {
+        Server::start_app(true, false, None, false, false, None, |app| app).await
+    }
+
+    /// With private connections, as every server has them; `helper` says what their helper was told.
+    pub async fn start_p2p() -> Server {
+        Server::start_app(true, false, None, false, true, None, |app| app).await
+    }
+
+    /// With the app built further by `build`, such as an area's own service put in the place of the one it has.
+    pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
+        Server::start_app(true, false, None, false, true, None, build).await
+    }
+
+    /// With WittyDiagnoser, and these modules to check discs. Its folders are in the server's data folder, and a
+    /// storage check keeps to small limits.
+    pub async fn start_diagnoser(checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>) -> Server {
+        Server::start_app(true, false, None, false, true, Some(checkers), |app| app).await
+    }
+
+    /// With the administrator's screens, over the areas this server has: `with_diag` adds the logs and system facts,
+    /// `areas` the notifications, remote access and private connections. The app comes back too, as the screens read
+    /// the server's areas through it.
+    pub async fn start_admin(with_diag: bool, areas: bool) -> (Server, App) {
+        Server::start_admin_and(with_diag, areas, Vec::new()).await
+    }
+
+    /// As [`Server::start_admin`], with `more` pages beside the server's own.
+    pub async fn start_admin_and(
+        with_diag: bool,
+        areas: bool,
+        more: Vec<std::sync::Arc<dyn wms_screens::Pages>>,
+    ) -> (Server, App) {
+        let kept = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let keep = kept.clone();
+        let server = Server::start_app(false, false, None, with_diag, areas, None, move |app| {
+            *keep.lock().unwrap() = Some(app.clone());
+            app.server_screens_and(more)
+        })
+        .await;
+        let app = kept.lock().unwrap().take().unwrap();
+        (server, app)
+    }
+
+    /// With remote access as a new server has it: off.
+    pub async fn start_closed() -> Server {
+        Server::start_app(false, false, None, false, true, None, |app| app).await
+    }
+
+    async fn start_app(
+        from_away: bool,
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        areas: bool,
+        checkers: Option<std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>>,
+        build: impl FnOnce(App) -> App,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -153,9 +221,58 @@ impl Server {
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
         }
-        let router = app.router();
-        tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        if let Some(checkers) = checkers {
+            app = app.diagnoser(diagnoser(&folder, checkers));
+        }
+        let (mut notify, mut remote, mut p2p, mut helper) = (None, None, None, None);
+        if areas {
+            db.steps(wms_notify::AREA, wms_notify::STEPS).await.unwrap();
+            let service = wms_notify::Service::new(db.clone());
+            app = app.notify(service.clone());
+            notify = Some(service);
+            let service = wms_remote::service::Service::new(
+                db.clone(),
+                folder.path(),
+                address,
+                wms_remote::settings::RemoteConfig {
+                    remote_access: from_away.then_some(true),
+                    ..wms_remote::settings::RemoteConfig::default()
+                },
+            );
+            service.start().await.unwrap();
+            // Nothing in a test asks the network for a router.
+            let none: wms_remote::service::Finder = std::sync::Arc::new(|| {
+                Box::pin(async {
+                    wms_remote::portmap::Probe { error: "no router in a test".into(), ..Default::default() }
+                })
+            });
+            service.set_router_finder(none);
+            app = app.remote(service.clone());
+            remote = Some(service);
+            let together = wms_together::Service::new(wms_together::Fixed::default(), wms_together::NoItems);
+            together.start();
+            app = app.together(together);
+            let fake = wms_p2p::FakeHelper::new();
+            let service = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(fake.clone())).await.unwrap();
+            app = app.p2p(service.clone());
+            p2p = Some(service);
+            helper = Some(fake);
+        }
+        let app = build(app);
+        let limits = app.connections();
+        tokio::spawn(wms_http::serve(listener, app.router(), limits, std::future::pending()));
+        Server {
+            address,
+            core,
+            notify,
+            remote,
+            p2p,
+            helper,
+            network,
+            data: folder.path().to_path_buf(),
+            db,
+            _folder: folder,
+        }
     }
 
     pub fn wire(&self) -> Wire {
@@ -167,14 +284,25 @@ impl Server {
         Client::new(self.wire())
     }
 
-    /// The same, from somewhere else: a request that was passed on is never from the server's own computer.
+    /// The same, from the internet through a proxy that encrypts: a request that was passed on is never from the
+    /// server's own computer. The server has to let in who is away, as [`Server::start`] does.
     pub fn away(&self) -> Client<Wire> {
-        Client::new(Wire { extra: vec![("x-forwarded-for", "192.0.2.1")], ..self.wire() })
+        Client::new(Wire { extra: AWAY.to_vec(), ..self.wire() })
     }
 
     /// From another device on the home network: not the server's own computer.
     pub fn home(&self) -> Client<Wire> {
         Client::new(Wire { extra: vec![("host", "media-box.lan")], ..self.wire() })
+    }
+
+    /// A client that isn't signed in, whose requests also say this.
+    pub fn saying(&self, extra: &[(&'static str, &'static str)]) -> Client<Wire> {
+        Client::new(Wire { extra: extra.to_vec(), ..self.wire() })
+    }
+
+    /// From the internet with nothing hiding it: a name the internet can find, no proxy and no encryption.
+    pub fn elsewhere(&self) -> Client<Wire> {
+        Client::new(Wire { extra: vec![("host", "media.example.com")], ..self.wire() })
     }
 
     /// Makes the first account, `owner`, and a client signed in as it.
@@ -226,6 +354,21 @@ impl Server {
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
+    /// One request with these headers and a JSON body.
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
     /// One request with a body of bytes, and what came back as bytes.
     pub async fn bytes(
         &self,
@@ -255,6 +398,22 @@ impl Server {
         let request = Request::builder().method(method).uri(path);
         let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn send_json(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
@@ -319,6 +478,39 @@ pub fn logging() -> &'static Logging {
 /// Every server of one test program shares one logger, and each diag service sets its levels as it starts. A test
 /// that changes the levels and reads them back holds this for writing, so no server starts in the middle of it.
 pub static LOG_LEVELS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+fn diagnoser(
+    folder: &TempDir,
+    checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>,
+) -> wms_diag::diagnoser::Diagnoser {
+    use std::time::Duration;
+    let own = |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let folders = wms_diag::diagnoser::ServerFolders {
+        data: folder.path().to_path_buf(),
+        transcode: own("transcode"),
+        cache: own("cache"),
+        images: own("images"),
+        logs: own("logs"),
+    };
+    wms_diag::diagnoser::Diagnoser::new(wms_diag::diagnoser::Setup {
+        folders,
+        version: "test".into(),
+        busy: None,
+        storage: wms_diag::storage::StorageContext::default(),
+        checkers,
+        limits: wms_diag::storage::Limits {
+            walk_entries: 50,
+            walk_budget: Duration::from_secs(5),
+            speed_bytes: 1 << 20,
+            speed_budget: Duration::from_secs(5),
+            write_bytes: 1 << 20,
+        },
+    })
+}
 
 async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
     let _starting = LOG_LEVELS.read().await;

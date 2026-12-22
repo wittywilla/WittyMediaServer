@@ -129,6 +129,56 @@ pub fn old_copy(data: &Path) -> Option<Moved> {
     read::<Moved>(&data.join(MOVED_FILE)).filter(|m| m.kept && m.from.is_dir())
 }
 
+/// Why the old copy wasn't deleted.
+#[derive(Debug, thiserror::Error)]
+pub enum OldCopyError {
+    /// No move kept one, or it's gone.
+    #[error("There's no old copy.")]
+    None,
+    /// One folder is inside the other, so deleting it could take the data with it.
+    #[error("The old copy overlaps the data folder, so it was left alone.")]
+    Overlaps,
+    /// The system wouldn't delete part of it.
+    #[error("Some of the old copy couldn't be deleted: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// What a move leaves in the old folder without copying it. It goes when the old copy does.
+const LEFT_BEHIND: [&str; 7] =
+    ["transcode", NOTE_FILE, MOVED_FILE, RESULT_FILE, "instance.lock", "instance.pid", "instance.json"];
+
+/// Deletes the copy a move kept, and says where it was. Only what was copied out of it goes, and the folder itself once
+/// nothing else is in it: whatever someone put there themselves stays.
+pub fn delete_old(data: &Path) -> Result<PathBuf, OldCopyError> {
+    let mut moved = old_copy(data).ok_or(OldCopyError::None)?;
+    let (old, now) = (std::fs::canonicalize(&moved.from)?, std::fs::canonicalize(data)?);
+    if old.starts_with(&now) || now.starts_with(&old) {
+        return Err(OldCopyError::Overlaps);
+    }
+    for name in moved.entries.iter().map(String::as_str).chain(LEFT_BEHIND) {
+        // Only names straight inside the folder: the list is a file, and a file can be edited.
+        let mut parts = Path::new(name).components();
+        if !matches!((parts.next(), parts.next()), (Some(std::path::Component::Normal(_)), None)) {
+            continue;
+        }
+        let path = old.join(name);
+        let gone = match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(e) => Err(e),
+        };
+        match gone {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    // Only when empty.
+    let _ = std::fs::remove_dir(&old);
+    moved.kept = false;
+    write(&data.join(MOVED_FILE), &moved)?;
+    Ok(moved.from)
+}
+
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     let bytes = std::fs::read(path).ok().filter(|b| b.len() <= 1 << 20)?;
     serde_json::from_slice(&bytes).ok()
@@ -223,13 +273,8 @@ fn try_move(
     }
     let (files, total) = footprint(data);
     // The data's size and some headroom must fit on the target's drive.
-    if let Some(free) = free_bytes(nearest_existing(to)).filter(|free| *free < total + HEADROOM) {
-        return Err(format!(
-            "There isn't room in {}: the data needs {} and {} is free.",
-            to.display(),
-            crate::datahome::size_words(total + HEADROOM),
-            crate::datahome::size_words(free)
-        ));
+    if let Some(problem) = no_room(to, total, free_bytes(nearest_existing(to))) {
+        return Err(problem);
     }
     progress.total.store(total, Ordering::Relaxed);
     let made = !to.exists();
@@ -281,8 +326,19 @@ fn try_move(
 /// What a move needs on the target's drive beyond the data itself.
 pub const HEADROOM: u64 = 64 << 20;
 
+/// Why `to` hasn't room for `total` bytes of data when `free` are free there; `None` when it has, or no one can say.
+pub fn no_room(to: &Path, total: u64, free: Option<u64>) -> Option<String> {
+    let free = free.filter(|free| *free < total + HEADROOM)?;
+    Some(format!(
+        "There isn't room in {}: the data needs {} and {} is free.",
+        to.display(),
+        crate::datahome::size_words(total + HEADROOM),
+        crate::datahome::size_words(free)
+    ))
+}
+
 /// The nearest folder at or above `p` that exists, where `p` would be made.
-fn nearest_existing(p: &Path) -> &Path {
+pub fn nearest_existing(p: &Path) -> &Path {
     let mut at = p;
     while !at.exists() {
         match at.parent() {
@@ -402,34 +458,37 @@ fn clear_copy(to: &Path, made: bool) {
 
 // ---------------------------------------------------------------- answering while it copies
 
-/// Answers on the server's port while the data is copied; it stops when dropped.
+/// Answers on the server's port while the data is copied; it stops when dropped. [`MovingNotice::stop`] gives the open
+/// port back, so the server carries on with the same one: were it closed in between, another program could take it, and
+/// whoever is watching the move would be turned away.
 pub struct MovingNotice {
     stop: Arc<AtomicBool>,
     addr: Option<SocketAddr>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    thread: Option<std::thread::JoinHandle<TcpListener>>,
 }
 
-/// Answers on `addr` while the data folder is copied: how many bytes are done at `/api/v2/data-location/progress`, and
-/// a plain "back soon" with 503 everywhere else. If the port can't be had, nothing answers, and the move goes on.
-pub fn show_moving(addr: SocketAddr, progress: Arc<Progress>) -> MovingNotice {
-    let Ok(listener) = TcpListener::bind(addr) else {
+/// Answers on `listener` while the data folder is copied: how many bytes are done at `/api/v2/data-location/progress`, and
+/// a plain "back soon" with 503 everywhere else. Without one (the port can't be had), nothing answers, and the move goes on.
+pub fn show_moving(listener: Option<TcpListener>, progress: Arc<Progress>) -> MovingNotice {
+    let ready = listener.and_then(|l| Some((l.local_addr().ok()?, l.set_nonblocking(false).ok().map(|()| l)?)));
+    let Some((bound, listener)) = ready else {
         return MovingNotice { stop: Arc::default(), addr: None, thread: None };
     };
-    let bound = listener.local_addr().ok();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     let thread = std::thread::spawn(move || {
         // Blocks in accept: nothing runs between requests. Stopping connects once to wake it.
-        for stream in listener.incoming() {
+        loop {
+            let stream = listener.accept();
             if flag.load(Ordering::SeqCst) {
-                return;
+                return listener;
             }
-            if let Ok(stream) = stream {
+            if let Ok((stream, _)) = stream {
                 let _ = answer(stream, &progress);
             }
         }
     });
-    MovingNotice { stop, addr: bound, thread: Some(thread) }
+    MovingNotice { stop, addr: Some(bound), thread: Some(thread) }
 }
 
 impl MovingNotice {
@@ -438,21 +497,26 @@ impl MovingNotice {
         self.addr
     }
 
-    /// Stops answering, so the server can listen on the port.
-    pub fn stop(self) {}
+    /// Stops answering, and gives the port back still open, ready for tokio (it doesn't block). Whoever connects from
+    /// here on waits for the server to answer.
+    pub fn stop(mut self) -> Option<TcpListener> {
+        self.halt().filter(|l| l.set_nonblocking(true).is_ok())
+    }
+
+    fn halt(&mut self) -> Option<TcpListener> {
+        self.stop.store(true, Ordering::SeqCst);
+        let (mut wake, thread) = (self.addr?, self.thread.take()?);
+        if wake.ip().is_unspecified() {
+            wake.set_ip(if wake.is_ipv4() { [127, 0, 0, 1].into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
+        }
+        let _ = TcpStream::connect_timeout(&wake, Duration::from_secs(2));
+        thread.join().ok()
+    }
 }
 
 impl Drop for MovingNotice {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let (Some(addr), Some(thread)) = (self.addr, self.thread.take()) {
-            let mut wake = addr;
-            if wake.ip().is_unspecified() {
-                wake.set_ip(if wake.is_ipv4() { [127, 0, 0, 1].into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
-            }
-            let _ = TcpStream::connect_timeout(&wake, Duration::from_secs(2));
-            let _ = thread.join();
-        }
+        self.halt();
     }
 }
 
@@ -550,6 +614,12 @@ mod tests {
         assert!(old.path().join("database.sqlite").exists());
         assert!(old.path().join(NOTE_FILE).exists());
         assert_eq!(old_copy(&to).unwrap().from, old.path());
+        // Deleting it takes what was copied and leaves what someone put there since.
+        std::fs::write(old.path().join("mine.txt"), "mine").unwrap();
+        assert_eq!(delete_old(&to).unwrap(), old.path());
+        assert!(!old.path().join("database.sqlite").exists() && !old.path().join(NOTE_FILE).exists());
+        assert!(old.path().join("mine.txt").exists());
+        assert!(matches!(delete_old(&to), Err(OldCopyError::None)));
     }
 
     #[test]
@@ -619,7 +689,7 @@ mod tests {
         let progress = Arc::new(Progress::default());
         progress.total.store(10, Ordering::Relaxed);
         progress.done.store(4, Ordering::Relaxed);
-        let notice = show_moving("127.0.0.1:0".parse().unwrap(), progress);
+        let notice = show_moving(Some(TcpListener::bind("127.0.0.1:0").unwrap()), progress);
         let addr = notice.addr().unwrap();
         let base = format!("http://{addr}");
         let p = crate::probe::http_get(&base, "/api/v2/data-location/progress", Duration::from_secs(2)).unwrap();
@@ -627,7 +697,11 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&p.body), r#"{"moving":true,"done":4,"total":10}"#);
         let other = crate::probe::http_get(&base, "/", Duration::from_secs(2)).unwrap();
         assert_eq!(other.status, 503);
-        notice.stop();
-        assert!(TcpListener::bind(addr).is_ok(), "the port is free again");
+        // The server gets the same port, never closed: someone who connects before it answers is only kept waiting.
+        let listener = notice.stop().expect("the port comes back open");
+        assert_eq!(listener.local_addr().unwrap(), addr);
+        let _early = TcpStream::connect(addr).expect("still open");
+        listener.set_nonblocking(false).unwrap();
+        listener.accept().expect("and the server's now");
     }
 }

@@ -30,12 +30,12 @@ modules:
   - name: wittymediaserver
     buildsystem: simple
     build-options:
-      # Go programs and the static FFmpeg are already stripped, and stripping them again here
+      # The programs and the static FFmpeg are already stripped, and stripping them again here
       # has nothing to gain.
       strip: false
       no-debuginfo: true
     build-commands:
-      # The same layout as every other package: internal/layout.
+      # The same layout as every other package: crates/wms-update/src/layout.rs.
       - mkdir -p "${FLATPAK_DEST}/lib/wittymediaserver"
       - cp -R bin "${FLATPAK_DEST}/lib/wittymediaserver/"
       - install -m 0755 WittyMediaServer "${FLATPAK_DEST}/lib/wittymediaserver/WittyMediaServer"

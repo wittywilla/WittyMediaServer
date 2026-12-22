@@ -6,6 +6,7 @@
 //! the list), and an arm in `run` below. `main.rs` only parses and calls `run`.
 
 mod account;
+pub mod areas;
 mod config;
 pub mod diag;
 mod gone;
@@ -14,6 +15,7 @@ mod update;
 use wms_config::{Config, Options};
 use wms_core::Db;
 
+pub use account::{forget_setup_code, keep_setup_code};
 pub use config::ConfigCommand;
 pub use gone::Gone;
 pub use update::Updating;
@@ -49,6 +51,11 @@ pub enum Command {
         /// The name the account signs in with.
         name: String,
     },
+    /// A new password for an account that can't sign in, or the list of accounts' names. It works on the server's own
+    /// computer only, where its data is, and signs the account out everywhere. The password is asked for twice, or
+    /// made up (`--generate`) or read from input (`--password-stdin`), never taken from the command line.
+    #[command(name = "reset-password")]
+    ResetPassword(account::ResetPassword),
     /// After an update to a new minor version: finish the setup the web page would ask for, in a terminal, with the
     /// server stopped. Try `setup --post-update --help`.
     Setup {
@@ -92,12 +99,21 @@ pub enum Error {
     /// The port can't be used.
     #[error(transparent)]
     Port(#[from] wms_config::PortProblem),
+    /// The port couldn't be saved in the data folder.
+    #[error(transparent)]
+    InData(#[from] wms_config::InDataError),
+    /// `--in-data` with no folder named.
+    #[error("--in-data needs --data, the folder the server keeps its data in.")]
+    InDataNeedsData,
     /// A flag or variable sets the port, so the file can't.
     #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
     PortSetElsewhere,
     /// The server can't start: what was wrong has been said, and the program ends with this code.
     #[error("")]
     Exit(i32),
+    /// Something refused, in words to show.
+    #[error("{0}")]
+    Refused(String),
     /// A command that has gone.
     #[error("{0}")]
     Gone(String),
@@ -169,6 +185,10 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             config::init(*portable)?;
             return Ok(Outcome::Done);
         }
+        Some(Command::Config(ConfigCommand::Port { port: Some(port), in_data: true })) => {
+            config::port_in_data(options.data_dir.as_deref(), *port)?;
+            return Ok(Outcome::Done);
+        }
         // They look at the data folder with the server stopped, so they take no claim on it.
         Some(Command::Doctor(_)) | Some(Command::Logs(_)) => {
             return match command {
@@ -211,6 +231,16 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    // Not the usual open: that makes a new, empty database in a folder that was mistyped.
+    if matches!(command, Some(Command::ResetPassword(_))) && !config.data_dir.join(wms_db::FILE).exists() {
+        let folder = config.data_dir.display();
+        return Err(Error::Refused(format!(
+            "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
+        )));
+    }
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. })) {
+        account::data_owner_ok(&config.data_dir)?;
+    }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
         None | Some(Command::Serve) => Some(claim(&mut config)?),
@@ -242,6 +272,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 .enable_all()
                 .build()?
                 .block_on(account::reset_two_factor(db, name))?;
+            Ok(Outcome::Done)
+        }
+        Some(Command::ResetPassword(args)) => {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(account::reset_password_here(db, args))?;
             Ok(Outcome::Done)
         }
         _ => {
@@ -303,6 +340,10 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
                 if let Some(report) = report {
                     tracing::warn!(target: "server", report = %report.display(), "the last run did not stop cleanly");
                 }
+                // Its last words are for a crash: the log has files of its own.
+                if mark.keeps_errors() {
+                    logger.set_console(false);
+                }
                 marker = Some(mark);
             }
             Err(error) => {
@@ -328,11 +369,12 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
     let options = wms_instance::start::Options {
         data_dir: config.data_dir.clone(),
         listen: config.listen,
+        open_port: &wms_http::open_port,
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,
-        free_bytes: &|_| None,
-        same_folder: &|a, b| a == b,
+        free_bytes: &wms_diag::machine::free_bytes,
+        same_folder: &wms_instance::datahome::same,
     };
     let started = match wms_instance::start::begin(&options) {
         wms_instance::start::Begin::Go(started) => started,
@@ -347,7 +389,15 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 /// Every area of the database this server keeps, the core's first. A backup is restored into a database built from
 /// these, so a crate that keeps tables is listed here and nowhere else needs to know.
 pub fn areas() -> Vec<wms_db::Area> {
-    vec![wms_db::core_area(), wms_library::area(), wms_modules::area(), wms_notify::area()]
+    vec![
+        wms_db::core_area(),
+        wms_library::area(),
+        wms_modules::area(),
+        wms_notify::area(),
+        wms_diag::service::area(),
+        wms_remote::area(),
+        wms_p2p::area(),
+    ]
 }
 
 /// The folders a backup reads and writes.

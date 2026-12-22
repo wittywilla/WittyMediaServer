@@ -231,6 +231,7 @@ impl LogsApi for App {
 
     async fn change_log_settings(&self, caller: Caller, body: LogSettingsChange) -> Outcome<LogSettings> {
         let diag = self.logs()?;
+        self.admin_path(&caller, body.dir.as_deref().unwrap_or_default(), "/dir")?;
         let change = diag::LogChange {
             on: body.on,
             level: body.level,

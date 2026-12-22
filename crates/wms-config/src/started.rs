@@ -72,6 +72,9 @@ pub struct Started {
     pub windows_service: bool,
     /// Runs in Kubernetes (`KUBERNETES_SERVICE_HOST`).
     pub kubernetes: bool,
+    /// `WITTY_NO_MODULE_FORKS=1`: modules from other publishers stay off, whatever an administrator asks. The module
+    /// store reads this.
+    pub no_module_forks: bool,
     /// Whether the computer has a screen to show a window on: a desktop session on Linux and the BSDs, no remote
     /// login on a Mac, always on Windows.
     pub desktop: bool,
@@ -97,6 +100,7 @@ impl Started {
             systemd,
             windows_service: false,
             kubernetes: env.var("KUBERNETES_SERVICE_HOST").is_some(),
+            no_module_forks: env.is_on("WITTY_NO_MODULE_FORKS"),
             desktop,
         }
     }
@@ -163,6 +167,13 @@ mod tests {
         assert!(all.restarts_on_stop(false));
         assert!(!none.restarts_on_stop(false) && none.restarts_on_stop(true));
         assert_eq!(Started::read(&Environment::empty("/p").with("INVOCATION_ID", "1")).by(), Some(StartedBy::Systemd));
+    }
+
+    #[test]
+    fn forks_are_locked_off_only_by_the_variable() {
+        assert!(!Started::read(&Environment::empty("/p")).no_module_forks);
+        assert!(Started::read(&Environment::empty("/p").with("WITTY_NO_MODULE_FORKS", "1")).no_module_forks);
+        assert!(!Started::read(&Environment::empty("/p").with("WITTY_NO_MODULE_FORKS", "0")).no_module_forks);
     }
 
     #[test]

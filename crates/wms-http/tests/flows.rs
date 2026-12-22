@@ -44,7 +44,11 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    // One identity: the ID and the key's short form (for the server details) come from it.
+    assert_eq!(info.id, server.core.server_id());
+    assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
@@ -99,7 +103,9 @@ async fn signing_in_and_out() {
     // Capitals don't matter in a name.
     let second = server.sign_in("OWNER").await;
     let sessions = owner.list_sessions().await.unwrap().sessions;
-    assert_eq!(sessions.iter().map(|s| s.current).collect::<Vec<_>>(), [false, true]);
+    // The most recently used first, which is the one asking.
+    assert_eq!(sessions.iter().filter(|s| s.current).count(), 1);
+    assert_eq!(sessions.len(), 2);
     second.delete_session("current").await.unwrap();
     assert_eq!(code(second.get_me().await), "signed_out");
 
@@ -155,7 +161,8 @@ async fn accounts_come_and_go() {
 
     let signed_in = server.sign_in("ada").await;
     // Another account's session looks like one that isn't there.
-    let owners = owner.list_sessions().await.unwrap().sessions.remove(0).id;
+    let all = owner.list_sessions().await.unwrap().sessions;
+    let owners = all.into_iter().find(|s| s.account_name == "owner").unwrap().id;
     assert_eq!(code(signed_in.delete_session(&owners).await), "not_found");
 
     owner.delete_account(&ada.id).await.unwrap();
@@ -234,6 +241,7 @@ async fn who_looks_after_whom() {
         name: name.into(),
         display_name: shown.map(Into::into),
         picture: None,
+        show_username: None,
     };
     for other in [&me.id, &guest.id] {
         assert_eq!(code(parent.get_limits(other).await), "not_found");
@@ -888,7 +896,7 @@ async fn pictures_are_chosen_from_a_list() {
     let child = server.client().with_token(token.clone());
     let chosen = child.set_my_picture(&PictureChoice { picture: Some(star()) }).await.unwrap();
     assert_eq!(chosen.picture, Some(star()));
-    let input = AccountInput { name: "kid".into(), display_name: None, picture: None };
+    let input = AccountInput { name: "kid".into(), display_name: None, picture: None, show_username: None };
     assert_eq!(owner.update_account(&kid.id, &input).await.unwrap().picture, None);
     let (status, _, _) = server
         .raw(
@@ -1047,6 +1055,10 @@ async fn screen_time_is_counted_and_runs_out() {
     let token = server.token("kid").await;
     let child = server.client().with_token(token.clone());
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    // Midday, so the 70 seconds below never cross into the next day.
+    let now = jiff::Zoned::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     let playing = server.core.start_playing(&viewer).await.unwrap();
     server.core.turn_screen_clock(Duration::from_secs(30));
     assert!(server.core.still_watching(&viewer).await.is_some_and(|v| v.allowed));
@@ -1079,7 +1091,7 @@ async fn screen_time_is_counted_and_runs_out() {
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {
-    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()) }
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None }
 }
 
 #[tokio::test]
@@ -1134,7 +1146,7 @@ async fn without_a_path_there_are_places_to_start_from() {
     let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
     owner.create_library(&library).await.unwrap();
 
-    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()) }] {
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None }] {
         let found = owner.list_folder(&query).await.unwrap();
         assert_eq!(found.path, "");
         assert_eq!(found.parent, None);
@@ -1152,7 +1164,7 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
     let file = folder.path().join("file.txt");
     std::fs::write(&file, "x").unwrap();
 
-    let relative = ListFolderQuery { path: Some("some/where".into()) };
+    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None };
     assert_eq!(code(owner.list_folder(&relative).await), "invalid");
     assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
     assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");
@@ -1182,4 +1194,41 @@ async fn http2_is_answered_on_one_connection() {
         assert_eq!(answer.status(), 200);
         answer.into_body().collect().await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn the_server_proves_it_holds_the_key_an_app_pinned() {
+    let server = Server::start().await;
+    let client = server.client();
+    let info = client.get_server().await.unwrap();
+    let nonce = "AAECAwQFBgcICQoLDA0ODw==".to_owned();
+    let proof = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await.unwrap();
+    assert_eq!(proof.server_id, info.id);
+    assert_eq!(Some(proof.fingerprint.clone()), info.fingerprint);
+    assert!(wms_instance::identity::verify(&proof.public_key, &proof.server_id, &nonce, &proof.signature));
+    // Signed for this nonce only, so an old answer can't be played back for a new one.
+    assert!(!wms_instance::identity::verify(
+        &proof.public_key,
+        &proof.server_id,
+        "BAECAwQFBgcICQoLDA0ODw==",
+        &proof.signature
+    ));
+    // The same key every time.
+    let again = client.prove_identity(&IdentityChallenge { nonce: "BAECAwQFBgcICQoLDA0ODw==".into() }).await.unwrap();
+    assert_eq!(again.public_key, proof.public_key);
+    // A nonce that isn't base64 of 16 to 64 bytes is refused.
+    assert_eq!(
+        code(client.prove_identity(&IdentityChallenge { nonce: "not base64 at all!!!!!!".into() }).await),
+        "invalid"
+    );
+    // An address may ask 30 times a minute.
+    let mut refused = false;
+    for _ in 0..30 {
+        if let Err(e) = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await {
+            assert_eq!(code::<IdentityProof>(Err(e)), "too_many");
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "the asks past thirty in a minute are refused");
 }

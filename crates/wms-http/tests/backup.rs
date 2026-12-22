@@ -73,7 +73,7 @@ async fn a_server_without_backups_says_so() {
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, server.data.join("config.toml"));
     let app = wms_http::App::new(server.core.clone(), "bare".into(), network);
-    tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+    tokio::spawn(wms_http::serve(listener, app.router(), None, std::future::pending()));
     let token = server.token("owner").await;
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .build_http::<http_body_util::Full<Bytes>>();
@@ -327,8 +327,7 @@ async fn uploads_are_stopped_by_room_and_a_refused_one_is_removed() {
     let server = Server::start().await;
     // No account yet: only the server's own computer, or the setup code, may bring a backup in.
     let path = format!("{}/backup/restore/upload", witty_client_api::BASE_PATH);
-    let away = [("x-forwarded-for", "192.0.2.1")];
-    let (status, _, text) = server.send("POST", &path, &away).await;
+    let (status, _, text) = server.send("POST", &path, &support::AWAY).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{text}");
     assert!(text.contains("setup_code"));
     let first = server.client().get_backup().await.unwrap();
@@ -373,7 +372,7 @@ async fn an_upload_bigger_than_the_room_is_refused() {
     let address = listener.local_addr().unwrap();
     let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
     let app = wms_http::App::new(core, "full".into(), network).backup(service);
-    tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+    tokio::spawn(wms_http::serve(listener, app.router(), None, std::future::pending()));
     let url = format!("http://{address}{}/backup/restore/upload", witty_client_api::BASE_PATH);
     let http = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .build_http::<http_body_util::Full<Bytes>>();
@@ -423,4 +422,72 @@ async fn every_table_of_a_full_server_is_in_a_part_of_a_backup_or_never() {
             "{table} isn't in any part of a backup and isn't marked as never: choose one in wms-backup's parts.rs"
         );
     }
+}
+
+#[tokio::test]
+async fn a_reset_needs_the_word_a_confirmed_session_and_waits_for_the_restart() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ask = |word: &str, delete: Option<bool>| ResetRequest { confirm: word.into(), delete };
+    assert_eq!(code(owner.reset_server(&ask("reset please", None)).await), "invalid", "the word is checked first");
+    assert_eq!(code(owner.reset_server(&ask("RESET", None)).await), "confirm_needed");
+    assert!(!server.data.join("reset-request.json").exists());
+    confirm(&owner).await;
+    assert!(owner.reset_server(&ask("RESET", None)).await.unwrap().restarting);
+    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
+    assert!(kept.contains("keep-copy"), "a copy is kept unless it is asked not to: {kept}");
+    tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
+    // Asking again with delete replaces what waits.
+    owner.reset_server(&ask("RESET", Some(true))).await.unwrap();
+    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
+    assert!(kept.contains("\"delete\""), "{kept}");
+}
+
+#[tokio::test]
+async fn backups_start_off_with_the_documented_parts_and_the_schedule_is_range_checked() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let view = owner.get_backup().await.unwrap();
+    let ids: Vec<&str> = view.parts.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "library",
+            "settings",
+            "users",
+            "history",
+            "channels",
+            "artwork",
+            "modules",
+            "metadatafiles",
+            "lyrics",
+            "recordings"
+        ]
+    );
+    let on: Vec<&str> = view.parts.iter().filter(|p| p.default).map(|p| p.id.as_str()).collect();
+    assert_eq!(on, ["library", "settings", "users", "history", "channels", "artwork", "modules", "metadatafiles"]);
+    let needs = |id: &str| view.parts.iter().find(|p| p.id == id).unwrap().needs.clone();
+    assert_eq!(needs("history"), ["library", "users"]);
+    assert_eq!(needs("channels"), ["library"]);
+    let s = &view.schedule;
+    assert_eq!((s.frequency, s.hour, s.keep, s.protected), (BackupFrequency::Off, 3, 7, false));
+    let change = |hour, weekday, keep| BackupScheduleChange {
+        frequency: BackupFrequency::Daily,
+        hour,
+        weekday,
+        keep,
+        parts: None,
+        password: None,
+        clear_password: None,
+    };
+    for (hour, weekday, keep) in [(24, 0, 7), (-1, 0, 7), (3, 7, 7), (3, 0, 0), (3, 0, 366)] {
+        assert_eq!(
+            code(owner.set_backup_schedule(&change(hour, weekday, keep)).await),
+            "invalid",
+            "{hour} {weekday} {keep}"
+        );
+    }
+    let daily = owner.set_backup_schedule(&change(23, 6, 365)).await.unwrap();
+    assert_eq!((daily.frequency, daily.hour, daily.weekday, daily.keep), (BackupFrequency::Daily, 23, 6, 365));
+    assert_eq!(daily.parts, on, "no parts named means the default ones");
 }

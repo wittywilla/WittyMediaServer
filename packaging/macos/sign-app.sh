@@ -8,7 +8,7 @@
 #
 # identity is a "Developer ID Application: ..." name, or - for an ad hoc signature (the
 # default). Ad hoc is still worth it: Local Network privacy knows a program by the name in its
-# signature, and the one the linker gives every Go program is "a.out". Signing the app also
+# signature, and the one a linker gives a program says nothing of ours. Signing the app also
 # seals its Info.plist, so macOS can read why it asks for the local network.
 set -euo pipefail
 

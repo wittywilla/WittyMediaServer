@@ -1,0 +1,25 @@
+[package]
+name = "wms-admin-screens"
+description = "The administrator's screens: settings, backup, logs, health, updates, remote access, private connections and notifications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+witty-client-api.workspace = true
+witty-screens.workspace = true
+wms-core.workspace = true
+wms-screens.workspace = true
+wms-settings.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

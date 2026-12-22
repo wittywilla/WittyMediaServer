@@ -215,3 +215,29 @@ pub fn here() -> Env {
         libraries: Box::new(read_libraries),
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_keys_are_read_and_deleted_and_only_the_named_ones() {
+        // A key of this test's own, gone again at the end.
+        let key = format!(r"Software\WittyMediaServer test {}", std::process::id());
+        let sys = RealSystem;
+        assert!(!sys.reg_key_exists("HKCU", &key));
+        assert_eq!(sys.reg_value("HKCU", &key, "Folder"), None);
+        for (name, value) in [("Folder", r"C:\Program Files\Witty Media"), ("Other", "stays")] {
+            let full = format!(r"HKCU\{key}");
+            run_program("reg", &["add", &full, "/v", name, "/t", "REG_SZ", "/d", value, "/f"]).expect("made");
+        }
+        assert_eq!(sys.reg_value("HKCU", &key, "folder").as_deref(), Some(r"C:\Program Files\Witty Media"));
+        sys.reg_delete_value("HKCU", &key, "Folder").expect("the value goes");
+        sys.reg_delete_value("HKCU", &key, "Folder").expect("a value that is gone is fine");
+        assert_eq!(sys.reg_value("HKCU", &key, "Folder"), None);
+        assert_eq!(sys.reg_value("HKCU", &key, "Other").as_deref(), Some("stays"));
+        sys.reg_delete_key("HKCU", &key).expect("the key goes");
+        sys.reg_delete_key("HKCU", &key).expect("a key that is gone is fine");
+        assert!(!sys.reg_key_exists("HKCU", &key));
+    }
+}

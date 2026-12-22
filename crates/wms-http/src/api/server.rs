@@ -12,8 +12,10 @@ use super::{name::*, *};
 use crate::{App, Caller, events};
 
 impl ServerApi for App {
-    async fn get_health(&self, _: Caller) -> Outcome<Health> {
-        Ok(Health { ok: true, instance: self.instance.clone() }.into())
+    async fn get_health(&self, caller: Caller) -> Outcome<Health> {
+        // Which version a server lacks is nobody's business on the network.
+        let update = self.updater.as_ref().filter(|_| caller.origin.here).and_then(wms_update::Updater::available);
+        Ok(Health { ok: true, instance: self.instance.clone(), update }.into())
     }
 
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
@@ -27,11 +29,51 @@ impl ServerApi for App {
             },
             name: settings.server_name,
             id: self.core.server_id().into(),
+            fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
             setup_required: self.core.setup_required().await.map_err(problem)?,
         };
         Ok(info.into())
+    }
+
+    async fn get_about(&self, _: Caller) -> Outcome<About> {
+        let installed = match &self.modules {
+            Some(modules) => modules.list().await.map_err(|e| wms_api::Problem::internal(&e))?,
+            None => Vec::new(),
+        };
+        let modules = installed.into_iter().filter(|m| m.enabled).map(|m| AboutModule {
+            id: m.id,
+            name: m.name,
+            version: m.version,
+            summary: m.summary,
+        });
+        Ok(About { version: env!("CARGO_PKG_VERSION").into(), modules: modules.collect() }.into())
+    }
+
+    async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
+        if !self.asks.allow(caller.origin.address) {
+            return Err(wms_api::Problem::new(
+                http::StatusCode::TOO_MANY_REQUESTS,
+                "too_many",
+                "Too many asks. Wait a minute.",
+            ));
+        }
+        let signature = self.core.prove(&body.nonce).ok_or_else(|| {
+            wms_api::Problem::new(
+                http::StatusCode::BAD_REQUEST,
+                "invalid",
+                "The nonce must be base64 of 16 to 64 bytes",
+            )
+            .field("/nonce")
+        })?;
+        Ok(IdentityProof {
+            server_id: self.core.server_id().into(),
+            public_key: self.core.public_key(),
+            fingerprint: self.core.fingerprint(),
+            signature,
+        }
+        .into())
     }
 
     async fn get_contract(&self, _: Caller) -> Outcome<Response> {
@@ -56,7 +98,7 @@ impl ServerApi for App {
 
     async fn restart_server(&self, caller: Caller) -> Outcome<()> {
         tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting, as an administrator asked");
-        self.network.ask_restart();
+        self.network.ask_restart(wms_instance::StopReason::Api, "asked for in Settings");
         Ok(().into())
     }
 }

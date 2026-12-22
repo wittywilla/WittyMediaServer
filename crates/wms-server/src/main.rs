@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    P2p(#[from] wms_p2p::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -180,6 +182,7 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
+    let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
     let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
         Ok(m) => Some(m),
@@ -188,9 +191,34 @@ async fn start(
             None
         }
     };
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
+    if let Some(m) = &modules {
+        let m = m.clone();
+        core.listen(move |h| {
+            let (kind, data) = module_event(h);
+            m.publish(kind, data);
+        });
+    }
+    // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
+    let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();
+    let helper = wms_p2p::ProcessHelper::new(None, helper_events);
+    let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(helper)).await?;
+    // What the helper writes goes to the service, which only listens while the helper runs.
+    tokio::spawn({
+        let p2p = p2p.clone();
+        async move {
+            while let Some(event) = from_helper.recv().await {
+                p2p.event(event).await;
+            }
+        }
+    });
     let listen = |source| Error::Listen { address: config.listen, source };
-    let listener = wms_http::bind(config.listen).map_err(listen)?;
+    // After a move of the data folder, the port that answered while it was copied.
+    let listener = match started.take_port() {
+        Some(port) => tokio::net::TcpListener::from_std(port),
+        None => wms_http::bind(config.listen),
+    }
+    .map_err(listen)?;
     let address = listener.local_addr()?;
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {
@@ -204,8 +232,22 @@ async fn start(
         open_browser(address.port());
     }
     if setup_required {
-        // Only on the screen, never in the log: it lets whoever has it own the server.
+        // Only on the screen and in a file in the data folder, never in the log: it lets whoever has it own the server.
         println!("This server isn't set up yet. From another computer, its setup code is {}", core.setup_code());
+        match commands::keep_setup_code(&config.data_dir, core.setup_code()) {
+            Ok(()) => println!("It is also in setup-code.txt in the data folder."),
+            Err(error) => tracing::warn!(%error, "the setup code couldn't be written to the data folder"),
+        }
+        // Gone as soon as the first account exists. Asleep until then.
+        tokio::spawn({
+            let (core, folder) = (core.clone(), config.data_dir.clone());
+            async move {
+                core.wait_for_setup().await;
+                commands::forget_setup_code(&folder);
+            }
+        });
+    } else {
+        commands::forget_setup_code(&config.data_dir);
     }
     // Says which port was used when the system chose it.
     println!("Listening on {address}");
@@ -218,6 +260,22 @@ async fn start(
         service: config.started.supervised,
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
+    }
+    // Found on the home network once the port is bound. It says goodbye when the server stops.
+    let discovery =
+        commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
+    let notify = commands::areas::notifications(&db).await?;
+    let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
+    // Sends on what is queued for administrators' channels; asleep while nothing is.
+    let sending = tokio::spawn({
+        let notify = notify.clone();
+        async move { notify.run(std::future::pending()).await }
+    });
+    p2p.set_http_port(address.port());
+    p2p.set_port_override(config.p2p_port);
+    match core.settings().await {
+        Ok(settings) => p2p.resume(&settings.server_name).await,
+        Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
     }
     let jobs = tokio::spawn({
         let core = core.clone();
@@ -250,9 +308,9 @@ async fn start(
                 () = service_stop() => {
                     recorder.note_stop(wms_instance::StopReason::Service, "the Windows service manager", "");
                 }
-                () = network.restart_asked() => {
+                (reason, what) = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
-                    restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
+                    restarter.request(&recorder, reason, what, "");
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
@@ -261,8 +319,16 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .diagnoser(diagnoser)
+        .data_place(wms_http::DataPlace::new(&config))
+        .allow_network_paths(config.allow_network_paths)
+        .web_folder(config.dev.then(|| "web/dist-app".into()));
     if let Some(m) = modules.clone() {
+        // The files sent for modules' commands are read from the upload store.
+        m.uploads(app.module_uploads());
         app = app.modules(m);
     }
     if let Some(updater) = updater {
@@ -271,8 +337,26 @@ async fn start(
     if let Some(diag) = diag {
         app = app.diag(diag);
     }
-    wms_http::serve(listener, app.router(), stop).await;
+    let together = wms_together::Service::new(
+        commands::areas::CoreSwitches { core: counted.clone(), db: db.clone() },
+        wms_together::NoItems,
+    );
+    let together_tasks = together.start();
+    remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).server_screens();
+    let limits = app.connections();
+    wms_http::serve(listener, app.router(), limits, stop).await;
+    if let Some(discovery) = discovery {
+        discovery.stop().await;
+    }
+    // Closes the encrypted port, and takes back what the router was asked for.
+    remote.stop().await;
+    sending.abort();
+    p2p.shutdown();
     jobs.abort();
+    for task in together_tasks {
+        task.abort();
+    }
     if let Some(m) = modules {
         m.stop().await;
     }
@@ -315,6 +399,18 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     match heard.await {
         Ok(reason) => reason,
         Err(_) => std::future::pending().await,
+    }
+}
+
+/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
+fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
+    use wms_core::Happened;
+    match h {
+        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
+        Happened::LibraryRemoved { id, kind } => {
+            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
+        }
+        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
     }
 }
 

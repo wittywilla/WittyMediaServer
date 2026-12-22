@@ -16,6 +16,7 @@ axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
+getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
@@ -30,24 +31,39 @@ tower-http.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
 witty-client-api.workspace = true
+wms-admin-screens.workspace = true
 wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-settings.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
+wms-instance.workspace = true
 wms-modules.workspace = true
+wms-screens.workspace = true
+witty-screens.workspace = true
+wms-notify.workspace = true
+wms-remote.workspace = true
+wms-together.workspace = true
+wms-p2p.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }
+hyper = { workspace = true, features = ["client"] }
+rustls.workspace = true
+tokio-rustls.workspace = true
 http-body-util.workspace = true
+# The page checker, for the tests of the administrator's screens.
+witty-screens = { workspace = true, features = ["tools"] }
 jsonschema.workspace = true
-tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+rcgen.workspace = true
 wms-db.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
-wms-diag.workspace = true
 wms-log.workspace = true
 tracing-subscriber.workspace = true
-wms-modules.workspace = true
+wms-net.workspace = true

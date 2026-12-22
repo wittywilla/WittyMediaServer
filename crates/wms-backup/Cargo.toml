@@ -33,5 +33,9 @@ zeroize.workspace = true
 flate2.workspace = true
 zip.workspace = true
 
+[dev-dependencies]
+wms-modules.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+
 [target.'cfg(windows)'.dependencies]
 sysinfo = { workspace = true }

@@ -41,6 +41,9 @@ pub enum Error {
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+    /// The account couldn't be read.
+    #[error(transparent)]
+    Core(#[from] wms_core::Error),
 }
 
 impl Error {

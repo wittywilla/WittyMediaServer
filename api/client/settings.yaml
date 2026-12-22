@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -57,6 +57,23 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
+        ownerNotice: { type: string, description: 'What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.' }
+        ownerContact: { type: string, description: 'How to reach whoever runs this server. Empty for none.' }
+        values:
+          type: object
+          description: >-
+            The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a
+            count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are
+            set. The settings page lists the names: metadata services, languages, playback and converting, discs,
+            sharing, lyrics, and how long activity is kept.
+        secretsSet:
+          type: array
+          items: { type: string }
+          description: 'The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown.'
+        timeZoneNow: { type: string, description: 'The time now in the zone the timeZone setting names, or in the computer''s own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London].' }
+        timeZoneComputer: { type: string, description: 'The name of the computer''s own time zone, such as Europe/London.' }
+        timeZoneRestart: { type: boolean, description: 'Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it.' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -88,6 +105,15 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        lanDiscovery: { type: boolean }
+        ownerNotice: { type: string, maxLength: 4000, description: 'Empty takes it away.' }
+        ownerContact: { type: string, maxLength: 300, description: 'Empty takes it away.' }
+        values:
+          type: object
+          description: >-
+            Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a
+            count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value
+            is checked first: one the server can't use, or a name it doesn't have, refuses the whole change.
     NameColourKind:
       type: string
       description: >-

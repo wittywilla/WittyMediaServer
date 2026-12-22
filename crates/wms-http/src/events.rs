@@ -12,6 +12,8 @@ use axum::{
 use bytes::Bytes;
 use futures_util::stream;
 use http::{HeaderName, HeaderValue, header};
+use serde::Serialize;
+use tokio::sync::mpsc;
 use witty_client_api::types::{EventKind, ServerEvent};
 use wms_core::{Change, Events};
 
@@ -31,13 +33,47 @@ pub(crate) fn answer(events: Events) -> Response {
         };
         Some((Ok::<_, Infallible>(sent), (events, None)))
     });
+    respond(Body::from_stream(body))
+}
+
+fn respond(body: Body) -> Response {
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream")),
         (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         // Asks nginx not to hold events back until it has a bufferful.
         (HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no")),
     ];
-    (headers, Body::from_stream(body)).into_response()
+    (headers, body).into_response()
+}
+
+/// A stream whose events are written by a task of its own, such as a device's channel. The stream ends when the task
+/// lets go of its end. The task learns the client has gone when `closed` finishes on its end.
+pub(crate) fn fed(events: mpsc::Receiver<Bytes>) -> Response {
+    let first = Bytes::from_static(b":\n\n");
+    let body = stream::unfold((events, Some(first)), |(mut events, first)| async move {
+        let sent = match first {
+            Some(first) => first,
+            None => events.recv().await?,
+        };
+        Some((Ok::<_, Infallible>(sent), (events, None)))
+    });
+    respond(Body::from_stream(body))
+}
+
+/// One named event, as it is written to the stream.
+pub(crate) fn named(name: &str, data: &impl Serialize) -> Option<Bytes> {
+    match serde_json::to_string(data) {
+        Ok(json) => Some(Bytes::from(format!("event: {name}\ndata: {json}\n\n"))),
+        Err(error) => {
+            tracing::error!(%error, "an event couldn't be written");
+            None
+        }
+    }
+}
+
+/// A line that only shows the connection works.
+pub(crate) fn still_here() -> Bytes {
+    Bytes::from_static(b": still here\n\n")
 }
 
 async fn next(events: &mut Events) -> Option<Bytes> {
@@ -60,7 +96,7 @@ async fn next(events: &mut Events) -> Option<Bytes> {
 }
 
 fn event(change: Change) -> ServerEvent {
-    let only = |kind| ServerEvent { kind, id: None, task: None };
+    let only = |kind| ServerEvent { kind, id: None, task: None, scope: None };
     match change {
         Change::Resync => only(EventKind::Resync),
         Change::Me(_) => only(EventKind::Me),

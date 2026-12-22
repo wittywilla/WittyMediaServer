@@ -34,6 +34,8 @@ use crate::{
 };
 
 const LIFETIME: Duration = Duration::from_secs(10 * 60);
+/// How long the code lasts that a device gets with its place on the list of private connections.
+const LISTED_LIFETIME: Duration = Duration::from_secs(5 * 60);
 
 /// The most codes waiting at once, for one address and altogether.
 const ONE_ADDRESS: usize = 10;
@@ -440,6 +442,35 @@ impl Core {
         Ok(Invite { id, code: halves(&code), expires_at })
     }
 
+    /// A code that signs in a device somebody's invite just put on the list of private connections, sent to that device
+    /// alone and used by its app. Whether `by` may let it in was asked when the invite was made and when it was shown.
+    pub fn invite_listed_device(&self, account: i64, by: i64) -> Result<String, Error> {
+        let mut keys = Keys { find: [0; 32], proof: [0; 32] };
+        // Nobody types it, so nothing is derived from it: these match no code.
+        for key in [&mut keys.find, &mut keys.proof] {
+            getrandom::fill(key).map_err(|e| Error::Crypto(e.to_string()))?;
+        }
+        let (id, code) = (token(12)?, letters(20)?);
+        let made = Invited {
+            // No session made it: it ends with either account's password or removal, or by itself.
+            approval: Approval { account, by, session: 0 },
+            code: code.clone(),
+            keys,
+            ends: Instant::now() + LISTED_LIFETIME,
+            expires_at: now() + LISTED_LIFETIME.as_secs() as i64,
+            asked: Vec::new(),
+            wrong: 0,
+            used_by: None,
+        };
+        self.inner.pairings.invites(|invites| {
+            if invites.len() >= ALTOGETHER {
+                return Err(Error::TooManyTries { wait: Duration::from_secs(60) });
+            }
+            invites.insert(id, made);
+            Ok(code)
+        })
+    }
+
     /// Where a code this session made stands. One that ran out, was taken back or ended with a restart isn't there.
     pub fn invite_state(&self, viewer: &Viewer, id: &str) -> Result<InviteState, Error> {
         self.inner.pairings.invites(|invites| {
@@ -534,7 +565,7 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
             let account = tx.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
-            sessions::issue(tx, account, &device)
+            sessions::issue(tx, account, &device, None)
         });
         let signed_in = write.await?;
         tracing::info!(account = id, by = approval.by, "signed in with a code");

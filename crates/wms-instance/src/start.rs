@@ -14,9 +14,9 @@
 //! 4. The server listens, then [`Started::publish`] says where it is (SYS-040).
 
 use std::{
-    net::SocketAddr,
+    net::{SocketAddr, TcpListener},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use crate::{
@@ -32,6 +32,8 @@ pub struct Options<'a> {
     pub data_dir: PathBuf,
     /// The address the server will answer on, which a move answers on while it copies.
     pub listen: SocketAddr,
+    /// Opens that address the way the server does. The server carries on with the same port after a move.
+    pub open_port: &'a dyn Fn(SocketAddr) -> std::io::Result<TcpListener>,
     /// This start follows a restart, so a busy folder is waited for.
     pub restarted: bool,
     /// Started by the tray app, which holds the old folder open and starts again after a move.
@@ -52,6 +54,8 @@ pub struct Started {
     pub data_dir: PathBuf,
     /// How a move that was waiting went.
     pub moved: Option<MoveResult>,
+    /// The server's port, still open from the move.
+    port: Mutex<Option<TcpListener>>,
 }
 
 /// What to do after [`begin`].
@@ -71,14 +75,14 @@ pub fn begin(options: &Options<'_>) -> Begin {
         Ok(guard) => guard,
         Err(code) => return Begin::Exit(code),
     };
-    let mut started = Started { data_dir: options.data_dir.clone(), guard, moved: None };
+    let mut started = Started { data_dir: options.data_dir.clone(), guard, moved: None, port: Mutex::default() };
     if movedata::pending(&started.data_dir).is_none() {
         return Begin::Go(Box::new(started));
     }
     let progress = Arc::new(Progress::default());
-    let notice: MovingNotice = movedata::show_moving(options.listen, progress.clone());
+    let notice: MovingNotice = movedata::show_moving((options.open_port)(options.listen).ok(), progress.clone());
     let applied = movedata::apply(&started.data_dir, &progress, options.point_at, options.free_bytes);
-    notice.stop();
+    started.port = Mutex::new(notice.stop());
     started.moved = applied.result.clone();
     let (Some(to), true) = (applied.to, applied.moved) else { return Begin::Go(Box::new(started)) };
     let from = started.data_dir.clone();
@@ -102,7 +106,7 @@ pub fn begin(options: &Options<'_>) -> Begin {
     if !(options.same_folder)(&options.data_dir, &to) {
         tracing::info!(cat = "server", from = %from.display(), to = %to.display(), "the data folder was moved");
     }
-    Begin::Go(Box::new(Started { guard, data_dir: to, moved: started.moved }))
+    Begin::Go(Box::new(Started { guard, data_dir: to, moved: started.moved, port: started.port }))
 }
 
 fn claim(dir: &Path, options: &AcquireOptions) -> Result<Guard, i32> {
@@ -121,6 +125,11 @@ fn claim(dir: &Path, options: &AcquireOptions) -> Result<Guard, i32> {
 }
 
 impl Started {
+    /// The server's port, when a move answered on it: already open, so the server listens on it and opens no other.
+    pub fn take_port(&self) -> Option<TcpListener> {
+        self.port.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
     /// The lock on the folder.
     pub fn guard(&self) -> &Guard {
         &self.guard
@@ -158,6 +167,7 @@ mod tests {
         Options {
             data_dir: dir.to_owned(),
             listen: "127.0.0.1:0".parse().unwrap(),
+            open_port: &|address| TcpListener::bind(address),
             restarted: false,
             watch_stdin: false,
             point_at,
@@ -185,6 +195,21 @@ mod tests {
     }
 
     #[test]
+    fn a_start_after_a_restart_waits_for_the_last_run_to_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let ok = |_: &Path| Ok(());
+        let Begin::Go(last) = begin(&options(dir.path(), &ok)) else { panic!("the first start goes") };
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            drop(last);
+        });
+        let mut o = options(dir.path(), &ok);
+        o.restarted = true;
+        assert!(matches!(begin(&o), Begin::Go(_)), "it waits, where a plain start would have ended");
+        ends.join().unwrap();
+    }
+
+    #[test]
     fn a_waiting_move_is_applied_before_the_server_opens_anything() {
         let old = tempfile::tempdir().unwrap();
         std::fs::write(old.path().join("database.sqlite"), "data").unwrap();
@@ -200,6 +225,7 @@ mod tests {
         assert_eq!(started.data_dir, to);
         assert!(pointed.get());
         assert!(started.moved.as_ref().is_some_and(|m| m.ok));
+        assert!(started.take_port().is_some(), "the server goes on with the port the move answered on");
         assert_eq!(std::fs::read_to_string(to.join("database.sqlite")).unwrap(), "data");
         assert!(crate::lock::Instance::held(&to) && !crate::lock::Instance::held(old.path()));
         drop(started);

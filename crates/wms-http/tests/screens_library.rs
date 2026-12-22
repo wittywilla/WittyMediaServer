@@ -354,6 +354,7 @@ async fn every_source_type_gives_the_titles_it_names() {
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),
         (json!({"type": "books", "library": "4", "format": "cbz"}), vec!["Kite Squad"]),
+        (json!({"type": "books", "library": "4", "search": "river"}), vec!["River Notes"]),
         (json!({"type": "books", "library": "4", "author": "A. Writer"}), vec!["River Notes"]),
         (json!({"type": "formats", "item": book}), vec!["EPUB"]),
         (json!({"type": "albums", "library": "3", "sort": "year"}), vec!["Loud Rooms", "Quiet Rooms"]),

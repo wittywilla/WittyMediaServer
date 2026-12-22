@@ -590,6 +590,8 @@ impl LibrarySources {
             artist: text("author"),
             format: text("format"),
             reading: text("reading"),
+            // Not through `text`: somebody may well search for "all".
+            search: Some(all.text("search").to_owned()).filter(|t| !t.is_empty()),
             sort: sort_of(all.text("sort")),
             descending: all.flag("desc", false),
             offset: req.offset,

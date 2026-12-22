@@ -5,6 +5,7 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod for_modules;
 mod items;
 mod logos;
 mod modules;
@@ -13,6 +14,7 @@ mod search;
 
 use std::time::SystemTime;
 
+pub use for_modules::{Asked, Edit, Entry, Told, Watched};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use logos::LogoRows;
 pub use modules::ItemModules;
@@ -53,7 +55,6 @@ impl Error {
 #[derive(Debug, Clone)]
 pub struct Library {
     db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
     core: Core,
 }
 

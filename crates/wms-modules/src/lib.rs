@@ -24,6 +24,7 @@ mod events;
 mod features;
 mod folders;
 mod host;
+mod library_calls;
 mod native;
 mod plays;
 mod routes;
@@ -63,6 +64,7 @@ use wms_db::Db;
 
 pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use library_calls::{Catalogue, ItemsAsked};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
@@ -79,6 +81,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0002_module_data.sql"),
     include_str!("../migrations/0003_module_wakes.sql"),
     include_str!("../migrations/0004_module_audit.sql"),
+    include_str!("../migrations/0005_module_libraries.sql"),
 ];
 
 /// The modules' area of the database.
@@ -190,6 +193,12 @@ pub(crate) struct Inner {
     transcoding: OnceLock<Transcoding>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
+    /// The library as modules list and change it, once the server gives it.
+    catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// The libraries being removed by the module that holds them, which isn't told of it.
+    removing: Mutex<HashMap<String, String>>,
+    /// The files scans sent modules in the last minutes.
+    sent: Mutex<library_calls::SentFiles>,
     /// The server, once it gives itself.
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
@@ -309,6 +318,9 @@ impl Modules {
             command,
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
+            catalogue: OnceLock::new(),
+            removing: Mutex::default(),
+            sent: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
@@ -601,7 +613,7 @@ impl Modules {
     }
 
     /// Removes a module: it stops, and its package, its settings, everyone's own settings of it, its store and the
-    /// events waiting for it go. Its data folder goes too, unless `keep_data`.
+    /// events waiting for it go. Its data folder and the libraries it holds go too, unless `keep_data`.
     pub async fn remove(&self, id: &str, keep_data: bool) -> Result<(), Error> {
         self.get(id).await?;
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
@@ -609,6 +621,9 @@ impl Modules {
             self.0.halt(id, &r).await;
         }
         self.0.signer.revoke(id);
+        if !keep_data {
+            self.drop_libraries(id).await?;
+        }
         let row = id.to_owned();
         // The module's other rows go with it (ON DELETE CASCADE).
         self.0

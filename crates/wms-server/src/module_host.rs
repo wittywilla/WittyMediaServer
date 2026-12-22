@@ -46,7 +46,7 @@ pub fn server(
 }
 
 /// What went wrong in the core, as a module is told it.
-fn problem(e: wms_core::Error) -> ModuleProblem {
+pub(crate) fn problem(e: wms_core::Error) -> ModuleProblem {
     match e {
         wms_core::Error::NotFound => ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such person"),
         other => {
@@ -61,7 +61,7 @@ fn now() -> i64 {
 }
 
 /// The library couldn't be read.
-fn unread(error: wms_library::Error) -> ModuleProblem {
+pub(crate) fn unread(error: wms_library::Error) -> ModuleProblem {
     tracing::error!(%error, "the library couldn't answer a module");
     ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the library couldn't be read")
 }
@@ -365,7 +365,10 @@ mod tests {
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
     use wms_modules::{
         Watcher,
-        host_api::{PlayStart, RatingsAllowedRequest, TranscodeRequest},
+        host_api::{
+            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename, ListItemsParams,
+            PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, TranscodeRequest,
+        },
     };
 
     /// Not a test: the module of the test below, which starts this program again as it.
@@ -512,6 +515,193 @@ mod tests {
         }
         assert!(sessions.get(&id).is_none(), "the stream ended with the sign-in");
         assert_eq!(m.transcode_file(&id, "index.m3u8", who).await.unwrap_err().status, 404);
+        m.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_module_fills_the_library_it_holds_and_reads_what_its_person_may_see() {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, media) = (dir.path().join("data"), dir.path().join("media"));
+        std::fs::create_dir_all(&media).unwrap();
+        let db = wms_core::Db::open(&data).unwrap();
+        let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
+        let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
+        listen(&core, &m);
+        let pictures = data.join("module-pictures");
+        let shelves = Arc::new(crate::library_host::Shelves::new(core.clone(), library.clone(), pictures.clone()));
+        m.set_library(shelves.clone()).unwrap();
+        m.set_catalogue(shelves).unwrap();
+        m.set_server(server(core.clone(), library, "127.0.0.1:9797".parse().unwrap(), None, None)).unwrap();
+        let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let code = Some(core.setup_code());
+        let ada = core.create_first_account("Ada", "a long password".into(), "tests".into(), code, here).await.unwrap();
+        let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
+
+        let asks = ["library.read", "library.write", "history.read", "history.write", "media.read"];
+        for id in ["shelf", "other"] {
+            let asks = asks.map(|a| (a, false));
+            m.install(&package(dir.path(), &manifest(id, &asks, json!({})), &[])).await.unwrap();
+            m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+        }
+        let h = m.host_client("shelf", None).unwrap();
+        let other = m.host_client("other", None).unwrap();
+        let code = |p: Problem| p.code;
+
+        // A library of the module's own: it fills it, and nobody else does.
+        let new = |kind: &str| LibraryNew { name: " Breaks ".into(), kind: kind.into() };
+        assert_eq!(h.create_library(&new("moonbeams")).await.map_err(code).unwrap_err(), "WM3002");
+        let made = h.create_library(&new("commercials")).await.unwrap();
+        assert_eq!((made.name.as_str(), made.kind.as_str()), ("Breaks", "commercials"));
+        let entry = |n: u32, title: &str| LibraryEntry {
+            path: format!("shelf://{n}"),
+            kind: "commercial".into(),
+            title: title.into(),
+            tags: vec!["short".into()],
+            fields: [("shelf.n".to_owned(), json!(n))].into(),
+        };
+        let first = h.put_library_items(&made.id, &vec![entry(1, "Soap"), entry(2, "Tea")]).await.unwrap();
+        let again = h.put_library_items(&made.id, &vec![entry(3, "Bread"), entry(2, "Green tea")]).await.unwrap();
+        assert_eq!(again[1].id, first[1].id, "the same item, by its path");
+        for wrong in [
+            LibraryEntry { path: "https://example.org/1".into(), ..entry(4, "Web") },
+            LibraryEntry { fields: [("other.n".to_owned(), json!(1))].into(), ..entry(4, "Fields") },
+            entry(5, " "),
+        ] {
+            assert_eq!(h.put_library_items(&made.id, &vec![wrong]).await.map_err(code).unwrap_err(), "WM3002");
+        }
+        assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
+
+        // What is listed, page by page, searched, and in the order asked.
+        let all = ListItemsParams { library: Some(made.id.clone()), limit: Some(1), ..Default::default() };
+        let page = h.list_items(&all).await.unwrap();
+        let next = h.list_items(&ListItemsParams { cursor: page.next.clone(), ..all.clone() }).await.unwrap();
+        assert_eq!((page.items[0].title.as_str(), next.items[0].title.as_str()), ("Green tea", "Bread"));
+        assert_eq!(next.next, None);
+        let titles = async |q: ListItemsParams| -> Vec<String> {
+            h.list_items(&q).await.unwrap().items.into_iter().map(|i| i.title).collect()
+        };
+        assert_eq!(titles(ListItemsParams { q: Some("gre".into()), ..Default::default() }).await, ["Green tea"]);
+        assert!(titles(ListItemsParams { q: Some("soap".into()), ..Default::default() }).await.is_empty(), "it went");
+        let ids = Some(format!("{},9999,{}", again[0].id, again[1].id));
+        assert_eq!(titles(ListItemsParams { ids, ..Default::default() }).await, ["Bread", "Green tea"]);
+
+        // Changes, and a picture, which every reader gets by its id.
+        let tea = again[1].id.clone();
+        let patch = ItemPatch { year: Some(1999), fields: [("other.seen".to_owned(), json!(true))].into(), ..Default::default() };
+        let changed = other.update_item(&tea, &patch).await.unwrap();
+        assert_eq!((changed.year, changed.fields.len()), (Some(1999), 2), "each module keeps its own fields");
+        let png = [&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], b"the rest of it"].concat();
+        assert_eq!(h.put_item_picture(&tea, "poster", "image/jpeg", png.clone()).await.map_err(code).unwrap_err(), "WM3002");
+        assert_eq!(other.put_item_picture(&tea, "poster", "image/png", png.clone()).await.map_err(code).unwrap_err(), "WM4009");
+        let poster = h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap().id;
+        h.put_item_picture(&tea, "poster", "image/png", png.clone()).await.unwrap();
+        assert_eq!(std::fs::read_dir(&pictures).unwrap().count(), 1, "the one before went");
+        let item = h.get_item(&tea, &GetItemParams::default()).await.unwrap();
+        assert_eq!(item.pictures.unwrap().poster.as_deref(), Some(poster.as_str()));
+        let got = h.get_picture(&poster, Default::default()).await.unwrap();
+        assert_eq!(got.headers()["content-type"], "image/png");
+        assert_eq!(axum::body::to_bytes(got.into_body(), 1 << 20).await.unwrap(), png);
+        h.delete_item_picture(&tea, "poster").await.unwrap();
+        assert_eq!(h.delete_item_picture(&tea, "poster").await.map_err(code).unwrap_err(), "WM4001");
+        let route = |r: &str| PlayRoute { route: r.into() };
+        h.set_play_route(&tea, &route("/play/breaks/shelf/2")).await.unwrap();
+        assert_eq!(other.set_play_route(&tea, &route("/play/breaks/other/2")).await.map_err(code).unwrap_err(), "WM4009");
+        let played = h.get_item(&tea, &GetItemParams::default()).await.unwrap().play_route;
+        assert_eq!(played.as_deref(), Some("/play/breaks/shelf/2"));
+
+        // A film on disk, rated above what Kim may see.
+        std::fs::write(media.join("Film.mkv"), b"0123456789").unwrap();
+        let folders = vec![media.to_string_lossy().into_owned()];
+        let draft = LibraryDraft { name: "Films".into(), kind: LibraryKind::Movies, folders };
+        let films = core.create_library(draft).await.unwrap().id;
+        let path = media.join("Film.mkv").to_string_lossy().into_owned();
+        let film: i64 = db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, runtime_ms, added_at, updated_at)
+                     VALUES (?1, 'movie', 'film', 'Film', 'film', 16, 10000, 1, 1)",
+                    [films],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute("INSERT INTO media_files (item_id, path, size, modified) VALUES (?1, ?2, 10, 0)", (id, path))?;
+                Ok::<_, wms_core::Error>(id)
+            })
+            .await
+            .unwrap();
+        let film = film.to_string();
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: true });
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+        let kims = Person { id: kim.id, name: "Kim".into(), ..Default::default() };
+        let as_kim = m.host_client("shelf", Some(kims)).unwrap();
+        assert_eq!(as_kim.get_item(&film, &GetItemParams::default()).await.map_err(code).unwrap_err(), "WM4001");
+        let every = as_kim.list_items(&ListItemsParams::default()).await.unwrap().items;
+        assert!(every.len() == 2 && every.iter().all(|i| i.id != film), "the film isn't there for Kim");
+        let whole = ReadItemFileParams::default();
+        assert_eq!(as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(), "WM4001");
+        let asked = AllowedRequest { person: kim.id, items: vec![film.clone(), tea.clone(), "x".into()] };
+        assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [false, true, false]);
+
+        // The module itself reads its bytes, a part at a time.
+        let range = [("range", "bytes=2-4")].map(|(k, v)| (k.parse().unwrap(), v.parse().unwrap()));
+        let part = h.read_item_file(&film, 0, &whole, range.into_iter().collect()).await.unwrap();
+        assert_eq!((part.status().as_u16(), &part.headers()["content-range"]), (206, &"bytes 2-4/10".parse().unwrap()));
+        assert_eq!(axum::body::to_bytes(part.into_body(), 100).await.unwrap(), "234");
+        let out = ReadItemFileParams { path: Some("../Film.mkv".into()) };
+        assert_eq!(h.read_item_file(&film, 0, &out, Default::default()).await.map_err(code).unwrap_err(), "WM4010");
+        assert_eq!(h.update_item(&film, &ItemPatch::default()).await.unwrap().title, "Film");
+        assert_eq!(h.delete_item(&film).await.map_err(code).unwrap_err(), "WM4009", "not in a library it holds");
+
+        // What a scan sent it, and the file beside that.
+        std::fs::write(media.join("track.BIN"), b"abcdef").unwrap();
+        let scanned = |path: &str, range: &str| ReadScanFileParams {
+            library: films.to_string(),
+            path: path.into(),
+            range: range.into(),
+        };
+        let read = async |h: &wms_modules::host_api::HostClient, q: ReadScanFileParams| match h
+            .read_scan_file(&q, Default::default())
+            .await
+        {
+            Ok(r) => String::from_utf8(axum::body::to_bytes(r.into_body(), 100).await.unwrap().to_vec()).unwrap(),
+            Err(p) => p.code,
+        };
+        assert_eq!(read(&h, scanned("Film.mkv", "bytes=0-1")).await, "WM4001", "nothing was sent yet");
+        m.sent_to_scan("shelf", &films.to_string(), "Film.mkv", &media.join("Film.mkv"));
+        assert_eq!(read(&h, scanned("Film.mkv", "bytes=8-")).await, "89");
+        assert_eq!(read(&h, scanned("track.bin", "bytes=1-2")).await, "bc");
+        assert_eq!(read(&h, scanned("../media/track.BIN", "bytes=1-2")).await, "WM4001");
+        assert_eq!(read(&h, scanned("Film.mkv", "bytes=-2")).await, "WM3002");
+        assert_eq!(read(&other, scanned("Film.mkv", "bytes=0-1")).await, "WM4001", "it was sent to another module");
+
+        // Who watched what: a child is asked about alone, and only for themselves.
+        let to = |position, done| HistoryPut { person: kim.id, position, done };
+        assert_eq!(h.put_history(&tea, &to(None, None)).await.map_err(code).unwrap_err(), "WM3002");
+        assert_eq!(h.put_history(&film, &to(Some(1.0), None)).await.map_err(code).unwrap_err(), "WM4001");
+        h.put_history(&tea, &to(Some(12.5), None)).await.unwrap();
+        h.put_history(&tea, &to(None, Some(true))).await.unwrap();
+        let by = |who: String| GetItemParams { watched_by: Some(who), ..Default::default() };
+        let both = h.get_item(&tea, &by(format!("{},{}", ada.account.id, kim.id))).await.unwrap().watched;
+        let told: Vec<_> = both.iter().map(|w| (w.person, w.done, w.position)).collect();
+        assert_eq!(told, [(ada.account.id, false, None), (kim.id, true, Some(12.5))]);
+        assert_eq!(as_kim.get_item(&tea, &by(kim.id.to_string())).await.unwrap().watched.len(), 1);
+        assert_eq!(as_kim.get_item(&tea, &by(ada.account.id.to_string())).await.map_err(code).unwrap_err(), "WM2003");
+        assert_eq!(h.get_item(&tea, &by("9999".into())).await.map_err(code).unwrap_err(), "WM4001");
+
+        // The library goes with its module, and the films stay.
+        assert_eq!(other.delete_library(&made.id).await.map_err(code).unwrap_err(), "WM4009");
+        let renamed = h.rename_library(&made.id, &LibraryRename { name: "Adverts".into() }).await.unwrap();
+        assert_eq!(renamed.name, "Adverts");
+        let spare = h.create_library(&new("commercials")).await.unwrap();
+        h.delete_library(&spare.id).await.unwrap();
+        m.remove("shelf", false).await.unwrap();
+        let left: Vec<_> = core.libraries_for_server().await.unwrap().into_iter().map(|l| l.name).collect();
+        assert_eq!(left, ["Films"]);
         m.stop().await;
     }
 }

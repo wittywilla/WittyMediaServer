@@ -13,7 +13,9 @@ workspace = true
 
 [dependencies]
 wms-media.workspace = true
+axum.workspace = true
 clap.workspace = true
+jiff.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -44,7 +46,6 @@ name = "wittymediaserver"
 path = "src/main.rs"
 
 [dev-dependencies]
-axum.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 witty.workspace = true

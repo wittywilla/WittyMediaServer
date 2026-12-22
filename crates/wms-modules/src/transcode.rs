@@ -66,8 +66,11 @@ pub trait Library: Send + Sync + 'static {
 pub struct Found {
     /// The item, as `getItem` answers it, with its detail.
     pub item: Item,
-    /// The module that holds the item's library, if one does.
+    /// The module that holds the item's library, if one does. The server may leave it to the module host, which knows
+    /// what modules made.
     pub holder: Option<String>,
+    /// The module whose scan hook identified the item, if one did.
+    pub identified_by: Option<String>,
     /// Where the bytes of each of `item.files` are, in the same order.
     pub places: Vec<Place>,
 }
@@ -203,7 +206,7 @@ fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
 }
 
 /// A path that stays inside its folder: relative, with `/` between names, no `..`, no drive.
-fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
+pub(crate) fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
     let bad = path.is_empty()
         || path.starts_with('/')
         || path.contains('\\')
@@ -307,14 +310,18 @@ impl Inner {
         self.transcoding.get().ok_or_else(|| Problem::not_answered("transcode"))
     }
 
-    fn library(&self, what: &str) -> Result<&Arc<dyn Library>, Problem> {
+    pub(crate) fn library(&self, what: &str) -> Result<&Arc<dyn Library>, Problem> {
         self.library.get().ok_or_else(|| Problem::not_answered(what))
     }
 
     /// An item the caller may see.
-    async fn found(&self, c: &Call, id: &str) -> Result<Found, Problem> {
+    pub(crate) async fn found(&self, c: &Call, id: &str) -> Result<Found, Problem> {
         let library = self.library("an item")?;
-        library.item(id, c.person.as_ref()).await?.ok_or_else(|| none(&format!("the item {id}")))
+        let mut found = library.item(id, c.person.as_ref()).await?.ok_or_else(|| none(&format!("the item {id}")))?;
+        if found.holder.is_none() {
+            found.holder = self.holder(&found.item.library).await?.or_else(|| found.identified_by.clone());
+        }
+        Ok(found)
     }
 
     /// The disc module that holds an item, while it's on.

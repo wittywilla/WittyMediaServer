@@ -17,7 +17,7 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, FoundLibrary, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HostApi, HostInfo, Item, Libraries, ListAuditParams, ListFolderParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, Places, PlayChange, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeRequest, TranscodeStream, Users, WakePut,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, Folder, FolderSpace, FoundLibrary, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut, HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew, LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -304,10 +304,7 @@ impl HostApi for Api {
     }
 
     async fn get_item(&self, c: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
-        if q.watched_by.is_some() {
-            return Err(Problem::not_answered("getItem with watchedBy"));
-        }
-        self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
+        self.inner()?.get_item_watched(&c, &id, q.detail == Some(true), q.watched_by.as_deref()).await
     }
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
@@ -442,5 +439,75 @@ impl HostApi for Api {
 
     async fn get_stats_report(&self, c: Call) -> Result<StatsReport, Problem> {
         self.inner()?.stats_report(&c).await
+    }
+
+    async fn list_items(&self, c: Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
+        self.inner()?.list_items(&c, q).await
+    }
+
+    async fn update_item(&self, c: Call, id: String, b: ItemPatch) -> Result<Item, Problem> {
+        self.inner()?.update_item(&c, &id, b).await
+    }
+
+    async fn delete_item(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.delete_item(&c, &id).await
+    }
+
+    async fn set_play_route(&self, c: Call, id: String, b: PlayRoute) -> Result<(), Problem> {
+        self.inner()?.set_play_route(&c, &id, b.route).await
+    }
+
+    async fn put_history(&self, c: Call, item: String, b: HistoryPut) -> Result<(), Problem> {
+        self.inner()?.put_history(&c, item, b).await
+    }
+
+    async fn create_library(&self, c: Call, b: LibraryNew) -> Result<Library, Problem> {
+        self.inner()?.create_library(&c, b).await
+    }
+
+    async fn rename_library(&self, c: Call, id: String, b: LibraryRename) -> Result<Library, Problem> {
+        self.inner()?.rename_library(&c, id, &b.name).await
+    }
+
+    async fn delete_library(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.delete_library(&c, id).await
+    }
+
+    async fn put_library_items(&self, c: Call, id: String, b: LibraryEntries) -> Result<LibraryItemIds, Problem> {
+        self.inner()?.put_library_items(&c, id, b).await
+    }
+
+    async fn put_item_picture(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        kind: String,
+        data: Vec<u8>,
+    ) -> Result<PictureMade, Problem> {
+        self.inner()?.put_item_picture(&c, &headers, id, kind, data).await
+    }
+
+    async fn delete_item_picture(&self, c: Call, id: String, kind: String) -> Result<(), Problem> {
+        self.inner()?.delete_item_picture(&c, id, kind).await
+    }
+
+    async fn get_picture(&self, c: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        self.inner()?.get_picture(&c, &headers, &id).await
+    }
+
+    async fn read_item_file(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        index: i64,
+        q: ReadItemFileParams,
+    ) -> Result<Response, Problem> {
+        self.inner()?.read_item_file(&c, &headers, &id, index, q.path).await
+    }
+
+    async fn read_scan_file(&self, c: Call, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
+        self.inner()?.read_scan_file(&c, q).await
     }
 }

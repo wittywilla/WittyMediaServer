@@ -6,6 +6,7 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+mod library_host;
 mod module_host;
 #[cfg(windows)]
 mod service;
@@ -201,6 +202,11 @@ async fn start(
         let library = wms_library::Library::start(db, core.clone())
             .await
             .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let pictures = config.data_dir.join("module-pictures");
+        let shelves =
+            std::sync::Arc::new(library_host::Shelves::new(core.clone(), library.clone(), pictures));
+        let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
+        taken.map_err(|e| std::io::Error::other(e.to_string()))?;
         let server = module_host::server(core.clone(), library, address, config.public_url.clone(), diag.clone());
         m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
     }

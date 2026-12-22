@@ -5,7 +5,7 @@
 
     scripts/rust/go-left.py            this repository: fails if there are more than go-left.json allows
     scripts/rust/go-left.py --release  fails unless there are none and every check in GO-REMOVAL.md's "Required
-                                       before 0.10.0" is closed (every 0.10.0 or later release or alpha tag)
+                                       before 0.10.0" is closed (every tag but a 0.9 one: dated testing and nightly builds too)
     scripts/rust/go-left.py --added BASE  also fails if this branch adds a .go file that BASE doesn't have
     scripts/rust/go-left.py --all      every repository in go-left.json, as GitHub has it on its default branch
 

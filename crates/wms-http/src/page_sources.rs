@@ -684,6 +684,8 @@ mod tests {
             by: None,
             library: Some((1, "Films".into())),
             admin_only: false,
+            can_pause: false,
+            can_retry: false,
         };
         let going = task_row(task(TaskState::Running, "Over the hill"), 1500);
         assert_eq!(going.subtitle, "Over the hill \u{b7} 1,200 of 3,000 kites \u{b7} Films");

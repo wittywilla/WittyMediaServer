@@ -238,46 +238,6 @@ impl LooksApi for App {
         Ok(().into())
     }
 
-    async fn get_server_logo(&self, caller: Caller) -> Outcome<Response> {
-        let tag = self.core.logo_tag().await.map_err(problem)?.ok_or_else(Problem::not_found)?;
-        let public = (header::CACHE_CONTROL, HeaderValue::from_static("public, no-cache"));
-        if has_tag(&caller, &tag) {
-            let mut response = (StatusCode::NOT_MODIFIED, [public]).into_response();
-            if let Ok(etag) = HeaderValue::from_str(&tag) {
-                response.headers_mut().insert(header::ETAG, etag);
-            }
-            return Ok(response.into());
-        }
-        let logo = self.core.logo().await.map_err(problem)?.ok_or_else(Problem::not_found)?;
-        let kind = HeaderValue::from_str(&logo.kind).map_err(|e| Problem::internal(&e))?;
-        let mut response = ([public, (header::CONTENT_TYPE, kind)], logo.picture).into_response();
-        if let Ok(etag) = HeaderValue::from_str(&logo.etag) {
-            response.headers_mut().insert(header::ETAG, etag);
-        }
-        if logo.kind == "image/svg+xml" {
-            response
-                .headers_mut()
-                .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(wms_pictures::SVG_CSP));
-        }
-        Ok(response.into())
-    }
-
-    async fn set_server_logo(&self, caller: Caller, mut body: rt::Upload) -> Outcome<()> {
-        let viewer = caller.viewer()?;
-        let mut bytes = Vec::new();
-        while let Some(piece) = body.chunk().await? {
-            bytes.extend_from_slice(&piece);
-        }
-        let picture = logo(&body.kind, bytes)?;
-        self.core.set_logo(viewer, &body.kind, picture).await.map_err(problem)?;
-        Ok(().into())
-    }
-
-    async fn remove_server_logo(&self, caller: Caller) -> Outcome<()> {
-        self.core.remove_logo(caller.viewer()?).await.map_err(problem)?;
-        Ok(().into())
-    }
-
     async fn preview_look(&self, _: Caller, query: PreviewLookQuery) -> Outcome<Response> {
         let device = query.form_factor.map(form_factor).unwrap_or("web");
         let viewport = (i64::from(query.width.unwrap_or(1280)), i64::from(query.height.unwrap_or(800)));

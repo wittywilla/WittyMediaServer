@@ -164,7 +164,7 @@ fn seed_at(reshuffle: &str, second: i64, account: i64) -> i64 {
 /// Whether a source has this order: the catalogue says which a source of music has.
 fn has_sort(source: &str, sort: &str) -> bool {
     !matches!(source, "albums" | "artists" | "songs")
-        || ws::source(source)
+        || ws::catalogue::source(source)
             .and_then(|s| s.params.iter().find(|p| p.name == "sort"))
             .is_some_and(|p| p.options.iter().any(|o| o.value == sort))
 }

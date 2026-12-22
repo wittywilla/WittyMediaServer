@@ -100,7 +100,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1324 .go files left** in 95 folders, and go.mod and go.sum.
+**1314 .go files left** in 94 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -145,7 +145,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
 | `internal/backup` | 16 | system | 0 | 1 | 19 | 0 | 0 |  |
-| `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
 | `internal/themes` | 15 | sdui | 0 | 0 | 19 | 1 | 0 | **yes** |
 | `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 46 |  |
@@ -160,6 +159,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
+| `internal/brandart` | 7 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/metafolder` | 7 | library | 8 | 0 | 0 | 0 | 0 |  |
 | `internal/playback` | 7 | library | 30 | 0 | 0 | 0 | 0 |  |
@@ -217,7 +217,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `gomod.go` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/trayicon` | 1 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `scripts/corebuilds` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/i18n-server` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/p2p-netsim` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/pack` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

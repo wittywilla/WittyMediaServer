@@ -742,6 +742,7 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "getRatings", method: "GET", path: "/ratings", auth: Auth::User, planned: false, max_body: None },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
@@ -1259,6 +1260,8 @@ pub trait SettingsApi: Host {
     fn get_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Settings>> + Send;
     /// Change the settings that are given, all or none of them, and leave the others.
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
+    /// The age ratings the server knows, and the age each stands for, to explain an age limit with.
+    fn get_ratings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RatingGuide>> + Send;
 }
 
 /// The `tasks` operations.
@@ -2085,18 +2088,25 @@ pub fn router<
         rt::on(&OPERATIONS[103], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.list_tasks(ctx).await?;
+                let reply = host.get_ratings(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[104], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_tasks(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2104,7 +2114,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2112,35 +2122,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[112], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

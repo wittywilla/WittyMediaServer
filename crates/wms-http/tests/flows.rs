@@ -828,7 +828,8 @@ async fn the_ratings_an_age_limit_lets_through_are_told() {
     // Anyone signed in may read them.
     let guide = server.sign_in(&kid.name).await.get_ratings().await.unwrap();
     assert_eq!(guide.country, "US");
-    let film = guide.systems.iter().find(|s| s.country.as_deref() == Some("US") && s.kinds == [RatedKind::Film]).unwrap();
+    let film =
+        guide.systems.iter().find(|s| s.country.as_deref() == Some("US") && s.kinds == [RatedKind::Film]).unwrap();
     let to_13: Vec<_> = film.ratings.iter().filter(|r| r.age <= 13).map(|r| r.label.as_str()).collect();
     assert_eq!(to_13, ["G", "PG", "PG-13"]);
     for s in &guide.systems {

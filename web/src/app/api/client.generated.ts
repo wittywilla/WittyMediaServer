@@ -1477,6 +1477,38 @@ export interface Settings {
   syncplayCreate: SyncplayCreate
 }
 
+export interface RatingGuide {
+  /** The server's ratingCountry. */
+  country: string
+  /** What ratingCountry can be, by name. */
+  countries: RatingCountry[]
+  systems: RatingSystem[]
+}
+
+export interface RatingCountry {
+  code: string
+  /** In English. Apps can name the code in their own language. */
+  name: string
+}
+
+export interface RatingSystem {
+  id: string
+  name: string
+  /** Left out when more than one country uses it. */
+  country?: string
+  kinds: RatedKind[]
+  /** The youngest first. */
+  ratings: RatingStep[]
+}
+
+export type RatedKind = 'film' | 'tv' | 'game' | 'music' | 'book' | (string & {})
+
+export interface RatingStep {
+  label: string
+  /** The youngest age it's meant for. An age limit lets it through at this age or above. */
+  age: number
+}
+
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
 
@@ -2516,6 +2548,9 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
+export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

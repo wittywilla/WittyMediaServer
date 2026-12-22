@@ -590,6 +590,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// The age ratings the server knows, and the age each stands for, to explain an age limit with.
+    pub async fn get_ratings(&self) -> Result<RatingGuide, Error> {
+        self.send(Method::GET, path(&["ratings"])?, None::<&()>).await
+    }
+
     /// The work the server is doing and has done lately, the newest first.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await

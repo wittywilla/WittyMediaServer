@@ -491,6 +491,19 @@ impl Core {
         Ok(rules.unwrap_or_default().verdict(&now, usage))
     }
 
+    /// An account's screen time today, for a check made on its behalf by someone who doesn't look after it, such as
+    /// another account starting something on its device. It's never shown to that someone.
+    pub async fn screen_time_guarding(&self, account: i64) -> Result<Verdict, Error> {
+        let rules = self.inner.db.read(move |c| {
+            let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", accounts::Account::COLUMNS);
+            let found = c.query_row(&sql, [account], accounts::Account::read).optional()?.ok_or(Error::NotFound)?;
+            Ok::<_, Error>(crate::limits::read(c, &found)?.time)
+        });
+        let rules = rules.await?;
+        let (now, usage) = self.usage(account).await;
+        Ok(rules.unwrap_or_default().verdict(&now, usage))
+    }
+
     /// Gives an account this person looks after more time today: `minutes` more of its allowance, and that long past
     /// its hours from now.
     pub async fn give_extra_time(&self, viewer: &Viewer, account: i64, minutes: u16) -> Result<Verdict, Error> {
@@ -555,10 +568,17 @@ struct PlayingInner {
     over: AtomicBool,
 }
 
+impl Drop for PlayingInner {
+    fn drop(&mut self) {
+        self.core.play_ended();
+    }
+}
+
 impl Playing {
     fn new(core: &Core, account: i64, rules: Option<TimeRules>, until: Option<Timestamp>) -> Playing {
         let until = until.map_or(i64::MAX, Timestamp::as_second);
         let counted = core.inner.screen.now().timestamp().as_second();
+        core.play_started();
         Playing {
             inner: Arc::new(PlayingInner {
                 core: core.clone(),

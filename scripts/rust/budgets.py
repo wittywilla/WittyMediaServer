@@ -7,8 +7,11 @@ Idling well costs no feature, so the idle budgets fail the build. The rest are a
 pull request that needs more raises the budget with a reason. No feature is dropped, shrunk or put off to fit a number
 (the owner, 2026-12-19).
 
-  cargo build --release -p wms-server
-  python3 scripts/rust/budgets.py target/release/wittymediaserver
+  cargo build --release -p wms-server -p wittymediaserver-connect
+  python3 scripts/rust/budgets.py target/release/wittymediaserver [target/release/wittymediaserver-connect]
+
+With the second program it also measures the peer to peer helper's memory and processor time once it listens with
+nothing connected (no address book and no relay, so that a test never needs the internet).
 
 CI runs it on one processor core with 256 MB of memory. It starts its own server, on a free port and in a new
 folder. Memory is measured on Linux and macOS.
@@ -87,13 +90,51 @@ def call(connection, method, path, body=None, token=None):
 
 
 # The budgets that fail a build: an idle server uses next to no memory and no processor.
-FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent"}
+FAILING = {"idleMB", "idleCpuPercent", "listeningMB", "listeningCpuPercent", "connectIdleMB", "connectIdleCpuPercent"}
+
+def measure_connect(binary):
+    """The helper's memory and processor time once it is up and nothing is connected."""
+    import socket
+
+    keygen = json.loads(subprocess.check_output([binary, "keygen"], text=True))
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    settings = {
+        "type": "settings", "key": keygen["key"], "id": keygen["deviceId"], "name": "Budget", "port": port, "httpPort": 1,
+        "layers": {"dht": False, "relay": False, "holePunch": False, "portMap": False, "ipv6": False},
+        "devicesOnly": True, "relayKbps": 0, "relayForOthers": False, "shareKbps": 0, "shareMaxHeight": 0,
+        "staticRelays": [], "ownRelays": [], "devices": [], "enrolIds": [], "joins": [],
+        "limits": {"enrolSecs": 15, "joinSecs": 20, "enrolTriesPerKey": 5, "enrolTriesAll": 60,
+                   "enrolTriesPerAddress": 10, "streamsPerDevice": 48, "relayDevices": 1024},
+    }
+    helper = subprocess.Popen([binary, "server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        helper.stdin.write("budget-secret\n" + json.dumps(settings) + "\n")
+        helper.stdin.flush()
+        assert json.loads(helper.stdout.readline())["type"] in ("ready", "state", "addrs"), "the helper didn't start"
+        time.sleep(7)
+        idle, before = memory_mb(helper.pid), cpu_seconds(helper.pid)
+        time.sleep(10)
+        return idle, (cpu_seconds(helper.pid) - before) * 10
+    finally:
+        helper.stdin.close()
+        try:
+            helper.wait(10)
+        except subprocess.TimeoutExpired:
+            helper.kill()
+
 
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
+    helper = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
     size = binary.stat().st_size / 1e6  # measured, never a budget
     found = {}
+    if helper:
+        found["connectIdleMB"], found["connectIdleCpuPercent"] = measure_connect(helper)
+    else:
+        budgets = {k: v for k, v in budgets.items() if not k.startswith("connect")}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()
         server = subprocess.Popen(
@@ -139,9 +180,13 @@ def main():
 
             def browse(_):
                 connection, times = connect(), []
-                for path in ["/me", "/libraries", "/server", "/sessions"] * 50:
+                # What a device does while someone browses: reads, and the pages and the menu.
+                screen = {"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": "en-GB"}
+                asks = [("GET", p, None) for p in ["/me", "/libraries", "/server", "/sessions"]]
+                asks += [("POST", "/screens/home", screen), ("POST", "/menu", screen)]
+                for method, path, ask in asks * 34:
                     start = time.perf_counter()
-                    status, body = call(connection, "GET", path, token=token)
+                    status, body = call(connection, method, path, ask, token=token)
                     times.append((time.perf_counter() - start) * 1000)
                     assert status == 200, body
                 return times
@@ -159,6 +204,8 @@ def main():
             assert server.wait(20) == 0, "the server didn't stop cleanly"
 
     print(f"{'size':7}{'programMB':16}{size:10.2f}  measured, not limited")
+    if helper:
+        print(f"{'size':7}{'connectMB':16}{helper.stat().st_size / 1e6:10.2f}  measured, not limited")
     print(f"{'files':7}{'idleFileMB':16}{found['idleFileMB']:10.2f}  the program's code held while idle: shown, not limited")
     over = [name for name, limit in budgets.items() if found[name] > limit]
     broken = [name for name in over if name in FAILING]

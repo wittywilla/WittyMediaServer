@@ -75,6 +75,8 @@ export interface Account {
   hasPassword: boolean
   /** Whether it signs in with a code from an authenticator app as well as its password. */
   twoFactor: boolean
+  /** Whether the corner of the screen shows the name it signs in with, and not its display name. */
+  showUsername: boolean
   createdAt: string
 }
 
@@ -148,7 +150,7 @@ export interface SignedIn {
 
 export interface NewAccount {
   name: string
-  /** Left out only for kids and guests, who then sign in with a tap at home. */
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home. */
   password?: string
   role: Role
   picture?: Picture
@@ -156,20 +158,183 @@ export interface NewAccount {
 
 export interface PasswordChange {
   current: string
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. */
   new: string
 }
 
 export interface Session {
   id: string
+  accountId: string
+  accountName: string
   device: string
   createdAt: string
   lastSeenAt: string
+  /** When it ends unless it is used again. */
+  expiresAt: string
+  /** Where it was last used from; empty when not known. */
+  address: string
+  /** machine, home, vpn or internet; empty when not known. */
+  place: string
+  /** http, https or proxy; empty when not known. */
+  via: string
+  /** Whether it asked for video or sound in the last 30 seconds. */
+  streaming: boolean
+  /** Whether its token crossed the internet without encryption, so it ends within a day. */
+  plainAway: boolean
   /** Whether this is the session asking. */
   current: boolean
 }
 
 export interface SessionList {
   sessions: Session[]
+}
+
+export interface EndedCount {
+  ended: number
+}
+
+export interface StreamTokenRequest {
+  /** The start of the addresses it opens, under the API, such as /items/12/stream. */
+  scope: string
+}
+
+export interface StreamToken {
+  token: string
+  expiresAt: string
+}
+
+export interface CornerChoice {
+  showUsername: boolean
+}
+
+export interface UiDocument {
+  /** The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write. */
+  document: Record<string, unknown>
+}
+
+/** What a person chose about watching and playing. */
+export interface Preferences {
+  autoSkip: AutoSkip
+  content: ContentChoices
+  gameTitles: GameTitleChoice
+  /** Show moving pictures behind music. */
+  canvases: boolean
+  /** Posters tilt under the pointer. */
+  posterTilt: boolean
+  /** Show which keys do what. */
+  keyLegend: boolean
+  /** Spell out the legal notices beside content. */
+  legalNotes: boolean
+  /** Show the activity button, for those the server lets see it. */
+  activityButton: boolean
+  /** The version of a server update to say nothing more about. Empty: none. */
+  updateLater: string
+}
+
+/** The choices to change. What is left out stays as it is. */
+export interface PreferencesChange {
+  autoSkip?: AutoSkipChange
+  content?: ContentChoicesChange
+  gameTitles?: GameTitleChoice
+  /** Show moving pictures behind music. */
+  canvases?: boolean
+  /** Posters tilt under the pointer. */
+  posterTilt?: boolean
+  /** Show which keys do what. */
+  keyLegend?: boolean
+  /** Spell out the legal notices beside content. */
+  legalNotes?: boolean
+  /** Show the activity button, for those the server lets see it. */
+  activityButton?: boolean
+  /** The version of a server update to say nothing more about. Empty: none. */
+  updateLater?: string
+}
+
+/** What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play. */
+export interface AutoSkip {
+  /** Jump to where the intro ends. */
+  intros: boolean
+  /** Skip the look back before an episode. */
+  recaps: boolean
+  /** Go on to the next episode when the credits start, after a countdown that can be stopped. */
+  credits: boolean
+  /** Skip advert breaks left in a recording. */
+  adverts: boolean
+  /** Skip the look at the next episode. */
+  previews: boolean
+  /** Skip anything else someone marked to skip. */
+  others: boolean
+  /** Skip the parts a video's own file says to skip by itself. On until it is turned off. */
+  asFileSays: boolean
+}
+
+/** The kinds of part to change. */
+export interface AutoSkipChange {
+  /** Jump to where the intro ends. */
+  intros?: boolean
+  /** Skip the look back before an episode. */
+  recaps?: boolean
+  /** Go on to the next episode when the credits start, after a countdown that can be stopped. */
+  credits?: boolean
+  /** Skip advert breaks left in a recording. */
+  adverts?: boolean
+  /** Skip the look at the next episode. */
+  previews?: boolean
+  /** Skip anything else someone marked to skip. */
+  others?: boolean
+  /** Skip the parts a video's own file says to skip by itself. On until it is turned off. */
+  asFileSays?: boolean
+}
+
+/** What the player does at parts of a video someone marked. Videos without such marks play as they are. */
+export interface ContentChoices {
+  violence: ContentAct
+  language: ContentAct
+  nudity: ContentAct
+  sex: ContentAct
+  drugs: ContentAct
+  frightening: ContentAct
+  flashing: ContentAct
+  discrimination: ContentAct
+  other: ContentAct
+  atLeast: ContentStrength
+}
+
+/** The kinds of content to change. */
+export interface ContentChoicesChange {
+  violence?: ContentAct
+  language?: ContentAct
+  nudity?: ContentAct
+  sex?: ContentAct
+  drugs?: ContentAct
+  frightening?: ContentAct
+  flashing?: ContentAct
+  discrimination?: ContentAct
+  other?: ContentAct
+  atLeast?: ContentStrength
+}
+
+/** What the player does at a marked part. */
+export type ContentAct = 'play' | 'warn' | 'mute' | 'skip' | (string & {})
+
+/** How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts. */
+export type ContentStrength = 'any' | 'moderate' | 'strong' | (string & {})
+
+/** Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it. */
+export type GameTitleChoice = 'romanized' | 'native' | 'english' | 'both' | (string & {})
+
+export interface WeakAccount {
+  id: string
+  name: string
+  admin: boolean
+  /** Nobody has set its password since passwords were judged, so it is not known whether it is weak. */
+  unknown: boolean
+}
+
+export interface SecurityReport {
+  weakAccounts: WeakAccount[]
+  adminsWithoutTwoFactor: number
+  plainSessions: number
 }
 
 export interface NewPairing {
@@ -221,11 +386,14 @@ export interface AccountInput {
   name: string
   /** Left out means there is none. */
   displayName?: string
+  /** Left out keeps what it is. */
+  showUsername?: boolean
   /** Left out shows the first letter. */
   picture?: Picture
 }
 
 export interface PasswordReset {
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. */
   password: string
 }
 
@@ -534,6 +702,13 @@ export interface BackupUndo {
   copy: string
 }
 
+export interface ResetRequest {
+  /** The word RESET, typed to be sure. */
+  confirm: string
+  /** Keep no copy, and remove earlier copies too. Off by default. */
+  delete?: boolean
+}
+
 export interface Restarting {
   /** True when the server restarts itself to carry it out. */
   restarting: boolean
@@ -541,6 +716,216 @@ export interface Restarting {
 
 export interface Cancelled {
   cancelled: boolean
+}
+
+/** The Documents folder, the folder the program is installed in, or a folder of one's own. */
+export type DataPlaceChoice = 'documents' | 'install' | 'custom' | (string & {})
+
+export interface DataChoice {
+  choice: DataPlaceChoice
+  /** The whole path, for custom. */
+  path?: string
+}
+
+export interface DataPlaceOption {
+  choice: DataPlaceChoice
+  /** Empty when there is no such folder. */
+  path: string
+  available: boolean
+  /** Why it can't be used, in a sentence. */
+  why?: string
+  /** The data is there now. */
+  current: boolean
+  /** Missing when the system can't say. */
+  freeBytes?: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+}
+
+export interface DataMoveResult {
+  from: string
+  to: string
+  ok: boolean
+  files: number
+  bytes: number
+  /** What went wrong, in words. */
+  error?: string
+}
+
+export interface DataLocation {
+  /** The data folder. */
+  path: string
+  movable: boolean
+  /** Why it can't be moved from here, in a sentence. */
+  why?: string
+  /** Setup should ask where to keep the data: the server is new and nothing chose. */
+  ask: boolean
+  files: number
+  bytes: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+  options: DataPlaceOption[]
+  /** Folders set outside the data folder, which don't move. */
+  apart: string[]
+  /** Where the data moves at the next start, when a move waits. */
+  waiting?: string
+  last?: DataMoveResult
+  /** The old folder the last move kept. */
+  old?: string
+}
+
+export interface DataTarget {
+  path: string
+  /** Why it can't be used, in a sentence. Missing when it can. */
+  problem?: string
+  /** The data is there now. */
+  current: boolean
+  freeBytes?: number
+  /** The cloud storage program that looks after the folder. */
+  syncedBy?: string
+}
+
+export interface DataMove {
+  /** False when the data was there already. */
+  restarting: boolean
+  /** Where the data will be. */
+  path: string
+}
+
+export interface OldDataDeleted {
+  /** The folder it was in. */
+  path: string
+}
+
+export interface DataMoveProgress {
+  moving: boolean
+  /** Bytes copied, while it moves. */
+  done?: number
+  /** Bytes to copy, while it moves. */
+  total?: number
+  /** The data folder, once the server is back. */
+  path?: string
+  last?: DataMoveResult
+}
+
+/** What a folder is to the server. */
+export type DiagnoserRole = 'library' | 'data' | 'transcode' | 'cache' | 'images' | 'logs' | (string & {})
+
+export interface DiagnoserTarget {
+  /** What chooses it in checkStorage. */
+  id: string
+  role: DiagnoserRole
+  /** What to call it. */
+  name: string
+  path: string
+  /** For a library folder, its library. */
+  libraryId?: string
+}
+
+export interface DiagnoserTargets {
+  /** The libraries' folders first, then the server's own. */
+  targets: DiagnoserTarget[]
+}
+
+export interface StorageCheck {
+  /** Ids from listDiagnoserTargets. */
+  targets: string[]
+  /** Measure how fast it reads. */
+  readTest?: boolean
+  /** Try a small write, only in the server's own folders. */
+  writeTest?: boolean
+  /** Go through every file. */
+  walk?: boolean
+}
+
+export interface DiscCheck {
+  /** A disc folder or disc image, as listFolder gives it. */
+  path: string
+  /** Follow every title and menu, not only the main ones. */
+  crawl?: boolean
+  /** Read every sector, to find damage. */
+  damage?: boolean
+}
+
+export type DiagnoserKind = 'storage' | 'disc' | (string & {})
+
+export type DiagnoserState = 'queued' | 'running' | 'done' | 'cancelled' | (string & {})
+
+/** Worst first: problem, warn, info, ok. */
+export type DiagnoserSeverity = 'problem' | 'warn' | 'info' | 'ok' | (string & {})
+
+/** The parts that were asked for. Each is there only for the kind of check that has it. */
+export interface DiagnoserOptions {
+  readTest?: boolean
+  writeTest?: boolean
+  walk?: boolean
+  crawl?: boolean
+  damage?: boolean
+}
+
+export interface DiagnoserCounts {
+  problem: number
+  warn: number
+  info: number
+  ok: number
+}
+
+export interface DiagnoserFinding {
+  severity: DiagnoserSeverity
+  title: string
+  /** What was found. */
+  what?: string
+  /** What to do about it. */
+  fix?: string
+  details?: string[]
+  /** File names, at most 50. Left out of a redacted report. */
+  names?: string[]
+  /** How many more names there were. */
+  more?: number
+  /** The folder or disc it is about. */
+  target?: string
+}
+
+export interface DiagnoserReport {
+  id: string
+  kind: DiagnoserKind
+  state: DiagnoserState
+  /** What was checked, in a few words. */
+  subject: string
+  /** The name of what was checked. Left out of a redacted report. */
+  label?: string
+  /** For a disc, the module that checked it. */
+  checkedBy?: string
+  options: DiagnoserOptions
+  /** The server version that made it. */
+  version?: string
+  queued: string
+  started?: string
+  finished?: string
+  worst?: DiagnoserSeverity
+  counts: DiagnoserCounts
+  /** Worst first. Empty in a list. */
+  findings: DiagnoserFinding[]
+  /** Findings left out past the limit. */
+  dropped?: number
+  /** Names were taken out of this copy. */
+  redacted: boolean
+}
+
+export interface DiagnoserJob {
+  report: DiagnoserReport
+  /** Which part is under way. */
+  phase?: string
+  /** How far along, from 0 to 1. */
+  fraction: number
+  /** For a waiting check, its place in the queue: 1 is next. */
+  position?: number
+  /** Its report is saved and can be downloaded. */
+  saved: boolean
+}
+
+export interface DiagnoserJobList {
+  jobs: DiagnoserJob[]
 }
 
 /** An area of the log with a level of its own. */
@@ -708,13 +1093,23 @@ export interface BundleReplaced {
   count: number
 }
 
+/** What sanitizing does to one line of the log. */
+export interface BundleChanged {
+  /** As it is in the log, never with a secret in it. */
+  before: string
+  after: string
+}
+
 /** What a support bundle would hold. */
 export interface BundlePreview {
   parts: BundlePart[]
   total: number
   sanitized: boolean
+  /** Counted in the newest lines only. */
   replaced: BundleReplaced[]
   leftOut: number
+  /** A few of the newest lines that change. */
+  changed: BundleChanged[]
 }
 
 /** One thing that went wrong in an app. */
@@ -1055,7 +1450,13 @@ export interface FolderEntry {
   path: string
   /** Whether it is a folder. */
   dir: boolean
+  disc?: DiscShape
+  /** For a disc image, its size in bytes. */
+  size?: number
 }
+
+/** With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image. */
+export type DiscShape = 'dvd' | 'bluray' | 'image' | (string & {})
 
 export interface FolderPlace {
   name: string
@@ -1165,6 +1566,526 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
+}
+
+/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
+export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
+
+export interface Notification {
+  id: string
+  kind: NotificationKind
+  /** The headline. */
+  title: string
+  /** More words, when there are any. */
+  body?: string
+  /** A path in the app, such as /show/12. */
+  link?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  notifications: Notification[]
+  /** How many you haven't read, on every page. */
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationCount {
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationsRead {
+  /** The notifications to mark. Empty or left out marks them all. */
+  ids?: string[]
+}
+
+export interface NotificationChoice {
+  kind: NotificationKind
+  on: boolean
+}
+
+export interface NotificationChoices {
+  choices: NotificationChoice[]
+}
+
+/** starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer. */
+export type MailSecurity = 'starttls' | 'tls' | 'none' | (string & {})
+
+export interface MailServer {
+  /** The mail server's name. Empty means there is none. */
+  host: string
+  port: number
+  security: MailSecurity
+  user: string
+  /** The address mail is sent from. The user is used when this is empty. */
+  from: string
+  /** Whether there is a password. It is never sent back. */
+  passwordSet: boolean
+}
+
+export interface MailServerSave {
+  /** The mail server's name. Empty means there is none, and nothing is checked. */
+  host: string
+  /** 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none. */
+  port?: number
+  security?: MailSecurity
+  user?: string
+  from?: string
+  /** Left empty keeps the one there. */
+  password?: string
+  /** Takes the password away. */
+  clearPassword?: boolean
+}
+
+export interface NotificationChannel {
+  emailOn: boolean
+  emailTo: string
+  webhookOn: boolean
+  webhookUrl: string
+  /** Whether the webhook signs what it sends with a secret. The secret is never sent back. */
+  secretSet: boolean
+}
+
+export interface NotificationChannelSave {
+  emailOn?: boolean
+  emailTo?: string
+  webhookOn?: boolean
+  webhookUrl?: string
+  /** Left empty keeps the one there. */
+  webhookSecret?: string
+  /** Takes the secret away. */
+  clearSecret?: boolean
+}
+
+export interface NotificationChannels {
+  smtp: MailServer
+  channel: NotificationChannel
+}
+
+export interface NotificationChannelsSave {
+  smtp?: MailServerSave
+  channel: NotificationChannelSave
+}
+
+/** How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code. */
+export type P2pHow = 'signed-in' | 'invite' | (string & {})
+
+/** ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner. */
+export type P2pCheckState = 'ok' | 'warn' | 'fail' | 'off' | (string & {})
+
+/** wait means it is too soon to say. */
+export type P2pVerdictState = 'ok' | 'warn' | 'fail' | 'wait' | (string & {})
+
+export type P2pTestState = 'ok' | 'warn' | 'fail' | (string & {})
+
+/** What the device was doing. connect is an ordinary connection from a device on the list. */
+export type P2pAttemptKind = 'invite' | 'code' | 'connect' | (string & {})
+
+/** Which routes a connection may take. With all off only addresses already known are tried. */
+export interface P2pLayers {
+  /** Look the server up on the public address book. The server announces its ID and IP address there. */
+  dht: boolean
+  /** Public relays may pass connections. */
+  relay: boolean
+  /** Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is. */
+  holePunch: boolean
+  /** Ask the router to forward the port. */
+  portMap: boolean
+  /** Ask the router to let IPv6 in. */
+  ipv6: boolean
+}
+
+export interface P2pInfo {
+  enabled: boolean
+  /** The server's connection ID, which apps dial. */
+  serverId?: string
+  /** Where the server was last reachable. */
+  addrs?: string[]
+  devicesOnly?: boolean
+  layers?: P2pLayers
+  staticRelays?: string[]
+  serverName?: string
+  /** Whether the device asked about is on the list for this profile. Only with the device query. */
+  enrolled?: boolean
+}
+
+export interface P2pDevice {
+  /** The ID of its key. */
+  id: string
+  accountId: string
+  /** The profile's name. Only when an administrator lists everyone's. */
+  account?: string
+  name: string
+  platform: string
+  how: P2pHow
+  createdAt: string
+  /** Left out until its first request. */
+  lastSeen?: string
+  /** How it last connected: local, direct or relayed. */
+  lastPath?: string
+  /** Requests get through now. */
+  connected: boolean
+  /** How it is connected now: local, direct or relayed. */
+  path?: string
+  /** It has never made a request: showing an invite is not connecting. */
+  pending: boolean
+  /** Why it isn't connected, when there is something to say. */
+  why?: string
+  /** It belongs to whoever asked. */
+  mine: boolean
+}
+
+export interface P2pDeviceList {
+  devices: P2pDevice[]
+}
+
+export interface P2pDeviceNew {
+  /** The ID of the device's key. */
+  id: string
+  name?: string
+  platform?: string
+}
+
+export interface P2pInviteRequest {
+  /** The profile the device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pInvite {
+  /** wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs. */
+  link: string
+  expiresInSec: number
+  user: Account
+  /** The end of the server's ID, to compare by eye with what the device shows. */
+  idEnding: string
+}
+
+export interface P2pJoinRequest {
+  /** What the device shows: eight letters and digits, in either case, with or without the dash. */
+  code: string
+  userId?: string
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pJoin {
+  expiresInSec: number
+  user: Account
+}
+
+export interface P2pOwnRelay {
+  addr: string
+  /** Whether an access key is kept. It is never sent back. */
+  hasKey: boolean
+}
+
+export interface P2pOwnRelayChange {
+  addr: string
+  /** Left out or empty keeps the one saved for the same address. */
+  key?: string
+}
+
+export interface P2pSettings {
+  enabled: boolean
+  /** UDP and TCP. 0 until it is chosen, once, when this is first turned on. */
+  port: number
+  layers: P2pLayers
+  /** Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page. */
+  devicesOnly: boolean
+  /** The most sent through a relay, in kilobits a second. 0 for no limit. */
+  relayKbps: number
+  /** This server is offered as a relay to others while it can be reached from outside. */
+  relayForOthers: boolean
+  staticRelays: string[]
+  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  shareKbps: number
+  /** The picture size through this server's relay, in lines. 0 for any. */
+  shareMaxHeight: number
+  ownRelays: P2pOwnRelay[]
+}
+
+export interface P2pSettingsChange {
+  enabled?: boolean
+  /** 1024 to 65535, or 0 to keep the one chosen. */
+  port?: number
+  layers?: P2pLayers
+  devicesOnly?: boolean
+  /** 0, or 250 to 1000000. */
+  relayKbps?: number
+  relayForOthers?: boolean
+  /** Each ends in /p2p/ and the relay's ID. */
+  staticRelays?: string[]
+  /** 0, or 500 to 1000000. */
+  shareKbps?: number
+  /** 0, or 144 to 4320. */
+  shareMaxHeight?: number
+  ownRelays?: P2pOwnRelayChange[]
+  /** The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page. */
+  accept?: boolean
+}
+
+/** One outside party the feature talks to, and which switch stops it. */
+export interface P2pThirdParty {
+  layer: string
+  who: string
+  sees: string
+}
+
+export interface P2pSettingsView {
+  settings: P2pSettings
+  running: boolean
+  serverId?: string
+  /** Why the helper couldn't be started or told, when it couldn't. */
+  error?: string
+  thirdParties: P2pThirdParty[]
+}
+
+export interface P2pCheck {
+  id: string
+  title: string
+  state: P2pCheckState
+  detail: string
+  /** What to do about it. */
+  next?: string
+}
+
+export interface P2pVerdict {
+  state: P2pVerdictState
+  title: string
+  detail: string
+  todo: string[]
+}
+
+/** What the node has done since it started. */
+export interface P2pCounters {
+  streamsDirect: number
+  streamsRelayed: number
+  refusedNotListed: number
+  refusedTooMany: number
+  enrols: number
+  enrolsRefused: number
+  pathChanges: number
+  relayedBytesSent: number
+  registrations: number
+  registrationsFailed: number
+}
+
+/** What the helper reported about the node. */
+export interface P2pNode {
+  /** unknown, public or private. */
+  reachability: string
+  /** open, strict or unknown. */
+  natUdp: string
+  natTcp: string
+  dhtPeers: number
+  /** How many relays hold a place for this server. */
+  relays: number
+  /** How many devices are connected now. */
+  connected: number
+  startedAt?: string
+  /** This server lends its connection to others as a relay now. */
+  relayService?: boolean
+  /** What it allows others as a relay, in words, while it lends. */
+  relayOffer?: string
+}
+
+export interface P2pStatus {
+  running: boolean
+  serverId?: string
+  addrs: string[]
+  error?: string
+  node?: P2pNode
+  counters: P2pCounters
+  steps: P2pCheck[]
+  verdict?: P2pVerdict
+}
+
+export interface P2pCheckResult {
+  checks: P2pCheck[]
+  at: string
+  verdict?: P2pVerdict
+}
+
+export interface P2pTestStep {
+  name: string
+  state: P2pTestState
+  detail: string
+}
+
+export interface P2pTestResult {
+  steps: P2pTestStep[]
+  failed: number
+  verdict?: P2pVerdict
+}
+
+export interface P2pRelayCheck {
+  addr: string
+}
+
+export interface P2pRelayCheckResult {
+  ok: boolean
+  error?: string
+  /** What the relay allows, in words. */
+  allows?: string
+}
+
+export interface P2pStep {
+  id: string
+  title: string
+}
+
+export interface P2pAttempt {
+  /** The latest, when count is above 1. */
+  at: string
+  device: string
+  /** The end of its ID. */
+  short: string
+  /** What it is called on the list, or what it called itself. */
+  name?: string
+  /** It is on the list. */
+  listed: boolean
+  kind: P2pAttemptKind
+  ok: boolean
+  /** The step that failed. */
+  step?: string
+  /** The step that failed, in words. */
+  title?: string
+  /** A stable name for why. */
+  code?: string
+  reason?: string
+  path?: string
+  /** The same try repeated within a minute. */
+  count: number
+}
+
+export interface P2pAttemptList {
+  attempts: P2pAttempt[]
+  steps: P2pStep[]
 }
 
 export interface PlaybackRequest {
@@ -1303,6 +2224,453 @@ export interface Track {
   url?: string
 }
 
+export interface RemoteControlInfo {
+  /** Whether the server has remote control on. */
+  enabled: boolean
+  /** Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do. */
+  canControl: boolean
+  /** The protocol version the server speaks. */
+  v: number
+  /** The oldest it accepts. */
+  minV: number
+  /** Whether this account may control devices signed in as other accounts. */
+  controlOthers: boolean
+  /** The kinds of device. */
+  kinds: string[]
+  /** The features a device can say it has. */
+  features: string[]
+  /** The kinds of item a device can say it plays. */
+  mediaKinds: string[]
+  /** The keys a navigate command can press. */
+  navigateKeys: string[]
+  limits: RemoteLimits
+}
+
+export interface RemoteLimits {
+  devicesPerAccount: number
+  /** How many controllers an account may have watching. */
+  watchersPerAccount: number
+  /** How many commands may wait for one device. */
+  commandQueue: number
+  stateBytes: number
+  commandBytes: number
+  /** The shortest time between a device's reports, on average. */
+  stateEveryMs: number
+  /** The shortest time between an account's commands, on average. */
+  commandEveryMs: number
+  /** How often a device must report. */
+  heartbeatSec: number
+  /** How long a device may be quiet before it is forgotten. */
+  idleSec: number
+  /** How long a device has to open its channel, or to come back to it. */
+  reconnectSec: number
+  /** How long a command waits for the device's answer. */
+  ackTimeoutMs: number
+  /** The most items in a queue. */
+  queueItems: number
+}
+
+export interface RemoteAccount {
+  id: string
+  name: string
+  /** What other people are shown for it. */
+  displayName: string
+  role: Role
+  controlOthers: boolean
+}
+
+export interface RemoteAccountList {
+  enabled: boolean
+  accounts: RemoteAccount[]
+}
+
+export interface RemoteAccountChange {
+  controlOthers: boolean
+}
+
+/** What a device can do. A word the server doesn't know is left out of what is agreed. */
+export interface RemoteCapabilities {
+  mediaKinds?: string[]
+  features?: string[]
+}
+
+export interface RemoteAnnounce {
+  /** The protocol version it speaks. Left out means the server's. */
+  v?: number
+  /** The id it had before, to come back as the same device. */
+  deviceId?: string
+  /** What to call it. Left out means a name made from the request. */
+  name?: string
+  /** web, tv, phone, tablet, desktop or other. */
+  kind?: string
+  capabilities?: RemoteCapabilities
+}
+
+export interface RemoteAnnounced {
+  v: number
+  minV: number
+  deviceId: string
+  name: string
+  kind: string
+  capabilities: RemoteCapabilities
+  heartbeatSec: number
+  openWithinSec: number
+  serverTimeMs: number
+}
+
+export interface RemoteTrack {
+  id: string
+  label?: string
+  lang?: string
+}
+
+/** What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored. */
+export interface RemoteDeviceState {
+  v?: number
+  /** idle, playing, paused or buffering. */
+  status?: string
+  /** What it is playing. */
+  itemId?: string
+  positionSec?: number
+  durationSec?: number
+  rate?: number
+  /** 0 to 1, when it has a volume. */
+  volume?: number
+  muted?: boolean
+  /** The sound track in use. */
+  audio?: string
+  /** The subtitle track in use. */
+  subtitle?: string
+  audioTracks?: RemoteTrack[]
+  subtitleTracks?: RemoteTrack[]
+  queue?: string[]
+  queueIndex?: number
+  /** Where in its interface it is, when it isn't playing. */
+  screen?: string
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  kind: string
+  /** The account it is signed in as. */
+  userId: string
+  /** That account's name, as others are shown it. */
+  userName: string
+  v: number
+  capabilities: RemoteCapabilities
+  /** Its channel is open, so a command can reach it. */
+  online: boolean
+  state: RemoteDeviceState
+  /** When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. */
+  stateAt: number
+  /** It is signed in as the caller's own account. */
+  mine: boolean
+  /** And from this very sign-in, which is how an app finds itself in the list. */
+  thisSession: boolean
+  /** What it is playing, when the caller may see that. */
+  title?: string
+  itemKind?: string
+  /** It is playing something the caller may not see. The state then says only how it is. */
+  hidden?: boolean
+}
+
+export interface RemoteDeviceList {
+  devices: RemoteDevice[]
+  serverTimeMs: number
+}
+
+export interface RemoteStateTaken {
+  serverTimeMs: number
+}
+
+export interface RemoteAnswer {
+  /** The command's id, as the channel gave it. */
+  id: string
+  ok: boolean
+  /** Why it couldn't, when it couldn't. */
+  error?: string
+}
+
+/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
+export interface RemoteCommand {
+  v?: number
+  type: string
+  /** play: the item. */
+  itemId?: string
+  /** play: the queue. */
+  queue?: string[]
+  /** play: where in the queue to start. */
+  queueIndex?: number
+  /** play and seek: where, in seconds from the start. */
+  positionSec?: number
+  /** seek: this far from where it is now. */
+  bySec?: number
+  /** play and audio: a track's id. */
+  audio?: string
+  /** play and subtitle: a track's id, or off. */
+  subtitle?: string
+  /** volume: 0 to 1. */
+  level?: number
+  /** mute: on or off. */
+  muted?: boolean
+  /** rate: 1 is normal speed, 0.25 to 4. */
+  rate?: number
+  /** navigate: up, down, left, right, select, back, home, menu or playpause. */
+  key?: string
+  /** cast: the device to take over from. */
+  from?: string
+}
+
+export interface RemoteCommandDone {
+  /** cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened. */
+  sourceStopped?: boolean
+}
+
+/** off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give. */
+export type HttpsMode = 'off' | 'acme' | 'cert' | (string & {})
+
+export interface RemoteSettings {
+  /** Devices away from home may connect. */
+  enabled: boolean
+  /** How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen. */
+  method: string
+  /** The address people use from away, https only, such as https://media.example.com. */
+  publicUrl: string
+  /** Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas. */
+  trustedProxies: string
+  /** Extra networks that count as home, separated by commas. */
+  homeNets: string
+  /** Networks that count as away even when they look like home, separated by commas. */
+  awayNets: string
+  /** The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit. */
+  maxHeight: number
+  /** The most sent to devices away from home, such as 4M. Empty is no limit. */
+  maxBitrate: string
+  httpsMode: HttpsMode
+  /** The port of the encrypted listener. */
+  httpsPort: number
+  /** The domain a Let's Encrypt certificate is for. */
+  domain: string
+  /** Where Let's Encrypt writes about the certificate. Optional. */
+  email: string
+  /** Whether Let's Encrypt's subscriber agreement is accepted. */
+  acceptTerms: boolean
+  /** The full path of your own certificate. */
+  certFile: string
+  /** The full path of its key. */
+  keyFile: string
+  /** Ask the home router to forward the encrypted port. */
+  portMapping: boolean
+  /** The port people use from outside. */
+  externalPort: number
+  /** Let the internet in without encryption. Anyone on the way can read passwords and what is watched. */
+  allowPlainAway: boolean
+}
+
+export interface RemoteChange {
+  enabled?: boolean
+  /** One of tailscale, netbird, router, proxy and vps, or empty for none. */
+  method?: string
+  publicUrl?: string
+  trustedProxies?: string
+  homeNets?: string
+  awayNets?: string
+  maxHeight?: number
+  maxBitrate?: string
+  httpsMode?: HttpsMode
+  /** 0 is the usual 9443. */
+  httpsPort?: number
+  domain?: string
+  email?: string
+  acceptTerms?: boolean
+  certFile?: string
+  keyFile?: string
+  portMapping?: boolean
+  /** 0 is the usual 443. */
+  externalPort?: number
+  /** Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption. */
+  allowPlainAway?: boolean
+  /** You accept what an unencrypted way in risks. Needed to turn allowPlainAway on. */
+  acceptPlainAway?: boolean
+}
+
+/** good is working as chosen, waiting is asked for and not working yet, fault is something broken. */
+export type StandingLevel = 'good' | 'waiting' | 'fault' | (string & {})
+
+export interface RemoteStanding {
+  level: StandingLevel
+  /** What it is about, with the short answer. */
+  subject: string
+  /** The whole answer, in a sentence or two. */
+  summary: string
+  /** Devices at home. */
+  home: string
+  /** Devices away from home. */
+  away: string
+  /** How that is known. */
+  checked: string
+  /** Stays while the internet is let in unencrypted. */
+  warning?: string
+}
+
+export interface RemoteStatus {
+  standing: RemoteStanding
+  /** Empty until there is one. */
+  publicUrl: string
+}
+
+export type RemoteRouteKind = 'home' | 'vpn' | 'https' | 'plain' | 'proxy' | (string & {})
+
+/** ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong. */
+export type RouteState = 'ok' | 'waiting' | 'problem' | (string & {})
+
+export interface RemoteRoute {
+  kind: RemoteRouteKind
+  label: string
+  state: RouteState
+  urls: string[]
+  detail?: string
+}
+
+export type NoticeLevel = 'warn' | 'info' | (string & {})
+
+export interface RemoteNotice {
+  level: NoticeLevel
+  text: string
+  /** A path in the app. */
+  link?: string
+}
+
+/** Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else. */
+export type ClientPlace = 'machine' | 'home' | 'vpn' | 'internet' | (string & {})
+
+export interface RemoteYou {
+  place: ClientPlace
+  /** http or https. */
+  via: string
+  ip: string
+}
+
+export interface RemoteVpn {
+  /** Tailscale, NetBird or VPN. */
+  kind: string
+  ip: string
+}
+
+export interface RemoteCertificate {
+  names: string[]
+  issuer: string
+  expiresAt: string
+  /** Whole days left. Negative once it has ended. */
+  daysLeft: number
+  selfSigned: boolean
+}
+
+export interface RemoteHttps {
+  mode: HttpsMode
+  /** The encrypted port is open. */
+  running: boolean
+  port: number
+  /** What is wrong, when something is. */
+  error?: string
+  /** A certificate is being asked for now. */
+  obtaining: boolean
+  certificate?: RemoteCertificate
+}
+
+export interface RemoteMapping {
+  /** The router is being asked to forward the port. */
+  on: boolean
+  protocol?: string
+  externalIp?: string
+  /** The router's outside address is shared with others, so nothing from the internet can reach it. */
+  shared: boolean
+  /** Every port is forwarded and the outside address is a public one. */
+  working: boolean
+  error?: string
+}
+
+export interface RemoteRouter {
+  /** A router answered. */
+  found: boolean
+  protocol?: string
+  externalIp?: string
+  shared: boolean
+  error?: string
+  checkedAt: string
+}
+
+export interface RemoteHit {
+  at: string
+  place: ClientPlace
+  via: string
+  ip: string
+  /** It really came from outside the house. */
+  proof: boolean
+}
+
+export interface RemoteTest {
+  /** The address to visit from outside. */
+  url: string
+  expiresAt: string
+  hit?: RemoteHit
+}
+
+export interface RemoteTestStart {
+  /** One of the status's addresses. */
+  address: string
+}
+
+export interface RemoteView {
+  settings: RemoteSettings
+  /** A flag, a variable or the config file turns remote access on, and outranks the settings. */
+  forced: boolean
+  standing: RemoteStanding
+  /** Where the server is reached from outside, as far as known. */
+  publicUrl: string
+  routes: RemoteRoute[]
+  notices: RemoteNotice[]
+  you: RemoteYou
+  /** The VPNs found on this computer. */
+  vpns: RemoteVpn[]
+  https: RemoteHttps
+  mapping: RemoteMapping
+  router?: RemoteRouter
+  test?: RemoteTest
+  lastProof?: RemoteHit
+  /** What an outside test can try. */
+  addresses: string[]
+  homePort: string
+  /** Why the saved settings could not be put to use, when they could not. */
+  error?: string
+  /** How many sessions were made without encryption from away. */
+  plainSessions: number
+  /** After a change: how many sessions it signed out. */
+  ended?: number
+}
+
+export type RemoteStepState = 'ok' | 'warn' | 'fail' | (string & {})
+
+export interface RemoteStep {
+  name: string
+  state: RemoteStepState
+  detail: string
+}
+
+export interface RemoteCheck {
+  steps: RemoteStep[]
+}
+
+export interface RemoteEnded {
+  ended: number
+}
+
+export interface UploadMade {
+  /** What the command is given as params.upload. */
+  upload: string
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1332,6 +2700,8 @@ export interface ScreenParams {
   name?: string
   /** What is searched for. */
   q?: string
+  /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
+  tab?: string
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})
@@ -1367,6 +2737,39 @@ export interface Health {
   ok: boolean
   /** Made fresh at every start. It says nothing about the server. */
   instance: string
+  /** A newer version the server knows of, for programs on its own computer only, such as the tray app. */
+  update?: string
+}
+
+export interface AboutModule {
+  id: string
+  name: string
+  version: string
+  /** What it does, in a sentence. */
+  summary: string
+}
+
+export interface About {
+  /** The server's version. */
+  version: string
+  /** The modules turned on. */
+  modules: AboutModule[]
+}
+
+export interface IdentityChallenge {
+  /** Base64 of 16 to 64 random bytes the app chose. */
+  nonce: string
+}
+
+export interface IdentityProof {
+  /** The server's ID. */
+  serverId: string
+  /** The Ed25519 key to pin, in base64. */
+  publicKey: string
+  /** The short form of the key, ABCD-EF01-2345, for people to compare by eye. */
+  fingerprint: string
+  /** The Ed25519 signature of the challenge, in base64. */
+  signature: string
 }
 
 export interface ServerInfo {
@@ -1379,6 +2782,8 @@ export interface ServerInfo {
   mark: NameBadge
   /** Stays the same for as long as the server keeps its data. */
   id: string
+  /** The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet. */
+  fingerprint?: string
   /** The version of this contract. */
   api: string
   /** The server's version. Only for someone signed in. */
@@ -1387,13 +2792,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -1448,6 +2854,22 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
+  lanDiscovery: boolean
+  /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
+  ownerNotice: string
+  /** How to reach whoever runs this server. Empty for none. */
+  ownerContact: string
+  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
+  values: Record<string, unknown>
+  /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
+  secretsSet: string[]
+  /** The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London]. */
+  timeZoneNow: string
+  /** The name of the computer's own time zone, such as Europe/London. */
+  timeZoneComputer: string
+  /** Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it. */
+  timeZoneRestart: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -1478,6 +2900,13 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  lanDiscovery?: boolean
+  /** Empty takes it away. */
+  ownerNotice?: string
+  /** Empty takes it away. */
+  ownerContact?: string
+  /** Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change. */
+  values?: Record<string, unknown>
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1511,6 +2940,241 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+export interface SyncplayInfo {
+  /** Whether the server has watch parties on. */
+  enabled: boolean
+  /** Whether this profile may start one now. */
+  canStart: boolean
+  /** Whether this profile may join one now. */
+  canJoin: boolean
+  limits: SyncLimits
+  rooms: SyncListing[]
+  serverTimeMs: number
+}
+
+export interface SyncLimits {
+  /** Rooms open on the server at once. */
+  rooms: number
+  /** Rooms one account may host at once. */
+  roomsPerAccount: number
+  /** Members in one room. */
+  members: number
+  /** Titles in a queue. */
+  queue: number
+  /** Open invitations in one room, links and accounts together. */
+  invites: number
+  /** How long an invitation lasts. */
+  inviteSec: number
+  codeLength: number
+  /** The shortest time between a seat's commands, on average. */
+  commandEveryMs: number
+  /** How many commands a seat may send at once. */
+  commandBurst: number
+  /** How often a member pings. */
+  pingEverySec: number
+  /** A member not heard from this long is away and doesn't hold the room up. */
+  awaySec: number
+  /** After this long unheard the seat is given up. */
+  seatGraceSec: number
+  /** How long the room waits for members still loading. */
+  waitTimeoutSec: number
+  /** How long a room emptied by seats running out stays open. */
+  emptyCloseSec: number
+  /** The soonest a start is set ahead. */
+  minLeadMs: number
+  maxLeadMs: number
+  /** A player this close to the room is left alone. */
+  driftStillSec: number
+  /** Once nudging, a player carries on until this close. */
+  driftSettledSec: number
+  /** This far off or more, a player jumps. */
+  driftSeekSec: number
+  /** How much faster or slower a player goes to catch up or fall back. */
+  driftRate: number
+}
+
+export interface SyncListing {
+  id: string
+  name: string
+  hostName: string
+  members: number
+  /** The caller's seat, when it has one from this sign-in. */
+  memberId?: string
+  /** The account is invited, and may join by the room's id. */
+  invited?: boolean
+}
+
+/** Who may play, pause and seek: the host only, or everyone. */
+export type SyncPolicy = 'host' | 'everyone' | (string & {})
+
+/** ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now. */
+export type SyncMemberState = 'ready' | 'loading' | 'buffering' | 'lagging' | 'away' | 'blocked' | 'time-up' | (string & {})
+
+/** ready: loaded at the room's place and able to play. buffering: stalled, or still loading. */
+export type SyncPlayerState = 'ready' | 'buffering' | (string & {})
+
+export interface SyncRoomDraft {
+  /** The queue; the first plays first. */
+  items: string[]
+  /** Where in the queue to start. */
+  index?: number
+  /** Where in that title to start. */
+  positionSec?: number
+  /** Cut to 60 characters. Left out: named after the host. */
+  name?: string
+  policy?: SyncPolicy
+  /** Whether to wait for everyone to load. Yes when left out. */
+  waitForAll?: boolean
+  /** Tells apart two windows of one sign-in, each with its own seat. */
+  window?: string
+}
+
+export interface SyncJoin {
+  /** The room's code. Case, spaces and dashes don't matter. */
+  code?: string
+  /** An invitation link's secret. */
+  invite?: string
+  /** For an invited account, or one coming back to its seat. */
+  roomId?: string
+  window?: string
+}
+
+export interface SyncRoomChange {
+  member: string
+  name?: string
+  policy?: SyncPolicy
+  waitForAll?: boolean
+}
+
+export interface SyncSeat {
+  /** The caller's seat in the room, as joining gave it. */
+  member: string
+}
+
+export interface SyncHandOver {
+  /** The caller's seat. An administrator needs none. */
+  member?: string
+  /** The member to become host. */
+  to: string
+}
+
+export interface SyncKick {
+  /** The caller's seat. An administrator needs none. */
+  member?: string
+  /** The member whose seat is taken away. */
+  whom: string
+}
+
+export interface SyncInviteDraft {
+  member: string
+  /** Accounts to invite in their own list, besides the link. */
+  accounts?: string[]
+}
+
+export interface SyncInvite {
+  /** The invitation link's secret, for joinSyncRoom's invite. Shown only now. */
+  secret: string
+  /** When the link and the accounts' invitations run out, in server milliseconds. */
+  expiresAtMs: number
+}
+
+export interface SyncCommand {
+  member: string
+  /** play, pause, seek, next, previous, select, rate or queue. */
+  type: string
+  /** seek: where. */
+  positionSec?: number
+  /** select: the place in the queue. queue: where in the new queue to start. */
+  index?: number
+  /** rate: 0.5 to 2. */
+  rate?: number
+  /** queue: the new queue. */
+  queue?: string[]
+  /** Refuse it unless the room is still at this seq. */
+  ifSeq?: number
+}
+
+export interface SyncReport {
+  member: string
+  state: SyncPlayerState
+  /** The room's rev the player has caught up with. */
+  rev: number
+}
+
+export interface SyncPing {
+  member: string
+  /** The client's clock when it sent this, in milliseconds. */
+  t0: number
+  /** The round trip the last ping measured. */
+  rttMs?: number
+}
+
+export interface SyncPong {
+  /** The client's time, back. */
+  t0: number
+  /** The server's clock when the ping arrived. */
+  t1: number
+  /** The server's clock when it answered. */
+  t2: number
+}
+
+export interface SyncMember {
+  /** Their seat. */
+  id: string
+  userId: string
+  name: string
+  host: boolean
+  /** This is the one looking. */
+  you?: boolean
+  state: SyncMemberState
+  rttMs: number
+}
+
+export interface SyncRoomState {
+  /** Goes up with every change. */
+  rev: number
+  /** Goes up with every command; send it back as ifSeq. */
+  seq: number
+  /** What is playing. Left out for a member who may not see it. */
+  itemId?: string
+  /** The place in the queue. */
+  index: number
+  /** Was, or will be, the position at atMs. */
+  positionSec: number
+  /** A server time. While playing, the position is positionSec plus the time since this, times rate; before it, positionSec. */
+  atMs: number
+  paused: boolean
+  /** It wants to play and is holding for members still loading. */
+  waiting: boolean
+  rate: number
+}
+
+export interface SyncRoom {
+  id: string
+  /** The short code people type. */
+  code: string
+  name: string
+  policy: SyncPolicy
+  waitForAll: boolean
+  /** The host's seat. */
+  hostId: string
+  /** The viewer's seat. */
+  you: string
+  /** Whether the viewer may play, pause and seek. */
+  canControl: boolean
+  /** The viewer may not see what is playing now. */
+  blocked: boolean
+  /** The viewer's screen time is over: the room goes on without them. */
+  timeUp: boolean
+  members: SyncMember[]
+  /** Title ids, with an empty string for one the viewer may not see. */
+  queue: string[]
+  state: SyncRoomState
+  serverTimeMs: number
+  /** How far ahead a start is set now. */
+  leadMs: number
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -1648,7 +3312,7 @@ export const LIMITS = {
     code: { maxLength: 32 },
   },
   FirstAccount: {
-    name: { minLength: 1, maxLength: 64 },
+    name: { minLength: 1, maxLength: 40 },
     password: { minLength: 8, maxLength: 256 },
     device: { minLength: 1, maxLength: 100 },
     setupCode: { maxLength: 64 },
@@ -1660,12 +3324,28 @@ export const LIMITS = {
     device: { minLength: 1, maxLength: 100 },
   },
   NewAccount: {
-    name: { minLength: 1, maxLength: 64 },
-    password: { minLength: 8, maxLength: 256 },
+    name: { minLength: 1, maxLength: 40 },
+    password: { minLength: 4, maxLength: 256 },
   },
   PasswordChange: {
     current: { minLength: 1, maxLength: 256 },
-    new: { minLength: 8, maxLength: 256 },
+    new: { minLength: 4, maxLength: 256 },
+  },
+  EndedCount: {
+    ended: { minimum: 0 },
+  },
+  StreamTokenRequest: {
+    scope: { minLength: 1, maxLength: 512 },
+  },
+  Preferences: {
+    updateLater: { maxLength: 60 },
+  },
+  PreferencesChange: {
+    updateLater: { maxLength: 60 },
+  },
+  SecurityReport: {
+    adminsWithoutTwoFactor: { minimum: 0 },
+    plainSessions: { minimum: 0 },
   },
   NewPairing: {
     device: { minLength: 1, maxLength: 100 },
@@ -1681,11 +3361,11 @@ export const LIMITS = {
     code: { minLength: 1, maxLength: 20 },
   },
   AccountInput: {
-    name: { minLength: 1, maxLength: 64 },
-    displayName: { maxLength: 64 },
+    name: { minLength: 1, maxLength: 40 },
+    displayName: { maxLength: 60 },
   },
   PasswordReset: {
-    password: { minLength: 8, maxLength: 256 },
+    password: { minLength: 4, maxLength: 256 },
   },
   Limits: {
     libraryIds: { maxItems: 1000 },
@@ -1742,6 +3422,18 @@ export const LIMITS = {
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
   },
+  ResetRequest: {
+    confirm: { maxLength: 20 },
+  },
+  DataChoice: {
+    path: { maxLength: 4096 },
+  },
+  StorageCheck: {
+    targets: { minItems: 1, maxItems: 64 },
+  },
+  DiscCheck: {
+    path: { minLength: 1, maxLength: 4096 },
+  },
   ModuleLogChange: {
     topics: { maxItems: 100 },
   },
@@ -1769,6 +3461,61 @@ export const LIMITS = {
   },
   ModuleChange: {
     grants: { maxItems: 64 },
+  },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
+  },
+  NotificationsRead: {
+    ids: { maxItems: 200 },
+  },
+  NotificationChoices: {
+    choices: { maxItems: 6 },
+  },
+  MailServerSave: {
+    host: { maxLength: 253 },
+    port: { minimum: 0, maximum: 65535 },
+    user: { maxLength: 200 },
+    from: { maxLength: 254 },
+    password: { maxLength: 500 },
+  },
+  NotificationChannelSave: {
+    emailTo: { maxLength: 254 },
+    webhookUrl: { maxLength: 2000 },
+    webhookSecret: { maxLength: 200 },
+  },
+  P2pDeviceNew: {
+    id: { maxLength: 100 },
+    name: { maxLength: 200 },
+    platform: { maxLength: 100 },
+  },
+  P2pInviteRequest: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pJoinRequest: {
+    code: { maxLength: 40 },
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pOwnRelayChange: {
+    addr: { maxLength: 300 },
+    key: { maxLength: 200 },
+  },
+  P2pSettingsChange: {
+    port: { minimum: 0, maximum: 65535 },
+    relayKbps: { minimum: 0, maximum: 1000000 },
+    staticRelays: { maxItems: 8 },
+    shareKbps: { minimum: 0, maximum: 1000000 },
+    shareMaxHeight: { minimum: 0, maximum: 4320 },
+    ownRelays: { maxItems: 4 },
+  },
+  P2pRelayCheck: {
+    addr: { maxLength: 300 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -1816,6 +3563,27 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  RemoteChange: {
+    method: { maxLength: 20 },
+    publicUrl: { maxLength: 300 },
+    trustedProxies: { maxLength: 2000 },
+    homeNets: { maxLength: 2000 },
+    awayNets: { maxLength: 2000 },
+    maxHeight: { minimum: 0, maximum: 2160 },
+    maxBitrate: { maxLength: 20 },
+    httpsPort: { minimum: 0, maximum: 65535 },
+    domain: { maxLength: 253 },
+    email: { maxLength: 254 },
+    certFile: { maxLength: 1000 },
+    keyFile: { maxLength: 1000 },
+    externalPort: { minimum: 0, maximum: 65535 },
+  },
+  RemoteTestStart: {
+    address: { maxLength: 300 },
+  },
+  UploadMade: {
+    upload: { minLength: 1, maxLength: 100 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -1831,6 +3599,7 @@ export const LIMITS = {
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
+    tab: { minLength: 1, maxLength: 100 },
   },
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },
@@ -1843,6 +3612,9 @@ export const LIMITS = {
     locale: { minLength: 2, maxLength: 35 },
     capabilities: { maxItems: 50 },
     nativeViews: { maxItems: 100 },
+  },
+  IdentityChallenge: {
+    nonce: { minLength: 22, maxLength: 88 },
   },
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
@@ -1857,6 +3629,8 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     hwEncoders: { maxLength: 700 },
+    ownerNotice: { maxLength: 4000 },
+    ownerContact: { maxLength: 300 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -1870,6 +3644,32 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  SyncRoomDraft: {
+    items: { minItems: 1, maxItems: 200 },
+    index: { minimum: 0 },
+    name: { maxLength: 200 },
+    window: { maxLength: 64 },
+  },
+  SyncJoin: {
+    code: { maxLength: 32 },
+    invite: { maxLength: 128 },
+    roomId: { maxLength: 64 },
+    window: { maxLength: 64 },
+  },
+  SyncRoomChange: {
+    name: { maxLength: 200 },
+  },
+  SyncInviteDraft: {
+    accounts: { maxItems: 64 },
+  },
+  SyncCommand: {
+    index: { minimum: 0 },
+    queue: { maxItems: 200 },
+    ifSeq: { minimum: 0 },
+  },
+  SyncReport: {
+    rev: { minimum: 0 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -1952,10 +3752,26 @@ export interface StreamMetricsQuery {
   sections?: string
 }
 
+/** What `getDiagnoserReport` can be asked. */
+export interface GetDiagnoserReportQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+}
+
+/** What `getDiagnoserReportText` can be asked. */
+export interface GetDiagnoserReportTextQuery {
+  /** Take out file names, labels and paths, to share it. */
+  redact?: boolean
+  /** Send it as a file to save. */
+  download?: boolean
+}
+
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
   path?: string
+  /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
+  discs?: boolean
 }
 
 /** What `listItems` can be asked. */
@@ -1971,6 +3787,42 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `listNotifications` can be asked. */
+export interface ListNotificationsQuery {
+  /** The id of the oldest one you have, to get the ones before it. */
+  before?: string
+  /** 50 when left out. */
+  limit?: number
+}
+
+/** What `getP2p` can be asked. */
+export interface GetP2pQuery {
+  /** A device's connection ID. */
+  device?: string
+}
+
+/** What `listP2pDevices` can be asked. */
+export interface ListP2pDevicesQuery {
+  /** Every profile's devices. Administrators only. */
+  all?: boolean
+}
+
+/** What `listP2pAttempts` can be asked. */
+export interface ListP2pAttemptsQuery {
+  /** Only this device's tries. */
+  device?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -2009,6 +3861,29 @@ export interface GetPictureQuery {
   height: number
 }
 
+/** What `uploadForCommand` can be asked. */
+export interface UploadForCommandQuery {
+  action: string
+}
+
+/** What `getSyncRoom` can be asked. */
+export interface GetSyncRoomQuery {
+  /** The caller's seat. */
+  member: string
+}
+
+/** What `closeSyncRoom` can be asked. */
+export interface CloseSyncRoomQuery {
+  /** The caller's seat in the room. An administrator needs none. */
+  member?: string
+}
+
+/** What `streamSyncRoom` can be asked. */
+export interface StreamSyncRoomQuery {
+  /** The caller's seat. */
+  member: string
+}
+
 const search = (query: object | undefined): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -2026,11 +3901,17 @@ const segment = (value: string): string => {
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
 
-/** The devices this account is signed in on. */
+/** The devices this account is signed in on. An administrator sees everyone's. */
 export const listSessions = (http: Http, options?: Options): Promise<SessionList> => http.json('GET', '/sessions', undefined, options)
 
 /** Sign in with a name and password, or with a tap. */
 export const createSession = (http: Http, body: Credentials, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions', body, options)
+
+/** Sign this account out everywhere except on the device asking. */
+export const deleteOtherSessions = (http: Http, options?: Options): Promise<EndedCount> => http.json('DELETE', '/sessions', undefined, options)
+
+/** A token for a player or a picture, in place of this sign-in's own. */
+export const createStreamToken = (http: Http, body: StreamTokenRequest, options?: Options): Promise<StreamToken> => http.json('POST', '/sessions/stream-token', body, options)
 
 /** Sign this device in to another account, and out of this one. */
 export const switchProfile = (http: Http, body: ProfileSwitch, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions/switch', body, options)
@@ -2041,7 +3922,7 @@ export const listProfiles = (http: Http, options?: Options): Promise<ProfileList
 /** Move this sign-in into a cookie the page's scripts can't read. */
 export const keepInBrowser = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/sessions/cookie', undefined, options)
 
-/** Sign a device out. "current" means this one. */
+/** Sign a device out. "current" means this one. An administrator may sign out anyone's. */
 export const deleteSession = (http: Http, sessionId: string, options?: Options): Promise<void> => http.none('DELETE', `/sessions/${segment(sessionId)}`, undefined, options)
 
 /** The signed-in account. */
@@ -2049,6 +3930,24 @@ export const getMe = (http: Http, options?: Options): Promise<Account> => http.j
 
 /** Choose this account's picture. Without one it shows its first letter. */
 export const setMyPicture = (http: Http, body: PictureChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/picture', body, options)
+
+/** Choose what the corner of the screen shows, for this account. */
+export const setMyCorner = (http: Http, body: CornerChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/corner', body, options)
+
+/** What the apps kept of this account's interface choices, as one JSON object. */
+export const getMyUi = (http: Http, options?: Options): Promise<UiDocument> => http.json('GET', '/me/ui', undefined, options)
+
+/** Keep the apps' interface choices for this account, replacing what was kept. */
+export const setMyUi = (http: Http, body: UiDocument, options?: Options): Promise<UiDocument> => http.json('PUT', '/me/ui', body, options)
+
+/** What you chose about watching and playing, on every device you use. */
+export const getMyPreferences = (http: Http, options?: Options): Promise<Preferences> => http.json('GET', '/me/preferences', undefined, options)
+
+/** Change the choices that are given and leave the others, so two devices changing different things both keep their change. */
+export const changeMyPreferences = (http: Http, body: PreferencesChange, options?: Options): Promise<Preferences> => http.json('PATCH', '/me/preferences', body, options)
+
+/** What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins. */
+export const getSecurity = (http: Http, options?: Options): Promise<SecurityReport> => http.json('GET', '/security', undefined, options)
 
 /** Confirm it's really you, with your password (and code), before something that can't be undone. */
 export const confirmMe = (http: Http, body: Confirmation, options?: Options): Promise<void> => http.none('POST', '/me/confirm', body, options)
@@ -2162,8 +4061,29 @@ export const setBackupSchedule = (http: Http, body: BackupScheduleChange, option
 /** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
 export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
 
+/** Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session. */
+export const resetServer = (http: Http, body: ResetRequest, options?: Options): Promise<Restarting> => http.json('POST', '/reset', body, options)
+
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** Where the server's data is, the places it can move to, and how the last move went. */
+export const getDataLocation = (http: Http, options?: Options): Promise<DataLocation> => http.json('GET', '/data-location', undefined, options)
+
+/** Keep the data somewhere else. The server restarts, and copies it before it opens anything. */
+export const moveData = (http: Http, body: DataChoice, options?: Options): Promise<DataMove> => http.json('POST', '/data-location', body, options)
+
+/** What choosing a folder would mean, before it is chosen. */
+export const checkDataLocation = (http: Http, body: DataChoice, options?: Options): Promise<DataTarget> => http.json('POST', '/data-location/check', body, options)
+
+/** Take back a move that waits for the next start. */
+export const cancelDataMove = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/data-location/request', undefined, options)
+
+/** Delete the copy the last move kept. Takes a confirmed session. 409 when it can't be deleted. */
+export const deleteOldData = (http: Http, options?: Options): Promise<OldDataDeleted> => http.json('DELETE', '/data-location/old', undefined, options)
+
+/** How far a move is. Once the server is back it says moving false, where the data is and how it went. */
+export const getDataMoveProgress = (http: Http, options?: Options): Promise<DataMoveProgress> => http.json('GET', '/data-location/progress', undefined, options)
 
 /** The log settings, files and crash reports, and what is being recorded. */
 export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)
@@ -2266,7 +4186,38 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
 
-/** The folders and files in a folder of the server's computer, to pick a library's folders from. */
+/** The folders a storage check can look at, each with the id that chooses it. */
+export const listDiagnoserTargets = (http: Http, options?: Options): Promise<DiagnoserTargets> => http.json('GET', '/diagnoser/targets', undefined, options)
+
+/** Start a storage check of some folders, chosen by their ids from listDiagnoserTargets. */
+export const checkStorage = (http: Http, body: StorageCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/storage', body, options)
+
+/** Start a check of a disc folder or disc image, by the installed module that reads that kind of disc. */
+export const checkDisc = (http: Http, body: DiscCheck, options?: Options): Promise<DiagnoserJob> => http.json('POST', '/diagnoser/disc', body, options)
+
+/** The checks running and waiting, then the saved reports, newest first, without their findings. */
+export const listDiagnoserJobs = (http: Http, options?: Options): Promise<DiagnoserJobList> => http.json('GET', '/diagnoser/jobs', undefined, options)
+
+/** One check, with what it has found so far. */
+export const getDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished. */
+export const cancelDiagnoserJob = (http: Http, jobId: string, options?: Options): Promise<DiagnoserJob> => http.json('DELETE', `/diagnoser/jobs/${segment(jobId)}`, undefined, options)
+
+/** A check's report. One still running gives what it has so far. Never kept by a cache. */
+export const getDiagnoserReport = (http: Http, jobId: string, query?: GetDiagnoserReportQuery, options?: Options): Promise<DiagnoserReport> => http.json('GET', `/diagnoser/jobs/${segment(jobId)}/report${search(query)}`, undefined, options)
+
+/**
+ * A check's report as plain text, to read or paste. Never kept by a cache.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getDiagnoserReportTextPath = (jobId: string, query?: GetDiagnoserReportTextQuery): string => `/diagnoser/jobs/${segment(jobId)}/report/text${search(query)}`
+
+/** A check's report as plain text, to read or paste. Never kept by a cache. */
+export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDiagnoserReportTextQuery, options?: Options): Promise<Response> => http.raw('GET', getDiagnoserReportTextPath(jobId, query), undefined, options)
+
+/** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
 /**
@@ -2319,6 +4270,134 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this person keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
+
+/** Your notifications, the newest first, with how many you haven't read. */
+export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
+
+/** Clear all your notifications. */
+export const clearNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('DELETE', '/me/notifications', undefined, options)
+
+/** How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits. */
+export const countNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('GET', '/me/notifications/count', undefined, options)
+
+/** Mark notifications as read. Without ids, all of yours. */
+export const readNotifications = (http: Http, body: NotificationsRead, options?: Options): Promise<NotificationCount> => http.json('POST', '/me/notifications/read', body, options)
+
+/** Which kinds of notification you get. Administrators' kinds are listed only to administrators. */
+export const getNotificationChoices = (http: Http, options?: Options): Promise<NotificationChoices> => http.json('GET', '/me/notifications/choices', undefined, options)
+
+/** Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only. */
+export const setNotificationChoices = (http: Http, body: NotificationChoices, options?: Options): Promise<NotificationChoices> => http.json('PUT', '/me/notifications/choices', body, options)
+
+/** Remove one of your notifications. */
+export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)
+
+/** The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back. */
+export const getNotificationChannels = (http: Http, options?: Options): Promise<NotificationChannels> => http.json('GET', '/notifications/channels', undefined, options)
+
+/** Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change. */
+export const saveNotificationChannels = (http: Http, body: NotificationChannelsSave, options?: Options): Promise<NotificationChannels> => http.json('PUT', '/notifications/channels', body, options)
+
+/** Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails. */
+export const testNotificationChannels = (http: Http, options?: Options): Promise<void> => http.none('POST', '/notifications/channels/test', undefined, options)
+
+/** What an app needs to reach this server from away with a private connection, when that is on. */
+export const getP2p = (http: Http, query?: GetP2pQuery, options?: Options): Promise<P2pInfo> => http.json('GET', `/p2p${search(query)}`, undefined, options)
+
+/** The devices on the list that may connect with a private connection, with how each is connected now. */
+export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?: Options): Promise<P2pDeviceList> => http.json('GET', `/p2p/devices${search(query)}`, undefined, options)
+
+/** Put the device you are signed in on onto the list, under your profile. */
+export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
+
+/** Take a device off the list. Its connections close at once. */
+export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+
+/** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
+export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Type in the code a device away from home is showing, to sign that device in. */
+export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
+
+/** The owner's choices for private connections. WittyRelay keys are never sent back. */
+export const getP2pSettings = (http: Http, options?: Options): Promise<P2pSettingsView> => http.json('GET', '/p2p/settings', undefined, options)
+
+/** Change the choices. What is left out stays. */
+export const updateP2pSettings = (http: Http, body: P2pSettingsChange, options?: Options): Promise<P2pSettingsView> => http.json('PUT', '/p2p/settings', body, options)
+
+/** How private connections are doing now, with a checklist in plain words and a verdict. */
+export const getP2pStatus = (http: Http, options?: Options): Promise<P2pStatus> => http.json('GET', '/p2p/status', undefined, options)
+
+/** Check whether a device away from home can reach this server, one thing at a time. */
+export const checkP2p = (http: Http, options?: Options): Promise<P2pCheckResult> => http.json('POST', '/p2p/check', undefined, options)
+
+/** Connect to this server the way an app away from home would, from a second node made for the test. */
+export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> => http.json('POST', '/p2p/test', undefined, options)
+
+/** Give the server a new connection key, and so a new ID. */
+export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
+
+/** Ask one relay, a WittyRelay or a public one, what it allows, before it is added. */
+export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
+
+/** The tries devices made at connecting from away, the newest first, with the step where each failed. */
+export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
+
+/**
  * Say what this device can play, and get the best way to play the title on it.
  *
  * Not built yet.
@@ -2332,78 +4411,116 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
-export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
+/** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
+export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)
+
+/** Every account, and whether it may control devices that are signed in as other accounts. */
+export const listRemoteControlAccounts = (http: Http, options?: Options): Promise<RemoteAccountList> => http.json('GET', '/remote-control/accounts', undefined, options)
+
+/** Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once. */
+export const setRemoteControlAccount = (http: Http, accountId: string, body: RemoteAccountChange, options?: Options): Promise<RemoteAccount> => http.json('PUT', `/remote-control/accounts/${segment(accountId)}`, body, options)
+
+/** The devices this profile may see and control. */
+export const listRemoteDevices = (http: Http, options?: Options): Promise<RemoteDeviceList> => http.json('GET', '/remote-control/devices', undefined, options)
+
+/** A device says it can be controlled. Announcing again with the same deviceId comes back as the same device. */
+export const announceRemoteDevice = (http: Http, body: RemoteAnnounce, options?: Options): Promise<RemoteAnnounced> => http.json('POST', '/remote-control/devices', body, options)
+
+/** A device asks to be forgotten. A device of another sign-in answers like one that isn't there. */
+export const forgetRemoteDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/remote-control/devices/${segment(deviceId)}`, undefined, options)
 
 /**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
+ * The channel a device keeps open to receive commands, as server-sent events.
  *
- * Not built yet.
+ * This only makes the address, without the base, for the app to open with its own reader.
  */
+export const openRemoteChannelPath = (deviceId: string): string => `/remote-control/devices/${segment(deviceId)}/channel`
+
+/** The channel a device keeps open to receive commands, as server-sent events. */
+export const openRemoteChannel = (http: Http, deviceId: string, options?: Options): Promise<Response> => http.raw('GET', openRemoteChannelPath(deviceId), undefined, options)
+
+/** A device says what it is playing and how it is. It is also the device's heartbeat. */
+export const reportRemoteState = (http: Http, deviceId: string, body: RemoteDeviceState, options?: Options): Promise<RemoteStateTaken> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/state`, body, options)
+
+/** A device answers a command it was sent, done or not. */
+export const answerRemoteCommand = (http: Http, deviceId: string, body: RemoteAnswer, options?: Options): Promise<void> => http.none('POST', `/remote-control/devices/${segment(deviceId)}/ack`, body, options)
+
+/** Ask a device to do something, and wait for its answer. 200 means the device said it did it. */
+export const sendRemoteCommand = (http: Http, deviceId: string, body: RemoteCommand, options?: Options): Promise<RemoteCommandDone> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/commands`, body, options)
+
+/**
+ * For controllers: the devices this profile may control, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamRemoteEventsPath = (): string => '/remote-control/events'
+
+/** For controllers: the devices this profile may control, as server-sent events. */
+export const streamRemoteEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamRemoteEventsPath(), undefined, options)
+
+/** The remote access settings (the way in from away from home) and how they stand. */
+export const getRemote = (http: Http, options?: Options): Promise<RemoteView> => http.json('GET', '/remote', undefined, options)
+
+/** Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change. */
+export const changeRemote = (http: Http, body: RemoteChange, options?: Options): Promise<RemoteView> => http.json('PATCH', '/remote', body, options)
+
+/** How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else. */
+export const getRemoteStatus = (http: Http, options?: Options): Promise<RemoteStatus> => http.json('GET', '/remote/status', undefined, options)
+
+/** Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step. */
+export const checkRemote = (http: Http, options?: Options): Promise<RemoteCheck> => http.json('POST', '/remote/check', undefined, options)
+
+/** Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status. */
+export const lookForRouter = (http: Http, options?: Options): Promise<RemoteRouter> => http.json('POST', '/remote/router', undefined, options)
+
+/** Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt. */
+export const obtainCertificate = (http: Http, options?: Options): Promise<RemoteView> => http.json('POST', '/remote/certificate', undefined, options)
+
+/** Let everyone try signing in again, after wrong passwords made them wait. */
+export const clearRemoteLockouts = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/remote/lockouts', undefined, options)
+
+/** Sign out every device whose sign-in crossed the internet without encryption. */
+export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteEnded> => http.json('DELETE', '/remote/plain-sessions', undefined, options)
+
+/** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
+export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
+
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
+export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
+
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -2429,18 +4546,20 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
+
+/** Send a file for a page's upload action, for its command to use. */
+export const uploadForCommand = (http: Http, query: UploadForCommandQuery, options?: Options): Promise<Response> => http.raw('POST', `/uploads${search(query)}`, undefined, options)
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
+
+/** The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in. */
+export const proveIdentity = (http: Http, body: IdentityChallenge, options?: Options): Promise<IdentityProof> => http.json('POST', '/identity', body, options)
 
 /**
  * This contract, as one OpenAPI 3.1 document.
@@ -2451,6 +4570,9 @@ export const getContractPath = (): string => '/openapi.json'
 
 /** This contract, as one OpenAPI 3.1 document. */
 export const getContract = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getContractPath(), undefined, options)
+
+/** The server's version and the modules in use, for an app's About screen. */
+export const getAbout = (http: Http, options?: Options): Promise<About> => http.json('GET', '/about', undefined, options)
 
 /**
  * Live updates for the signed-in device, as server-sent events.
@@ -2476,6 +4598,55 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations. */
+export const getSyncplay = (http: Http, options?: Options): Promise<SyncplayInfo> => http.json('GET', '/syncplay', undefined, options)
+
+/** Start a watch party with the caller as host. It starts paused, so the host can wait for people. */
+export const createSyncRoom = (http: Http, body: SyncRoomDraft, options?: Options): Promise<SyncRoom> => http.json('POST', '/syncplay/rooms', body, options)
+
+/** Take a seat in a watch party, with its code, an invitation link's secret, or its id when invited. */
+export const joinSyncRoom = (http: Http, body: SyncJoin, options?: Options): Promise<SyncRoom> => http.json('POST', '/syncplay/join', body, options)
+
+/** The room as one of its members sees it. */
+export const getSyncRoom = (http: Http, roomId: string, query: GetSyncRoomQuery, options?: Options): Promise<SyncRoom> => http.json('GET', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/** Change a room's name, who may steer it, and whether it waits for everyone. The host only. */
+export const changeSyncRoom = (http: Http, roomId: string, body: SyncRoomChange, options?: Options): Promise<SyncRoom> => http.json('PATCH', `/syncplay/rooms/${segment(roomId)}`, body, options)
+
+/** End a watch party for everyone. The host may, and so may an administrator. */
+export const closeSyncRoom = (http: Http, roomId: string, query?: CloseSyncRoomQuery, options?: Options): Promise<void> => http.none('DELETE', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/**
+ * A seat's stream of the room, as server-sent events. Every member keeps one open while in the room.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamSyncRoomPath = (roomId: string, query: StreamSyncRoomQuery): string => `/syncplay/rooms/${segment(roomId)}/events${search(query)}`
+
+/** A seat's stream of the room, as server-sent events. Every member keeps one open while in the room. */
+export const streamSyncRoom = (http: Http, roomId: string, query: StreamSyncRoomQuery, options?: Options): Promise<Response> => http.raw('GET', streamSyncRoomPath(roomId, query), undefined, options)
+
+/** Leave a watch party and give up the seat. The room goes on without you; the last to leave ends it. */
+export const leaveSyncRoom = (http: Http, roomId: string, body: SyncSeat, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/leave`, body, options)
+
+/** Make another member the host. The host may, and so may an administrator, who needs no seat. */
+export const handOverSyncRoom = (http: Http, roomId: string, body: SyncHandOver, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/host`, body, options)
+
+/** Take a member's seat away. The host may, and so may an administrator, who needs no seat. */
+export const kickSyncMember = (http: Http, roomId: string, body: SyncKick, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/kick`, body, options)
+
+/** Invite people: an invitation link for anyone, and the accounts named, who find the room in their list. The host only. */
+export const inviteToSyncRoom = (http: Http, roomId: string, body: SyncInviteDraft, options?: Options): Promise<SyncInvite> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/invites`, body, options)
+
+/** Play, pause, seek, move in the queue, change the speed or the queue, for everyone in the room. */
+export const sendSyncCommand = (http: Http, roomId: string, body: SyncCommand, options?: Options): Promise<SyncRoom> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/commands`, body, options)
+
+/** A member's player says it is ready at the room's place, or buffering. Rate-limited per seat. */
+export const reportSyncState = (http: Http, roomId: string, body: SyncReport, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/report`, body, options)
+
+/** A member's heartbeat, and a check of the clocks: the answer's three times and the time it arrives give the offset. */
+export const pingSyncRoom = (http: Http, roomId: string, body: SyncPing, options?: Options): Promise<SyncPong> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/ping`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

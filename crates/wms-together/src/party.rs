@@ -13,12 +13,13 @@
 //! when something is due, and sleeps while there are no rooms.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::{Notify, mpsc};
 use tracing::{debug, info, warn};
@@ -59,8 +60,10 @@ pub struct Config {
     pub max_members: usize,
     /// Items in a queue.
     pub max_queue: usize,
-    /// Invitations in one room.
+    /// Invitations in one room: accounts invited and invitation links together.
     pub max_invites: usize,
+    /// How long an invitation lasts, for an account or as a link.
+    pub invite_ttl: Duration,
     /// The soonest a start is set ahead, so that the news of it reaches everyone first.
     pub min_lead: Duration,
     /// The furthest. Between them the lead follows the slowest member's round trip.
@@ -88,6 +91,7 @@ impl Default for Config {
             max_members: 16,
             max_queue: 200,
             max_invites: 32,
+            invite_ttl: Duration::from_secs(15 * 60),
             min_lead: Duration::from_millis(300),
             max_lead: Duration::from_millis(2500),
             wait_timeout: Duration::from_secs(15),
@@ -219,6 +223,9 @@ pub enum PartyError {
     /// Messages came too fast.
     #[error("too many messages: slow down")]
     TooFast,
+    /// The server couldn't make something it needs a secret for, such as an invitation.
+    #[error("the server couldn't make that just now")]
+    Unavailable,
 }
 
 /// Who is acting: an account, and the device it is on. `seat` is what makes a seat theirs when they come back: the same
@@ -291,7 +298,10 @@ struct Room {
     wait_for_all: bool,
     host: String,
     members: HashMap<String, Member>,
-    invited: HashSet<i64>,
+    /// Accounts invited, with when their invitation runs out.
+    invited: HashMap<i64, i64>,
+    /// Invitation links, by the hash of their secret, with when each runs out. The secret itself is never kept.
+    links: HashMap<Vec<u8>, i64>,
     queue: Vec<i64>,
     index: usize,
     created: i64,
@@ -377,6 +387,15 @@ impl Room {
 
     fn seat(&self, by: &User) -> Option<String> {
         self.members.values().find(|m| m.user.id == by.id && m.user.seat == by.seat).map(|m| m.id.clone())
+    }
+
+    fn invited_now(&self, user: i64, now: i64) -> bool {
+        self.invited.get(&user).is_some_and(|until| *until > now)
+    }
+
+    /// Invitations still open, of both kinds.
+    fn invitations(&self, now: i64) -> usize {
+        self.invited.values().chain(self.links.values()).filter(|until| **until > now).count()
     }
 }
 
@@ -690,6 +709,8 @@ pub struct Engine {
     new_code: Box<dyn FnMut() -> String + Send>,
     rooms: HashMap<String, Room>,
     by_code: HashMap<String, String>,
+    /// Invitation links, by the hash of their secret, to their room.
+    by_link: HashMap<Vec<u8>, String>,
     rates: Buckets,
     streams: u64,
 }
@@ -736,6 +757,9 @@ pub enum RateKind {
     Report,
     /// Pings: 10 at once, then one every 500 ms.
     Ping,
+    /// An account's tries at joining by a code or a link: 10 at once, then one every 3 seconds, so that guessing one
+    /// takes lifetimes.
+    Join,
 }
 
 impl Engine {
@@ -749,6 +773,7 @@ impl Engine {
             new_code: Box::new(random_code),
             rooms: HashMap::new(),
             by_code: HashMap::new(),
+            by_link: HashMap::new(),
             rates: Buckets::default(),
             streams: 0,
         }
@@ -776,6 +801,7 @@ impl Engine {
             RateKind::Command => ("cmd", 250, 12),
             RateKind::Report => ("report", 250, 12),
             RateKind::Ping => ("ping", 500, 10),
+            RateKind::Join => ("join", 3000, 10),
         };
         self.rates.take(&format!("{tag}:{member}"), now, every, burst)
     }
@@ -855,7 +881,8 @@ impl Engine {
             wait_for_all: o.wait_for_all.unwrap_or(true),
             host: member_id.clone(),
             members: HashMap::new(),
-            invited: HashSet::new(),
+            invited: HashMap::new(),
+            links: HashMap::new(),
             queue: o.items,
             index: o.index,
             created: now,
@@ -878,8 +905,8 @@ impl Engine {
         Ok(v)
     }
 
-    /// Seats someone. `key` is the room's code, or its id for someone invited or coming back to their seat. A person who
-    /// may not see what is playing is refused, and told only that: not what it is.
+    /// Seats someone. `key` is the room's code, or its id for an account invited or coming back to their seat. A person
+    /// who may not see what is playing is refused, and told only that: not what it is.
     ///
     /// Coming back from the same sign-in within the grace period is the same seat, host's included. A late joiner doesn't
     /// hold a playing room up: it gets the state and catches up, and counts towards "wait for everyone" once it has said
@@ -890,8 +917,48 @@ impl Engine {
             info!(cat = "remotectl", user = %by.name, "watch party join refused: no such room");
             return Err(PartyError::NoRoom);
         };
+        let by_code = rid != key;
+        let invited = self.rooms.get(&rid).is_some_and(|r| r.invited_now(by.id, now));
+        self.enter(by, &rid, by_code || invited)
+    }
+
+    /// Seats someone with an invitation link's secret. A link works once and only until it runs out; one that has been
+    /// used, has run out or was never made is "no such room", like a wrong code. It is used up only when it seats
+    /// someone new: a person refused (full, or may not watch what is playing) still holds it.
+    pub fn join_link(&mut self, by: &User, secret: &str) -> Result<RoomView, PartyError> {
+        let now = self.clock.now_ms();
+        let hash = link_hash(secret);
+        let Some(rid) = self.by_link.get(&hash).cloned() else {
+            info!(cat = "remotectl", user = %by.name, "watch party join refused: no such invitation");
+            return Err(PartyError::NoRoom);
+        };
+        let open = self.rooms.get(&rid).and_then(|r| r.links.get(&hash)).is_some_and(|until| *until > now);
+        if !open {
+            self.forget_link(&rid, &hash);
+            info!(cat = "remotectl", user = %by.name, "watch party join refused: the invitation ran out");
+            return Err(PartyError::NoRoom);
+        }
+        let seated = self.rooms.get(&rid).and_then(|r| r.seat(by)).is_some();
+        let view = self.enter(by, &rid, true)?;
+        if !seated {
+            self.forget_link(&rid, &hash);
+        }
+        Ok(view)
+    }
+
+    fn forget_link(&mut self, room: &str, hash: &[u8]) {
+        self.by_link.remove(hash);
+        if let Some(r) = self.rooms.get_mut(room) {
+            r.links.remove(hash);
+        }
+    }
+
+    /// Seats someone in a room they have found. `admitted` is whether what they came with lets them in: a code, an
+    /// invitation. Their own seat is theirs again without it.
+    fn enter(&mut self, by: &User, rid: &str, admitted: bool) -> Result<RoomView, PartyError> {
+        let now = self.clock.now_ms();
         let cfg = &self.cfg;
-        if let Some(r) = self.rooms.get_mut(&rid) {
+        if let Some(r) = self.rooms.get_mut(rid) {
             if let Some(mid) = r.seat(by) {
                 debug!(cat = "remotectl", session = %r.session, user = %by.name, "watch party seat taken again");
                 if let Some(m) = r.members.get_mut(&mid) {
@@ -904,18 +971,16 @@ impl Engine {
                 }
                 return view(cfg, r, &mid, now);
             }
-            let by_code = r.id != key;
-            if !by_code && !r.invited.contains(&by.id) {
+            if !admitted {
                 info!(cat = "remotectl", session = %r.session, user = %by.name, "watch party join refused: not invited");
                 return Err(PartyError::NoRoom); // an id alone opens nothing
             }
         }
-        let queue = self.rooms.get(&rid).map(|r| r.queue.clone()).unwrap_or_default();
+        let queue = self.rooms.get(rid).map(|r| r.queue.clone()).unwrap_or_default();
         let sees = self.sees_all(by.id, &queue);
         let new_member_id = (self.new_id)();
         let cfg = &self.cfg;
-        let r = self.rooms.get_mut(&rid).ok_or(PartyError::NoRoom)?;
-        let by_code = r.id != key;
+        let r = self.rooms.get_mut(rid).ok_or(PartyError::NoRoom)?;
         if !sees.get(r.index).copied().unwrap_or(false) {
             info!(cat = "remotectl", session = %r.session, user = %by.name, "watch party join refused: can't see what's playing");
             return Err(PartyError::CantSee);
@@ -928,14 +993,14 @@ impl Engine {
         // Arriving while it plays: catch up without stopping it for the others.
         m.lagging = r.playing();
         r.members.insert(new_member_id.clone(), m);
-        r.invited.remove(&by.id);
+        let invited = r.invited.remove(&by.id).is_some();
         r.empty_since = None;
         if !r.members.contains_key(&r.host) {
             r.host = new_member_id.clone(); // an empty room's first arrival runs it
         }
         r.changed();
         settle(cfg, r, now);
-        info!(cat = "remotectl", session = %r.session, user = %by.name, members = r.members.len(), invited = !by_code, "watch party joined");
+        info!(cat = "remotectl", session = %r.session, user = %by.name, members = r.members.len(), invited, "watch party joined");
         view(cfg, r, &new_member_id, now)
     }
 
@@ -955,6 +1020,11 @@ impl Engine {
         let name = r.members.get(member).map(|m| m.user.name.clone()).unwrap_or_default();
         remove_member(cfg, r, member, now);
         info!(cat = "remotectl", session = %r.session, user = %name, members = r.members.len(), "watch party left");
+        // The last person to leave ends it: nobody is coming back to a room they all chose to leave. A room emptied by
+        // seats running out waits a while instead, for people whose connection dropped.
+        if r.members.is_empty() {
+            self.close_room(room, "everyone left");
+        }
         Ok(())
     }
 
@@ -963,6 +1033,9 @@ impl Engine {
         if let Some(r) = self.rooms.remove(id) {
             info!(cat = "remotectl", session = %r.session, why, members = r.members.len(), open_secs = (now - r.created) / 1000, "watch party closed");
             self.by_code.remove(&r.code);
+            for hash in r.links.keys() {
+                self.by_link.remove(hash);
+            }
             // Dropping the room drops every member's stream, which closes them.
         }
     }
@@ -984,6 +1057,23 @@ impl Engine {
         Ok(())
     }
 
+    /// Ends every room: the owner turned watch parties off. Says how many there were.
+    pub fn close_all(&mut self, why: &str) -> usize {
+        let ids: Vec<String> = self.rooms.keys().cloned().collect();
+        for id in &ids {
+            self.close_room(id, why);
+        }
+        ids.len()
+    }
+
+    /// The host, or an administrator, who needs no seat.
+    fn host_or_admin(&self, room: &str, member: &str, user: i64, admin: bool) -> Result<(), PartyError> {
+        if admin {
+            return if self.rooms.contains_key(room) { Ok(()) } else { Err(PartyError::NoRoom) };
+        }
+        self.host_only(room, member, user)
+    }
+
     fn host_only(&self, room: &str, member: &str, user: i64) -> Result<(), PartyError> {
         self.check(room, member, user)?;
         let r = self.rooms.get(room).ok_or(PartyError::NoRoom)?;
@@ -993,13 +1083,13 @@ impl Engine {
         Ok(())
     }
 
-    /// Makes another member the host.
-    pub fn transfer(&mut self, room: &str, member: &str, user: i64, to: &str) -> Result<(), PartyError> {
-        self.host_only(room, member, user)?;
+    /// Makes another member the host. The host may, and so may an administrator, who passes `admin` and needs no seat.
+    pub fn transfer(&mut self, room: &str, member: &str, user: i64, to: &str, admin: bool) -> Result<(), PartyError> {
+        self.host_or_admin(room, member, user, admin)?;
         let r = self.room_mut(room)?;
         let Some(target) = r.members.get(to).map(|m| m.user.name.clone()) else { return Err(PartyError::NoMember) };
         if r.host != to {
-            let from = r.members.get(member).map(|m| m.user.name.clone()).unwrap_or_default();
+            let from = r.members.get(&r.host).map(|m| m.user.name.clone()).unwrap_or_default();
             r.host = to.to_owned();
             r.changed();
             info!(cat = "remotectl", session = %r.session, from = %from, to = %target, "watch party host changed");
@@ -1008,19 +1098,24 @@ impl Engine {
     }
 
     /// Takes another member's seat away. They can come back with the code; a host who minds closes the room and opens
-    /// another.
-    pub fn kick(&mut self, room: &str, member: &str, user: i64, whom: &str) -> Result<(), PartyError> {
+    /// another. The host may, and so may an administrator, who passes `admin` and needs no seat; the host's own seat is
+    /// not taken this way.
+    pub fn kick(&mut self, room: &str, member: &str, user: i64, whom: &str, admin: bool) -> Result<(), PartyError> {
         let now = self.clock.now_ms();
-        self.host_only(room, member, user)?;
+        self.host_or_admin(room, member, user, admin)?;
         let cfg = &self.cfg;
         let r = self.rooms.get_mut(room).ok_or(PartyError::NoRoom)?;
-        if whom == member || !r.members.contains_key(whom) {
+        if whom == r.host || !r.members.contains_key(whom) {
             return Err(PartyError::NoMember);
         }
         let name = r.members.get(whom).map(|m| m.user.name.clone()).unwrap_or_default();
-        let by = r.members.get(member).map(|m| m.user.name.clone()).unwrap_or_default();
+        let by = if admin {
+            "an administrator".to_owned()
+        } else {
+            r.members.get(member).map(|m| m.user.name.clone()).unwrap_or_default()
+        };
         remove_member(cfg, r, whom, now);
-        info!(cat = "remotectl", session = %r.session, user = %name, by = %by, "watch party member removed by the host");
+        info!(cat = "remotectl", session = %r.session, user = %name, by = %by, "watch party member removed");
         Ok(())
     }
 
@@ -1046,27 +1141,52 @@ impl Engine {
 
     /// Lets accounts join by the room's id, from their own list of invitations, with no code to type. It doesn't let them
     /// see anything: joining still asks.
+    /// Its invitation runs out after [`Config::invite_ttl`]; inviting an account again starts it afresh.
     pub fn invite(&mut self, room: &str, member: &str, user: i64, users: &[i64]) -> Result<(), PartyError> {
+        let now = self.clock.now_ms();
         self.host_only(room, member, user)?;
-        let max = self.cfg.max_invites;
+        let (max, until) = (self.cfg.max_invites, now + ms(self.cfg.invite_ttl));
         let r = self.room_mut(room)?;
         let by = r.members.get(member).map(|m| m.user.name.clone()).unwrap_or_default();
         for u in users {
-            if *u <= 0 || r.invited.contains(u) {
+            if *u <= 0 {
                 continue;
             }
-            if r.invited.len() >= max {
+            if !r.invited_now(*u, now) && r.invitations(now) >= max {
                 info!(cat = "remotectl", session = %r.session, by = %by, invited = r.invited.len(), "watch party invitations refused: too many");
                 return Err(PartyError::TooManyInvites);
             }
-            r.invited.insert(*u);
+            r.invited.insert(*u, until);
         }
         info!(cat = "remotectl", session = %r.session, by = %by, accounts = users.len(), invited = r.invited.len(), "watch party invitations sent");
         Ok(())
     }
 
+    /// Makes an invitation link: a secret that seats one person, once, in this room, until it runs out. Only the hash of
+    /// the secret is kept, so the secret is said here and never again. Says the secret and when it runs out, in server
+    /// milliseconds. Only the host may.
+    pub fn invite_link(&mut self, room: &str, member: &str, user: i64) -> Result<(String, i64), PartyError> {
+        let now = self.clock.now_ms();
+        self.host_only(room, member, user)?;
+        let (max, until) = (self.cfg.max_invites, now + ms(self.cfg.invite_ttl));
+        let mut bytes = [0u8; 24];
+        getrandom::fill(&mut bytes).map_err(|_| PartyError::Unavailable)?;
+        let secret: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let hash = link_hash(&secret);
+        let r = self.room_mut(room)?;
+        if r.invitations(now) >= max {
+            info!(cat = "remotectl", session = %r.session, "watch party invitation link refused: too many");
+            return Err(PartyError::TooManyInvites);
+        }
+        r.links.insert(hash.clone(), until);
+        info!(cat = "remotectl", session = %r.session, links = r.links.len(), "watch party invitation link made");
+        self.by_link.insert(hash, room.to_owned());
+        Ok((secret, until))
+    }
+
     /// An account's rooms and invitations.
     pub fn rooms_for(&self, by: &User) -> Vec<Listing> {
+        let now = self.clock.now_ms();
         let mut out: Vec<Listing> = self
             .rooms
             .values()
@@ -1077,7 +1197,7 @@ impl Engine {
                     host_name: r.members.get(&r.host).map(|h| h.user.name.clone()).unwrap_or_default(),
                     members: r.members.len(),
                     member_id: r.seat(by).unwrap_or_default(),
-                    invited: r.invited.contains(&by.id),
+                    invited: r.invited_now(by.id, now),
                 };
                 (!l.member_id.is_empty() || l.invited).then_some(l)
             })
@@ -1441,6 +1561,15 @@ impl Engine {
                 self.close_room(&id, "expired");
                 continue;
             }
+            // Invitations that ran out are forgotten as the room is looked at for other reasons: none sets a timer.
+            r.invited.retain(|_, until| *until > now);
+            let gone: Vec<Vec<u8>> =
+                r.links.iter().filter(|(_, until)| **until <= now).map(|(h, _)| h.clone()).collect();
+            for hash in &gone {
+                r.links.remove(hash);
+                self.by_link.remove(hash);
+            }
+            let Some(r) = self.rooms.get_mut(&id) else { continue };
             if r.members.is_empty() {
                 if r.empty_since.is_some_and(|e| now - e > ms(cfg.empty_close)) {
                     self.close_room(&id, "empty");
@@ -1482,6 +1611,11 @@ impl Engine {
             settle(cfg, r, now);
         }
     }
+}
+
+/// What is kept of an invitation link's secret.
+fn link_hash(secret: &str) -> Vec<u8> {
+    Sha256::digest(secret.trim().as_bytes()).to_vec()
 }
 
 fn new_member(id: String, user: &User, now: i64, sees: Vec<bool>) -> Member {

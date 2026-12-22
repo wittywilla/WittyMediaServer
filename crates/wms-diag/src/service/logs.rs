@@ -95,6 +95,8 @@ pub struct BundlePreview {
     pub replaced: Vec<Replaced>,
     /// Log files left out because the size limit was reached.
     pub left_out: usize,
+    /// A few lines, before and after.
+    pub changed: Vec<bundle::ChangedLine>,
 }
 
 fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
@@ -108,6 +110,7 @@ fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
         sanitized: s.sanitized,
         replaced: s.replaced.into_iter().map(|(kind, count)| Replaced { kind, count }).collect(),
         left_out: s.left_out,
+        changed: s.changed,
     }
 }
 

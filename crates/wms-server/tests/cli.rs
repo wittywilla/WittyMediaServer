@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The program's command line, run as a person would. Nothing here starts a server.
+//! The program's command line, run as a person would.
 
 use std::process::{Command, Output};
 
@@ -48,8 +48,17 @@ fn help_lists_the_commands() {
         let out = run(args);
         assert!(out.status.success(), "{args:?}");
         let shown = text(&out.stdout);
-        for word in ["serve", "version", "config", "reset-2fa", "--listen", "--data", "--watch-stdin", "--memory-limit"]
-        {
+        for word in [
+            "serve",
+            "version",
+            "config",
+            "reset-2fa",
+            "reset-password",
+            "--listen",
+            "--data",
+            "--watch-stdin",
+            "--memory-limit",
+        ] {
             assert!(shown.contains(word), "{args:?} lacks {word}:\n{shown}");
         }
     }
@@ -98,6 +107,33 @@ fn config_init_writes_a_starter_that_config_path_then_reads() {
     let shown = program(&["config", "path"]);
     assert!(shown.status.success(), "{}", text(&shown.stderr));
     assert!(text(&shown.stdout).contains("Port:        9797"));
+}
+
+#[test]
+fn config_port_shows_the_port_saves_one_and_says_what_outranks_it() {
+    let dir = tempfile::tempdir().expect("folder");
+    let program = |args: &[&str], listen: Option<&str>| {
+        let mut command = program(dir.path());
+        command.args(args).env("WITTY_DATA_DIR", dir.path().join("data"));
+        if let Some(listen) = listen {
+            command.env("WITTY_LISTEN", listen);
+        }
+        command.output().expect("the program runs")
+    };
+    assert!(text(&program(&["config", "port"], None).stdout).starts_with("9797 (nothing sets it"));
+    // A port that was free a moment ago: a busy one is refused.
+    let free = std::net::TcpListener::bind("[::]:0").and_then(|l| l.local_addr()).expect("a free port").port();
+    let saved = program(&["config", "port", &free.to_string()], None);
+    assert!(saved.status.success(), "{}", text(&saved.stderr));
+    let shown = text(&program(&["config", "port"], None).stdout);
+    assert!(shown.starts_with(&format!("{free} (set in ")), "{shown}");
+    for bad in ["0", "65536", "http"] {
+        assert!(!program(&["config", "port", bad], None).status.success(), "{bad}");
+    }
+    let outranked = program(&["config", "port", "9000"], Some("127.0.0.1:9123"));
+    assert!(!outranked.status.success());
+    assert!(text(&outranked.stderr).contains("WITTY_LISTEN"), "{}", text(&outranked.stderr));
+    assert!(text(&program(&["config", "port"], None).stdout).starts_with(&free.to_string()), "nothing was saved");
 }
 
 #[test]
@@ -267,6 +303,114 @@ fn the_service_flag_is_only_for_the_service_manager() {
 #[test]
 fn the_service_flag_is_not_in_help() {
     assert!(!text(&run(&["--help"]).stdout).contains("windows-service"));
+}
+
+/// A server that is not there: the port was free a moment ago, and nothing took it. Never the usual port.
+fn free_address() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address").to_string();
+    drop(listener);
+    address
+}
+
+#[test]
+fn health_says_one_when_nothing_answers() {
+    let address = free_address();
+    let out = run(&["health", "--listen", &address]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("not answering"), "{}", text(&out.stderr));
+}
+
+#[test]
+fn health_says_zero_for_a_server_that_answers_and_one_for_a_server_that_does_not() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address").to_string();
+    let seen = std::thread::spawn(move || {
+        let mut paths = Vec::new();
+        for status in [200, 503] {
+            let (mut stream, _) = listener.accept().expect("a caller");
+            let mut buf = [0u8; 1024];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            paths.push(text(&buf[..n]).lines().next().unwrap_or("").to_owned());
+            let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+        }
+        paths
+    });
+    assert_eq!(run(&["health", "--listen", &address]).status.code(), Some(0));
+    let failing = run(&["health", "--listen", &address]);
+    assert_eq!(failing.status.code(), Some(1));
+    assert!(text(&failing.stderr).contains("503"), "{}", text(&failing.stderr));
+    let paths = seen.join().expect("the stand-in server ends");
+    assert!(paths.iter().all(|p| p.starts_with("GET /api/v2/health")), "{paths:?}");
+}
+
+#[test]
+fn health_reads_the_address_from_the_variable_too() {
+    let address = free_address();
+    let dir = tempfile::tempdir().expect("folder");
+    let out = program(dir.path()).env("WITTY_LISTEN", &address).arg("health").output().expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "it asked the address from the variable, which nobody answers");
+    assert!(text(&out.stderr).contains("not answering"), "{}", text(&out.stderr));
+}
+
+/// Asks a program this test started to stop, as a person at its terminal or the system would.
+fn ask_to_stop(pid: u32) {
+    let pid = pid.to_string();
+    #[cfg(unix)]
+    let out = Command::new("kill").args(["-TERM", &pid]).output();
+    // Ctrl+Break is the one key press that Windows sends to a chosen group of programs.
+    #[cfg(windows)]
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(
+            "$k = Add-Type -PassThru -Name Keys -Namespace WittyTest -MemberDefinition \
+             '[DllImport(\"kernel32.dll\", SetLastError=true)] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'; \
+             if (-not $k::GenerateConsoleCtrlEvent(1, [uint32]$env:WITTY_TEST_PID)) { exit 3 }",
+        )
+        .env("WITTY_TEST_PID", &pid)
+        .output();
+    let out = out.expect("asked");
+    assert!(out.status.success(), "{:?}: {}", out.status, text(&out.stderr));
+}
+
+#[test]
+fn a_server_that_is_told_to_stop_ends_cleanly_and_remembers_why() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().expect("folder");
+    let address = free_address();
+    let mut command = in_data(dir.path());
+    command.args(["--listen", &address]).stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NEW_PROCESS_GROUP: the key press reaches this program, and not the test.
+        command.creation_flags(0x200);
+    }
+    let mut server = command.spawn().expect("the server starts");
+    let until = Instant::now() + Duration::from_secs(60);
+    while run(&["health", "--listen", &address]).status.code() != Some(0) {
+        assert!(Instant::now() < until && server.try_wait().expect("its state").is_none(), "it never answered");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    ask_to_stop(server.id());
+    let until = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = server.try_wait().expect("its state") {
+            break status;
+        }
+        if Instant::now() > until {
+            let _ = server.kill();
+            panic!("it did not stop");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success(), "{status:?}");
+    let last =
+        std::fs::read_to_string(dir.path().join("data").join("run").join("last-run.json")).expect("the last run");
+    // In a container, whoever sends SIGTERM is taken for the container's own stop.
+    let whys = if cfg!(windows) { ["Ctrl+Break"; 2] } else { ["SIGTERM", "the container was stopped"] };
+    assert!(whys.iter().any(|why| last.contains(why)), "{last}");
 }
 
 /// A port nothing answers on just now, and never the server's usual one.

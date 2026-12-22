@@ -1,0 +1,22 @@
+[package]
+name = "wittymediaserver-uninstall"
+description = "The uninstaller with windows and buttons, for people who don't use a terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "wittymediaserver-uninstall"
+path = "src/main.rs"
+
+[dependencies]
+tempfile.workspace = true
+thiserror.workspace = true
+wittymediaserver-tray.workspace = true
+wms-update.workspace = true

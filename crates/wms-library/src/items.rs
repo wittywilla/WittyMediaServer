@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use wms_core::{Columns, Viewer};
+use wms_core::{Columns, Limits, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
 use crate::{Error, Library};
@@ -237,8 +237,8 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
-fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
-    let clause = viewer.limits.clause(&LIMIT_COLUMNS);
+fn limited(limits: &Limits) -> (String, Vec<Value>) {
+    let clause = limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
 
@@ -278,7 +278,7 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
 /// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
-    let (limits_sql, limits_args) = limits(viewer);
+    let (limits_sql, limits_args) = limited(&viewer.limits);
     let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
     let mut args: Vec<Value> = limits_args;
     if let Some(library) = query.library {
@@ -337,7 +337,12 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
 
 /// One title, if the viewer may see it.
 pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Error> {
-    let (limits_sql, mut args) = limits(viewer);
+    within(c, &viewer.limits, id)
+}
+
+/// One title, if these limits let it be seen.
+fn within(c: &Connection, may_see: &Limits, id: i64) -> Result<Item, Error> {
+    let (limits_sql, mut args) = limited(may_see);
     args.push(Value::Integer(id));
     let sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE ({limits_sql}) AND i.id = ? AND i.missing = 0");
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
@@ -354,5 +359,23 @@ impl Library {
     pub async fn item(&self, viewer: &Viewer, id: i64) -> Result<Item, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| get(c, &viewer, id)).await
+    }
+
+    /// One title as an account would be shown it, asked on this thread: for a watch party or a remote control, which
+    /// ask about others than the caller and can't wait. A missing title, a hidden one and no such account look the
+    /// same.
+    pub fn item_for(&self, account: i64, id: i64) -> Option<Item> {
+        let found = self.db.read_now(|c| match wms_core::limits_of(c, account)? {
+            Some(may_see) => within(c, &may_see, id),
+            None => Err(Error::NotFound),
+        });
+        match found {
+            Ok(item) => Some(item),
+            Err(Error::NotFound) => None,
+            Err(error) => {
+                tracing::warn!(%error, "a title couldn't be looked up");
+                None
+            }
+        }
     }
 }

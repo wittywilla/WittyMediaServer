@@ -3,6 +3,7 @@
 
 //! The server's settings.
 
+use serde_json::{Map, Value};
 use witty_client_api::types::*;
 use wms_api::{Outcome, server::SettingsApi};
 use wms_core as core;
@@ -10,7 +11,39 @@ use wms_core as core;
 use super::{name::*, *};
 use crate::{App, Caller};
 
-fn settings(s: core::Settings) -> Settings {
+/// The plain stored settings, as the settings page lists them, with their secrets left out.
+struct Table {
+    values: Map<String, Value>,
+    secrets_set: Vec<String>,
+}
+
+/// The zone the server's times are shown in, and the computer's own.
+fn zone_facts(chosen: &str) -> (String, String) {
+    let computer = jiff::tz::TimeZone::system();
+    let computer_name = computer.iana_name().unwrap_or("UTC").to_owned();
+    let zone = if chosen.is_empty() { computer } else { jiff::tz::TimeZone::get(chosen).unwrap_or(computer) };
+    (jiff::Timestamp::now().to_zoned(zone).to_string(), computer_name)
+}
+
+async fn table(core: &core::Core) -> Result<Table, core::Error> {
+    let keys = wms_settings::TABLE.iter().map(|d| d.key.to_owned()).collect();
+    let (mut values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
+    // Nobody has chosen a look for the server: it wears the default one.
+    if values.get("theme").and_then(Value::as_str) == Some("") {
+        values.insert("theme".into(), "default".into());
+    }
+    Ok(Table { values, secrets_set })
+}
+
+async fn view(core: &core::Core) -> Result<Settings, core::Error> {
+    let s = core.settings().await?;
+    let table = table(core).await?;
+    let chosen = table.values.get("timeZone").and_then(Value::as_str).unwrap_or("").to_owned();
+    let (now, computer) = zone_facts(&chosen);
+    Ok(settings(s, table, now, computer))
+}
+
+fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_computer: String) -> Settings {
     let sign_in_screen = match s.sign_in_screen {
         core::SignInScreen::Profiles => SignInScreen::Profiles,
         core::SignInScreen::Names => SignInScreen::Names,
@@ -37,12 +70,20 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        lan_discovery: s.lan_discovery,
+        owner_notice: s.owner_notice,
+        owner_contact: s.owner_contact,
+        values: table.values,
+        secrets_set: table.secrets_set,
+        time_zone_now,
+        time_zone_computer,
+        time_zone_restart: false,
     }
 }
 
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
-        Ok(settings(self.core.settings().await.map_err(problem)?).into())
+        Ok(view(&self.core).await.map_err(problem)?.into())
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
@@ -60,6 +101,17 @@ impl SettingsApi for App {
             SyncplayCreate::Admins => core::SyncplayCreate::Admins,
             SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
         });
+        // Every plain setting is checked before anything is saved, so one refused leaves the rest unsaved.
+        let mut stored = Vec::new();
+        for (key, value) in body.values.iter().flatten() {
+            let field = format!("/values/{key}");
+            let Some(def) = wms_settings::find(key) else {
+                let message = "There is no setting by that name.".to_owned();
+                return Err(problem(core::Error::Invalid { field, message }));
+            };
+            let text = def.check(value).map_err(|message| problem(core::Error::Invalid { field, message }))?;
+            stored.push((def.key.to_owned(), text));
+        }
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -75,7 +127,12 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            lan_discovery: body.lan_discovery,
+            owner_notice: body.owner_notice,
+            owner_contact: body.owner_contact,
+            stored,
         };
-        Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
+        self.core.change_settings(change).await.map_err(problem)?;
+        Ok(view(&self.core).await.map_err(problem)?.into())
     }
 }

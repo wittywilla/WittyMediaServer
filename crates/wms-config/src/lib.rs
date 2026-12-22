@@ -30,7 +30,8 @@ pub use env::{Environment, ids, puid_mismatch};
 pub use init::{init, starter};
 pub use location::{
     Choice, DataFrom, FILE_NAME, POINTER_NAME, Pointer, default_data_dir, documents_data_dir, documents_dir,
-    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, user_config_file, write_pointer,
+    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, synced_by, user_config_file,
+    write_pointer,
 };
 pub use port::{InDataError, PortProblem, check_port, save_port, save_port_in_data};
 pub use prompt::{PromptError, prompt_password, read_line};
@@ -121,7 +122,7 @@ pub struct Options {
     /// Let custom game cores be turned on in Settings.
     #[arg(long, env = "WITTY_GAMING_CUSTOM_CORES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub gaming_custom_cores: Option<bool>,
-    /// Serve the web app from web/dist on disk, instead of the copy inside the program.
+    /// Serve the web app from web/dist-app on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
     /// Shut down when standard input closes: how the tray app controls the server.

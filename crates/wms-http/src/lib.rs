@@ -4,11 +4,18 @@
 //! The server's HTTP side: the client API, and what applies to every request.
 
 mod api;
+mod asks;
 mod events;
+mod files;
 mod folders;
+mod gate;
 mod network;
 mod pages;
+mod place;
+mod reach;
 mod serve;
+mod trust;
+mod uploads;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -26,7 +33,13 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
 pub use network::Network;
+pub use place::DataPlace;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
+
+/// The number of this API's major version, which the server names itself with on the home network.
+pub fn api_number() -> u32 {
+    witty_client_api::types::CONTRACT_VERSION.split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
@@ -37,14 +50,42 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
-    /// The installed modules, when they run.
-    modules: Option<wms_modules::Modules>,
+    /// Notifications. Without it their operations answer 503.
+    notify: Option<wms_notify::Service>,
+    /// Remote access. Without it its operations answer 503.
+    remote: Option<wms_remote::service::Service>,
+    /// Remote control and watch parties. Without it their operations answer 503.
+    together: Option<wms_together::Service>,
+    /// Private connections away from home. Without it their operations answer 503.
+    p2p: Option<wms_p2p::Service>,
+    /// WittyDiagnoser's storage and disc checks. It runs nothing until a check is asked for.
+    diagnoser: Option<wms_diag::diagnoser::Diagnoser>,
+    /// Who asked the server to prove who it is lately: a few a minute for each address.
+    asks: std::sync::Arc<asks::Asks>,
+    /// Files sent for pages' upload actions, waiting for their commands.
+    uploads: uploads::Uploads,
+    /// Where the data is. Without it the operations that move it answer 503.
+    place: Option<std::sync::Arc<KeptPlace>>,
+    /// Whether an administrator on another device may name folders on other machines.
+    allow_network_paths: bool,
+    web_folder: Option<std::sync::Arc<std::path::PathBuf>>,
+}
+
+/// The data folder's place, and whether someone chose it since the server started.
+#[derive(Debug)]
+pub(crate) struct KeptPlace {
+    pub(crate) place: DataPlace,
+    pub(crate) chosen: std::sync::atomic::AtomicBool,
 }
 
 /// What a handler is told about the caller.
@@ -58,12 +99,16 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// Whether the request came over the encrypted port.
+    secure: bool,
 }
 
 impl Caller {
@@ -74,6 +119,10 @@ impl Caller {
     }
 }
 
+/// Added to the requests that came over the encrypted port.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Secure;
+
 /// The address a connection came from. [`serve`] adds it to every request.
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub SocketAddr);
@@ -81,7 +130,33 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        let screens = wms_screens::Screens::builder(core.clone()).build();
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            screens,
+            updater: None,
+            backup: None,
+            diag: None,
+            diagnoser: None,
+            notify: None,
+            remote: None,
+            together: None,
+            p2p: None,
+            asks: std::sync::Arc::default(),
+            uploads: uploads::Uploads::default(),
+            place: None,
+            allow_network_paths: false,
+            web_folder: None,
+        }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -89,9 +164,42 @@ impl App {
         App { modules: Some(modules), ..self }
     }
 
+    /// Serves notifications from this service.
+    pub fn notify(self, service: wms_notify::Service) -> App {
+        App { notify: Some(service), ..self }
+    }
+
+    /// Serves remote access from this service. Its encrypted port, once the owner opens it, answers with this
+    /// server's routes.
+    pub fn remote(self, service: wms_remote::service::Service) -> App {
+        App { remote: Some(service), ..self }
+    }
+
+    /// The limits on open connections that [`serve`] should keep to: remote access's, which the encrypted port also
+    /// counts against, or none without remote access.
+    pub fn connections(&self) -> Option<wms_remote::connlimit::ConnLimit> {
+        self.remote.as_ref().map(|remote| remote.connections().clone())
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the data folder be moved from Settings.
+    pub fn data_place(self, place: DataPlace) -> App {
+        App { place: Some(std::sync::Arc::new(KeptPlace { place, chosen: false.into() })), ..self }
+    }
+
+    /// Lets administrators on other devices name network shares and device paths, as the config file can say.
+    pub fn allow_network_paths(self, on: bool) -> App {
+        App { allow_network_paths: on, ..self }
+    }
+
+    /// Serves the web app from a folder instead of the copy inside the program, for working on it.
+    #[must_use]
+    pub fn web_folder(self, folder: Option<std::path::PathBuf>) -> App {
+        App { web_folder: folder.map(std::sync::Arc::new), ..self }
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -111,24 +219,77 @@ impl App {
         self
     }
 
+    /// Adds remote control and watch parties. The service's own tasks are started by whoever builds it.
+    pub fn together(self, service: wms_together::Service) -> App {
+        App { together: Some(service), ..self }
+    }
+
+    /// Adds private connections away from home. The service stays idle until the owner turns them on.
+    pub fn p2p(self, service: wms_p2p::Service) -> App {
+        App { p2p: Some(service), ..self }
+    }
+
+    /// Answers for WittyDiagnoser: storage checks, disc checks by the installed modules, and their reports.
+    pub fn diagnoser(mut self, diagnoser: wms_diag::diagnoser::Diagnoser) -> App {
+        self.diagnoser = Some(diagnoser);
+        self
+    }
+
+    /// Where a module reads the files sent for its commands, for the host route that serves them.
+    pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::UploadReader> {
+        std::sync::Arc::new(self.uploads.clone())
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
+        // streams modules start, the reach check, and the uploads (a backup's, and a page's upload action's).
+        let (install, route) = (self.clone(), self.clone());
+        let (upload, sent, stream) = (self.clone(), self.clone(), self.clone());
+        let remote = self.remote.clone();
+        let p2p = self.p2p.clone();
+        let (reaching, web_folder) = (self.clone(), self.web_folder.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .route("/module-transcodes/{stream}/{file}", routing::get(move |p, r| stream.clone().module_stream(p, r)))
+            .route(
+                "/reach/{nonce}",
+                axum::routing::get(move |axum::extract::Path(nonce): axum::extract::Path<String>, request: Request| {
+                    reach::answer(reaching.clone(), nonce, request)
+                }),
+            )
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
+            .layer(middleware::from_fn_with_state(sent, uploads::before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
-            CompressionLayer::new().compress_when(
-                tower_http::compression::DefaultPredicate::new()
-                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
-            ),
-        )
+        let router = Router::new()
+            .nest(BASE_PATH, api)
+            .fallback(move |request: Request| {
+                let folder = web_folder.clone();
+                async move {
+                    match folder {
+                        Some(folder) => pages::answer_from(folder, request).await,
+                        None => pages::answer(request).await,
+                    }
+                }
+            })
+            // Inside the answer headers, so a refusal gets them too. The last one here runs first.
+            .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
+            .layer(middleware::from_fn_with_state(p2p, trust::device_key))
+            .layer(middleware::from_fn(every_answer))
+            .layer(
+                CompressionLayer::new().compress_when(
+                    tower_http::compression::DefaultPredicate::new()
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                ),
+            );
+        if let Some(remote) = remote {
+            remote.set_handler(serve::https_handler(router.clone()));
+        }
+        router
     }
 }
 
@@ -136,13 +297,11 @@ impl Host for App {
     type Ctx = Caller;
 
     async fn authorize(&self, operation: &'static Operation, request: &Parts) -> Result<Caller, Problem> {
-        // Without an address nobody can tell who's asking, so nobody is let in as being here.
-        let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
-            return Err(Problem::internal(&"a request came without the address it's from"));
+        // The gate settled where it's from. Without that nobody is let in.
+        let Some(gate::Sender(origin)) = request.extensions.get().copied() else {
+            return Err(Problem::internal(&"a request came round the gate"));
         };
-        let address = peer.ip().to_canonical();
-        let here = is_here(address, &request.headers);
-        let origin = Origin { address, here, home: here || is_home(address, &request.headers) };
+        let secure = request.extensions.get::<Secure>().is_some();
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -151,10 +310,32 @@ impl Host for App {
             None if page.is_none() && !matches!(request.method, Method::GET | Method::HEAD) => None,
             None => cookie(&request.headers, &cookie_name(self.core.server_id())),
         };
-        let viewer = match token.as_ref().map(Secret::expose).or(cookie) {
-            Some(token) => self.core.viewer(token).await.map_err(api::problem)?,
-            None => None,
+        // A page can't send a header for a picture or a video, so these may carry a token in the address, to read only.
+        let path = request.uri.path().strip_prefix(BASE_PATH).unwrap_or(request.uri.path());
+        let in_address = match request.method {
+            Method::GET | Method::HEAD if wms_core::media_path(path) => query_token(&request.uri),
+            _ => None,
         };
+        let viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
+            (Some(token), _) => self.core.viewer(token).await.map_err(api::problem)?,
+            (None, Some(token)) if Core::is_stream_token(token) => {
+                self.core.stream_viewer(token, path).await.map_err(api::problem)?
+            }
+            (None, Some(token)) => self.core.viewer(token).await.map_err(api::problem)?,
+            (None, None) => None,
+        };
+        if let Some(viewer) = &viewer {
+            let streaming = path.split('/').any(|part| matches!(part, "stream" | "hls" | "file"));
+            if let Err(error) = self.core.touch(viewer.session, &origin, streaming).await {
+                tracing::warn!(%error, "a sign-in's use couldn't be noted");
+            }
+            // A sign-in used through the helper remembers which device it was used from.
+            if let Some(trust::DeviceKey(key)) = request.extensions.get::<trust::DeviceKey>()
+                && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
+            {
+                tracing::warn!(%error, "a device of a sign-in couldn't be noted");
+            }
+        }
         let allowed = match (operation.auth, &viewer) {
             (Auth::Public, _) => true,
             (_, None) => return Err(Problem::signed_out()),
@@ -166,11 +347,18 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let if_none_match =
+            request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, setup_code, range, agent, secure })
     }
+}
+
+/// The `token` of an address, which only a request for a picture or a video may carry there.
+fn query_token(uri: &http::Uri) -> Option<&str> {
+    uri.query()?.split('&').find_map(|pair| pair.strip_prefix("token=")).filter(|t| !t.is_empty())
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -221,21 +409,12 @@ fn is_here(address: IpAddr, headers: &HeaderMap) -> bool {
     }
 }
 
-/// Whether a request was made on the home network: straight from an address only a home network has, naming the
-/// server by a name only a home network can find.
+/// Whether a request from an address at home names the server as only someone at home, or the owner, would.
 ///
-/// A proxy's requests could come from anywhere, so nothing passed on counts; RS7 adds proxies the owner trusts. The
-/// name matters because a page on the internet can make its own name lead to this server (DNS rebinding) and reach it
-/// from a visitor's browser at home. It can't do that with an address or a name like these.
-fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
-    const PASSED_ON: [&str; 5] = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"];
-    let private = match address {
-        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
-        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
-    };
-    if !private || PASSED_ON.iter().any(|h| headers.contains_key(*h)) {
-        return false;
-    }
+/// The name matters because a page on the internet can make its own name lead to this server (DNS rebinding) and reach
+/// it from a visitor's browser at home. It can't do that with an address, with a name like these, or with the server's
+/// own public one (`public_host`).
+fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else { return false };
     let name = match host.rsplit_once(':') {
         Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
@@ -246,7 +425,8 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
         [".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".fritz.box", ".internal", ".intranet"];
     let local = name.parse::<IpAddr>().is_ok()
         || (!name.is_empty() && !name.contains('.'))
-        || LOCAL.iter().any(|end| name.ends_with(end));
+        || LOCAL.iter().any(|end| name.ends_with(end))
+        || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
     // A browser says which page asked. It has to be this server's own.
     local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
 }
@@ -295,22 +475,20 @@ mod tests {
     }
 
     #[test]
-    fn only_the_home_network_is_home() {
-        let home = |address: &str, headers: &[(&'static str, &'static str)]| {
+    fn only_names_of_a_home_network_are_home() {
+        let home = |headers: &[(&'static str, &'static str)]| {
             let headers =
                 headers.iter().map(|(k, v)| (k.parse().expect("name"), HeaderValue::from_static(v))).collect();
-            is_home(address.parse().expect("address"), &headers)
+            is_home(&headers, "media.example.com")
         };
-        assert!(home("192.168.1.20", &[("host", "192.168.1.2:9797")]));
-        assert!(home("10.0.0.5", &[("host", "media.lan"), ("origin", "http://media.lan")]));
-        assert!(home("fd00::5", &[("host", "[fd00::2]:9797")]));
-        assert!(home("fe80::1", &[("host", "nas:9797")]), "a computer's own name");
-        assert!(!home("203.0.113.9", &[("host", "192.168.1.2:9797")]), "the internet");
-        assert!(!home("100.64.0.7", &[("host", "192.168.1.2:9797")]), "a VPN's shared addresses");
-        assert!(!home("192.168.1.20", &[("host", "media.example.com")]), "a name the internet can find");
-        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("origin", "http://evil.example")]), "another page");
-        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("x-forwarded-for", "203.0.113.9")]), "a proxy");
-        assert!(!home("192.168.1.20", &[]), "no name at all");
+        assert!(home(&[("host", "192.168.1.2:9797")]));
+        assert!(home(&[("host", "media.lan"), ("origin", "http://media.lan")]));
+        assert!(home(&[("host", "[fd00::2]:9797")]));
+        assert!(home(&[("host", "nas:9797")]), "a computer's own name");
+        assert!(home(&[("host", "media.example.com")]), "the server's own public name");
+        assert!(!home(&[("host", "other.example.com")]), "another name the internet can find");
+        assert!(!home(&[("host", "192.168.1.2"), ("origin", "http://evil.example")]), "another page");
+        assert!(!home(&[]), "no name at all");
     }
 
     #[test]

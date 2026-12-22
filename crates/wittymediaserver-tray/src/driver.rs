@@ -14,9 +14,10 @@ use std::{
 
 use clap::Parser;
 use wms_config::{Config, Options};
+use wms_instance::Instance;
 
 use crate::{
-    autostart, desktop, instance,
+    another, autostart, desktop,
     launcher::{self, Post, Running, Start},
     machine::{Effect, Event, Machine, Place, PollSpec, Probe},
     menu::Model,
@@ -69,8 +70,11 @@ impl Cli {
 
     /// Where the server will be, and where its files are.
     pub fn place(&self) -> Result<Place, wms_config::Error> {
-        let config = Config::load(self.options())?;
-        Ok(place_of(&config))
+        Ok(place_of(&self.config()?))
+    }
+
+    fn config(&self) -> Result<Config, wms_config::Error> {
+        Config::load(self.options())
     }
 }
 
@@ -186,6 +190,12 @@ impl<U: Ui> Driver<U> {
                 });
             }
             Effect::RelaunchTray => self.relaunch(),
+            Effect::StartAnother { folder, port } => {
+                if let Err(e) = self.start_another(&folder, port) {
+                    let text = format!("The second server in {} couldn't be started: {e}", folder.display());
+                    let _ = desktop::ask("Start another server", &text, &["OK"]);
+                }
+            }
             Effect::Poll(spec) => self.poll(spec),
             Effect::Stop { serial: _, reason } => {
                 let running = self.server.lock().ok().and_then(|s| s.clone());
@@ -203,6 +213,15 @@ impl<U: Ui> Driver<U> {
         let _ = std::process::Command::new(exe).args(args).spawn();
     }
 
+    /// Starts this app again for a second server, which is told only where its own config file is: the flags and
+    /// variables this one was given are the first server's.
+    fn start_another(&self, folder: &std::path::Path, port: u16) -> std::io::Result<()> {
+        let config = self.cli.config().map_err(std::io::Error::other)?;
+        let file = another::prepare(folder, std::net::SocketAddr::new(config.listen.ip(), port))?;
+        let exe = self.tray_exe.as_deref().ok_or_else(|| std::io::Error::other("the app can't find itself"))?;
+        second_command(exe, &file).spawn().map(drop)
+    }
+
     fn spawn(&mut self, serial: u64, after_crash: bool) {
         let (cli, post, slot, exe) = (
             self.cli.clone(),
@@ -214,17 +233,28 @@ impl<U: Ui> Driver<U> {
         std::thread::spawn(move || {
             // The port may have been changed in Settings or the config file since the last start, and the data
             // folder moved.
-            let place = match cli.place() {
-                Ok(place) => place,
+            let (place, listen) = match cli.config() {
+                Ok(config) => (place_of(&config), config.listen),
                 Err(e) => return post(Event::SpawnFailed { serial, place: fallback, error: e.to_string() }),
             };
+            // The first start of the app, by a person: they're asked what to do about a server that has the folder. A
+            // background service is what this app is for showing.
+            if serial == 1 && Instance::held(&place.data_dir) && !desktop::headless() {
+                let running = wms_instance::probe::find(&place.data_dir, FIND);
+                if running.answering && !running.info.service {
+                    let mut dialogs = another::Dialogs { listen };
+                    let choice = another::decide(&mut dialogs, &running, &place.data_dir);
+                    return post(Event::Chose { place: Place { url: running.url, ..place }, choice });
+                }
+            }
             if let Some(url) = answering(&place) {
                 // A server already answers, a background service most likely: shown, not started again.
                 return post(Event::Attached { place: Place { url, ..place } });
             }
-            if instance::held(&place.data_dir) {
+            if Instance::held(&place.data_dir) {
                 // Another server has the data folder and hasn't said where it is yet.
-                let url = instance::read(&place.data_dir)
+                let url = Instance::read_info(&place.data_dir)
+                    .ok()
                     .and_then(|i| i.urls.into_iter().next())
                     .unwrap_or_else(|| place.url.clone());
                 return post(Event::Attached { place: Place { url, ..place } });
@@ -270,7 +300,20 @@ fn answering(place: &Place) -> Option<String> {
     if probe::health(&place.url).is_some() {
         return Some(place.url.clone());
     }
-    instance::first_url(&place.data_dir)
+    probe::first_url(&place.data_dir)
+}
+
+/// How long a server that has the data folder is given to say where it is, with someone waiting.
+const FIND: Duration = Duration::from_secs(3);
+
+/// The app, started for a second server.
+fn second_command(exe: &std::path::Path, config: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new(exe);
+    command.arg("--config").arg(config);
+    for name in another::FIRST_SERVERS {
+        command.env_remove(name);
+    }
+    command
 }
 
 /// How often at most remote access is asked about.
@@ -299,7 +342,7 @@ fn poller(rx: mpsc::Receiver<PollSpec>, post: Post, data_dir: PathBuf) {
                 let mut found = probe::check(&spec.url, due);
                 if !found.ok {
                     remote_asked = None;
-                    found = Probe { found_url: instance::first_url(&data_dir).filter(|u| *u != spec.url), ..found };
+                    found = Probe { found_url: probe::first_url(&data_dir).filter(|u| *u != spec.url), ..found };
                 } else if due {
                     remote_asked = Some(Instant::now());
                 }
@@ -379,7 +422,7 @@ mod tests {
         let exe = bin.path().join("wittymediaserver");
         std::fs::write(&exe, format!("#!/bin/sh\necho started\ncat > '{}'\n", said.display())).unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let health = probe::fake::serve(vec![("/api/health", 200, r#"{"ok":true}"#.into())], false);
+        let health = probe::fake::serve(vec![(wms_instance::HEALTH_PATH, 200, r#"{"ok":true}"#.into())], false);
         let listen = health.trim_start_matches("http://").to_owned();
 
         let tray_exe_dir = bin.path().to_owned();
@@ -413,5 +456,13 @@ mod tests {
             "{:?}",
             last.rows[0]
         );
+    }
+
+    #[test]
+    fn a_second_server_is_told_only_of_its_own_config() {
+        let c = second_command("/app/tray".as_ref(), "/two/config.toml".as_ref());
+        assert_eq!(c.get_args().collect::<Vec<_>>(), ["--config", "/two/config.toml"]);
+        let gone: Vec<_> = c.get_envs().filter(|(_, v)| v.is_none()).map(|(k, _)| k.to_owned()).collect();
+        assert!(another::FIRST_SERVERS.iter().all(|n| gone.iter().any(|g| g == n)));
     }
 }

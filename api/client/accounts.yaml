@@ -26,7 +26,11 @@ paths:
     get:
       operationId: listSessions
       tags: [accounts]
-      summary: The devices this account is signed in on.
+      summary: The devices this account is signed in on. An administrator sees everyone's.
+      description: >-
+        Each shows where it was last used from (place: machine, home, vpn or internet), how it connected (via: http,
+        https or proxy), whether it is streaming, when it ends, and whether it came across the internet without
+        encryption (plainAway), which ends it within a day. Tokens are never shown.
       x-witty-auth: user
       responses:
         '200':
@@ -54,6 +58,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteOtherSessions
+      tags: [accounts]
+      summary: Sign this account out everywhere except on the device asking.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: How many devices were signed out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndedCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/stream-token:
+    post:
+      operationId: createStreamToken
+      tags: [accounts]
+      summary: A token for a player or a picture, in place of this sign-in's own.
+      description: >-
+        It opens only reading, only addresses inside its scope (such as /items/12/stream), for six hours, and only while
+        this sign-in lasts. It goes in the address as token.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StreamTokenRequest' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamToken' }
         default: { $ref: '#/components/responses/Problem' }
   /sessions/switch:
     post:
@@ -110,7 +147,7 @@ paths:
     delete:
       operationId: deleteSession
       tags: [accounts]
-      summary: Sign a device out. "current" means this one.
+      summary: Sign a device out. "current" means this one. An administrator may sign out anyone's.
       description: A child's account that's kept on its device can't sign out (parents_pin). A parent switches it to another account with the PIN.
       x-witty-auth: user
       parameters:
@@ -148,6 +185,103 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/corner:
+    put:
+      operationId: setMyCorner
+      tags: [accounts]
+      summary: Choose what the corner of the screen shows, for this account.
+      description: The display name (the default), or the name the account signs in with. Anyone may choose for themselves.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CornerChoice' }
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/ui:
+    get:
+      operationId: getMyUi
+      tags: [accounts]
+      summary: What the apps kept of this account's interface choices, as one JSON object.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The object the apps stored, empty until they store something.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiDocument' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMyUi
+      tags: [accounts]
+      summary: Keep the apps' interface choices for this account, replacing what was kept.
+      description: >-
+        The document is any JSON object up to 16 KB; the server doesn't read it. The keys sdui, modules, themePersonal and preferences are the
+        server's own, written through their own operations, so they are left as they are whatever is sent here: an app
+        that read the object a moment ago and writes it back can't undo what another device just saved, or set them
+        unchecked.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UiDocument' }
+      responses:
+        '200':
+          description: What is kept now, the server's own keys included.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiDocument' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [accounts]
+      summary: What you chose about watching and playing, on every device you use.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: Every choice, at its default when you never changed it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeMyPreferences
+      tags: [accounts]
+      summary: Change the choices that are given and leave the others, so two devices changing different things both keep their change.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferencesChange' }
+      responses:
+        '200':
+          description: Every choice, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        default: { $ref: '#/components/responses/Problem' }
+  /security:
+    get:
+      operationId: getSecurity
+      tags: [accounts]
+      summary: What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityReport' }
         default: { $ref: '#/components/responses/Problem' }
   /me/confirm:
     post:
@@ -296,7 +430,10 @@ paths:
       operationId: updateAccount
       tags: [accounts]
       summary: Change an account's names and picture. Kids and guests keep the names they were given.
-      x-witty-auth: adult
+      description: >-
+        Whoever looks after the account may change anything. Anyone else may change their own display name, picture and
+        corner when their limits allow it (editProfile), and the name they sign in with only when they are grown up.
+      x-witty-auth: user
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -523,7 +660,7 @@ components:
         codes: { type: array, items: { type: string }, description: 'Eight codes, each good once, shown only now.' }
     Account:
       type: object
-      required: [id, name, role, hasPassword, twoFactor, createdAt]
+      required: [id, name, role, hasPassword, twoFactor, showUsername, createdAt]
       properties:
         id: { type: string }
         name: { type: string, description: The name to sign in with. }
@@ -532,6 +669,7 @@ components:
         picture: { $ref: '#/components/schemas/Picture' }
         hasPassword: { type: boolean, description: 'False for a kids'' or guest account that signs in with a tap at home.' }
         twoFactor: { type: boolean, description: 'Whether it signs in with a code from an authenticator app as well as its password.' }
+        showUsername: { type: boolean, description: 'Whether the corner of the screen shows the name it signs in with, and not its display name.' }
         createdAt: { type: string, format: date-time }
     Picture:
       type: object
@@ -588,7 +726,7 @@ components:
       additionalProperties: false
       required: [name, password, device]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 40 }
         password: { type: string, format: password, minLength: 8, maxLength: 256 }
         device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
         setupCode: { type: string, maxLength: 64 }
@@ -612,8 +750,8 @@ components:
       additionalProperties: false
       required: [name, role]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
-        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Left out only for kids and guests, who then sign in with a tap at home.' }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        password: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home.' }
         role: { $ref: '#/components/schemas/Role' }
         picture: { $ref: '#/components/schemas/Picture' }
     PasswordChange:
@@ -622,21 +760,172 @@ components:
       required: [current, new]
       properties:
         current: { type: string, format: password, minLength: 1, maxLength: 256 }
-        new: { type: string, format: password, minLength: 8, maxLength: 256 }
+        new: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests.' }
     Session:
       type: object
-      required: [id, device, createdAt, lastSeenAt, current]
+      required: [id, accountId, accountName, device, createdAt, lastSeenAt, expiresAt, address, place, via, streaming, plainAway, current]
       properties:
         id: { type: string }
+        accountId: { type: string }
+        accountName: { type: string }
         device: { type: string }
         createdAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: When it ends unless it is used again. }
+        address: { type: string, description: 'Where it was last used from; empty when not known.' }
+        place: { type: string, description: 'machine, home, vpn or internet; empty when not known.' }
+        via: { type: string, description: 'http, https or proxy; empty when not known.' }
+        streaming: { type: boolean, description: Whether it asked for video or sound in the last 30 seconds. }
+        plainAway: { type: boolean, description: 'Whether its token crossed the internet without encryption, so it ends within a day.' }
         current: { type: boolean, description: Whether this is the session asking. }
     SessionList:
       type: object
       required: [sessions]
       properties:
         sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    EndedCount:
+      type: object
+      required: [ended]
+      properties:
+        ended: { type: integer, format: int32, minimum: 0 }
+    StreamTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: { type: string, minLength: 1, maxLength: 512, description: 'The start of the addresses it opens, under the API, such as /items/12/stream.' }
+    StreamToken:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string, format: password }
+        expiresAt: { type: string, format: date-time }
+    CornerChoice:
+      type: object
+      additionalProperties: false
+      required: [showUsername]
+      properties:
+        showUsername: { type: boolean }
+    UiDocument:
+      type: object
+      additionalProperties: false
+      required: [document]
+      properties:
+        document: { type: object, description: 'The apps'' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn''t read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write.' }
+    Preferences:
+      type: object
+      additionalProperties: false
+      description: 'What a person chose about watching and playing.'
+      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, updateLater]
+      properties:
+        autoSkip: { $ref: '#/components/schemas/AutoSkip' }
+        content: { $ref: '#/components/schemas/ContentChoices' }
+        gameTitles: { $ref: '#/components/schemas/GameTitleChoice' }
+        canvases: { type: boolean, description: 'Show moving pictures behind music.' }
+        posterTilt: { type: boolean, description: 'Posters tilt under the pointer.' }
+        keyLegend: { type: boolean, description: 'Show which keys do what.' }
+        legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
+        activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+    PreferencesChange:
+      type: object
+      additionalProperties: false
+      description: 'The choices to change. What is left out stays as it is.'
+      properties:
+        autoSkip: { $ref: '#/components/schemas/AutoSkipChange' }
+        content: { $ref: '#/components/schemas/ContentChoicesChange' }
+        gameTitles: { $ref: '#/components/schemas/GameTitleChoice' }
+        canvases: { type: boolean, description: 'Show moving pictures behind music.' }
+        posterTilt: { type: boolean, description: 'Posters tilt under the pointer.' }
+        keyLegend: { type: boolean, description: 'Show which keys do what.' }
+        legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
+        activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+    AutoSkip:
+      type: object
+      additionalProperties: false
+      description: 'What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play.'
+      required: [intros, recaps, credits, adverts, previews, others, asFileSays]
+      properties:
+        intros: { type: boolean, description: 'Jump to where the intro ends.' }
+        recaps: { type: boolean, description: 'Skip the look back before an episode.' }
+        credits: { type: boolean, description: 'Go on to the next episode when the credits start, after a countdown that can be stopped.' }
+        adverts: { type: boolean, description: 'Skip advert breaks left in a recording.' }
+        previews: { type: boolean, description: 'Skip the look at the next episode.' }
+        others: { type: boolean, description: 'Skip anything else someone marked to skip.' }
+        asFileSays: { type: boolean, description: 'Skip the parts a video''s own file says to skip by itself. On until it is turned off.' }
+    AutoSkipChange:
+      type: object
+      additionalProperties: false
+      description: 'The kinds of part to change.'
+      properties:
+        intros: { type: boolean, description: 'Jump to where the intro ends.' }
+        recaps: { type: boolean, description: 'Skip the look back before an episode.' }
+        credits: { type: boolean, description: 'Go on to the next episode when the credits start, after a countdown that can be stopped.' }
+        adverts: { type: boolean, description: 'Skip advert breaks left in a recording.' }
+        previews: { type: boolean, description: 'Skip the look at the next episode.' }
+        others: { type: boolean, description: 'Skip anything else someone marked to skip.' }
+        asFileSays: { type: boolean, description: 'Skip the parts a video''s own file says to skip by itself. On until it is turned off.' }
+    ContentChoices:
+      type: object
+      additionalProperties: false
+      description: 'What the player does at parts of a video someone marked. Videos without such marks play as they are.'
+      required: [violence, language, nudity, sex, drugs, frightening, flashing, discrimination, other, atLeast]
+      properties:
+        violence: { $ref: '#/components/schemas/ContentAct' }
+        language: { $ref: '#/components/schemas/ContentAct' }
+        nudity: { $ref: '#/components/schemas/ContentAct' }
+        sex: { $ref: '#/components/schemas/ContentAct' }
+        drugs: { $ref: '#/components/schemas/ContentAct' }
+        frightening: { $ref: '#/components/schemas/ContentAct' }
+        flashing: { $ref: '#/components/schemas/ContentAct' }
+        discrimination: { $ref: '#/components/schemas/ContentAct' }
+        other: { $ref: '#/components/schemas/ContentAct' }
+        atLeast: { $ref: '#/components/schemas/ContentStrength' }
+    ContentChoicesChange:
+      type: object
+      additionalProperties: false
+      description: 'The kinds of content to change.'
+      properties:
+        violence: { $ref: '#/components/schemas/ContentAct' }
+        language: { $ref: '#/components/schemas/ContentAct' }
+        nudity: { $ref: '#/components/schemas/ContentAct' }
+        sex: { $ref: '#/components/schemas/ContentAct' }
+        drugs: { $ref: '#/components/schemas/ContentAct' }
+        frightening: { $ref: '#/components/schemas/ContentAct' }
+        flashing: { $ref: '#/components/schemas/ContentAct' }
+        discrimination: { $ref: '#/components/schemas/ContentAct' }
+        other: { $ref: '#/components/schemas/ContentAct' }
+        atLeast: { $ref: '#/components/schemas/ContentStrength' }
+    ContentAct:
+      type: string
+      description: What the player does at a marked part.
+      enum: [play, warn, mute, skip]
+    ContentStrength:
+      type: string
+      description: How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.
+      enum: [any, moderate, strong]
+    GameTitleChoice:
+      type: string
+      description: >-
+        Which of a game's names to show. romanized is the title as listed, native its name in its own script, english
+        its English release's, and both the native name with the English one under it.
+      enum: [romanized, native, english, both]
+    WeakAccount:
+      type: object
+      required: [id, name, admin, unknown]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        admin: { type: boolean }
+        unknown: { type: boolean, description: 'Nobody has set its password since passwords were judged, so it is not known whether it is weak.' }
+    SecurityReport:
+      type: object
+      required: [weakAccounts, adminsWithoutTwoFactor, plainSessions]
+      properties:
+        weakAccounts: { type: array, items: { $ref: '#/components/schemas/WeakAccount' } }
+        adminsWithoutTwoFactor: { type: integer, format: int32, minimum: 0 }
+        plainSessions: { type: integer, format: int32, minimum: 0 }
     NewPairing:
       type: object
       additionalProperties: false
@@ -692,15 +981,16 @@ components:
       additionalProperties: false
       required: [name]
       properties:
-        name: { type: string, minLength: 1, maxLength: 64 }
-        displayName: { type: string, maxLength: 64, description: Left out means there is none. }
+        name: { type: string, minLength: 1, maxLength: 40 }
+        displayName: { type: string, maxLength: 60, description: Left out means there is none. }
+        showUsername: { type: boolean, description: Left out keeps what it is. }
         picture: { $ref: '#/components/schemas/Picture', description: Left out shows the first letter. }
     PasswordReset:
       type: object
       additionalProperties: false
       required: [password]
       properties:
-        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        password: { type: string, format: password, minLength: 4, maxLength: 256, description: 'At least 8 characters for an adult or administrator, 4 for kids and guests.' }
     Limits:
       type: object
       description: >-

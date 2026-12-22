@@ -576,13 +576,10 @@ fn check_smart_app_control(env: &DoctorEnv) -> Vec<Issue> {
     // Only the versions in use: one kept for going back can't be blocked from running.
     let dir = env.modules_dir();
     let mut files = vec![];
-    for (id, st) in env.module_store.read_state(&dir).unwrap_or_default() {
-        if st.active.is_empty() {
-            continue;
-        }
-        let version_dir = dir.join(&id).join("versions").join(&st.active);
+    for m in super::installed::read(env).unwrap_or_default() {
+        let version_dir = dir.join(&m.id).join(&m.version);
         if let Ok(found) = control.unsigned(&version_dir) {
-            files.extend(found.into_iter().map(|f| format!("{id} {}: {f}", st.active)));
+            files.extend(found.into_iter().map(|f| format!("{} {}: {f}", m.id, m.version)));
         }
     }
     files.sort();

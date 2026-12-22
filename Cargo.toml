@@ -23,15 +23,19 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
+# Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36", default-features = false }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
 witty-client-api = { path = "crates/witty-client-api" }
+wms-admin-screens = { path = "crates/wms-admin-screens" }
+wms-screens = { path = "crates/wms-screens" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
 wms-config = { path = "crates/wms-config" }
@@ -41,6 +45,7 @@ wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-modules = { path = "crates/wms-modules" }
+wms-settings = { path = "crates/wms-settings" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
@@ -53,11 +58,13 @@ wms-scan = { path = "crates/wms-scan" }
 wms-metadata = { path = "crates/wms-metadata" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
+wms-together = { path = "crates/wms-together" }
 wms-library = { path = "crates/wms-library" }
+wms-p2p = { path = "crates/wms-p2p" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -99,6 +106,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde-saphyr = "3"
 # Safe wrappers for process priority and the parent-death signal (no unsafe in our code).
 rustix = { version = "1", features = ["process"] }
+# Sends standard error to a file where nothing keeps it (no unsafe in our code).
+stdio-override = "0.2"
 sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
@@ -120,6 +129,14 @@ tray-icon = { version = "0.28", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
+# The peer to peer node of the connection helper (crates/wittymediaserver-connect), and nothing else: the server itself must never link it.
+# Only the pieces the helper uses; `dns` is there because relays are given by name.
+libp2p = { version = "0.57", default-features = false, features = ["tokio", "tcp", "quic", "dns", "noise", "yamux", "identify", "ping", "relay", "dcutr", "kad", "upnp", "macros", "ed25519"] }
+libp2p-stream = "0.5.0-alpha"
+# Whether other computers can reach this one: AutoNAT version 2 only (version 1 would bring request-response with it).
+libp2p-autonat = { version = "0.16", default-features = false, features = ["v2"] }
+tokio-util = { version = "0.7", default-features = false, features = ["compat"] }
+futures = { version = "0.3", default-features = false, features = ["std"] }
 # Reading and building web addresses with form encoding (wms-net itself uses http::Uri)
 url = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

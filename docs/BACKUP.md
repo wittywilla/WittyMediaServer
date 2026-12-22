@@ -43,7 +43,7 @@ The finished backup is listed under **Backups on this server**. It's in the `bac
 | **Channels and TV** | WittyTV channels, tuners, the guide, scheduled recordings, bumpers and channel logos | Included |
 | **Artwork** | Posters, backdrops and logos the server saved. They can be fetched again, so leave this out if space is tight | Included |
 | **Game saves** | Saves, saved states, game settings, bezels and backgrounds, for every account | Included |
-| **Module settings** | Which modules are on, and how each one updates | Included |
+| **Module settings** | Which modules you have, and what each one keeps | Included |
 | **Metadata files** | The [metadata folder](METADATA-FOLDER.md), if you've made one | Included |
 | **Lyrics corrections** | Lyrics someone corrected on this server. Left out unless you ask, because they're the words of songs | Left out |
 | **TV recordings** | Recordings kept in the data folder. These can be very large | Left out |
@@ -55,7 +55,7 @@ Some parts need others, because their numbers refer to each other. Watch history
 These are never in a backup, whatever you tick:
 
 - **Your media files.**
-- **Programs:** modules and their helpers, game cores and BIOS files. A backup can never put a program on your machine. After a restore, install modules again under **Settings → Modules**, and add cores and BIOS files again under **Settings → Games & emulators → Consoles & cores**. Which modules were on and how they update does come back.
+- **Programs:** modules and their helpers, game cores and BIOS files. A backup can never put a program on your machine. After a restore, install modules again under **Settings → Modules**, and add cores and BIOS files again under **Settings → Games & emulators → Consoles & cores**. The list of modules and what each one kept do come back.
 - **Sign-ins.** Everyone signs in again after a restore.
 - **Game PC pairings and custom cores.** Pair and add them again.
 - **HTTPS certificates.**
@@ -149,7 +149,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 | **Devices that connect away from home** | With a password, they connect as before. Without one, the server has a new connection ID: administrators are told, **Settings → Remote access** lists each such device as **Needs a new invite**, and you invite it again with **Connect a device**. While the server is used away from home, the Back up tab says this before you make a backup with no password |
 | **Remote access** | Off until you turn it on again from home. A file never turns it on |
 | **Settings naming a program or folder** | Left out, such as a Java path or a log folder, since they name something on the old machine. Set them again |
-| **Modules** | Install them again under **Settings → Module store** |
+| **Modules** | One already installed here stays as it is. The others are listed as off: install them again under **Settings → Module store**, and agree to what each one asks for |
 | **Game PCs, custom cores, BIOS files** | Pair and add them again |
 
 ## Moving to another machine or drive

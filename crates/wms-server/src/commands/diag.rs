@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Starts the logs, system facts and statistics for the server's HTTP side.
+//! Starts the logs, system facts, statistics and WittyDiagnoser for the server's HTTP side.
+
+use std::{path::PathBuf, sync::Arc};
 
 use wms_config::Config;
 use wms_core::Db;
 use wms_diag::{
+    diagnoser::{self, Diagnoser, NoCheckers, ServerFolders},
     pace::MachineClass,
     service::{Diag, Setup},
+    storage::{ItemPaths, Limits, StorageContext},
 };
 
 use super::Kept;
@@ -33,4 +37,49 @@ pub async fn start(config: &Config, db: &Db, kept: &Kept) -> Option<Diag> {
             None
         }
     }
+}
+
+/// WittyDiagnoser: storage checks of the libraries' folders and the server's own, and disc checks by the installed
+/// modules. It runs nothing until a check is asked for.
+///
+/// No module can check a disc yet: the module host doesn't offer the disc-checking extension point, so every disc is
+/// answered "no installed module checks it" until it does.
+pub fn diagnoser(config: &Config, db: &Db) -> Diagnoser {
+    let folders = ServerFolders {
+        data: config.data_dir.clone(),
+        transcode: config.transcode_dir.clone(),
+        cache: config.cache_dir.clone(),
+        images: config.metadata_dir.clone(),
+        logs: config.log_dir.clone(),
+    };
+    let storage = StorageContext { item_paths: Some(item_paths(db.clone())), ..StorageContext::default() };
+    Diagnoser::new(diagnoser::Setup {
+        folders,
+        version: env!("CARGO_PKG_VERSION").into(),
+        busy: None,
+        storage,
+        checkers: Arc::new(NoCheckers),
+        limits: Limits::default(),
+    })
+}
+
+/// The files the database knows in a library, for the storage check to look for. It's asked on the diagnoser's own
+/// thread, which waits for the database there.
+fn item_paths(db: Db) -> ItemPaths {
+    let runtime = tokio::runtime::Handle::current();
+    Arc::new(move |library: i64, limit: usize| {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let read = db.read(move |c| {
+            let sql = "SELECT f.path FROM media_files f JOIN items i ON i.id = f.item_id \
+                       WHERE i.library_id = ?1 AND f.missing = 0 LIMIT ?2";
+            let mut statement = c.prepare(sql).map_err(wms_db::Error::from)?;
+            let rows = statement.query_map((library, limit), |r| r.get::<_, String>(0)).map_err(wms_db::Error::from)?;
+            let paths: Vec<PathBuf> = rows.filter_map(Result::ok).map(PathBuf::from).collect();
+            Ok::<_, wms_db::Error>(paths)
+        });
+        runtime.block_on(read).unwrap_or_else(|error| {
+            tracing::warn!(%error, "the storage check couldn't read the library's files from the database");
+            Vec::new()
+        })
+    })
 }

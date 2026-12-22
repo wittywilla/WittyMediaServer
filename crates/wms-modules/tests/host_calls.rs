@@ -574,7 +574,10 @@ async fn a_route_hears_how_a_request_came() {
     assert_eq!(ask("/told/confirm", kid.clone(), came).await, all);
     assert_eq!(ask("/told", kid, came).await["confirmed"], false, "the route doesn't ask for a password");
     let nothing = json!({"kind": "adult", "confirmed": false, "away": false, "signIn": null, "leaked": false});
-    assert_eq!(ask("/told/confirm", ada(), Came::default()).await, nothing, "a header alone says nothing");
+    assert_eq!(ask("/told", ada(), Came::default()).await, nothing);
+    let r = Request::get("/told/confirm").header("x-wms-confirm-password", "x").body(Body::empty()).unwrap();
+    let alone = m.request("tv", Some(ada()), Came::default(), r).await.unwrap_err();
+    assert_eq!((alone.status, alone.code.as_str()), (403, "WM4062"), "a header alone says nothing");
     m.stop().await;
 }
 

@@ -73,7 +73,7 @@ services:
       - "9796:9796/tcp" # private connections, for devices away from home (Settings → Remote access)
       - "9796:9796/udp"
     environment:
-      - WMS_LOG=info
+      - WITTY_LOG=info
     volumes:
       - /volume1/docker/wittymediaserver:/config
       - /volume1/Media:/media:ro   # <- your media folder

@@ -4,7 +4,6 @@ How to set up a Mac from nothing to build, run, test and package WittyMediaServe
 
 The Mac work still to do, across every repository and in order, is in [MAC-START-HERE.md](../MAC-START-HERE.md). This is for whoever develops on a Mac. To just install the server on one, see [Installing: macOS](INSTALL.md#macos). The plan for the port itself, and the state of every repository, is in the [macOS port hand-over](handover/MACOS-PORT.md).
 
-- [Where macOS stands](#where-macos-stands)
 - [Setting up a Mac from nothing](#setting-up-a-mac-from-nothing)
 - [Building and running the server](#building-and-running-the-server)
 - [Tests](#tests)
@@ -14,29 +13,6 @@ The Mac work still to do, across every repository and in order, is in [MAC-START
 - [The background service (launchd)](#the-background-service-launchd)
 - [Firewall, privacy and sleep](#firewall-privacy-and-sleep)
 - [Known not to work, or not tried yet](#known-not-to-work-or-not-tried-yet)
-
-## Where macOS stands
-
-As of 0.7.0-alpha, 2026-11-04, with what was run on 2026-11-10 on a real Mac (an M3 Pro, macOS 27.0.1, Homebrew's FFmpeg 9.0.2) added. "CI" means GitHub's Mac runners: virtual Macs, Apple silicon (`macos-latest`) and Intel (`macos-15-intel`), with no screen, no person signed in at a desktop, and the firewall off.
-
-| Part | Built | Run in CI | Run on a real Mac |
-|---|---|---|---|
-| Server (`wittymediaserver`) | Every pull request, both chips | `go vet` and every test, on Apple silicon; `version` on both | Every test, `go vet` and the web and design checks, on Apple silicon |
-| Menu-bar app (`WittyMediaServer.app`) | Every pull request and release, on a Mac (it needs CGO for Cocoa) | No: there's no menu bar to show it in | Built and signed ad hoc for both chips, `codesign --verify --strict` passes; not opened yet |
-| Uninstaller app | Every pull request and release | Its command-line form, `wittymediaserver --uninstall` | Built and signed; not opened yet |
-| `.pkg` installer | Every pull request and release, unsigned | Installed, the service answers on port 9797, uninstalled, on both chips | Built for both chips and looked inside (`pkgutil --expand`, `--payload-files`); the service's install script run against a copy of its property list. Not installed |
-| Bundled FFmpeg | Downloaded and checked against `scripts/ffmpeg.lock` | Runs, and lists VideoToolbox's encoders | Encodes with VideoToolbox, Apple silicon's natively and Intel's under Rosetta 2 |
-| VideoToolbox | | | `wittymediaserver hardware` says it works; H.264 and H.265 encoded to HLS and MP4 with the server's own options, and read back with `ffprobe` (`TestVideoToolboxReallyEncodes`). Not yet against the CPU with real films |
-| Module helpers (every module) | Every module's CI cross-compiles darwin/amd64 and darwin/arm64 | No | No |
-| Helper sandbox (`sandbox-exec`) | Yes | `TestMacHelperSandbox`: writing, removing, the network, Unix sockets and starting programs were all refused inside it, and a helper allowed more kept it. Signalling the server was not refused, though the profile asked for that | `TestMacHelperSandbox`, with the signal rule fixed (#139): everything above refused, signalling the server too |
-| Games (WittyPlay) | Yes | No | Yes, from the app as the build makes it, on macOS 27 on Apple silicon: a Game Boy game on Gambatte and an NES game on FCEUmm started, and one played in a browser. Before, every game failed as "The emulator crashed": see [Modules](MODULES.md) |
-| WittyMediaClient desktop (`.dmg`) | Every push, on a Mac | No | No |
-| WittyMediaClient for Mac, iPhone, iPad, Apple TV | On a Mac in CI, unsigned | WittyKit's tests | No |
-| WittyReader (`.dmg`) | Every release, on a Mac | No | No |
-| WittyCouch Host | Every push, both chips | `--version`, both chips | No |
-| WittyMediaPlayer | Not for macOS: Windows only | | |
-
-So nothing has yet been installed on a real Mac and used with a screen, a person and a real library. That's the port's first job.
 
 ## Setting up a Mac from nothing
 
@@ -50,7 +26,7 @@ Open **Terminal** (in Applications, Utilities) and run:
 xcode-select --install
 ```
 
-Choose **Install** in the window that opens. This gives `git`, `clang`, `make` and `python3`, which the server and its scripts need. CGO, which the menu-bar app uses, needs `clang` from here.
+Choose **Install** in the window that opens. This gives `git`, `clang`, `make` and `python3`, which the server and its scripts need. Rust links with `clang` from here.
 
 **The whole of Xcode** (from the App Store, about 15 GB) is only needed for the Apple apps in WittyMediaClient (Mac, iPhone, iPad, Apple TV). Open it once after installing, and accept its licence, before building them.
 
@@ -59,16 +35,17 @@ Choose **Install** in the window that opens. This gives `git`, `clang`, `make` a
 [Homebrew](https://brew.sh) is the easiest way to get the rest, and what this page assumes. Install it with the one command on its front page, then do what it prints at the end ("Next steps") so `brew` is on your path. On Apple silicon it lives in `/opt/homebrew`, on Intel in `/usr/local`.
 
 ```bash
-brew install go node ffmpeg gh
+brew install rustup go node ffmpeg gh
 ```
 
-**Without Homebrew** everything has an installer of its own: Go from [go.dev/dl](https://go.dev/dl/) (the `.pkg` for your chip), Node.js from [nodejs.org](https://nodejs.org/) (the LTS `.pkg`), GitHub's CLI from [cli.github.com](https://cli.github.com/), and FFmpeg as a static build: the same one a release bundles, whose address and checksum are in `scripts/ffmpeg.lock` (the `mac-arm64-*` or `mac-amd64-*` lines). Put `ffmpeg` and `ffprobe` somewhere on your path, or pass them with `-ffmpeg` and `-ffprobe`.
+**Without Homebrew** everything has an installer of its own: Rust from [rustup.rs](https://rustup.rs/), Go from [go.dev/dl](https://go.dev/dl/) (the `.pkg` for your chip), Node.js from [nodejs.org](https://nodejs.org/) (the LTS `.pkg`), GitHub's CLI from [cli.github.com](https://cli.github.com/), and FFmpeg as a static build: the same one a release bundles, whose address and checksum are in `scripts/ffmpeg.lock` (the `mac-arm64-*` or `mac-amd64-*` lines). Put `ffmpeg` and `ffprobe` somewhere on your path, or pass them with `--ffmpeg` and `--ffprobe`.
 
 ### 3. The versions
 
 | Tool | Version | Check with |
 |---|---|---|
-| Go | 1.27 (`go.mod` asks for 1.26 at least, and names `go1.27.3` as its toolchain, which Go fetches itself if yours is older) | `go version` |
+| Rust | The one `rust-toolchain.toml` names, which `rustup` fetches by itself | `cargo --version` in the repository |
+| Go | Only for the packaging scripts' icon tool | `go version` |
 | Node.js | 24, as CI uses; 22 works | `node --version` |
 | FFmpeg | Any recent build with VideoToolbox (Homebrew's has it) | see below |
 | Python | 3, from Apple's command line tools | `python3 --version` |
@@ -83,7 +60,7 @@ ffmpeg -hide_banner -encoders | grep videotoolbox    # h264_videotoolbox, hevc_v
 ffmpeg -hide_banner -hwaccels                         # videotoolbox
 ```
 
-The server finds FFmpeg next to its own program first (in a release, `WittyMediaServer.app/Contents/Helpers`), then on your path. It then lists **Apple VideoToolbox** under **Settings → Live transcoding** when FFmpeg has `h264_videotoolbox`, and a test encode shows it works. `wittymediaserver hardware` runs the same test from Terminal; on an M3 Pro with Homebrew's FFmpeg it says `h264_videotoolbox  works`. GitHub's Mac runners are virtual machines, so whether VideoToolbox really encodes there says nothing about a real Mac.
+The server finds FFmpeg next to its own program first (in a release, `WittyMediaServer.app/Contents/Helpers`), then on your path. It then lists **Apple VideoToolbox** under **Settings → Live transcoding** when FFmpeg has `h264_videotoolbox`, and a test encode shows it works. `wittymediaserver hardware` runs the same test from Terminal. GitHub's Mac runners are virtual machines, so whether VideoToolbox really encodes there says nothing about a real Mac.
 
 On Apple silicon VideoToolbox is given a constant quality (`-q:v`). FFmpeg allows that there only: on an Intel Mac it refuses to start the encoder with it, so there the server gives it a bitrate for the picture's size instead.
 
@@ -112,66 +89,57 @@ node scripts/dev-modules.mjs
 
 ## Building and running the server
 
-The same as on any system ([Contributing](../CONTRIBUTING.md#build-and-run)):
-
 ```bash
-cd web && npm install && npm run build && cd ..
-go build -o .build/wittymediaserver ./cmd/wittymediaserver
-.build/wittymediaserver serve -dev -data ./devdata -listen 127.0.0.1:9797
+cd web && npm install && npm run build:app && cd ..
+cargo build --release -p wms-server
+target/release/wittymediaserver serve --data ./devdata --listen 127.0.0.1:9797
 ```
 
-Open `http://localhost:9797`. Always use a `-data` folder of its own while developing, so the library in `~/Library/Application Support/WittyMediaServer` is never touched. Binding to `127.0.0.1` keeps the Mac's firewall from asking (see [below](#firewall-privacy-and-sleep)).
+The web app is built first, because it goes into the program. Open `http://localhost:9797`. Always use a `--data` folder of its own while developing, so the library in `~/Library/Application Support/WittyMediaServer` is never touched. Binding to `127.0.0.1` keeps the Mac's firewall from asking (see [below](#firewall-privacy-and-sleep)).
 
-**The menu-bar app** needs CGO, which is on by default on a Mac:
+**The menu-bar app:**
 
 ```bash
-go build -o .build/WittyMediaServer ./cmd/wittymediaserver-tray
+cargo build --release -p wittymediaserver-tray --features gui
 ```
 
-It looks for `wittymediaserver` beside itself, or in `Contents/Helpers` inside an app. The easiest way to try it as people get it is a whole app, built by the release script (next section), and opened with `open dist/mine/wittymediaserver-dev-darwin-arm64/WittyMediaServer.app`.
-
-**For an Intel Mac from an Apple silicon one** (or the other way), the server cross-compiles with `GOARCH=amd64 CGO_ENABLED=0`. The menu-bar app needs `CGO_ENABLED=1 GOARCH=amd64`, which works on a Mac because Apple's `clang` builds for both chips. An Apple silicon Mac runs Intel programs through Rosetta 2, which it offers to install the first time.
+It looks for `wittymediaserver` beside itself, or in `Contents/Helpers` inside an app. The easiest way to try it as people get it is a whole app, built by the release script (below), and opened with `open dist/mine/wittymediaserver-dev-darwin-arm64/WittyMediaServer.app`.
 
 ## Tests
 
 ```bash
-gofmt -l .
-go vet ./...
-go test ./... -count=1 -timeout 45m
-cd web && npx tsc --noEmit -p . && npm run build && cd ..
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked
+cargo test --workspace --locked
+cd web && npx tsc --noEmit -p . && npm run build:app && cd ..
 python3 scripts/theme-contrast.py && python3 scripts/design-tokens.py --check && python3 scripts/design-check.py
 ```
 
-- **`WMS_TEST_LAN=1`** runs the tests that listen on the network, as CI does. On a real Mac with the firewall on, each new test program makes it ask, and the test waits for the answer. Either leave it unset, or turn the firewall off while testing (System Settings, Network, Firewall) and back on afterwards.
-- **The race detector** (`CGO_ENABLED=1 go test -race ./internal/...`) works on a Mac; CI runs it on Linux only.
-- **Tests with real modules** need a catalogue: `scripts/make-test-catalog.sh <out> <folder with the module repositories>`, then `WMS_TEST_CATALOG=<out>`. Tests skip without it; count the SKIP lines before calling a run green.
-- **The Apple apps** have their own check: `bash apple/scripts/check-on-mac.sh` in WittyMediaClient, which needs Xcode and `brew install xcodegen`.
-
-CI runs the first block on Apple silicon for every pull request (the `macos` job in `.github/workflows/ci.yml`).
+**The Apple apps** have their own check: `bash apple/scripts/check-on-mac.sh` in WittyMediaClient, which needs Xcode and `brew install xcodegen`.
 
 ## Packaging
 
 On a Mac, `scripts/build-release.sh` builds the menu-bar app itself, so its archives are complete:
 
 ```bash
-DIST=dist/mine scripts/build-release.sh 0.7.0-dev darwin/arm64 darwin/amd64
-packaging/macos/build-pkg.sh 0.7.0-dev dist/mine/wittymediaserver-0.7.0-dev-darwin-arm64 arm64 dist/mine
+DIST=dist/mine scripts/build-release.sh 0.10.0-dev darwin/arm64
+packaging/macos/build-pkg.sh 0.10.0-dev dist/mine/wittymediaserver-0.10.0-dev-darwin-arm64 arm64 dist/mine
 ```
+
+For the other chip, add its target (`rustup target add x86_64-apple-darwin`) and name it `darwin/amd64`.
 
 Each archive holds `WittyMediaServer.app` (the menu-bar app in `Contents/MacOS`, the server, FFmpeg and the rest in `Contents/Helpers`) and `Uninstall WittyMediaServer.app`. The `.pkg` puts both in Applications, always: the apps in it aren't relocatable, so the installer never updates a copy macOS knows somewhere else, such as one left in Downloads. It links `/usr/local/bin/wittymediaserver`, and, unless **Customize** leaves it out, sets up the background service. Build into a folder of your own, and never over one that may be running.
 
 To try a `.pkg` and take it away again:
 
 ```bash
-sudo installer -pkg dist/mine/wittymediaserver-0.7.0-dev-macos-arm64.pkg -target /
-curl http://127.0.0.1:9797/api/health
-sudo wittymediaserver --uninstall --dry-run        # what it would remove
-sudo wittymediaserver --uninstall --remove-data --yes
+sudo installer -pkg dist/mine/wittymediaserver-0.10.0-dev-macos-arm64.pkg -target /
+curl http://127.0.0.1:9797/api/v2/health
+sudo wittymediaserver uninstall --dry-run        # what it would remove
+sudo wittymediaserver uninstall --remove-data --yes
 ```
 
 `--remove-data` deletes the library in `~/Library/Application Support/WittyMediaServer`. Leave it out on a Mac whose library you want.
-
-The release workflow does the same: `tray-macos` builds the app on a Mac for both chips, `archives` packs everything on Linux, and `installers-macos` makes the `.pkg` files on a Mac.
 
 ## Signing and notarising
 
@@ -197,13 +165,13 @@ Signing and notarising need **the Apple Developer Program, US$99 a year**, which
    export APPLE_APP_IDENTITY="Developer ID Application: Your Name (TEAMID1234)"
    export APPLE_INSTALLER_IDENTITY="Developer ID Installer: Your Name (TEAMID1234)"
    export APPLE_NOTARY_PROFILE=wittymediaserver-notary
-   packaging/macos/build-pkg.sh 0.7.0-dev dist/mine/wittymediaserver-0.7.0-dev-darwin-arm64 arm64 dist/mine
+   packaging/macos/build-pkg.sh 0.10.0-dev dist/mine/wittymediaserver-0.10.0-dev-darwin-arm64 arm64 dist/mine
    ```
    It signs every program inside out with the hardened runtime, signs the `.pkg`, sends it to Apple, waits, and staples the ticket on.
 7. **Check it:**
    ```bash
-   pkgutil --check-signature dist/mine/wittymediaserver-0.7.0-dev-macos-arm64.pkg
-   spctl --assess --type install -v dist/mine/wittymediaserver-0.7.0-dev-macos-arm64.pkg
+   pkgutil --check-signature dist/mine/wittymediaserver-0.10.0-dev-macos-arm64.pkg
+   spctl --assess --type install -v dist/mine/wittymediaserver-0.10.0-dev-macos-arm64.pkg
    ```
 
 **Not built yet:** signing in the release workflow. That needs the `.p12`, its password, and an App Store Connect API key for `notarytool` as secrets in a protected `release` environment, and a step that makes a throwaway keychain on the runner. [The code signing plan](plans/design/code-signing-pipeline.md) covers it, together with WittyMediaClient, WittyReader and the modules' helpers, which have to be signed with the same Team ID. Signing also changes what can load what: a hardened program refuses libraries signed by another team, which is why game cores need signing by us.
@@ -215,17 +183,17 @@ Signing and notarising need **the Apple Developer Program, US$99 a year**, which
 | The apps | `/Applications/WittyMediaServer.app`, `/Applications/Uninstall WittyMediaServer.app` |
 | The server, FFmpeg and the other programs | `/Applications/WittyMediaServer.app/Contents/Helpers` |
 | The command | `/usr/local/bin/wittymediaserver`, a link to the one in `Helpers` |
-| Library, accounts and settings | Where setup asks: `~/Documents/WittyMediaServer` by default; `~/Library/Application Support/WittyMediaServer` before 0.8.1-alpha and for the background service ([The data folder](DATA-FOLDER.md)) |
-| Settings file | `~/Library/Application Support/WittyMediaServer/wms.json` |
-| Where the data folder is | `~/Library/Application Support/WittyMediaServer/data-location.json` |
+| Library, accounts and settings | Where setup asks: `~/Documents/WittyMediaServer` by default; `~/Library/Application Support/WittyMediaServer` for the background service ([The data folder](DATA-FOLDER.md)) |
+| Settings file | `~/Library/Application Support/WittyMediaServer/config.toml` |
+| Where the data folder is | `~/Library/Application Support/WittyMediaServer/data-location.toml` |
 | Logs | `logs` in the data folder |
 | Themes you add | `themes` in the data folder |
-| Modules | `modules` in the data folder; a starter set in `WittyMediaServer.app/Contents/Resources/modules` |
+| Modules | `modules` in the data folder |
 | The background service | `/Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist` |
 | Starting the menu-bar app at sign-in | `~/Library/LaunchAgents/com.wittywilla.wittymediaserver.tray.plist` |
 | The installer's record | `pkgutil --pkgs | grep wittywilla` |
 
-The service runs as the person who installed it, so `~` above is their home folder. Its data folder is whatever its property list's `WMS_DATA_DIR` says. [Uninstalling: macOS](UNINSTALL.md#macos) lists everything removal touches.
+The service runs as the person who installed it, so `~` above is their home folder. Its data folder is whatever its property list's `WITTY_DATA_DIR` says. [Uninstalling: macOS](UNINSTALL.md#macos) lists everything removal touches.
 
 ## The background service (launchd)
 
@@ -238,7 +206,7 @@ sudo launchctl bootout system /Library/LaunchDaemons/com.wittywilla.wittymediase
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist   # start it
 ```
 
-**To change the port or the data folder,** edit `WMS_LISTEN` or `WMS_DATA_DIR` in the property list (it's root's: `sudo nano`), then stop and start it as above. Installing a newer `.pkg` keeps both.
+**To change the port or the data folder,** edit `WITTY_LISTEN` (add it if it isn't there) or `WITTY_DATA_DIR` in the property list (it's root's: `sudo nano`), then stop and start it as above. Installing a newer `.pkg` keeps only the data folder: a port set in [`config.toml`](CONFIG.md#the-port) stays.
 
 **Its output** goes to the server's own logs (see the table above) and to the system log: `log show --last 1h --predicate 'process == "wittymediaserver"'`.
 

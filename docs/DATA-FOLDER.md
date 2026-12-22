@@ -71,7 +71,6 @@ A folder given as a relative path, such as `--data ../data`, is worked out once 
 | `branding` | Your server's logo |
 | `themes` | Themes you added ([Themes](THEMES.md)) |
 | `bumpers`, `channel-logos` | TV bumpers and channel logos |
-| `lyrics-corrections` | Lyrics you corrected |
 | `metadata` | Text files for fixing titles by hand ([The metadata folder](METADATA-FOLDER.md)) |
 | `recordings` | Recorded TV, when it's kept here |
 | `backups` | Backups the server made |

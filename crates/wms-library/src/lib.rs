@@ -25,7 +25,6 @@ mod figures;
 mod items;
 mod links;
 mod logos;
-mod lyrics;
 mod matching;
 mod modules;
 mod music_links;
@@ -38,6 +37,7 @@ mod repair;
 mod rules;
 mod scan;
 mod search;
+mod songs;
 mod upload;
 mod videos;
 mod watch;
@@ -80,10 +80,6 @@ pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
-pub use lyrics::{
-    Found as LyricsFound, Line as LyricLine, MAX_BYTES as MAX_LYRICS_BYTES, Song, Words, best_match,
-    decode as decode_lyrics, parse as parse_lyrics,
-};
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,

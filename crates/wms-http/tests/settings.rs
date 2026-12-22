@@ -117,6 +117,10 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("lyricsMirror", json!("https://lyrics.example/api"), json!("ftp://x.example")),
         ("lyricsMusixmatchKey", json!("mm-key"), json!(false)),
         ("musicInfoOnline", json!(true), json!("x")),
+        ("karaokeAuto", json!("admin"), json!("sometimes")),
+        ("karaokeCacheMB", json!(100), json!(99)),
+        ("karaokeLibrary", json!("idle"), json!("always")),
+        ("karaokeDevice", json!("cpu"), json!("abacus")),
     ]
 }
 

@@ -110,6 +110,7 @@ impl LibrariesApi for App {
         let id = number(&library_id)?;
         self.core.delete_library(id).await.map_err(problem)?;
         self.library_gone(id);
+        self.karaoke_sweep().await;
         Ok(().into())
     }
 

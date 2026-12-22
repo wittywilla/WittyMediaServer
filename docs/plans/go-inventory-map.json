@@ -1996,7 +1996,7 @@
     "by": "RT3-032"
   },
   "route GET /api/music/lyrics/{}": {
-    "covered-by": "getItemLyrics GET /api/v2/items/{itemId}/lyrics + crates/wms-http/tests/lyrics.rs: a_song_has_the_words_of_the_file_beside_it",
+    "covered-by": "getLyrics GET /api/v2/music/lyrics/{itemId} + crates/wms-http/tests/lyrics.rs: online_lyrics_are_off_until_the_owner_turns_them_on",
     "differs": "saved lyrics and the person's own timing offset are their own entries"
   },
   "route GET /api/music/radio/{}": {
@@ -2364,7 +2364,7 @@
     "covered-by": "remake_variants redraws kept logos when the matte version moves (crates/wms-pictures/src/logos/service.rs) + crates/wms-pictures/src/logos/tests.rs: remake_variants_redraws_kept_logos"
   },
   "setting lyricsLrclib": {
-    "covered-by": "Settings lyricsOnline (changeSettings PATCH /api/v2/settings) + crates/wms-http/tests/lyrics.rs: the_service_is_asked_only_when_turned_on_and_its_answer_is_kept",
+    "covered-by": "Settings lyricsOnline (changeSettings PATCH /api/v2/settings) + crates/wms-http/tests/lyrics.rs: online_lyrics_are_off_until_the_owner_turns_them_on",
     "differs": "one switch for online lyrics"
   },
   "setting lyricsMirror": {

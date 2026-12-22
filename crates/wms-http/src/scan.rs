@@ -4,7 +4,7 @@
 //! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
 //! files that runs on its own.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -593,8 +593,6 @@ pub struct Scan {
     /// Watches the libraries' folders, and scans what changes (LIB-008).
     pub watch: wms_library::Watch,
     pub(crate) shared: Arc<Shared>,
-    /// What the lyrics service answered, kept here and never shared.
-    lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -693,7 +691,6 @@ impl Scan {
             scanner,
             watch,
             shared,
-            lyrics_dir: metadata_dir.join("lyrics"),
             pictures,
             check: Mutex::new(None),
             check_gate: Mutex::new(None),
@@ -736,22 +733,6 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
-    }
-
-    /// Where a song's online lyrics are kept.
-    pub(crate) fn lyrics_dir(&self) -> &Path {
-        &self.lyrics_dir
-    }
-
-    /// One look-up on a web service for its JSON, through the guarded transport. The status, and the body when it was 200.
-    pub(crate) async fn fetch_json(&self, url: &str, max: usize) -> Option<(u16, Vec<u8>)> {
-        let req = wms_metadata::Request::get(url)
-            .timeout(std::time::Duration::from_secs(12))
-            .max_bytes(max)
-            .header("User-Agent", "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)")
-            .header("Accept", "application/json");
-        let res = self.shared.fetch.fetch(req).await.ok()?;
-        Some((res.status, res.body))
     }
 
     /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).

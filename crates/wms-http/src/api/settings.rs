@@ -68,7 +68,6 @@ fn settings(
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
-        lyrics_online: s.lyrics_online,
         offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
@@ -191,7 +190,11 @@ impl SettingsApi for App {
                 let message = "There is no setting by that name.".to_owned();
                 return Err(problem(core::Error::Invalid { field, message }));
             };
-            let text = def.check(value).map_err(|message| problem(core::Error::Invalid { field, message }))?;
+            let wrong = |message| problem(core::Error::Invalid { field: field.clone(), message });
+            let text = def.check(value).map_err(wrong)?;
+            if def.key == "lyricsMirror" {
+                wms_lyrics::settings::check_mirror(&text).map_err(|words| wrong(words.to_owned()))?;
+            }
             stored.push((def.key.to_owned(), text));
         }
         let change = core::SettingsChange {
@@ -207,7 +210,6 @@ impl SettingsApi for App {
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
-            lyrics_online: body.lyrics_online,
             offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {
@@ -237,6 +239,7 @@ impl SettingsApi for App {
         };
         let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
+        self.karaoke_settings_changed();
         if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
             backups.clock_changed();
         }

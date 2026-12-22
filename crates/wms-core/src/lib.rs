@@ -21,8 +21,8 @@ mod pagestore;
 mod pairing;
 mod password;
 mod play_settings;
-mod preferences;
 mod player_settings;
+mod preferences;
 mod prefs;
 pub mod ratings;
 mod screen_time;
@@ -67,8 +67,8 @@ pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
-    MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
-    follow_time_zone,
+    LyricsKeys, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen,
+    SyncplayCreate, follow_time_zone,
 };
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};

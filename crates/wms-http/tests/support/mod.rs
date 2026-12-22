@@ -236,6 +236,11 @@ impl Server {
         Server::start_opts(Opts { sources, titles: Some(titles), ..Opts::default() }).await
     }
 
+    /// Scanning, with the online lyrics sources answering from these fixtures.
+    pub async fn start_lyrics(sources: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
+        Server::start_opts(Opts { scanning: true, lyrics_sources: Some(sources), tools, ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
@@ -350,6 +355,7 @@ impl Server {
             checkers,
             sources,
             titles,
+            lyrics_sources,
         } = opts;
         let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
@@ -417,6 +423,14 @@ impl Server {
                 .shares(shares)
                 // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
                 .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
+        // Online sources answer from fixtures, like everything else here.
+        let sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
+        let online = wms_lyrics::online::Online::new(sources.clone(), sources);
+        let lyrics = wms_lyrics::Lyrics::start(db.clone(), online).await.unwrap();
+        if let Some(tools) = &tools {
+            lyrics.use_tools(tools.clone());
+        }
+        app = app.lyrics(lyrics);
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -845,6 +859,7 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
 /// What a test server is started with.
 #[derive(Default)]
 struct Opts {
+    lyrics_sources: Option<wms_metadata::FixtureFetch>,
     setup_from_home: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,

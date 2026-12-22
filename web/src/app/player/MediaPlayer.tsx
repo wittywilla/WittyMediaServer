@@ -7,10 +7,10 @@
 // Loaded only when something plays: hls.js only when a stream needs it. It also plays a stream the server gives by
 // address (a play action's url, a view's play({stream})): as it is, with no session, place or tracks.
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
-import { getItem, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
+import { getItem, getLyrics, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
@@ -23,6 +23,9 @@ import { qualityOptions, streamingSoon } from './streaming'
 import { isBackKey } from '../../ui/spatial'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
+
+// Only for who opens the words.
+const LyricsPanel = lazy(() => import('./LyricsPanel').then((m) => ({ default: m.LyricsPanel })))
 
 type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void }
 type Chosen = { audioTrack?: number; subtitleTrack?: number }
@@ -67,6 +70,22 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const closeSheet = () => {
     setSheet(null)
     requestAnimationFrame(() => { const to = opener.current?.isConnected ? opener.current : root.current; to?.focus({ preventScroll: true }) })
+  }
+  // Whether this title can have words: a song, or a music video. The server says, and looks nothing up online for it.
+  const [canSing, setCanSing] = useState(false)
+  const [lyrics, setLyrics] = useState(false)
+  const lyricsButton = useRef<HTMLButtonElement | null>(null)
+  const kind = item?.kind
+  useEffect(() => {
+    setCanSing(false); setLyrics(false)
+    if (!itemId || (kind !== 'track' && kind !== 'video')) return
+    let on = true
+    getLyrics(http, itemId).then(() => { if (on) setCanSing(true) }, () => {})
+    return () => { on = false }
+  }, [http, itemId, kind])
+  const closeLyrics = () => {
+    setLyrics(false); setShown(true)
+    requestAnimationFrame(() => (lyricsButton.current ?? root.current)?.focus({ preventScroll: true }))
   }
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
   const current = useRef<Playback | null>(null)
@@ -279,6 +298,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
           <div className="ap-top">
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
+            {canSing && <button ref={lyricsButton} type="button" className="ap-pill" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button>}
             <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles, speed and quality')}>{t('Settings')}</button>
           </div>
           <div className="ap-bottom">
@@ -298,6 +318,7 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
           </div>
         </div>
       )}
+      {lyrics && itemId && !view.docked && <Suspense fallback={null}><LyricsPanel http={http} itemId={itemId} video={video} isVideo={!sound} close={closeLyrics} /></Suspense>}
       {sheet && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet}
           lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.value === quality?.chosen })), (id) => chooseQuality(sizes[id].value)] }} />

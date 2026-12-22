@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 24] = [
+const PAGES: [&str; 25] = [
     "admin/agents",
     "admin/agents/new",
     "admin/settings",
@@ -37,6 +37,7 @@ const PAGES: [&str; 24] = [
     "admin/settings/converting",
     "admin/settings/discs",
     "admin/settings/music",
+    "admin/settings/karaoke",
     "admin/settings/sharing",
     "admin/settings/activity",
     "admin/settings/modules",

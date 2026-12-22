@@ -423,6 +423,7 @@ pub fn areas() -> Vec<wms_db::Area> {
         wms_db::core_area(),
         wms_core::activity_area(),
         wms_library::area(),
+        wms_lyrics::area(),
         wms_modules::area(),
         wms_notify::area(),
         wms_diag::service::area(),

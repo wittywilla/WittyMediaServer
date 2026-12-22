@@ -78,6 +78,11 @@ const TMDB_KEY: &str = "tmdbKey";
 const TVDB_KEY: &str = "tvdbKey";
 const TVDB_PIN: &str = "tvdbPin";
 const GUIDE_KEY: &str = "guide-key";
+/// Where lyrics are looked up once that is on. These are changed by name, as plain stored settings. The key is kept as
+/// typed and never shown.
+const LYRICS_LRCLIB: &str = "lyricsLrclib";
+const LYRICS_MIRROR: &str = "lyricsMirror";
+const LYRICS_MUSIXMATCH_KEY: &str = "lyricsMusixmatchKey";
 /// The most characters a key may have.
 const MAX_KEY: usize = 512;
 
@@ -138,8 +143,6 @@ pub struct Settings {
     pub save_metadata: bool,
     /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
     pub save_wittyinfo: bool,
-    /// Whether a song with no lyrics of its own is looked up on a free lyrics service (default off). Kept on this server.
-    pub lyrics_online: bool,
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
@@ -188,6 +191,29 @@ pub struct Settings {
     pub playback: PlaybackSettings,
     /// Whether links that share with someone without an account may be made, and open.
     pub share_links: bool,
+}
+
+/// The owner's choices about online lyrics, key and all, for the server's own work.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct LyricsKeys {
+    /// Whether lyrics may be looked up online.
+    pub online: bool,
+    /// Whether LRCLIB is asked.
+    pub lrclib: bool,
+    /// The owner's mirror, or empty.
+    pub mirror: String,
+    /// The Musixmatch key, or empty.
+    pub musixmatch_key: String,
+}
+
+impl std::fmt::Debug for LyricsKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LyricsKeys")
+            .field("online", &self.online)
+            .field("lrclib", &self.lrclib)
+            .field("musixmatch_key", &if self.musixmatch_key.is_empty() { "none" } else { "set" })
+            .finish_non_exhaustive()
+    }
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -242,8 +268,6 @@ pub struct SettingsChange {
     pub save_metadata: Option<bool>,
     /// See [`Settings::save_wittyinfo`].
     pub save_wittyinfo: Option<bool>,
-    /// See [`Settings::lyrics_online`].
-    pub lyrics_online: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
@@ -492,6 +516,21 @@ impl Core {
                     tvdb: key(TVDB_KEY)?,
                     tvdb_pin: key(TVDB_PIN)?,
                     guide: key(GUIDE_KEY)?,
+                })
+            })
+            .await
+    }
+
+    /// The choices about online lyrics, with the key. Never answer a person with it.
+    pub async fn lyrics_keys(&self) -> Result<LyricsKeys, Error> {
+        self.inner
+            .db
+            .read(|c| {
+                Ok(LyricsKeys {
+                    online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
+                    lrclib: get(c, LYRICS_LRCLIB)?.is_none_or(|v| v != "0"),
+                    mirror: get(c, LYRICS_MIRROR)?.unwrap_or_default(),
+                    musixmatch_key: get(c, LYRICS_MUSIXMATCH_KEY)?.unwrap_or_default(),
                 })
             })
             .await

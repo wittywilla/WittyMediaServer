@@ -187,7 +187,7 @@ Settings and library (back these up; Settings, Backup does it for you)
   certs                            HTTPS certificates
 
 Things you made or added (keep)
-  branding, themes, bumpers, channel-logos, lyrics-corrections, metadata
+  branding, themes, bumpers, channel-logos, metadata
   recordings                       recorded TV, when it's kept here
   backups                          backups the server made
 

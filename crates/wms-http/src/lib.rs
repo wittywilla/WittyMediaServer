@@ -15,6 +15,7 @@ mod internet;
 mod linger;
 mod live;
 mod media;
+mod midi;
 pub mod module_jobs;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
@@ -54,6 +55,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use api::KaraokeSetup;
 pub use api::StartedDisc;
 pub use folders::{FolderPicker, Picked};
 pub use host_media::{
@@ -112,6 +114,7 @@ pub struct App {
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    midi: Arc<std::sync::OnceLock<midi::Midi>>,
     /// How routes of modules are read, for the streams that come from one.
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
@@ -150,6 +153,10 @@ pub struct App {
     allow_network_paths: bool,
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
     picker: Option<FolderPicker>,
+    /// Karaoke, when the server has it.
+    karaoke: Arc<std::sync::OnceLock<Arc<api::Karaoke>>>,
+    /// Song lyrics. Without them, the lyrics routes answer 503.
+    lyrics: Option<wms_lyrics::Lyrics>,
     /// How the server reaches a transcode manager.
     manager_net: ManagerNet,
     web_folder: Option<std::sync::Arc<std::path::PathBuf>>,
@@ -241,6 +248,16 @@ impl Caller {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Secure;
 
+/// Lyrics as the server runs them: online sources are reached on the internet only, the owner's mirror also on the
+/// home network.
+pub async fn lyrics_for_server(db: wms_db::Db) -> Result<wms_lyrics::Lyrics, String> {
+    let words = |e: wms_metadata::FetchError| e.to_string();
+    let public = wms_metadata::HttpFetch::new(wms_lyrics::online::USER_AGENT).map_err(words)?;
+    let home = wms_metadata::HttpFetch::home_network(wms_lyrics::online::USER_AGENT).map_err(words)?;
+    let online = wms_lyrics::online::Online::new(Arc::new(public), Arc::new(home));
+    wms_lyrics::Lyrics::start(db, online).await.map_err(|e| e.to_string())
+}
+
 /// The address a connection came from. [`serve`] adds it to every request.
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub SocketAddr);
@@ -296,6 +313,9 @@ impl App {
             modules: None,
             after_update: None,
             screens,
+            lyrics: None,
+            midi: Arc::default(),
+            karaoke: Arc::default(),
             updater: None,
             page_updater,
             page_sources,
@@ -400,6 +420,12 @@ impl App {
         App { modules: Some(modules), ..self }
     }
 
+    /// Serves song lyrics.
+    #[must_use]
+    pub fn lyrics(self, lyrics: wms_lyrics::Lyrics) -> App {
+        App { lyrics: Some(lyrics), ..self }
+    }
+
     /// Looks for FFmpeg there, instead of beside the server and on the `PATH`.
     pub fn ffmpeg(self, locate: wms_media::Locate) -> App {
         App { media: media::Media::new(locate), ..self }
@@ -460,12 +486,20 @@ impl App {
         self
     }
 
+    /// Sets the folder MIDI songs are played into; without it they can't be heard.
+    pub fn enable_midi(&self, dir: PathBuf) {
+        let _ = self.midi.set(midi::Midi::new(dir));
+    }
+
     /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
     /// server is answering. Needs a runtime.
     pub fn enable_playback(&self, playback: Playback) {
         let mut first = false;
         let _ = self.engine.get_or_init(|| {
             first = true;
+            if let Some(lyrics) = &self.lyrics {
+                lyrics.use_tools(playback.tools.clone());
+            }
             Arc::new(play::Engine::start(playback))
         });
         if first {

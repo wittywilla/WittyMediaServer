@@ -44,6 +44,7 @@ wms-db = { path = "crates/wms-db" }
 wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
+wms-karaoke = { path = "crates/wms-karaoke" }
 wms-modules = { path = "crates/wms-modules" }
 wms-settings = { path = "crates/wms-settings" }
 wms-log = { path = "crates/wms-log" }
@@ -56,6 +57,7 @@ wms-media = { path = "crates/wms-media" }
 wms-guard = { path = "crates/wms-guard" }
 wms-scan = { path = "crates/wms-scan" }
 wms-metadata = { path = "crates/wms-metadata" }
+wms-midi = { path = "crates/wms-midi" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
 wms-together = { path = "crates/wms-together" }
@@ -63,6 +65,7 @@ wms-library = { path = "crates/wms-library" }
 wms-p2p = { path = "crates/wms-p2p" }
 wms-library-screens = { path = "crates/wms-library-screens" }
 wms-share = { path = "crates/wms-share" }
+wms-lyrics = { path = "crates/wms-lyrics" }
 wms-web = { path = "crates/wms-web" }
 wms-words = { path = "crates/wms-words" }
 
@@ -79,6 +82,10 @@ data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
 encoding_rs = "0.8"
+# Guesses the codepage of old lyrics files (Firefox's detector)
+chardetng = "1"
+# Reads ID3v2 tags, for the timed lyrics FFmpeg doesn't pass on
+id3 = { version = "1", default-features = false }
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = { version = "1", features = ["zlib-rs"] }  # zlib-rs: the fastest deflate, in Rust
@@ -103,6 +110,8 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server", "server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
+# Reads MIDI files (Unlicense). Without its threads.
+midly = { version = "0.5", default-features = false, features = ["alloc", "std"] }
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 rustls-platform-verifier = "0.7"

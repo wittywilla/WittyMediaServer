@@ -58,7 +58,7 @@ name its prefix.
 | `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form checks the paths again when it saves |
 | `on('back')`, `on('control')` | app | Asked, with up to a second for the answer |
 | `pickImage` | app, later | `null` (cancelled) until there are logos to search and upload (LAY-046) |
-| `reader.*` | later | Core hasn't decided. Until then a reader view answers WM4015 to every reader call |
+| `reader.*` | app | `info`, `search` and `progress` use the person's session; `page`, `chapter` and `file` are signed addresses (server: not yet). Any other view answers WM4015 |
 
 ## Where this differs from the SDK
 
@@ -79,12 +79,19 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
 
 ## Later questions
 
-- **Readers**: the whole `reader.*` group (pages, file, chapters, search, annotations, progress, settings, define,
-  report). Core hasn't decided where they go.
+- **Readers, what the server still owes** (the app's half is in `bridge.ts`, `ViewFrame.tsx` and `catalog.ts`):
+  1. Join the module host of `reader-open` (books read through a module) with that of `routes2/view-host` (views,
+     signing). Both change how a module is installed, turned on and removed, and both add migrations numbered 0003 up.
+  2. `signViewAddress` gains the kinds `page` (`item`, `path` = the page number), `chapter` (`item`, `path` = the
+     chapter's path) and `file` (`item`): one address, one person, 10 minutes, access checked again when used, under
+     the module's own prefix. `file` answers Range with `Content-Range`: the app reads the book's size from it.
+  3. That prefix in `connect-src`, for views named in `extends.readers` only.
+  4. Check that the server's page for a book or comic offers Read as a `play` action: that is what opens the reader.
+  5. A browser check with the real reader modules.
 - **A player's stream**: an address the app's own player can play an item from after the view closes, lasting while
   it is used, as a playback's does.
-- **Opening a view with server-made params**: a reader needs its book's format, start and key, which only the server
-  knows. Without an opening, the app has to read them from the item.
+- **Opening a reader**: the app makes the params from the item and `GET /items/{id}/reader`: `key` is the item's id,
+  `start` its saved `positionMs` / 1000. The server doesn't say a comic's reading direction, so `reading` is left out.
 - **pickImage** and **cast**, with logos and remote control.
 
 ## Decided with core and the module SDK

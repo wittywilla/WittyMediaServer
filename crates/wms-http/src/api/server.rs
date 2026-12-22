@@ -38,7 +38,7 @@ impl ServerApi for App {
             id: self.core.server_id().into(),
             fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
-            version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
+            version: caller.viewer.as_ref().map(|_| env!("CARGO_PKG_VERSION").into()),
             setup_required,
             setup_code_required: (setup_required && !self.sets_up_freely(&caller)).then_some(true),
             unencrypted: caller.origin.plain_away().then_some(true),

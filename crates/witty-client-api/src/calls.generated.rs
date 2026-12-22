@@ -300,6 +300,40 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
     }
 
+    /// Films, shows and videos by any of the filters getBrowseFilters lists.
+    pub async fn browse_titles(&self, query: &BrowseTitlesQuery) -> Result<BrowsePage, Error> {
+        self.send(Method::GET, with_query(path(&["browse"])?, query)?, None::<&()>).await
+    }
+
+    /// Every value of every filter, with how many titles have it.
+    pub async fn get_browse_filters(&self, query: &GetBrowseFiltersQuery) -> Result<BrowseFilters, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "filters"])?, query)?, None::<&()>).await
+    }
+
+    /// What a library's page is made of.
+    pub async fn get_browse_shelves(&self, query: &GetBrowseShelvesQuery) -> Result<BrowseShelves, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "shelves"])?, query)?, None::<&()>).await
+    }
+
+    /// The studios, or the networks, of what this account may see, with their logos.
+    pub async fn list_brands(&self, query: &ListBrandsQuery) -> Result<BrandList, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "brands"])?, query)?, None::<&()>).await
+    }
+
+    /// Rename, hide, fold together, picture and order a library's categories.
+    pub async fn arrange_categories(
+        &self,
+        library_id: &str,
+        body: &CategoryArrangement,
+    ) -> Result<CategoryList, Error> {
+        self.send(Method::PUT, path(&["libraries", library_id, "categories"])?, Some(body)).await
+    }
+
+    /// Forget every change to a library's categories.
+    pub async fn reset_categories(&self, library_id: &str) -> Result<CategoryList, Error> {
+        self.send(Method::DELETE, path(&["libraries", library_id, "categories"])?, None::<&()>).await
+    }
+
     /// The collections this account can see, its own and the shared ones, Watch later first.
     pub async fn list_collections(&self) -> Result<CollectionList, Error> {
         self.send(Method::GET, path(&["collections"])?, None::<&()>).await

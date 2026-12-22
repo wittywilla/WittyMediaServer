@@ -631,6 +631,114 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
+export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
+
+export type BrowseDisc = 'movie' | 'tv' | 'music' | (string & {})
+
+/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. */
+export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | (string & {})
+
+export type BrandKind = 'studio' | 'network' | (string & {})
+
+export interface BrowsePage {
+  items: Item[]
+  total: number
+}
+
+export interface BrowseValue {
+  /** What the filter takes. */
+  value: string
+  label: string
+  /** How many titles have it. A show counts once. */
+  count: number
+}
+
+export interface BrowseFilters {
+  genres: BrowseValue[]
+  studios: BrowseValue[]
+  networks: BrowseValue[]
+  decades: BrowseValue[]
+  years: BrowseValue[]
+  content: BrowseValue[]
+  resolutions: BrowseValue[]
+  audio: BrowseValue[]
+  subtitles: BrowseValue[]
+  audioFormats: BrowseValue[]
+  tags: BrowseValue[]
+  editions: BrowseValue[]
+  /** Film series with at least two films here. */
+  series: BrowseValue[]
+  titles: BrowseValue[]
+  /** Empty while listings are off. */
+  services: BrowseValue[]
+}
+
+export interface Category {
+  /** What a change names it by. */
+  key: string
+  /** What the genre filter takes. */
+  name: string
+  count: number
+  hidden: boolean
+  /** Its place, from 1, or 0 when it was never placed. */
+  position: number
+  /** The keys of the categories folded into it. */
+  merged: string[]
+  /** Pictures to draw it with, for getPicture, the best first. */
+  pictures: string[]
+}
+
+export interface CategoryList {
+  categories: Category[]
+}
+
+export interface CategoryChange {
+  key: string
+  /** Empty gives its own name back. */
+  name?: string
+  hidden?: boolean
+  /** The key of the category to fold it into. Empty takes it out again. */
+  mergeInto?: string
+  /** The title of this library whose picture it shows. Empty for the best scored. */
+  pictureItem?: string
+}
+
+export interface CategoryArrangement {
+  changes?: CategoryChange[]
+  /** Keys, first to last. */
+  order?: string[]
+}
+
+export interface ShelfCollection {
+  /** The collection. Left out for a film series: browse by its name. */
+  id?: string
+  name: string
+  count: number
+  /** For getPicture. */
+  picture?: string
+}
+
+export interface Brand {
+  name: string
+  count: number
+  logo?: Logo
+}
+
+export interface BrandList {
+  brands: Brand[]
+}
+
+export interface BrowseShelves {
+  categories: Category[]
+  studios: Brand[]
+  networks: Brand[]
+  /** Film series, then collections with something from the library. */
+  collections: ShelfCollection[]
+  /** Empty while listings are off. */
+  services: BrowseValue[]
+}
+
 export type CollectionKind = 'manual' | 'smart' | (string & {})
 
 /** What a smart playlist asks for. Everything is optional and all of it must hold. */
@@ -4110,6 +4218,15 @@ export const LIMITS = {
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
   },
+  CategoryChange: {
+    key: { minLength: 1, maxLength: 120 },
+    name: { maxLength: 60 },
+    mergeInto: { maxLength: 120 },
+  },
+  CategoryArrangement: {
+    changes: { maxItems: 500 },
+    order: { maxItems: 1000 },
+  },
   CollectionRule: {
     libraries: { maxItems: 100 },
     libraryTypes: { maxItems: 30 },
@@ -4558,6 +4675,74 @@ export interface ForgetRecentSearchesQuery {
 /** What `downloadBackup` can be asked. */
 export interface DownloadBackupQuery {
   st: string
+}
+
+/** What `browseTitles` can be asked. */
+export interface BrowseTitlesQuery {
+  library?: string
+  /** Words from the title or the people in it. */
+  search?: string
+  /** A category's name: every spelling of the genre it stands for is found. */
+  genre?: string
+  studio?: string
+  network?: string
+  year?: number
+  /** Its first year, such as 1990. */
+  decade?: number
+  /** A certificate, such as PG. */
+  content?: string
+  /** A score out of 10 */
+  minRating?: number
+  /** The size of the picture: 4k, 1080p, 720p or sd. */
+  resolution?: string
+  /** A language spoken, by its code. */
+  audio?: string
+  /** A language of subtitles, in the file or beside it. */
+  subtitles?: string
+  /** Such as AC-3 5.1. */
+  audioFormat?: string
+  tag?: string
+  edition?: string
+  /** The film series it belongs to. */
+  series?: string
+  titles?: BrowseTitles
+  /** Only discs that hold this. */
+  disc?: BrowseDisc
+  /** Finished by this account, or not. A show is finished when every episode is. */
+  watched?: boolean
+  /** A streaming service that lists it, by its key. Nothing is found while listings are off. */
+  service?: string
+  /** Someone in it, or in one of its episodes. */
+  person?: string
+  sort?: BrowseOrder
+  /** The other way round. */
+  reverse?: boolean
+  /** What a shuffle follows: the same seed gives the same order, so each page goes on from the last. */
+  seed?: number
+  /** 120 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getBrowseFilters` can be asked. */
+export interface GetBrowseFiltersQuery {
+  /** Every library when left out. */
+  library?: string
+}
+
+/** What `getBrowseShelves` can be asked. */
+export interface GetBrowseShelvesQuery {
+  /** Every library when left out. */
+  library?: string
+  /** Hidden categories too, for an administrator. It does nothing for anyone else. */
+  hidden?: boolean
+}
+
+/** What `listBrands` can be asked. */
+export interface ListBrandsQuery {
+  kind: BrandKind
+  /** Every library when left out. */
+  library?: string
 }
 
 /** What `listCollectionsHolding` can be asked. */
@@ -5249,6 +5434,24 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** Films, shows and videos by any of the filters getBrowseFilters lists. */
+export const browseTitles = (http: Http, query?: BrowseTitlesQuery, options?: Options): Promise<BrowsePage> => http.json('GET', `/browse${search(query)}`, undefined, options)
+
+/** Every value of every filter, with how many titles have it. */
+export const getBrowseFilters = (http: Http, query?: GetBrowseFiltersQuery, options?: Options): Promise<BrowseFilters> => http.json('GET', `/browse/filters${search(query)}`, undefined, options)
+
+/** What a library's page is made of. */
+export const getBrowseShelves = (http: Http, query?: GetBrowseShelvesQuery, options?: Options): Promise<BrowseShelves> => http.json('GET', `/browse/shelves${search(query)}`, undefined, options)
+
+/** The studios, or the networks, of what this account may see, with their logos. */
+export const listBrands = (http: Http, query: ListBrandsQuery, options?: Options): Promise<BrandList> => http.json('GET', `/browse/brands${search(query)}`, undefined, options)
+
+/** Rename, hide, fold together, picture and order a library's categories. */
+export const arrangeCategories = (http: Http, libraryId: string, body: CategoryArrangement, options?: Options): Promise<CategoryList> => http.json('PUT', `/libraries/${segment(libraryId)}/categories`, body, options)
+
+/** Forget every change to a library's categories. */
+export const resetCategories = (http: Http, libraryId: string, options?: Options): Promise<CategoryList> => http.json('DELETE', `/libraries/${segment(libraryId)}/categories`, undefined, options)
 
 /** The collections this account can see, its own and the shared ones, Watch later first. */
 export const listCollections = (http: Http, options?: Options): Promise<CollectionList> => http.json('GET', '/collections', undefined, options)

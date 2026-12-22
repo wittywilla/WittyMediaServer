@@ -1932,6 +1932,457 @@
         }
       }
     },
+    "/browse": {
+      "get": {
+        "operationId": "browseTitles",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Films, shows and videos by any of the filters getBrowseFilters lists.",
+        "description": "A show is found by what any of its episodes has. With no library, every library the account may see is looked in.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Words from the title or the people in it."
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "A category's name: every spelling of the genre it stands for is found."
+          },
+          {
+            "name": "studio",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "decade",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "description": "Its first year, such as 1990."
+          },
+          {
+            "name": "content",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "A certificate, such as PG."
+          },
+          {
+            "name": "minRating",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            },
+            "description": "A score out of 10"
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 8
+            },
+            "description": "The size of the picture: 4k, 1080p, 720p or sd."
+          },
+          {
+            "name": "audio",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 12
+            },
+            "description": "A language spoken, by its code."
+          },
+          {
+            "name": "subtitles",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 12
+            },
+            "description": "A language of subtitles, in the file or beside it."
+          },
+          {
+            "name": "audioFormat",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Such as AC-3 5.1."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "The film series it belongs to."
+          },
+          {
+            "name": "titles",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseTitles"
+            }
+          },
+          {
+            "name": "disc",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseDisc"
+            },
+            "description": "Only discs that hold this."
+          },
+          {
+            "name": "watched",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Finished by this account, or not. A show is finished when every episode is."
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "A streaming service that lists it, by its key. Nothing is found while listings are off."
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Someone in it, or in one of its episodes."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseOrder"
+            }
+          },
+          {
+            "name": "reverse",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "The other way round."
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "What a shuffle follows: the same seed gives the same order, so each page goes on from the last."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "120 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowsePage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/filters": {
+      "get": {
+        "operationId": "getBrowseFilters",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Every value of every filter, with how many titles have it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/shelves": {
+      "get": {
+        "operationId": "getBrowseShelves",
+        "tags": [
+          "browse"
+        ],
+        "summary": "What a library's page is made of.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Hidden categories too, for an administrator. It does nothing for anyone else."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shelves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseShelves"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/brands": {
+      "get": {
+        "operationId": "listBrands",
+        "tags": [
+          "browse"
+        ],
+        "summary": "The studios, or the networks, of what this account may see, with their logos.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BrandKind"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Those with the most titles first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/categories": {
+      "put": {
+        "operationId": "arrangeCategories",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Rename, hide, fold together, picture and order a library's categories.",
+        "description": "What the titles say of their genres stays. All the changes are made, or none.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryArrangement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The categories as they are now, the hidden ones too.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetCategories",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Forget every change to a library's categories.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The categories as the genres make them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/collections": {
       "get": {
         "operationId": "listCollections",
@@ -13694,6 +14145,416 @@
         "properties": {
           "cancelled": {
             "type": "boolean"
+          }
+        }
+      },
+      "BrowseTitles": {
+        "type": "string",
+        "description": "video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.",
+        "enum": [
+          "video",
+          "dvd",
+          "bluray",
+          "disc",
+          "show"
+        ]
+      },
+      "BrowseDisc": {
+        "type": "string",
+        "enum": [
+          "movie",
+          "tv",
+          "music"
+        ]
+      },
+      "BrowseOrder": {
+        "type": "string",
+        "description": "title is by name. added, newest, rating and quality (the size of the picture) put the most first.",
+        "enum": [
+          "title",
+          "added",
+          "newest",
+          "oldest",
+          "rating",
+          "quality",
+          "shuffle"
+        ]
+      },
+      "BrandKind": {
+        "type": "string",
+        "enum": [
+          "studio",
+          "network"
+        ]
+      },
+      "BrowsePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BrowseValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "count"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "What the filter takes."
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles have it. A show counts once."
+          }
+        }
+      },
+      "BrowseFilters": {
+        "type": "object",
+        "required": [
+          "genres",
+          "studios",
+          "networks",
+          "decades",
+          "years",
+          "content",
+          "resolutions",
+          "audio",
+          "subtitles",
+          "audioFormats",
+          "tags",
+          "editions",
+          "series",
+          "titles",
+          "services"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "decades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "resolutions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "audioFormats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "editions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Film series with at least two films here."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Empty while listings are off."
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "count",
+          "hidden",
+          "position",
+          "merged",
+          "pictures"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "What a change names it by."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the genre filter takes."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its place, from 1, or 0 when it was never placed."
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys of the categories folded into it."
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to draw it with, for getPicture, the best first."
+          }
+        }
+      },
+      "CategoryList": {
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      },
+      "CategoryChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Empty gives its own name back."
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "mergeInto": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The key of the category to fold it into. Empty takes it out again."
+          },
+          "pictureItem": {
+            "type": "string",
+            "description": "The title of this library whose picture it shows. Empty for the best scored."
+          }
+        }
+      },
+      "CategoryArrangement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/CategoryChange"
+            }
+          },
+          "order": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Keys, first to last."
+          }
+        }
+      },
+      "ShelfCollection": {
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The collection. Left out for a film series: browse by its name."
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "picture": {
+            "type": "string",
+            "description": "For getPicture."
+          }
+        }
+      },
+      "Brand": {
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "logo": {
+            "$ref": "#/components/schemas/Logo"
+          }
+        }
+      },
+      "BrandList": {
+        "type": "object",
+        "required": [
+          "brands"
+        ],
+        "properties": {
+          "brands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          }
+        }
+      },
+      "BrowseShelves": {
+        "type": "object",
+        "required": [
+          "categories",
+          "studios",
+          "networks",
+          "collections",
+          "services"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShelfCollection"
+            },
+            "description": "Film series, then collections with something from the library."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Empty while listings are off."
           }
         }
       },

@@ -83,8 +83,8 @@ pub struct MatchQueue {
 pub struct SuggestStatus {
     /// Running now.
     pub running: bool,
-    /// The library.
-    pub library: i64,
+    /// The library; `None` is every library.
+    pub library: Option<i64>,
     /// Titles to do.
     pub total: usize,
     /// Done.
@@ -189,10 +189,17 @@ impl Library {
             .await
     }
 
-    /// Searches the sources in the background for every title of a library that needs a look and keeps the best six
-    /// results of each as suggestions (LIB-050). Nothing is chosen for anyone. One library at a time: a second call
-    /// while one runs is refused. `stop` ends it early.
-    pub async fn suggest_matches(&self, library: i64, s: &Sources, stop: &AtomicBool) -> Result<SuggestReport, Error> {
+    /// Searches the sources in the background for every title that needs a look, of one library or of all, and keeps
+    /// the best six results of each as suggestions (LIB-050). Nothing is chosen for anyone. One run at a time: a second
+    /// call while one runs is refused. `stop` ends it early. `each` is told how far the run is, once the titles are
+    /// counted and after each one.
+    pub async fn suggest_matches(
+        &self,
+        library: Option<i64>,
+        s: &Sources,
+        stop: &AtomicBool,
+        each: &(dyn Fn(SuggestStatus) + Send + Sync),
+    ) -> Result<SuggestReport, Error> {
         {
             let mut st =
                 self.state.suggest.lock().map_err(|_| Error::invalid("library", "A search is already running."))?;
@@ -204,17 +211,23 @@ impl Library {
             }
             *st = SuggestStatus { running: true, library, total: 0, done: 0, found: 0 };
         }
-        let r = self.suggest_inner(library, s, stop).await;
+        let r = self.suggest_inner(library, s, stop, each).await;
         self.set_suggest(|st| st.running = false);
         r
     }
 
-    async fn suggest_inner(&self, library: i64, s: &Sources, stop: &AtomicBool) -> Result<SuggestReport, Error> {
+    async fn suggest_inner(
+        &self,
+        library: Option<i64>,
+        s: &Sources,
+        stop: &AtomicBool,
+        each: &(dyn Fn(SuggestStatus) + Send + Sync),
+    ) -> Result<SuggestReport, Error> {
         let ids = self
             .db
             .read(move |c| {
                 let mut out = Vec::new();
-                for id in queue_ids(c, Some(library))? {
+                for id in queue_ids(c, library)? {
                     if let Ok(inp) = read_inputs(c, id) {
                         let (conf, _) = confidence_of(&inp);
                         let row = row_of(&inp);
@@ -227,13 +240,25 @@ impl Library {
             })
             .await?;
         self.set_suggest(|st| st.total = ids.len());
+        each(self.suggest_status());
+        let mut touched = std::collections::BTreeSet::new();
         let mut rep = SuggestReport::default();
         for id in ids {
             if stop.load(Ordering::Relaxed) {
                 rep.stopped = true;
                 break;
             }
-            let inp = self.db.read(move |c| read_inputs(c, id)).await?;
+            // A title may have gone since they were counted.
+            let inp = match self.db.read(move |c| read_inputs(c, id)).await {
+                Ok(inp) => inp,
+                Err(Error::NotFound) => {
+                    self.set_suggest(|st| st.done += 1);
+                    each(self.suggest_status());
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            touched.insert(inp.title.library_id);
             let res = s.meta.search(&crate::describe::run::query_for(&inp)).await;
             rep.looked += 1;
             match pick_suggestions(&res) {
@@ -264,8 +289,11 @@ impl Library {
                 Err(_) => rep.failed += 1,
             }
             self.set_suggest(|st| st.done += 1);
+            each(self.suggest_status());
         }
-        self.core.tell(Change::Items { library });
+        for library in touched {
+            self.core.tell(Change::Items { library });
+        }
         Ok(rep)
     }
 

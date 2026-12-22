@@ -783,3 +783,124 @@ async fn a_scan_is_a_task_that_can_be_held_stopped_and_done_again() {
     drop(turn);
     state(&again.id, TaskState::Done).await;
 }
+
+/// Waits until a library's scan is in a state.
+async fn in_state(client: &Client<Wire>, library: &str, state: ScanState) {
+    for _ in 0..200 {
+        if client.get_scan(library).await.unwrap().state == state {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the scan never was {state:?}");
+}
+
+async fn titles(client: &Client<Wire>, library: &str) -> usize {
+    let query = ListItemsQuery { library: Some(library.to_owned()), ..ListItemsQuery::default() };
+    client.list_items(&query).await.unwrap().items.len()
+}
+
+#[tokio::test]
+async fn an_administrator_pauses_resumes_and_cancels_a_scan() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_folder = folder.path().join("films");
+    let library = films(&server, &owner, &films_folder).await;
+    let kid = child(&server, &owner).await;
+    // With no scan there is nothing to steer.
+    assert_eq!(code(owner.pause_scan(&library).await), "conflict");
+    assert_eq!(code(owner.resume_scan(&library).await), "conflict");
+    assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
+    assert_eq!(code(owner.pause_scan("999").await), "not_found");
+    let add = |name: &str| std::fs::File::create(films_folder.join(name)).unwrap().set_len(6 * 1024 * 1024).unwrap();
+
+    // Every scan waits while this is held, so that one can be caught before its first file.
+    let held = server.app.scanner().hold().await;
+    add("Tin Boat (2016).mkv");
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    assert_eq!(code(kid.pause_scan(&library).await), "forbidden");
+    assert_eq!(code(kid.resume_scan(&library).await), "forbidden");
+    assert_eq!(code(kid.cancel_scan(&library).await), "forbidden");
+    assert!(owner.pause_scan(&library).await.unwrap().scanning);
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(titles(&owner, &library).await, 2, "a paused scan reads nothing");
+    owner.resume_scan(&library).await.unwrap();
+    finished(&owner, &library).await;
+    assert_eq!(titles(&owner, &library).await, 3);
+
+    let held = server.app.scanner().hold().await;
+    add("Glass Orchard (2018).mkv");
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    owner.cancel_scan(&library).await.unwrap();
+    let ended = finished(&owner, &library).await;
+    assert!(ended.result.unwrap().contains("cancelled"));
+    drop(held);
+    assert_eq!(titles(&owner, &library).await, 3);
+    assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
+}
+
+/// Waits until the search for suggested matches has ended.
+async fn suggested(client: &Client<Wire>) -> SuggestRun {
+    for _ in 0..200 {
+        let run = client.get_suggesting().await.unwrap();
+        if !run.running {
+            return run;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the search did not end");
+}
+
+#[tokio::test]
+async fn an_administrator_starts_stops_and_follows_the_search_for_suggested_matches() {
+    let server = Server::start_describing(lantern_services()).await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    // The titles were read with no key, so none is matched.
+    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
+    owner.change_settings(&set).await.unwrap();
+    let all = SuggestRequest { library: None };
+    assert_eq!(code(kid.start_suggesting(&all).await), "forbidden");
+    assert_eq!(code(kid.get_suggesting().await), "forbidden");
+    assert_eq!(code(kid.stop_suggesting().await), "forbidden");
+    let missing = SuggestRequest { library: Some("999".into()) };
+    assert_eq!(code(owner.start_suggesting(&missing).await), "not_found");
+    let idle = owner.get_suggesting().await.unwrap();
+    assert!(!idle.running && idle.total == 0, "{idle:?}");
+
+    // Held before it begins: a second one is refused, and it can be stopped.
+    let gate = server.app.hold_suggestions();
+    let one = SuggestRequest { library: Some(library.clone()) };
+    let started = owner.start_suggesting(&one).await.unwrap();
+    assert!(started.running);
+    assert_eq!(started.library.as_deref(), Some(library.as_str()));
+    assert_eq!(code(owner.start_suggesting(&all).await), "conflict");
+    owner.stop_suggesting().await.unwrap();
+    gate.notify_one();
+    let stopped = suggested(&owner).await;
+    assert_eq!((stopped.done, stopped.found), (0, 0), "{stopped:?}");
+    let id: i64 = library.parse().unwrap();
+    assert_eq!(server.library.suggestion_count(id).await.unwrap(), 0);
+
+    // Let go straight away, it covers every library and keeps what it found.
+    let gate = server.app.hold_suggestions();
+    gate.notify_one();
+    let mut again = owner.start_suggesting(&all).await;
+    for _ in 0..100 {
+        if again.is_ok() {
+            break;
+        }
+        // The stopped run's task may still be being written down.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        again = owner.start_suggesting(&all).await;
+    }
+    assert_eq!(again.unwrap().library, None);
+    let done = suggested(&owner).await;
+    assert_eq!((done.done, done.total, done.found), (2, 2, 2), "{done:?}");
+    assert!(server.library.suggestion_count(id).await.unwrap() >= 2);
+}

@@ -294,7 +294,8 @@ async fn start(
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
         async move {
             match wms_media::Tools::locate(find).await {
-                Ok(tools) => app.enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes)),
+                Ok(tools) => app
+                    .enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware()),
                 Err(error) => tracing::warn!(
                     %error,
                     "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"

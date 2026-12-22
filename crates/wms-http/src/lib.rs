@@ -45,7 +45,7 @@ pub use host_media::{
 };
 pub use internet::Fake;
 pub use network::Network;
-pub use play::{PlayRules, Playback, PlaybackEvent};
+pub use play::{Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
@@ -67,7 +67,6 @@ pub struct App {
     setup_from_home: bool,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
-    play_rules: Arc<std::sync::RwLock<play::PlayRules>>,
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
@@ -146,7 +145,6 @@ impl App {
             setup_from_home: false,
             scan: Arc::new(scan),
             playbacks: Arc::default(),
-            play_rules: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine: Arc::default(),
             module_reader: Arc::default(),
@@ -175,6 +173,22 @@ impl App {
     /// aborted.
     pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
         self.scan.keep_going()
+    }
+
+    /// For tests: searches for suggested matches started after this wait until the returned gate is notified.
+    #[doc(hidden)]
+    pub fn hold_suggestions(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.suggest_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// For tests: the scan job, so that a test can hold every scan back.
+    #[doc(hidden)]
+    pub fn scanner(&self) -> wms_library::Scanner {
+        self.scan.scanner.clone()
     }
 
     /// Starts watching the libraries' folders, without the periodic scan: what [`App::keep_scanning`] starts too.
@@ -240,14 +254,12 @@ impl App {
         self.playbacks.events()
     }
 
-    /// What the owner allows when a plan is made: Direct Play, the streaming mode and the limits.
-    pub fn set_play_rules(&self, rules: PlayRules) {
-        *self.play_rules.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
-    }
-
-    /// What the owner allows now.
-    pub fn play_rules(&self) -> PlayRules {
-        *self.play_rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// The ways of using the graphics chip that conversions leave alone now. For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn gpu_paths_off(&self) -> Vec<&'static str> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        engine.selector.gpu_paths().into_iter().filter(|p| p.off).map(|p| p.id).collect()
     }
 
     /// How many subtitle files are converted and kept ready (LIB-073). For tests.
@@ -294,11 +306,6 @@ impl App {
         if let Some(diag) = &self.diag {
             diag.save_stats().await;
         }
-    }
-
-    /// What scans the libraries.
-    pub fn scanner(&self) -> &wms_library::Scanner {
-        &self.scan.scanner
     }
 
     /// Serves share links, and what their visitors ask.

@@ -359,6 +359,98 @@ async fn remote_streaming_is_standard_or_robust() {
     assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Robust);
 }
 
+/// The playback settings: what they are at first, that a change keeps the rest, what is refused and that nothing of a
+/// refused change is kept, and that only an administrator changes them (LIB2-072, SET-083, SET-095, SET-110 to SET-119).
+#[tokio::test]
+async fn playback_settings_are_checked_and_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let first = PlaybackSettings {
+        direct_play: true,
+        max_height: 0,
+        max_kbps: 0,
+        remote_max_height: 0,
+        remote_max_kbps: 0,
+        quality_mode: QualityMode::Easy,
+        quality_profile: QualityProfile::Balanced,
+        preset: EncoderPreset::Veryfast,
+        crf: 21,
+        video_max_kbps: 0,
+        audio_kbps: 0,
+        sound_codec: SoundCodec::Aac,
+        video_args: String::new(),
+        output_args: String::new(),
+        gpu_paths_off: Vec::new(),
+    };
+    assert_eq!(owner.get_settings().await.unwrap().playback, first);
+    let token = server.token("owner").await;
+    let send = async |change: &str| {
+        let body = format!("{{\"playback\":{change}}}");
+        let sent = Some(("application/json", body.as_str()));
+        let (status, _, text) = server.raw("PATCH", "/api/v2/settings", Some(token.expose()), sent).await;
+        (status.as_u16(), text)
+    };
+
+    // Every word, and the ends of every range.
+    for words in ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"] {
+        assert_eq!(send(&format!("{{\"preset\":\"{words}\"}}")).await.0, 200, "{words}");
+    }
+    for good in [
+        r#"{"qualityMode":"advanced"}"#,
+        r#"{"qualityMode":"expert"}"#,
+        r#"{"qualityProfile":"speed"}"#,
+        r#"{"qualityProfile":"quality"}"#,
+        r#"{"soundCodec":"mp3"}"#,
+        r#"{"crf":1}"#,
+        r#"{"crf":51}"#,
+        r#"{"maxHeight":4320,"remoteMaxHeight":4320}"#,
+        r#"{"maxKbps":250,"remoteMaxKbps":400000,"videoMaxKbps":400000,"audioKbps":640}"#,
+        r#"{"gpuPathsOff":["pipeline:cuda","pipeline:qsv","pipeline:vaapi","pipeline:videotoolbox","tonemap:libplacebo"]}"#,
+        r#"{"videoArgs":" -preset slow -x264-params 'keyint=48:bframes=2' ","outputArgs":"-b:a 128k"}"#,
+    ] {
+        let (status, text) = send(good).await;
+        assert_eq!(status, 200, "{good}: {text}");
+    }
+    let kept = owner.get_settings().await.unwrap().playback;
+    assert!(kept.direct_play, "what a change doesn't name stays");
+    assert_eq!((kept.crf, kept.preset, kept.max_kbps), (51, EncoderPreset::Veryslow, 250));
+    assert_eq!(kept.video_args, "-preset slow -x264-params 'keyint=48:bframes=2'");
+
+    for (bad, field) in [
+        (r#"{"directPlay":false,"videoArgs":"-i /etc/passwd"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-vf movie=x"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-preset"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-x264-params stats=out"}"#, "/playback/videoArgs"),
+        (r#"{"directPlay":false,"outputArgs":"-b:a ../file"}"#, "/playback/outputArgs"),
+        (r#"{"outputArgs":"out.mp4 -y"}"#, "/playback/outputArgs"),
+        (r#"{"directPlay":false,"gpuPathsOff":["pipeline:other"]}"#, "/playback/gpuPathsOff"),
+        (r#"{"directPlay":false,"maxKbps":249}"#, "/playback/maxKbps"),
+        (r#"{"remoteMaxKbps":1}"#, "/playback/remoteMaxKbps"),
+        (r#"{"videoMaxKbps":400001}"#, "/playback/videoMaxKbps"),
+        (r#"{"audioKbps":31}"#, "/playback/audioKbps"),
+        (r#"{"maxHeight":4321}"#, "/playback/maxHeight"),
+        (r#"{"remoteMaxHeight":-1}"#, "/playback/remoteMaxHeight"),
+        (r#"{"crf":0}"#, "/playback/crf"),
+        (r#"{"crf":52}"#, "/playback/crf"),
+        (r#"{"qualityMode":"hard"}"#, "/playback/qualityMode"),
+        (r#"{"qualityProfile":"best"}"#, "/playback/qualityProfile"),
+        (r#"{"preset":"placebo"}"#, "/playback/preset"),
+        (r#"{"soundCodec":"opus"}"#, "/playback/soundCodec"),
+    ] {
+        let (status, text) = send(bad).await;
+        assert_eq!(status, 400, "{bad}: {text}");
+        assert!(text.contains(field), "{bad}: {text}");
+    }
+    assert_eq!(owner.get_settings().await.unwrap().playback, kept, "nothing of a refused change is kept");
+
+    let other = adult(&server, &owner).await;
+    let off = PlaybackSettingsChange { direct_play: Some(false), ..Default::default() };
+    let off = SettingsChange { playback: Some(off), ..Default::default() };
+    assert_eq!(code(other.change_settings(&off).await), "forbidden");
+    assert_eq!(code(other.get_settings().await), "forbidden");
+    assert!(owner.get_settings().await.unwrap().playback.direct_play);
+}
+
 #[tokio::test]
 async fn who_may_start_a_watch_party_is_chosen() {
     let server = Server::start().await;
@@ -1029,4 +1121,15 @@ async fn http2_is_answered_on_one_connection() {
         assert_eq!(answer.status(), 200);
         answer.into_body().collect().await.unwrap();
     }
+}
+
+/// An account's number is never given to another, so nothing kept under it passes to someone new.
+#[tokio::test]
+async fn account_numbers_are_never_used_again() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let first = add(&owner, "gone", Role::Adult).await;
+    owner.delete_account(&first.id).await.unwrap();
+    let next = add(&owner, "new", Role::Adult).await;
+    assert!(next.id.parse::<i64>().unwrap() > first.id.parse::<i64>().unwrap(), "{} {}", first.id, next.id);
 }

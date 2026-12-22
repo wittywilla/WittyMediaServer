@@ -4458,15 +4458,6 @@ pub struct MetricsNow {
     /// `process`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<ProcessNow>,
-    /// `modules`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub modules: Option<Vec<ModuleNow>>,
-    /// Who is watching or listening to what. Without the whole machine only the account's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub streams: Option<Vec<StreamNow>>,
-    /// `transcodes`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transcodes: Option<TranscodesNow>,
 }
 
 impl Validate for MetricsNow {
@@ -4515,158 +4506,6 @@ impl Validate for MetricsNow {
         if let Some(v) = &self.process {
             v.validate(&format!("{at}/process"))?;
         }
-        if let Some(v) = &self.modules {
-            {
-                let at = &format!("{at}/modules");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        if let Some(v) = &self.streams {
-            {
-                let at = &format!("{at}/streams");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        if let Some(v) = &self.transcodes {
-            v.validate(&format!("{at}/transcodes"))?;
-        }
-        Ok(())
-    }
-}
-
-/// An installed module and how it stands.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ModuleNow {
-    /// `id`
-    pub id: String,
-    /// `name`
-    pub name: String,
-    /// `version`
-    pub version: String,
-    /// `enabled`
-    pub enabled: bool,
-    /// What is wrong with it, in words to show.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trouble: Option<String>,
-}
-
-impl Validate for ModuleNow {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// How busy the converting is.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TranscodesNow {
-    /// `active`
-    pub active: i32,
-    /// How many the server runs at once.
-    pub max: i32,
-}
-
-impl Validate for TranscodesNow {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// How a stream is sent: as the file is, in another container, converted, or as it is broadcast.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum StreamMethod {
-    /// `direct`
-    #[serde(rename = "direct")]
-    Direct,
-    /// `remux`
-    #[serde(rename = "remux")]
-    Remux,
-    /// `transcode`
-    #[serde(rename = "transcode")]
-    Transcode,
-    /// `live`
-    #[serde(rename = "live")]
-    Live,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl StreamMethod {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Remux => "remux",
-            Self::Transcode => "transcode",
-            Self::Live => "live",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for StreamMethod {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode, live")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// Someone playing something. The file's place on the server is never told.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct StreamNow {
-    /// Its name in the statistics. It is not the playback's id.
-    pub id: String,
-    /// `accountId`
-    #[serde(rename = "accountId")]
-    pub account_id: String,
-    /// `account`
-    pub account: String,
-    /// `device`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<String>,
-    /// Whether the device is on the home network.
-    pub home: bool,
-    /// `itemId`
-    #[serde(rename = "itemId")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item_id: Option<String>,
-    /// `title`
-    pub title: String,
-    /// `method`
-    pub method: StreamMethod,
-    /// Why it isn't sent as it is: the codes of the playback's reasons.
-    pub reasons: Vec<String>,
-    /// `width`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub width: Option<i32>,
-    /// `height`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height: Option<i32>,
-    /// What the file needs, on average.
-    #[serde(rename = "fileKbps")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file_kbps: Option<i64>,
-    /// What is going out now.
-    #[serde(rename = "sendingKbps")]
-    pub sending_kbps: i64,
-    /// What was sent so far.
-    pub bytes: i64,
-    /// `startedAt`
-    #[serde(rename = "startedAt")]
-    pub started_at: i64,
-}
-
-impl Validate for StreamNow {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.method;
-        v.validate(&format!("{at}/method"))?;
-
         Ok(())
     }
 }
@@ -4680,156 +4519,9 @@ pub struct ReportLibrary {
     pub name: String,
     /// `kind`
     pub kind: String,
-    /// Titles with a file, of what this account may see.
-    pub items: i64,
-    /// `bytes`
-    pub bytes: i64,
-    /// Titles whose file is gone.
-    pub missing: i64,
-    /// `lastScanAt`
-    #[serde(rename = "lastScanAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_scan_at: Option<i64>,
 }
 
 impl Validate for ReportLibrary {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// How many of something, and how big they are together.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportAmount {
-    /// `name`
-    pub name: String,
-    /// `items`
-    pub items: i64,
-    /// `bytes`
-    pub bytes: i64,
-}
-
-impl Validate for ReportAmount {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// A title that is there more than once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportDuplicate {
-    /// `title`
-    pub title: String,
-    /// `year`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub year: Option<i32>,
-    /// `copies`
-    pub copies: i64,
-    /// `bytes`
-    pub bytes: i64,
-    /// `wastedBytes`
-    #[serde(rename = "wastedBytes")]
-    pub wasted_bytes: i64,
-}
-
-impl Validate for ReportDuplicate {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// Films and videos that are there more than once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportDuplicates {
-    /// `groups`
-    pub groups: i64,
-    /// What would be left over if only the largest of each stayed.
-    #[serde(rename = "wastedBytes")]
-    pub wasted_bytes: i64,
-    /// The ones that waste the most, up to fifty.
-    pub top: Vec<ReportDuplicate>,
-}
-
-impl Validate for ReportDuplicates {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.top;
-        {
-            let at = &format!("{at}/top");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// A rough idea of what converting videos in older formats could save.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportSavings {
-    /// `items`
-    pub items: i64,
-    /// `bytes`
-    pub bytes: i64,
-    /// An estimate, and a screen should say so.
-    #[serde(rename = "estimatedBytes")]
-    pub estimated_bytes: i64,
-}
-
-impl Validate for ReportSavings {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// One title and how long it has been played.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportWatched {
-    /// `itemId`
-    #[serde(rename = "itemId")]
-    pub item_id: String,
-    /// `title`
-    pub title: String,
-    /// `seconds`
-    pub seconds: i64,
-    /// `people`
-    pub people: i64,
-}
-
-impl Validate for ReportWatched {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// How much one account was sent over the last thirty days.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportSent {
-    /// `accountId`
-    #[serde(rename = "accountId")]
-    pub account_id: String,
-    /// `account`
-    pub account: String,
-    /// `bytes`
-    pub bytes: i64,
-}
-
-impl Validate for ReportSent {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// The most streams there have been at once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReportPeak {
-    /// `streams`
-    pub streams: i32,
-    /// `at`
-    pub at: i64,
-}
-
-impl Validate for ReportPeak {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -4888,7 +4580,7 @@ impl Validate for ReportLogHour {
     }
 }
 
-/// What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.
+/// The libraries and the server's upkeep.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetricsReport {
     /// `generatedAt`
@@ -4896,30 +4588,6 @@ pub struct MetricsReport {
     pub generated_at: i64,
     /// `libraries`
     pub libraries: Vec<ReportLibrary>,
-    /// By kind of title, largest first.
-    pub kinds: Vec<ReportAmount>,
-    /// Videos by codec, largest first.
-    pub codecs: Vec<ReportAmount>,
-    /// Videos by picture size, largest first.
-    pub resolutions: Vec<ReportAmount>,
-    /// `mostWatched`
-    #[serde(rename = "mostWatched")]
-    pub most_watched: Vec<ReportWatched>,
-    /// `duplicates`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duplicates: Option<ReportDuplicates>,
-    /// `savings`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub savings: Option<ReportSavings>,
-    /// `sent`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sent: Option<Vec<ReportSent>>,
-    /// The latest scans of the libraries, newest first, up to thirty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scans: Option<Vec<Task>>,
-    /// `peak`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peak: Option<ReportPeak>,
     /// `database`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<ReportDatabase>,
@@ -4941,63 +4609,6 @@ impl Validate for MetricsReport {
             }
         }
 
-        let v = &self.kinds;
-        {
-            let at = &format!("{at}/kinds");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        let v = &self.codecs;
-        {
-            let at = &format!("{at}/codecs");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        let v = &self.resolutions;
-        {
-            let at = &format!("{at}/resolutions");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        let v = &self.most_watched;
-        {
-            let at = &format!("{at}/mostWatched");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        if let Some(v) = &self.duplicates {
-            v.validate(&format!("{at}/duplicates"))?;
-        }
-        if let Some(v) = &self.savings {
-            v.validate(&format!("{at}/savings"))?;
-        }
-        if let Some(v) = &self.sent {
-            {
-                let at = &format!("{at}/sent");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        if let Some(v) = &self.scans {
-            {
-                let at = &format!("{at}/scans");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        if let Some(v) = &self.peak {
-            v.validate(&format!("{at}/peak"))?;
-        }
         if let Some(v) = &self.database {
             v.validate(&format!("{at}/database"))?;
         }
@@ -5414,6 +5025,9 @@ pub enum DiscKind {
     /// `bluray`
     #[serde(rename = "bluray")]
     Bluray,
+    /// `cd`
+    #[serde(rename = "cd")]
+    Cd,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5425,6 +5039,7 @@ impl DiscKind {
         match self {
             Self::Dvd => "dvd",
             Self::Bluray => "bluray",
+            Self::Cd => "cd",
             Self::Unknown => "unknown",
         }
     }
@@ -5433,7 +5048,7 @@ impl DiscKind {
 impl Validate for DiscKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray, cd")),
             _ => Ok(()),
         }
     }
@@ -6737,6 +6352,51 @@ pub struct IntroStarted {
 
 impl Validate for IntroStarted {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SuggestRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SuggestRequest {
+    /// Only this library. Left out, every library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for SuggestRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SuggestRun`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SuggestRun {
+    /// `running`
+    pub running: bool,
+    /// The library asked for. Left out when it is every library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Titles looked at.
+    pub done: i64,
+    /// Titles that needed a look when it began. 0 until they are counted.
+    pub total: i64,
+    /// Titles that got suggestions.
+    pub found: i64,
+}
+
+impl Validate for SuggestRun {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.done;
+        check::range(*v, Some(0), None, &format!("{at}/done"))?;
+
+        let v = &self.total;
+        check::range(*v, Some(0), None, &format!("{at}/total"))?;
+
+        let v = &self.found;
+        check::range(*v, Some(0), None, &format!("{at}/found"))?;
+
         Ok(())
     }
 }
@@ -11169,9 +10829,8 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
-    /// Whether adults may make links that share pictures and videos with someone without an account.
-    #[serde(rename = "shareLinks")]
-    pub share_links: bool,
+    /// `playback`
+    pub playback: PlaybackSettings,
 }
 
 impl Validate for Settings {
@@ -11204,6 +10863,9 @@ impl Validate for Settings {
 
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
+
+        let v = &self.playback;
+        v.validate(&format!("{at}/playback"))?;
 
         Ok(())
     }
@@ -11407,10 +11069,9 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
-    /// Off stops new links being made. Links already made keep working.
-    #[serde(rename = "shareLinks")]
+    /// `playback`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub share_links: Option<bool>,
+    pub playback: Option<PlaybackSettingsChange>,
 }
 
 impl Validate for SettingsChange {
@@ -11469,7 +11130,405 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
         }
+        if let Some(v) = &self.playback {
+            v.validate(&format!("{at}/playback"))?;
+        }
         Ok(())
+    }
+}
+
+/// What the owner decided about playing. A change counts from the next playback.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackSettings {
+    /// Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.
+    #[serde(rename = "directPlay")]
+    pub direct_play: bool,
+    /// The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    pub max_kbps: i32,
+    /// The most lines a viewer away from home is sent. 0 is no limit.
+    #[serde(rename = "remoteMaxHeight")]
+    pub remote_max_height: i32,
+    /// The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "remoteMaxKbps")]
+    pub remote_max_kbps: i32,
+    /// `qualityMode`
+    #[serde(rename = "qualityMode")]
+    pub quality_mode: QualityMode,
+    /// `qualityProfile`
+    #[serde(rename = "qualityProfile")]
+    pub quality_profile: QualityProfile,
+    /// `preset`
+    pub preset: EncoderPreset,
+    /// Constant quality for the advanced and expert modes. Lower is better and bigger.
+    pub crf: i32,
+    /// The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.
+    #[serde(rename = "videoMaxKbps")]
+    pub video_max_kbps: i32,
+    /// The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.
+    #[serde(rename = "audioKbps")]
+    pub audio_kbps: i32,
+    /// `soundCodec`
+    #[serde(rename = "soundCodec")]
+    pub sound_codec: SoundCodec,
+    /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
+    #[serde(rename = "videoArgs")]
+    pub video_args: String,
+    /// FFmpeg output options for the expert mode, by the same rules. They are added to the server's own.
+    #[serde(rename = "outputArgs")]
+    pub output_args: String,
+    /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
+    #[serde(rename = "gpuPathsOff")]
+    pub gpu_paths_off: Vec<String>,
+}
+
+impl Validate for PlaybackSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.max_height;
+        check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/maxHeight"))?;
+
+        let v = &self.max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/maxKbps"))?;
+
+        let v = &self.remote_max_height;
+        check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/remoteMaxHeight"))?;
+
+        let v = &self.remote_max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/remoteMaxKbps"))?;
+
+        let v = &self.quality_mode;
+        v.validate(&format!("{at}/qualityMode"))?;
+
+        let v = &self.quality_profile;
+        v.validate(&format!("{at}/qualityProfile"))?;
+
+        let v = &self.preset;
+        v.validate(&format!("{at}/preset"))?;
+
+        let v = &self.crf;
+        check::range(i64::from(*v), Some(1), Some(51), &format!("{at}/crf"))?;
+
+        let v = &self.video_max_kbps;
+        check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/videoMaxKbps"))?;
+
+        let v = &self.audio_kbps;
+        check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
+
+        let v = &self.sound_codec;
+        v.validate(&format!("{at}/soundCodec"))?;
+
+        let v = &self.video_args;
+        check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
+
+        let v = &self.output_args;
+        check::length(v, None, Some(2000), &format!("{at}/outputArgs"))?;
+
+        let v = &self.gpu_paths_off;
+        check::count(v.len(), None, Some(5), &format!("{at}/gpuPathsOff"))?;
+        {
+            let at = &format!("{at}/gpuPathsOff");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// The playback settings to change. The others stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackSettingsChange {
+    /// Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.
+    #[serde(rename = "directPlay")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_play: Option<bool>,
+    /// The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i32>,
+    /// The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_kbps: Option<i32>,
+    /// The most lines a viewer away from home is sent. 0 is no limit.
+    #[serde(rename = "remoteMaxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_max_height: Option<i32>,
+    /// The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit.
+    #[serde(rename = "remoteMaxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_max_kbps: Option<i32>,
+    /// `qualityMode`
+    #[serde(rename = "qualityMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_mode: Option<QualityMode>,
+    /// `qualityProfile`
+    #[serde(rename = "qualityProfile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_profile: Option<QualityProfile>,
+    /// `preset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<EncoderPreset>,
+    /// Constant quality for the advanced and expert modes. Lower is better and bigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crf: Option<i32>,
+    /// The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit.
+    #[serde(rename = "videoMaxKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_max_kbps: Option<i32>,
+    /// The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one.
+    #[serde(rename = "audioKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_kbps: Option<i32>,
+    /// `soundCodec`
+    #[serde(rename = "soundCodec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_codec: Option<SoundCodec>,
+    /// FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed.
+    #[serde(rename = "videoArgs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_args: Option<String>,
+    /// FFmpeg output options for the expert mode, by the same rules. They are added to the server's own.
+    #[serde(rename = "outputArgs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_args: Option<String>,
+    /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
+    #[serde(rename = "gpuPathsOff")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_paths_off: Option<Vec<String>>,
+}
+
+impl Validate for PlaybackSettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/maxHeight"))?;
+        }
+        if let Some(v) = &self.max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/maxKbps"))?;
+        }
+        if let Some(v) = &self.remote_max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/remoteMaxHeight"))?;
+        }
+        if let Some(v) = &self.remote_max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/remoteMaxKbps"))?;
+        }
+        if let Some(v) = &self.quality_mode {
+            v.validate(&format!("{at}/qualityMode"))?;
+        }
+        if let Some(v) = &self.quality_profile {
+            v.validate(&format!("{at}/qualityProfile"))?;
+        }
+        if let Some(v) = &self.preset {
+            v.validate(&format!("{at}/preset"))?;
+        }
+        if let Some(v) = &self.crf {
+            check::range(i64::from(*v), Some(1), Some(51), &format!("{at}/crf"))?;
+        }
+        if let Some(v) = &self.video_max_kbps {
+            check::range(i64::from(*v), Some(0), Some(400000), &format!("{at}/videoMaxKbps"))?;
+        }
+        if let Some(v) = &self.audio_kbps {
+            check::range(i64::from(*v), Some(0), Some(640), &format!("{at}/audioKbps"))?;
+        }
+        if let Some(v) = &self.sound_codec {
+            v.validate(&format!("{at}/soundCodec"))?;
+        }
+        if let Some(v) = &self.video_args {
+            check::length(v, None, Some(2000), &format!("{at}/videoArgs"))?;
+        }
+        if let Some(v) = &self.output_args {
+            check::length(v, None, Some(2000), &format!("{at}/outputArgs"))?;
+        }
+        if let Some(v) = &self.gpu_paths_off {
+            check::count(v.len(), None, Some(5), &format!("{at}/gpuPathsOff"))?;
+            {
+                let at = &format!("{at}/gpuPathsOff");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QualityMode {
+    /// `easy`
+    #[serde(rename = "easy")]
+    Easy,
+    /// `advanced`
+    #[serde(rename = "advanced")]
+    Advanced,
+    /// `expert`
+    #[serde(rename = "expert")]
+    Expert,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QualityMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Advanced => "advanced",
+            Self::Expert => "expert",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QualityMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of easy, advanced, expert")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// For the easy mode: speed is less work for the processor, quality a better picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QualityProfile {
+    /// `speed`
+    #[serde(rename = "speed")]
+    Speed,
+    /// `balanced`
+    #[serde(rename = "balanced")]
+    Balanced,
+    /// `quality`
+    #[serde(rename = "quality")]
+    Quality,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QualityProfile {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Speed => "speed",
+            Self::Balanced => "balanced",
+            Self::Quality => "quality",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QualityProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of speed, balanced, quality")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EncoderPreset {
+    /// `ultrafast`
+    #[serde(rename = "ultrafast")]
+    Ultrafast,
+    /// `superfast`
+    #[serde(rename = "superfast")]
+    Superfast,
+    /// `veryfast`
+    #[serde(rename = "veryfast")]
+    Veryfast,
+    /// `faster`
+    #[serde(rename = "faster")]
+    Faster,
+    /// `fast`
+    #[serde(rename = "fast")]
+    Fast,
+    /// `medium`
+    #[serde(rename = "medium")]
+    Medium,
+    /// `slow`
+    #[serde(rename = "slow")]
+    Slow,
+    /// `slower`
+    #[serde(rename = "slower")]
+    Slower,
+    /// `veryslow`
+    #[serde(rename = "veryslow")]
+    Veryslow,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl EncoderPreset {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ultrafast => "ultrafast",
+            Self::Superfast => "superfast",
+            Self::Veryfast => "veryfast",
+            Self::Faster => "faster",
+            Self::Fast => "fast",
+            Self::Medium => "medium",
+            Self::Slow => "slow",
+            Self::Slower => "slower",
+            Self::Veryslow => "veryslow",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for EncoderPreset {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of ultrafast, superfast, veryfast, faster, fast, medium, slow, slower, veryslow",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What converted sound becomes on a device that plays both. mp3 is always stereo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SoundCodec {
+    /// `aac`
+    #[serde(rename = "aac")]
+    Aac,
+    /// `mp3`
+    #[serde(rename = "mp3")]
+    Mp3,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SoundCodec {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Aac => "aac",
+            Self::Mp3 => "mp3",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SoundCodec {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of aac, mp3")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -11661,341 +11720,6 @@ impl Validate for NameMark {
     }
 }
 
-/// item: one picture or video. photos: a set of them under a title.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ShareKind {
-    /// `item`
-    #[serde(rename = "item")]
-    Item,
-    /// `photos`
-    #[serde(rename = "photos")]
-    Photos,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl ShareKind {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Item => "item",
-            Self::Photos => "photos",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for ShareKind {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of item, photos")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// `NewShare`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NewShare {
-    /// `kind`
-    pub kind: ShareKind,
-    /// One id for kind item.
-    #[serde(rename = "itemIds")]
-    pub item_ids: Vec<String>,
-    /// One line. Needed for kind photos, left out for kind item.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// How long it lasts. 0 is no end.
-    pub days: i32,
-    /// Whether the original picture files may be downloaded.
-    #[serde(rename = "allowDownload")]
-    pub allow_download: bool,
-}
-
-impl Validate for NewShare {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.kind;
-        v.validate(&format!("{at}/kind"))?;
-
-        let v = &self.item_ids;
-        check::count(v.len(), Some(1), Some(2000), &format!("{at}/itemIds"))?;
-        {
-            let at = &format!("{at}/itemIds");
-            for (i, v) in v.iter().enumerate() {
-                check::length(v, None, Some(20), &format!("{at}/{i}"))?;
-            }
-        }
-
-        if let Some(v) = &self.title {
-            check::length(v, None, Some(200), &format!("{at}/title"))?;
-        }
-        let v = &self.days;
-        check::range(i64::from(*v), Some(0), Some(3650), &format!("{at}/days"))?;
-
-        Ok(())
-    }
-}
-
-/// `ShareMaker`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ShareMaker {
-    /// `id`
-    pub id: String,
-    /// `name`
-    pub name: String,
-}
-
-impl Validate for ShareMaker {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// `Share`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Share {
-    /// `id`
-    pub id: String,
-    /// `kind`
-    pub kind: ShareKind,
-    /// Left out when the one title it shares can no longer be seen.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// How many titles it holds.
-    pub items: i32,
-    /// `allowDownload`
-    #[serde(rename = "allowDownload")]
-    pub allow_download: bool,
-    /// `createdAt`
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-    /// Left out when it has no end.
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
-    /// How often its page was opened.
-    pub opened: i32,
-    /// `by`
-    pub by: ShareMaker,
-}
-
-impl Validate for Share {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.kind;
-        v.validate(&format!("{at}/kind"))?;
-
-        let v = &self.items;
-        check::range(i64::from(*v), Some(0), None, &format!("{at}/items"))?;
-
-        let v = &self.opened;
-        check::range(i64::from(*v), Some(0), None, &format!("{at}/opened"))?;
-
-        let v = &self.by;
-        v.validate(&format!("{at}/by"))?;
-
-        Ok(())
-    }
-}
-
-/// `ShareList`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ShareList {
-    /// `shares`
-    pub shares: Vec<Share>,
-}
-
-impl Validate for ShareList {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.shares;
-        {
-            let at = &format!("{at}/shares");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// `ShareMade`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ShareMade {
-    /// What goes in the link. Shown only now.
-    pub secret: Secret,
-    /// `share`
-    pub share: Share,
-}
-
-impl Validate for ShareMade {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.share;
-        v.validate(&format!("{at}/share"))?;
-
-        Ok(())
-    }
-}
-
-/// `SharedItemKind`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SharedItemKind {
-    /// `picture`
-    #[serde(rename = "picture")]
-    Picture,
-    /// `video`
-    #[serde(rename = "video")]
-    Video,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl SharedItemKind {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Picture => "picture",
-            Self::Video => "video",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for SharedItemKind {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of picture, video")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// `SharedItem`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SharedItem {
-    /// `id`
-    pub id: String,
-    /// `kind`
-    pub kind: SharedItemKind,
-    /// `title`
-    pub title: String,
-    /// Where its picture is, in this API. Takes w.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub picture: Option<String>,
-    /// Where the original picture file is. Only when downloads are allowed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original: Option<String>,
-    /// For a video: where to ask how it plays.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub playback: Option<String>,
-}
-
-impl Validate for SharedItem {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.kind;
-        v.validate(&format!("{at}/kind"))?;
-
-        Ok(())
-    }
-}
-
-/// `SharedLink`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SharedLink {
-    /// `kind`
-    pub kind: ShareKind,
-    /// `title`
-    pub title: String,
-    /// `allowDownload`
-    #[serde(rename = "allowDownload")]
-    pub allow_download: bool,
-    /// `expiresAt`
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<String>,
-    /// `items`
-    pub items: Vec<SharedItem>,
-}
-
-impl Validate for SharedLink {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.kind;
-        v.validate(&format!("{at}/kind"))?;
-
-        let v = &self.items;
-        {
-            let at = &format!("{at}/items");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// `SharedPlaybackState`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SharedPlaybackState {
-    /// `file`
-    #[serde(rename = "file")]
-    File,
-    /// `stream`
-    #[serde(rename = "stream")]
-    Stream,
-    /// `unavailable`
-    #[serde(rename = "unavailable")]
-    Unavailable,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl SharedPlaybackState {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::File => "file",
-            Self::Stream => "stream",
-            Self::Unavailable => "unavailable",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for SharedPlaybackState {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of file, stream, unavailable")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// `SharedPlayback`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SharedPlayback {
-    /// `state`
-    pub state: SharedPlaybackState,
-    /// Where the video is, in this API, when state is file or stream.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// Words to show when state is unavailable.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-}
-
-impl Validate for SharedPlayback {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.state;
-        v.validate(&format!("{at}/state"))?;
-
-        Ok(())
-    }
-}
-
 /// The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Job {
@@ -12043,15 +11767,12 @@ impl Validate for TaskStart {
     }
 }
 
-/// paused is one that somebody holds. interrupted means the server stopped before the task was finished.
+/// interrupted means the server stopped before the task was finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TaskState {
     /// `running`
     #[serde(rename = "running")]
     Running,
-    /// `paused`
-    #[serde(rename = "paused")]
-    Paused,
     /// `done`
     #[serde(rename = "done")]
     Done,
@@ -12074,7 +11795,6 @@ impl TaskState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
-            Self::Paused => "paused",
             Self::Done => "done",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -12087,9 +11807,7 @@ impl TaskState {
 impl Validate for TaskState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of running, paused, done, failed, cancelled, interrupted"))
-            }
+            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
             _ => Ok(()),
         }
     }
@@ -12137,12 +11855,6 @@ pub struct Task {
     /// Only administrators see it.
     #[serde(rename = "adminOnly")]
     pub admin_only: bool,
-    /// Whether this account can pause it, or let it go on.
-    #[serde(rename = "canPause")]
-    pub can_pause: bool,
-    /// Whether it ended unfinished and this account can have it done again.
-    #[serde(rename = "canRetry")]
-    pub can_retry: bool,
 }
 
 impl Validate for Task {
@@ -12171,29 +11883,6 @@ pub struct TaskLibrary {
 
 impl Validate for TaskLibrary {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// `TaskHistory`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskHistory {
-    /// `tasks`
-    pub tasks: Vec<Task>,
-    /// Whether there are older ones: ask again with before.
-    pub more: bool,
-}
-
-impl Validate for TaskHistory {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.tasks;
-        {
-            let at = &format!("{at}/tasks");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
         Ok(())
     }
 }
@@ -13945,72 +13634,6 @@ pub struct GetPictureQuery {
 
 impl Validate for GetPictureQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// What `listShares` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct ListSharesQuery {
-    /// Everyone's links. Administrators only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub all: Option<bool>,
-}
-
-impl Validate for ListSharesQuery {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// What `getSharedPicture` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct GetSharedPictureQuery {
-    /// The width wanted, at most 1920.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub w: Option<i32>,
-}
-
-impl Validate for GetSharedPictureQuery {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
-/// What `listTaskHistory` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct ListTaskHistoryQuery {
-    /// 50 when left out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit: Option<i32>,
-    /// The id of the last task of the page before.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<String>,
-    /// Only this sort of work.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    /// Only those that ended this way.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<TaskState>,
-    /// Only those about this library.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub library: Option<String>,
-}
-
-impl Validate for ListTaskHistoryQuery {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.limit {
-            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
-        }
-        if let Some(v) = &self.kind {
-            check::length(v, None, Some(60), &format!("{at}/kind"))?;
-        }
-        if let Some(v) = &self.state {
-            v.validate(&format!("{at}/state"))?;
-        }
         Ok(())
     }
 }

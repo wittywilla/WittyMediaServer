@@ -30,6 +30,9 @@ paths:
       operationId: getCanvas
       tags: [playback]
       summary: Whether a title has a canvas, the short looping clip behind its page, and what it is like.
+      description: >-
+        A short video beside the media, named like the title with canvas or .canvas, or one cut here. The one beside the
+        media wins. It is taken only from inside the library's folders, up to 64 MiB and one minute.
       x-witty-auth: user
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -68,7 +71,7 @@ paths:
     delete:
       operationId: deleteCanvas
       tags: [playback]
-      summary: Remove a title's canvas.
+      summary: Remove the canvas cut here for a title. A file beside the media is never removed.
       x-witty-auth: admin
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -81,8 +84,8 @@ paths:
       tags: [playback]
       summary: The canvas clip, in pieces when a Range header asks for them.
       description: >-
-        An MP4 of H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is
-        fetched again.
+        An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day,
+        so a changed one is fetched again.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -92,6 +95,7 @@ paths:
           description: The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.
           content:
             video/mp4: {}
+            video/webm: {}
         default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}:
     delete:

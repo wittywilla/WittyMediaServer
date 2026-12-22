@@ -53,13 +53,13 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 57 | 7 | 122 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 24 | 11 | 149 | 0 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 57 | 8 | 121 | 0 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 27 | 12 | 145 | 0 | 0 |
 | [HTTP routes, part 3](parity/routes-3.md) | 204 | 10 | 2 | 192 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 64 | 32 | 182 | 0 | 0 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 93 | 27 | 157 | 3 | 0 |
-| [Library, background jobs and playing](parity/library.md) | 152 | 59 | 3 | 90 | 0 | 1 (1 done) |
-| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 38 | 0 | 116 | 0 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 45 | 23 | 210 | 0 | 0 |
+| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 106 | 26 | 145 | 3 | 0 |
+| [Library, background jobs and playing](parity/library.md) | 152 | 122 | 13 | 17 | 0 | 1 (1 done) |
+| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 115 | 29 | 10 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
 | [Layouts, views and appearance](parity/layouts.md) | 229 | 6 | 37 | 186 | 0 | 0 |
@@ -69,7 +69,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,050** | **1,891** | **478** | **2,676** | **5** | **3 (1 done)** |
+| **All** | **5,050** | **2,028** | **509** | **2,508** | **5** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

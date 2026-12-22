@@ -1280,55 +1280,6 @@ export interface MetricsNow {
   volumes?: VolumeNow[]
   net?: NetworkNow[]
   process?: ProcessNow
-  modules?: ModuleNow[]
-  /** Who is watching or listening to what. Without the whole machine only the account's own. */
-  streams?: StreamNow[]
-  transcodes?: TranscodesNow
-}
-
-/** An installed module and how it stands. */
-export interface ModuleNow {
-  id: string
-  name: string
-  version: string
-  enabled: boolean
-  /** What is wrong with it, in words to show. */
-  trouble?: string
-}
-
-/** How busy the converting is. */
-export interface TranscodesNow {
-  active: number
-  /** How many the server runs at once. */
-  max: number
-}
-
-/** How a stream is sent: as the file is, in another container, converted, or as it is broadcast. */
-export type StreamMethod = 'direct' | 'remux' | 'transcode' | 'live' | (string & {})
-
-/** Someone playing something. The file's place on the server is never told. */
-export interface StreamNow {
-  /** Its name in the statistics. It is not the playback's id. */
-  id: string
-  accountId: string
-  account: string
-  device?: string
-  /** Whether the device is on the home network. */
-  home: boolean
-  itemId?: string
-  title: string
-  method: StreamMethod
-  /** Why it isn't sent as it is: the codes of the playback's reasons. */
-  reasons: string[]
-  width?: number
-  height?: number
-  /** What the file needs, on average. */
-  fileKbps?: number
-  /** What is going out now. */
-  sendingKbps: number
-  /** What was sent so far. */
-  bytes: number
-  startedAt: number
 }
 
 /** A library this account may open. */
@@ -1336,66 +1287,6 @@ export interface ReportLibrary {
   id: string
   name: string
   kind: string
-  /** Titles with a file, of what this account may see. */
-  items: number
-  bytes: number
-  /** Titles whose file is gone. */
-  missing: number
-  lastScanAt?: number
-}
-
-/** How many of something, and how big they are together. */
-export interface ReportAmount {
-  name: string
-  items: number
-  bytes: number
-}
-
-/** A title that is there more than once. */
-export interface ReportDuplicate {
-  title: string
-  year?: number
-  copies: number
-  bytes: number
-  wastedBytes: number
-}
-
-/** Films and videos that are there more than once. */
-export interface ReportDuplicates {
-  groups: number
-  /** What would be left over if only the largest of each stayed. */
-  wastedBytes: number
-  /** The ones that waste the most, up to fifty. */
-  top: ReportDuplicate[]
-}
-
-/** A rough idea of what converting videos in older formats could save. */
-export interface ReportSavings {
-  items: number
-  bytes: number
-  /** An estimate, and a screen should say so. */
-  estimatedBytes: number
-}
-
-/** One title and how long it has been played. */
-export interface ReportWatched {
-  itemId: string
-  title: string
-  seconds: number
-  people: number
-}
-
-/** How much one account was sent over the last thirty days. */
-export interface ReportSent {
-  accountId: string
-  account: string
-  bytes: number
-}
-
-/** The most streams there have been at once. */
-export interface ReportPeak {
-  streams: number
-  at: number
 }
 
 /** The size of the server's database. */
@@ -1420,23 +1311,10 @@ export interface ReportLogHour {
   errors: number
 }
 
-/** What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own. */
+/** The libraries and the server's upkeep. */
 export interface MetricsReport {
   generatedAt: number
   libraries: ReportLibrary[]
-  /** By kind of title, largest first. */
-  kinds: ReportAmount[]
-  /** Videos by codec, largest first. */
-  codecs: ReportAmount[]
-  /** Videos by picture size, largest first. */
-  resolutions: ReportAmount[]
-  mostWatched: ReportWatched[]
-  duplicates?: ReportDuplicates
-  savings?: ReportSavings
-  sent?: ReportSent[]
-  /** The latest scans of the libraries, newest first, up to thirty. */
-  scans?: Task[]
-  peak?: ReportPeak
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]
@@ -1519,7 +1397,7 @@ export interface ItemDisc {
   root?: string
 }
 
-export type DiscKind = 'dvd' | 'bluray' | (string & {})
+export type DiscKind = 'dvd' | 'bluray' | 'cd' | (string & {})
 
 export type LinkKind = 'extra' | 'version' | (string & {})
 
@@ -1901,6 +1779,23 @@ export interface IntroRequest {
 export interface IntroStarted {
   episodes: number
   seasons: number
+}
+
+export interface SuggestRequest {
+  /** Only this library. Left out, every library. */
+  library?: string
+}
+
+export interface SuggestRun {
+  running: boolean
+  /** The library asked for. Left out when it is every library. */
+  library?: string
+  /** Titles looked at. */
+  done: number
+  /** Titles that needed a look when it began. 0 until they are counted. */
+  total: number
+  /** Titles that got suggestions. */
+  found: number
 }
 
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
@@ -2916,8 +2811,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
-  /** Whether adults may make links that share pictures and videos with someone without an account. */
-  shareLinks: boolean
+  playback: PlaybackSettings
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2963,9 +2857,80 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
-  /** Off stops new links being made. Links already made keep working. */
-  shareLinks?: boolean
+  playback?: PlaybackSettingsChange
 }
+
+/** What the owner decided about playing. A change counts from the next playback. */
+export interface PlaybackSettings {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps: number
+  qualityMode: QualityMode
+  qualityProfile: QualityProfile
+  preset: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps: number
+  soundCodec: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff: string[]
+}
+
+/** The playback settings to change. The others stay. */
+export interface PlaybackSettingsChange {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay?: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight?: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps?: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight?: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps?: number
+  qualityMode?: QualityMode
+  qualityProfile?: QualityProfile
+  preset?: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf?: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps?: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps?: number
+  soundCodec?: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs?: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs?: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff?: string[]
+}
+
+/** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
+export type QualityMode = 'easy' | 'advanced' | 'expert' | (string & {})
+
+/** For the easy mode: speed is less work for the processor, quality a better picture. */
+export type QualityProfile = 'speed' | 'balanced' | 'quality' | (string & {})
+
+/** How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality. */
+export type EncoderPreset = 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow' | 'slower' | 'veryslow' | (string & {})
+
+/** What converted sound becomes on a device that plays both. mp3 is always stereo. */
+export type SoundCodec = 'aac' | 'mp3' | (string & {})
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
 export type NameColourKind = 'fg' | 'accent' | 'token' | 'static' | 'gradient' | (string & {})
@@ -3000,84 +2965,6 @@ export interface NameMark {
   text?: string
 }
 
-/** item: one picture or video. photos: a set of them under a title. */
-export type ShareKind = 'item' | 'photos' | (string & {})
-
-export interface NewShare {
-  kind: ShareKind
-  /** One id for kind item. */
-  itemIds: string[]
-  /** One line. Needed for kind photos, left out for kind item. */
-  title?: string
-  /** How long it lasts. 0 is no end. */
-  days: number
-  /** Whether the original picture files may be downloaded. */
-  allowDownload: boolean
-}
-
-export interface ShareMaker {
-  id: string
-  name: string
-}
-
-export interface Share {
-  id: string
-  kind: ShareKind
-  /** Left out when the one title it shares can no longer be seen. */
-  title?: string
-  /** How many titles it holds. */
-  items: number
-  allowDownload: boolean
-  createdAt: string
-  /** Left out when it has no end. */
-  expiresAt?: string
-  /** How often its page was opened. */
-  opened: number
-  by: ShareMaker
-}
-
-export interface ShareList {
-  shares: Share[]
-}
-
-export interface ShareMade {
-  /** What goes in the link. Shown only now. */
-  secret: string
-  share: Share
-}
-
-export type SharedItemKind = 'picture' | 'video' | (string & {})
-
-export interface SharedItem {
-  id: string
-  kind: SharedItemKind
-  title: string
-  /** Where its picture is, in this API. Takes w. */
-  picture?: string
-  /** Where the original picture file is. Only when downloads are allowed. */
-  original?: string
-  /** For a video: where to ask how it plays. */
-  playback?: string
-}
-
-export interface SharedLink {
-  kind: ShareKind
-  title: string
-  allowDownload: boolean
-  expiresAt?: string
-  items: SharedItem[]
-}
-
-export type SharedPlaybackState = 'file' | 'stream' | 'unavailable' | (string & {})
-
-export interface SharedPlayback {
-  state: SharedPlaybackState
-  /** Where the video is, in this API, when state is file or stream. */
-  url?: string
-  /** Words to show when state is unavailable. */
-  message?: string
-}
-
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
 export type Job = 'housekeeping' | (string & {})
 
@@ -3085,8 +2972,8 @@ export interface TaskStart {
   job: Job
 }
 
-/** paused is one that somebody holds. interrupted means the server stopped before the task was finished. */
-export type TaskState = 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
+/** interrupted means the server stopped before the task was finished. */
+export type TaskState = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
 
 export interface Task {
   id: string
@@ -3112,21 +2999,11 @@ export interface Task {
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
-  /** Whether this account can pause it, or let it go on. */
-  canPause: boolean
-  /** Whether it ended unfinished and this account can have it done again. */
-  canRetry: boolean
 }
 
 export interface TaskLibrary {
   id: string
   name: string
-}
-
-export interface TaskHistory {
-  tasks: Task[]
-  /** Whether there are older ones: ask again with before. */
-  more: boolean
 }
 
 export interface TaskList {
@@ -3409,6 +3286,11 @@ export const LIMITS = {
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
   },
+  SuggestRun: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+    found: { minimum: 0 },
+  },
   ScanProgress: {
     done: { minimum: 0 },
     total: { minimum: 0 },
@@ -3599,6 +3481,30 @@ export const LIMITS = {
     guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
   },
+  PlaybackSettings: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
+  },
+  PlaybackSettingsChange: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
+  },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
     hex: { minLength: 7, maxLength: 7 },
@@ -3611,15 +3517,6 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
-  },
-  NewShare: {
-    itemIds: { minItems: 1, maxItems: 2000 },
-    title: { maxLength: 200 },
-    days: { minimum: 0, maximum: 3650 },
-  },
-  Share: {
-    items: { minimum: 0 },
-    opened: { minimum: 0 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -4113,32 +4010,6 @@ export interface GetPictureQuery {
   w?: number
   /** The tallest it may be, in real pixels. Clamped to 16..3840. */
   h?: number
-}
-
-/** What `listShares` can be asked. */
-export interface ListSharesQuery {
-  /** Everyone's links. Administrators only. */
-  all?: boolean
-}
-
-/** What `getSharedPicture` can be asked. */
-export interface GetSharedPictureQuery {
-  /** The width wanted, at most 1920. */
-  w?: number
-}
-
-/** What `listTaskHistory` can be asked. */
-export interface ListTaskHistoryQuery {
-  /** 50 when left out. */
-  limit?: number
-  /** The id of the last task of the page before. */
-  before?: string
-  /** Only this sort of work. */
-  kind?: string
-  /** Only those that ended this way. */
-  state?: TaskState
-  /** Only those about this library. */
-  library?: string
 }
 
 const search = (query: object | undefined): string => {
@@ -4685,6 +4556,15 @@ export const startScan = (http: Http, libraryId: string, body: ScanRequest, opti
 /** How a library's scan is, or what the last one said. */
 export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** End a library's scan. */
+export const cancelScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('DELETE', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Hold a library's scan where it is. */
+export const pauseScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/pause`, undefined, options)
+
+/** Carry on a paused scan. */
+export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
+
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
 
@@ -4726,6 +4606,15 @@ export const setMatchRules = (http: Http, body: MatchRulesInput, options?: Optio
 
 /** What some rules would do to the files of a library, changing nothing. */
 export const tryMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRulesTried> => http.json('POST', '/match/rules/try', body, options)
+
+/** Look for suggested matches for every title that needs a look. */
+export const startSuggesting = (http: Http, body: SuggestRequest, options?: Options): Promise<SuggestRun> => http.json('POST', '/match/suggest-all', body, options)
+
+/** How far the search for suggested matches is, or how the last one ended. */
+export const getSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('GET', '/match/suggest-all', undefined, options)
+
+/** Stop the search for suggested matches. */
+export const stopSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('DELETE', '/match/suggest-all', undefined, options)
 
 /** Whether logos are downloaded, from where, and how far the server has got. */
 export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
@@ -4817,7 +4706,7 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove a title's canvas. */
+/** Remove the canvas cut here for a title. A file beside the media is never removed. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
 
 /**
@@ -5068,100 +4957,17 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
-/** The share links this account has made, newest first. */
-export const listShares = (http: Http, query?: ListSharesQuery, options?: Options): Promise<ShareList> => http.json('GET', `/shares${search(query)}`, undefined, options)
-
-/** Make a link that shows pictures or a video to someone without an account. */
-export const createShare = (http: Http, body: NewShare, options?: Options): Promise<ShareMade> => http.json('POST', '/shares', body, options)
-
-/** End a link. Its maker or an administrator; 404 for anyone else. */
-export const endShare = (http: Http, shareId: string, options?: Options): Promise<void> => http.none('DELETE', `/shares/${segment(shareId)}`, undefined, options)
-
-/** What a share link holds, for whoever has its secret. */
-export const openShare = (http: Http, secret: string, options?: Options): Promise<SharedLink> => http.json('GET', `/shared/${segment(secret)}`, undefined, options)
-
-/**
- * A shared picture, or a shared video's poster.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getSharedPicturePath = (secret: string, itemId: string, query?: GetSharedPictureQuery): string => `/shared/${segment(secret)}/items/${segment(itemId)}/picture${search(query)}`
-
-/** A shared picture, or a shared video's poster. */
-export const getSharedPicture = (http: Http, secret: string, itemId: string, query?: GetSharedPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getSharedPicturePath(secret, itemId, query), undefined, options)
-
-/**
- * The original file of a shared picture, when the link allows it.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getSharedOriginalPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/original`
-
-/** The original file of a shared picture, when the link allows it. */
-export const getSharedOriginal = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedOriginalPath(secret, itemId), undefined, options)
-
-/** How to play a shared video. */
-export const getSharedPlayback = (http: Http, secret: string, itemId: string, options?: Options): Promise<SharedPlayback> => http.json('GET', `/shared/${segment(secret)}/items/${segment(itemId)}/playback`, undefined, options)
-
-/**
- * A shared video that plays as it is.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getSharedVideoPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/video`
-
-/** A shared video that plays as it is. */
-export const getSharedVideo = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedVideoPath(secret, itemId), undefined, options)
-
-/**
- * The playlist of a shared video the server converts.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getSharedPlaylistPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/playlist.m3u8`
-
-/** The playlist of a shared video the server converts. */
-export const getSharedPlaylist = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedPlaylistPath(secret, itemId), undefined, options)
-
-/**
- * One piece of a shared video the server converts.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getSharedSegmentPath = (secret: string, itemId: string, segment_: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/segments/${segment(segment_)}`
-
-/** One piece of a shared video the server converts. */
-export const getSharedSegment = (http: Http, secret: string, itemId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getSharedSegmentPath(secret, itemId, segment_), undefined, options)
-
 /** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
-/** Finished tasks, the newest first. */
-export const listTaskHistory = (http: Http, query?: ListTaskHistoryQuery, options?: Options): Promise<TaskHistory> => http.json('GET', `/tasks/history${search(query)}`, undefined, options)
-
-/** Forget every finished task. What is still going on stays. */
-export const clearTaskHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/tasks/history', undefined, options)
-
-/** Forget one finished task. 409 when it is still going on. */
-export const forgetTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('DELETE', `/tasks/history/${segment(taskId)}`, undefined, options)
-
 /** One task. 404 for a task for administrators only, to anyone else. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
-
-/** Pause a task, where it next waits for something. 409 when it can't be paused. */
-export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
-
-/** Let a paused task go on. 409 when it isn't paused. */
-export const resumeTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/resume`, undefined, options)
-
-/** Do a task again that failed or was stopped. 409 when that can't be done. */
-export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

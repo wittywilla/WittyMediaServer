@@ -9263,6 +9263,95 @@ impl Validate for ProgressInput {
     }
 }
 
+/// `DiscTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitle {
+    /// Its number on the disc.
+    pub title: i32,
+    /// Its place among the episodes, from 1.
+    pub episode: i32,
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `watched`
+    pub watched: bool,
+}
+
+impl Validate for DiscTitle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscTitles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitles {
+    /// The disc's own page in the app; add ttn= (and t=, seconds) to play one title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+    /// `titles`
+    pub titles: Vec<DiscTitle>,
+}
+
+impl Validate for DiscTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.titles;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiscTitleInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscTitleInput {
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    pub runtime_ms: i64,
+    /// Set it to mark the title by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+    /// The disc's episode-length titles, in viewing order.
+    pub episodes: Vec<i32>,
+}
+
+impl Validate for DiscTitleInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), Some(172800000), &format!("{at}/positionMs"))?;
+
+        let v = &self.runtime_ms;
+        check::range(*v, Some(1), Some(172800000), &format!("{at}/runtimeMs"))?;
+
+        let v = &self.episodes;
+        check::count(v.len(), Some(1), Some(99), &format!("{at}/episodes"))?;
+        {
+            let at = &format!("{at}/episodes");
+            for (i, v) in v.iter().enumerate() {
+                check::range(i64::from(*v), Some(0), Some(99999), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `Item`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {

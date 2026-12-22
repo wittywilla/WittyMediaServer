@@ -2865,7 +2865,7 @@ async fn a_discs_titles_keep_their_own_places() {
     assert_eq!(watched().await, json!(true));
 
     // A disc hidden from the person is neither read nor written.
-    let limits = Limits { libraries: Some(Default::default()), ..owner.get_limits(&kid.id).await.unwrap() };
+    let limits = Limits { library_ids: Some(Default::default()), ..owner.get_limits(&kid.id).await.unwrap() };
     owner.set_limits(&kid.id, &limits).await.unwrap();
     assert_eq!(list(other).await.0, 404);
     assert_eq!(put(other, 2, at(100_000)).await, 404);

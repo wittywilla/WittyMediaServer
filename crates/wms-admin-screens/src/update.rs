@@ -7,6 +7,7 @@ use serde_json::json;
 use witty_client_api::types::{AfterUpdate, Settings, UpdateRelease, UpdateStatus};
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
+use wms_update::version::shown;
 use wms_words::isolate;
 
 use crate::{
@@ -30,13 +31,13 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     let mut s = Vec::new();
     s.push(match (&u.latest, newer) {
         (Some(l), true) => {
-            notice("verdict", "info", &format!("Version {} is out", isolate(&l.version)), &isolate(&l.title))
+            notice("verdict", "info", &format!("Version {} is out", isolate(&shown(&l.version))), &isolate(&l.title))
         }
         _ => notice(
             "verdict",
             "success",
             "You have the newest version",
-            &format!("This is version {}.", isolate(&u.current)),
+            &format!("This is version {}.", isolate(&shown(&u.current))),
         ),
     });
     if let Ok(after) = get::<AfterUpdate>(backend, &ask.viewer, Read::AfterUpdate).await
@@ -73,7 +74,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         s.push(notice("cannot", "info", "This server can't install it by itself", &why));
     }
     for (n, (version, notes)) in u.latest.as_ref().filter(|_| newer).map(news).unwrap_or_default().iter().enumerate() {
-        s.push(heading(&format!("notes-heading-{n}"), &format!("What is new in {}", isolate(version))));
+        s.push(heading(&format!("notes-heading-{n}"), &format!("What is new in {}", isolate(&shown(version)))));
         s.push(markdown(&format!("notes-{n}"), notes));
     }
     s.push(heading("settings-heading", "Checking"));
@@ -102,7 +103,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
     Ok(match kind {
         "server.updateStatus" => {
             let u: UpdateStatus = get(backend, &ask.viewer, Read::Update).await?;
-            let mut rows = vec![fact("current", "This server", &isolate(&u.current))];
+            let mut rows = vec![fact("current", "This server", &isolate(&shown(&u.current)))];
             if let Some(l) = &u.latest {
                 let mut bits = Vec::new();
                 if let Some(p) = &l.published_at {
@@ -116,7 +117,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                     bits.push("a test release".into());
                 }
                 let mut it = item("latest", "The newest", &bits.join(" · "));
-                it.trailing = isolate(&l.version);
+                it.trailing = isolate(&shown(&l.version));
                 rows.push(it);
             }
             match (&u.checked_at, &u.check_error) {

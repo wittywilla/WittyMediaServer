@@ -21,6 +21,7 @@ wms-core.workspace = true
 wms-screens.workspace = true
 wms-words.workspace = true
 wms-settings.workspace = true
+wms-update.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

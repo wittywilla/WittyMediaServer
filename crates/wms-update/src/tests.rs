@@ -230,6 +230,64 @@ async fn the_channel_decides_what_is_offered_and_nobody_steps_back() {
     assert_eq!(crate::release::latest(&list, "0.9.4", LINUX, Some(&w), true), None);
 }
 
+/// A made-up list with builds of every kind: each server is offered only what its own channel follows.
+#[tokio::test]
+async fn testing_and_nightly_servers_are_offered_only_their_own_builds() {
+    let (fake, feed) = github().await;
+    let made = |v: &str| publish(&fake, v, NEW, &key());
+    let dir = tempfile::tempdir().expect("folder");
+    let newest = |current: &'static str| {
+        let up = updater(&fake, current, &install_dir(dir.path(), "archive"), &[]);
+        async move { up.check_now().await.latest.map(|l| (l.version, l.title)) }
+    };
+    set_feed(
+        &feed,
+        ["2026.12.23-nightly.1", "2026.12.22-testing.2", "2026.12.22-testing.1", "0.10.0-alpha"].map(made).into(),
+    );
+    let version = |found: Option<(String, String)>| found.map(|(version, _)| version);
+    assert_eq!(version(newest("2026.12.22-testing.1").await).as_deref(), Some("2026.12.22-testing.2"));
+    assert_eq!(version(newest("2026.12.22-testing.2").await), None, "neither a nightly nor a release");
+    assert_eq!(version(newest("2026.12.22-nightly.1").await).as_deref(), Some("2026.12.23-nightly.1"));
+    assert_eq!(version(newest("0.9.5-alpha").await).as_deref(), Some("0.10.0-alpha"));
+    assert_eq!(version(newest("0.10.0-alpha").await), None, "a date is not a newer release");
+}
+
+/// Many nightly builds don't hide a release, or the signed list of withdrawn versions, from the other channels.
+#[tokio::test]
+async fn a_release_behind_a_page_of_nightly_builds_is_found() {
+    let pages: Arc<Mutex<Vec<Vec<serde_json::Value>>>> = Arc::default();
+    let withdrawals: Arc<Mutex<Option<serde_json::Value>>> = Arc::default();
+    let (given, list) = (pages.clone(), withdrawals.clone());
+    let fake = Fake::start(move |path, files| {
+        if let Some((_, page)) = path.split_once("&page=") {
+            let n: usize = page.parse().expect("a page");
+            let found = given.lock().expect("lock").get(n - 1).cloned().unwrap_or_default();
+            return Reply::ok(serde_json::to_vec(&found).expect("json"));
+        }
+        if path.ends_with("/releases/tags/withdrawals") {
+            let found = list.lock().expect("lock").clone();
+            return found.map_or(Reply { status: 404, headers: vec![], body: vec![] }, |l| {
+                Reply::ok(serde_json::to_vec(&l).expect("json"))
+            });
+        }
+        files.get(path).map_or(Reply { status: 404, headers: vec![], body: vec![] }, |b| Reply::ok(b.clone()))
+    })
+    .await;
+    let nightly = |day: usize| serde_json::json!({"tag_name": format!("v2026.12.{day}-nightly.1"), "prerelease": true, "assets": []});
+    let release = publish(&fake, "0.9.6", NEW, &key());
+    *pages.lock().expect("lock") = vec![(1..=20).map(nightly).collect(), vec![release]];
+    let dir = tempfile::tempdir().expect("folder");
+    let up = updater(&fake, "0.9.5", &install_dir(dir.path(), "archive"), &[]);
+    assert_eq!(up.check_now().await.latest.map(|l| l.version).as_deref(), Some("0.9.6"));
+    let bytes = br#"{"module":"wittymediaserver","serial":1,"versions":[{"version":"0.9.6","severity":"broken","reason":"x"}]}"#;
+    let name = withdrawn::list_asset();
+    fake.put(&format!("/dl/{name}"), bytes.to_vec());
+    fake.put(&format!("/dl/{name}.sig"), sign(&key(), bytes));
+    *withdrawals.lock().expect("lock") = Some(serde_json::json!({"tag_name": "withdrawals", "assets": [
+        asset(&fake.base, &name, bytes.len()), asset(&fake.base, &format!("{name}.sig"), 90)]}));
+    assert_eq!(up.check_now().await.latest, None, "it was withdrawn");
+}
+
 #[tokio::test]
 async fn a_rate_limited_answer_is_respected_until_the_time_it_gave() {
     let fake =

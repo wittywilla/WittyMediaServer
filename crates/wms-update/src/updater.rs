@@ -21,11 +21,11 @@ use crate::{
     Error,
     apply::{cleanup, record_old, swap},
     extract::extract,
-    fetch::Fetcher,
+    fetch::{Fetcher, PAGE},
     installer::{Installer, installer_for},
     layout::{self, Kind, Package},
     paths::{STAGE_DIR, file_exists, real_path, within},
-    release::{GhRelease, Platform, RELEASES_PAGE, REPO, Release, latest},
+    release::{GhRelease, Platform, RELEASES_PAGE, REPO, Release, has_own, latest},
     verify::{parse_sums, trusted_keys, verify_sums},
     version::valid,
     withdrawn::{self, Withdrawals},
@@ -430,7 +430,18 @@ impl Updater {
     }
 
     async fn look(&self) -> Result<Option<Release>, Error> {
-        let releases = self.0.fetcher.releases(&self.0.repo).await?;
+        let own = |found: &[GhRelease]| has_own(found, &self.0.current);
+        let mut releases = self.0.fetcher.releases(&self.0.repo, own).await?;
+        // The signed list of withdrawn versions may be on a release further back than was read.
+        if releases.len() >= PAGE && !releases.iter().any(|g| g.tag_name == withdrawn::WITHDRAWALS_TAG) {
+            match self.0.fetcher.release_by_tag(&self.0.repo, withdrawn::WITHDRAWALS_TAG).await {
+                Ok(list) => releases.push(list),
+                Err(Error::NotFound) => {}
+                Err(e) => {
+                    tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be found")
+                }
+            }
+        }
         if let Err(e) = self.read_withdrawals(&releases).await {
             tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be read");
         }

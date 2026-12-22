@@ -8,7 +8,7 @@
 
 use serde::Serialize;
 
-use crate::version::{Version, valid};
+use crate::version::{Version, shown, valid};
 
 /// One module the next server turns off until it is updated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,7 +54,10 @@ pub struct BeforeUpdate {
 
 /// The series of a version, such as `0.10.x`.
 fn series(version: &str) -> String {
-    Version::parse(version).map_or_else(|| version.to_owned(), |v| format!("{}.{}.x", v.minor().0, v.minor().1))
+    match Version::parse(version) {
+        Some(v) if !v.channel().is_dated() => format!("{}.{}.x", v.minor().0, v.minor().1),
+        _ => shown(version),
+    }
 }
 
 /// Puts the modules a server of version `next` would turn off in words. `None` when there are none, or `next` can't be

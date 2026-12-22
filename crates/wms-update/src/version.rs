@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Versions, and the three channels they come on.
+//! Versions, and the five channels they come on.
 //!
 //! `0.10.0-alpha` comes before `0.10.0-beta`, which comes before `0.10.0`. A server follows its own channel
 //! (RELEASE-CHANNELS.md): alpha sees alpha, beta and stable releases, beta sees beta and stable, stable sees stable
 //! only. Nobody is ever offered a step back to an older version.
+//!
+//! Builds of work in progress carry a date and that day's number instead: `2026.12.22-testing.1`. They come on the
+//! testing and nightly channels, each of which offers only its own, as a date can't be compared with a release.
 
 use std::cmp::Ordering;
 
@@ -69,6 +72,8 @@ impl Version {
     pub fn channel(&self) -> Channel {
         match self.pre.first().map(String::as_str) {
             None => Channel::Stable,
+            Some(first) if first.eq_ignore_ascii_case("nightly") => Channel::Nightly,
+            Some(first) if first.eq_ignore_ascii_case("testing") => Channel::Testing,
             Some(first) if first.eq_ignore_ascii_case("alpha") => Channel::Alpha,
             Some(_) => Channel::Beta,
         }
@@ -126,6 +131,10 @@ pub fn valid(text: &str) -> bool {
 /// How steady a release is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Channel {
+    /// Built every night from work in progress.
+    Nightly,
+    /// Work in progress that is worth trying.
+    Testing,
     /// Where all work lands.
     Alpha,
     /// Ready to recommend to testers.
@@ -135,16 +144,33 @@ pub enum Channel {
 }
 
 impl Channel {
-    /// Whether someone on this channel is offered a release of channel `release`: alpha takes every channel, beta
-    /// takes beta and stable, stable takes stable only.
+    /// Whether someone on this channel is offered a release of channel `release`: alpha takes alpha, beta and stable,
+    /// beta takes beta and stable, stable takes stable only. Nightly and testing each take only their own.
     pub fn offers(self, release: Channel) -> bool {
-        release >= self
+        release == self || (!self.is_dated() && release > self)
+    }
+
+    /// Whether its builds carry a date instead of a release's version.
+    pub fn is_dated(self) -> bool {
+        matches!(self, Channel::Nightly | Channel::Testing)
     }
 }
 
 /// The channel of a running version, `Stable` when it can't be read.
 pub fn channel_of(version: &str) -> Channel {
     Version::parse(version).map_or(Channel::Stable, |v| v.channel())
+}
+
+/// A version as people read it: `Testing 2026.12.22.1` for `2026.12.22-testing.1`, and any other as it is.
+pub fn shown(version: &str) -> String {
+    let word = match channel_of(version) {
+        Channel::Nightly => "Nightly",
+        Channel::Testing => "Testing",
+        _ => return version.to_owned(),
+    };
+    let Some(v) = Version::parse(version) else { return version.to_owned() };
+    let numbers = v.core.iter().map(u64::to_string).chain(v.pre.iter().skip(1).cloned());
+    format!("{word} {}", numbers.collect::<Vec<_>>().join("."))
 }
 
 #[cfg(test)]
@@ -183,5 +209,24 @@ mod tests {
         assert!(Channel::Alpha.offers(Channel::Stable) && Channel::Alpha.offers(Channel::Beta));
         assert!(Channel::Beta.offers(Channel::Stable) && !Channel::Beta.offers(Channel::Alpha));
         assert!(Channel::Stable.offers(Channel::Stable) && !Channel::Stable.offers(Channel::Beta));
+    }
+
+    #[test]
+    fn dated_builds_keep_to_their_own_channel() {
+        assert_eq!(channel_of("2026.12.22-testing.1"), Channel::Testing);
+        assert_eq!(channel_of("2026.12.22-nightly.2"), Channel::Nightly);
+        let all = [Channel::Nightly, Channel::Testing, Channel::Alpha, Channel::Beta, Channel::Stable];
+        for dated in [Channel::Nightly, Channel::Testing] {
+            for other in all {
+                assert_eq!(dated.offers(other), dated == other, "{dated:?} offered {other:?}");
+                assert_eq!(other.offers(dated), dated == other, "{other:?} offered {dated:?}");
+            }
+        }
+        for pair in ["2026.12.22-testing.2", "2026.12.22-testing.10", "2026.12.23-testing.1"].windows(2) {
+            assert_eq!(compare(pair[0], pair[1]), Ordering::Less, "{} < {}", pair[0], pair[1]);
+        }
+        assert_eq!(shown("2026.12.22-testing.1"), "Testing 2026.12.22.1");
+        assert_eq!(shown("2026.12.3-nightly.2"), "Nightly 2026.12.3.2");
+        assert_eq!(shown("0.10.0-alpha"), "0.10.0-alpha");
     }
 }

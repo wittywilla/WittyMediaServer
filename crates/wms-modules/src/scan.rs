@@ -106,6 +106,11 @@ impl Modules {
         Ok(found)
     }
 
+    /// Whether this installed module's manifest says it identifies the files of this kind of library, on or off.
+    pub async fn scans(&self, id: &str, kind: &str) -> Result<bool, Error> {
+        Ok(self.identifying(kind).await?.iter().any(|(by, _)| by.id == id))
+    }
+
     /// The installed module whose manifest says it identifies the files of this kind of library. Of several, the first
     /// by id that can be asked, else the first by id.
     pub async fn scanned_by(&self, kind: &str) -> Result<Option<ScannedBy>, Error> {

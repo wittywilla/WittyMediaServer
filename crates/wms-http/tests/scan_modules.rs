@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use axum::http::HeaderMap;
 use serde_json::json;
-use support::{Server, Wire};
+use support::{IntoSecret, Server, Wire};
 use witty::{Cx, Module, Problem, host::ReadScanFileParams};
 use witty_client_api::{Client, types::*};
 use wms_modules::{Identified, Identify};
@@ -181,10 +181,159 @@ async fn a_scan_whose_module_is_off_says_which_one_and_keeps_the_items() {
     assert_eq!(owner.start_scan(&id, &ask).await.unwrap().outcome, ScanOutcome::ModuleOff);
     assert_eq!(items(&server).await, kept);
 
-    // With no module that scans games, there is nothing to turn on.
+    // With no module that scans games, there is nothing to turn on: the scan says what is missing, and keeps the items.
     server.modules.remove("play", false).await.unwrap();
     let none = owner.start_scan(&id, &ask).await.unwrap();
-    assert_eq!((none.outcome, none.module.is_none()), (ScanOutcome::NothingToScan, true));
+    assert_eq!((none.outcome, none.module.is_none()), (ScanOutcome::Started, true));
+    let said = missing_module(&owner, &id).await;
+    assert!(said.starts_with("No installed module scans games libraries"), "{said}");
+    assert_eq!(items(&server).await, kept);
+    server.modules.stop().await;
+}
+
+/// Waits for a scan with no module to end, and gives what it said.
+async fn missing_module(owner: &Client<Wire>, library: &str) -> String {
+    for _ in 0..1200 {
+        let status = owner.get_scan(library).await.unwrap();
+        if !status.scanning && !status.problems.is_empty() {
+            assert_eq!(status.problems.len(), 1, "{status:?}");
+            return status.problems[0].message.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the scan did not end");
+}
+
+/// Every way to a game, as this person finds it: listed, searched for, among what was added last, in its library's
+/// rows, by its id, its picture, its file, its sound, and playing it. Each is the status or the count of games.
+async fn ways(server: &Server, name: &str, library: &str, game: &str) -> Vec<(&'static str, u16)> {
+    let client = server.sign_in(name).await;
+    let token = server.token(name).await;
+    let token = token.expose();
+    let count = |page: ItemPage| page.items.iter().filter(|i| i.id == game).count() as u16;
+    let newest = ListItemsQuery { sort: Some(ItemSort::Added), descending: Some(true), ..Default::default() };
+    let by_word = ListItemsQuery { module_kind: Some("rom".into()), ..Default::default() };
+    let search = SearchItemsQuery {
+        q: "harbour".into(),
+        library: None,
+        kind: None,
+        module: None,
+        module_kind: None,
+        limit: None,
+        cursor: None,
+    };
+    let get = |path: String| async move { server.raw("GET", &path, Some(token), None).await.0.as_u16() };
+    let (_, _, profiles) = server.raw("GET", "/api/v2/playback/profiles", Some(token), None).await;
+    let profiles: serde_json::Value = serde_json::from_str(&profiles).unwrap();
+    let device = profiles["profiles"][0]["device"].clone();
+    let play = json!({ "device": device }).to_string();
+    let play = server
+        .raw("POST", &format!("/api/v2/items/{game}/playback"), Some(token), Some(("application/json", &play)))
+        .await;
+    let (_, _, rows) = server.raw("GET", &format!("/api/v2/libraries/{library}/for-you"), Some(token), None).await;
+    vec![
+        ("listed", count(client.list_items(&ListItemsQuery::default()).await.unwrap())),
+        ("listed by the module's word", count(client.list_items(&by_word).await.unwrap())),
+        ("added last", count(client.list_items(&newest).await.unwrap())),
+        ("searched for", count(client.search_items(&search).await.unwrap())),
+        ("in its library's rows", u16::from(rows.contains("Harbour Run"))),
+        ("by its id", get(format!("/api/v2/items/{game}")).await),
+        ("its picture", get(format!("/api/v2/pictures/{game}-poster")).await),
+        ("its file", get(format!("/api/v2/items/{game}/file")).await),
+        ("its sound", get(format!("/api/v2/items/{game}/stream")).await),
+        ("playing it", u16::from(play.0.as_u16() != 404)),
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profile_with_games_off_reaches_no_game_while_the_module_is_on_off_or_removed() {
+    let server = server().await;
+    let owner = server.sign_in("owner").await;
+    server.modules.set("play", true, vec![]).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    write(folder.path(), &["Harbour Run.rom"]);
+    let library = library(&owner, folder.path()).await;
+    scan(&owner, &library).await;
+    let page = owner.list_items(&ListItemsQuery { module: Some("play".into()), ..Default::default() }).await.unwrap();
+    assert_eq!(page.items.len(), 1, "{page:?}");
+    let game = page.items[0].clone();
+    // The server's own word for what it is, and the module's beside it.
+    assert_eq!(game.kind, ItemKind::Video);
+    assert_eq!((game.module.as_deref(), game.module_kind.as_deref()), (Some("play"), Some("rom")));
+    let other = ListItemsQuery { module: Some("other".into()), ..Default::default() };
+    assert!(owner.list_items(&other).await.unwrap().items.is_empty());
+    // A picture, as describing leaves one.
+    let poster = wms_pictures::render_title_poster(
+        &wms_pictures::TitlePoster { title: "Harbour Run".into(), line: String::new(), hue: None, frame: false },
+        None,
+    )
+    .unwrap();
+    let location = server.images().put(&poster).unwrap().reference();
+    let id: i64 = game.id.parse().unwrap();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'made', ?2)",
+                wms_db::rusqlite::params![id, location],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+
+    for (name, limits) in [
+        ("nogames", Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() }),
+        // A game with no rating, for someone who may only have rated ones.
+        (
+            "rated",
+            Limits {
+                kinds: Some(KindAges { game: Some(AgeLimit { age: 18, unrated: false }), ..KindAges::default() }),
+                ..Limits::default()
+            },
+        ),
+    ] {
+        let new = NewAccount {
+            name: name.into(),
+            password: Some(support::PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        };
+        let made = owner.create_account(&new).await.unwrap();
+        owner.set_limits(&made.id, &limits).await.unwrap();
+    }
+    let open = vec![
+        ("listed", 1),
+        ("listed by the module's word", 1),
+        ("added last", 1),
+        ("searched for", 1),
+        ("in its library's rows", 1),
+        ("by its id", 200),
+        ("its picture", 200),
+        ("its file", 200),
+        // A game is no song, whoever asks.
+        ("its sound", 404),
+        ("playing it", 1),
+    ];
+    let shut: Vec<_> = open.iter().map(|(way, n)| (*way, if *n == 1 { 0 } else { 404 })).collect();
+    for state in ["the module is on", "the module is off", "the module is removed"] {
+        match state {
+            "the module is off" => {
+                server.modules.set("play", false, vec![]).await.unwrap();
+                let off = owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+                assert_eq!(off.outcome, ScanOutcome::ModuleOff);
+            }
+            "the module is removed" => {
+                server.modules.remove("play", false).await.unwrap();
+                owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+                missing_module(&owner, &library).await;
+            }
+            _ => {}
+        }
+        assert_eq!(ways(&server, "owner", &library, &game.id).await, open, "{state}");
+        assert_eq!(ways(&server, "nogames", &library, &game.id).await, shut, "{state}: games are off");
+        assert_eq!(ways(&server, "rated", &library, &game.id).await, shut, "{state}: no rating");
+    }
     server.modules.stop().await;
 }
 
@@ -232,12 +381,15 @@ async fn a_file_the_module_fails_on_is_left_and_the_scan_finishes() {
     server.modules.stop().await;
 }
 
-/// Takes DVD images in film libraries: it reads each one's start through the host to know it. Anything else it is
-/// asked about it would take too, which would show. One image it has a problem with.
+/// Takes DVD images in film libraries: it reads each one's start through the host to know it. An `.img` it calls a
+/// CD. Anything else it is asked about it would take too, which would show. One image it has a problem with.
 async fn image(cx: Cx, f: Identify) -> Result<Identified, Problem> {
     let stem = f.path.rsplit('/').next().unwrap_or_default().trim_end_matches(".iso").to_owned();
     if stem.starts_with("Torn Map") {
         return Err(Problem::new(422, "DISC422", "That image can't be read", ""));
+    }
+    if f.path.ends_with(".img") {
+        return Ok(Identified { claim: true, kind: Some("cd".into()), ..Default::default() });
     }
     if f.path.ends_with(".iso") {
         let q = ReadScanFileParams { library: f.library, path: f.path, range: "bytes=0-".into() };
@@ -286,7 +438,7 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
         json!({"extends": {"scan": scan}})
     };
     // One that lists no endings is offered nothing, though it would take everything.
-    for (id, endings) in [("discs", json!([".iso"])), ("anything", json!([]))] {
+    for (id, endings) in [("discs", json!([".iso", ".img"])), ("anything", json!([]))] {
         let file = package::package(made.path(), &package::manifest(id, &asks, hook(endings)), &[]);
         server.modules.install(&file).await.unwrap();
     }
@@ -298,6 +450,9 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     disc(&folder.path().join("Paper Lantern (2011).iso"), "VIDEO_TS");
     disc(&folder.path().join("Glass Harbour (2012).iso"), "BDMV");
     disc(&folder.path().join("Torn Map (2013).iso"), "VIDEO_TS");
+    // Whole sectors of sound and no file system: an audio CD.
+    let sound: Vec<u8> = (0..2352 * 4).map(|n| (n % 251) as u8 + 1).collect();
+    std::fs::write(folder.path().join("Night Songs (1999).img"), sound).unwrap();
     let folders = vec![folder.path().to_string_lossy().into_owned()];
     let input = LibraryInput { name: "Films".into(), kind: LibraryKind::Movies, folders };
     let id = owner.create_library(&input).await.unwrap().id;
@@ -306,14 +461,32 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     let status = scan(&owner, &id).await;
     assert!(status.problems.is_empty(), "{status:?}");
     let own = |title: &str| (title.to_owned(), None, None);
-    let alone = [own("Glass Harbour"), own("Kite Flyers"), own("Paper Lantern"), own("Torn Map")];
+    let alone = [own("Glass Harbour"), own("Kite Flyers"), own("Night Songs"), own("Paper Lantern"), own("Torn Map")];
     assert_eq!(titles(&server).await, alone);
 
     server.modules.set("discs", true, vec!["media.read".into()]).await.unwrap();
     let status = scan(&owner, &id).await;
     let mut expected = alone.clone();
-    expected[2] = ("Paper Lantern".into(), Some("discs".into()), Some("dvd-iso".into()));
+    expected[2] = ("Night Songs".into(), Some("discs".into()), Some("cd".into()));
+    expected[3] = ("Paper Lantern".into(), Some("discs".into()), Some("dvd-iso".into()));
     assert_eq!(titles(&server).await, expected);
+    // A title says whose it is and what its module calls it, and its disc is the one that word names.
+    let theirs = ListItemsQuery { module: Some("discs".into()), ..Default::default() };
+    let theirs = owner.list_items(&theirs).await.unwrap().items;
+    let told: Vec<_> = theirs.iter().map(|i| (i.title.as_str(), &i.kind, i.module_kind.as_deref())).collect();
+    let film = ItemKind::Movie;
+    assert_eq!(told, [("Night Songs", &film, Some("cd")), ("Paper Lantern", &film, Some("dvd-iso"))]);
+    let dvds = ListItemsQuery { module_kind: Some("dvd-iso".into()), ..Default::default() };
+    assert_eq!(owner.list_items(&dvds).await.unwrap().total, 1);
+    for (title, disc) in [(&theirs[0], DiscKind::Cd), (&theirs[1], DiscKind::Dvd)] {
+        let one = owner.get_item(&title.id).await.unwrap();
+        assert_eq!((one.module.as_deref(), one.module_kind), (Some("discs"), title.module_kind.clone()));
+        assert_eq!((one.source, one.disc.map(|d| d.kind)), (Some(ItemSourceKind::DiscImage), Some(disc)), "{title:?}");
+    }
+    // One the server scanned itself says nothing of a module.
+    let own_film = ListItemsQuery { search: Some("kite".into()), ..Default::default() };
+    let own_film = owner.list_items(&own_film).await.unwrap().items.remove(0);
+    assert_eq!((own_film.module, own_film.module_kind), (None, None));
     // The one it failed on is told, and stays with the server.
     let said: Vec<_> = status.problems.iter().map(|p| (p.path.clone().unwrap_or_default(), &p.message)).collect();
     assert_eq!(said.len(), 1, "{status:?}");

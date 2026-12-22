@@ -35,6 +35,8 @@ fn entry(e: lib::QueueEntry) -> QueueEntry {
         subtitle: e.subtitle,
         picture: e.picture,
         kind: items::kind(e.kind),
+        module: e.module,
+        module_kind: e.module_kind,
         has_video: e.has_video,
         runtime_ms: e.runtime_ms,
         played: e.played,

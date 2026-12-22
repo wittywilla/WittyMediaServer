@@ -190,6 +190,8 @@ components:
         subtitle: { type: string, description: 'The artist of a song, or the show and number of an episode.' }
         picture: { type: string, description: 'An id for getPicture, as in an item''s pictures.' }
         kind: { $ref: '#/components/schemas/ItemKind' }
+        module: { type: string, description: 'The id of the module that said what the title is, or described it.' }
+        moduleKind: { type: string, description: 'That module''s own word for what the title is, such as game or cd.' }
         hasVideo: { type: boolean, description: Whether it has a picture to play and not sound alone. }
         runtimeMs: { type: integer, format: int64, description: 0 when it isn't known. }
         played: { type: boolean }

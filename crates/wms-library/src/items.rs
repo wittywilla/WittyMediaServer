@@ -166,6 +166,10 @@ pub struct Item {
     pub network: Option<String>,
     /// A book's file format.
     pub format: Option<String>,
+    /// The module that said what it is, or described it. None: the server did.
+    pub module: Option<String>,
+    /// That module's own word for what it is, such as `game` or `cd`. The kind stays the server's word.
+    pub module_kind: Option<String>,
 }
 
 /// How a list is sorted.
@@ -207,6 +211,10 @@ pub struct Query {
     pub search: Option<String>,
     /// Only these kinds.
     pub kinds: Vec<ItemKind>,
+    /// Only what this module said what it is, or described.
+    pub module: Option<String>,
+    /// Only what a module calls this, such as `game`.
+    pub module_kind: Option<String>,
     /// The order.
     pub sort: Sort,
     /// Reversed.
@@ -233,7 +241,7 @@ pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.tit
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
-    json_extract(i.extra, '$.format')";
+    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind')";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -271,6 +279,8 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         height: r.get(25)?,
         network: r.get(26)?,
         format: r.get(27)?,
+        module: r.get(28)?,
+        module_kind: r.get(29)?,
     })
 }
 
@@ -284,8 +294,11 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
     item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
-    // As MediaKind::of has it; an extra is of the kind of what holds it.
-    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') \
+    // As MediaKind::of has it; an extra is of the kind of what holds it. A game is what a module calls one, and
+    // everything in a games library, so that what is left there when its module is off or gone stays a game.
+    kind: "CASE WHEN json_extract(i.extra, '$.moduleKind') = 'game' \
+             OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games') THEN 'game' \
+           WHEN i.kind IN ('show', 'season', 'episode') \
              OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
            WHEN i.kind IN ('artist', 'album', 'track') \
              OR (i.kind = 'extra' AND p.kind IN ('artist', 'album', 'track')) THEN 'music' \
@@ -374,6 +387,14 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         let marks = vec!["?"; query.kinds.len()].join(", ");
         filters.push(format!("i.kind IN ({marks})"));
         args.extend(query.kinds.iter().map(|k| Value::Text(k.word().to_owned())));
+    }
+    if let Some(module) = &query.module {
+        filters.push("i.identified_by = ?".into());
+        args.push(Value::Text(module.clone()));
+    }
+    if let Some(word) = &query.module_kind {
+        filters.push("json_extract(i.extra, '$.moduleKind') = ?".into());
+        args.push(Value::Text(word.clone()));
     }
     let base = filters.join(" AND ");
     let total: i64 =
@@ -709,8 +730,13 @@ mod tests {
     #[test]
     fn the_kind_a_limit_looks_at_is_the_cores() {
         let c = Connection::open_in_memory().expect("a database");
-        c.execute_batch("CREATE TABLE items (id INTEGER PRIMARY KEY, parent_id INTEGER, kind TEXT NOT NULL);")
-            .expect("a table");
+        c.execute_batch(
+            "CREATE TABLE libraries (id INTEGER PRIMARY KEY, kind TEXT NOT NULL);
+             INSERT INTO libraries VALUES (1, 'movies'), (2, 'games');
+             CREATE TABLE items (id INTEGER PRIMARY KEY, library_id INTEGER NOT NULL DEFAULT 1, parent_id INTEGER,
+               kind TEXT NOT NULL, extra TEXT);",
+        )
+        .expect("tables");
         let kind_of = |id: i64| -> String {
             let sql = format!("SELECT {} FROM {FROM} WHERE i.id = ?1", LIMIT_COLUMNS.kind);
             c.query_row(&sql, [id], |r| r.get(0)).expect("a kind")
@@ -727,6 +753,17 @@ mod tests {
                 _ => MediaKind::Film,
             };
             assert_eq!(kind_of(c.last_insert_rowid()), held.as_str(), "an extra of a {}", kind.word());
+        }
+        // A game is what a module calls one, wherever it is, and whatever is in a games library.
+        for (library, extra, kind) in [
+            (1, r#"{"moduleKind":"game"}"#, MediaKind::Game),
+            (1, r#"{"moduleKind":"dvd-iso"}"#, MediaKind::Film),
+            (2, r#"{"moduleKind":"rom"}"#, MediaKind::Game),
+            (2, "{}", MediaKind::Game),
+        ] {
+            c.execute("INSERT INTO items (library_id, kind, extra) VALUES (?1, 'video', ?2)", (library, extra))
+                .expect("a row");
+            assert_eq!(kind_of(c.last_insert_rowid()), kind.as_str(), "{extra} in library {library}");
         }
     }
 }

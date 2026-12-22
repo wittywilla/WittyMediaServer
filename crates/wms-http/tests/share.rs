@@ -390,7 +390,10 @@ fn video(tools: &Tools, path: &Path, codec: &str, extra: &[&str]) {
 
 #[tokio::test]
 async fn a_video_is_sent_as_it_is_only_when_that_is_safe() {
-    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let Ok(tools) = Tools::locate(Locate::from_env()).await else {
+        eprintln!("skipped: no ffmpeg on this machine");
+        return;
+    };
     let w = world_with(Some(tools.clone())).await;
     let dir = w.folder.path();
     let (plain, placed, old, webm) =
@@ -441,7 +444,10 @@ async fn a_video_is_sent_as_it_is_only_when_that_is_safe() {
 
 #[tokio::test]
 async fn a_video_that_has_to_be_converted_is_streamed_without_its_place() {
-    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let Ok(tools) = Tools::locate(Locate::from_env()).await else {
+        eprintln!("skipped: no ffmpeg on this machine");
+        return;
+    };
     let w = world_with(Some(tools.clone())).await;
     let dir = w.folder.path();
     let (placed, old, third) = (dir.join("placed.mp4"), dir.join("old.mp4"), dir.join("third.mp4"));
@@ -524,7 +530,10 @@ async fn a_video_that_has_to_be_converted_is_streamed_without_its_place() {
 
 #[tokio::test]
 async fn a_picture_only_ffmpeg_reads_is_shared_clean_too() {
-    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let Ok(tools) = Tools::locate(Locate::from_env()).await else {
+        eprintln!("skipped: no ffmpeg on this machine");
+        return;
+    };
     let w = world_with(Some(tools.clone())).await;
     let dir = w.folder.path();
     let make = |name: &str, size: &str, extra: &[&str]| {

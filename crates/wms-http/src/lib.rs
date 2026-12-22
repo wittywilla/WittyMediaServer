@@ -228,14 +228,18 @@ pub(crate) struct Secure;
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub SocketAddr);
 
+/// The screens every server has: the library's sources, titles and pages. Other areas add theirs to it.
+pub(crate) fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_screens::Builder {
+    wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+        .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
+        .register(wms_screens::Screens::builder(core.clone()))
+}
+
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
         let scan = Arc::new(scan);
-        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
-            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
-            .register(wms_screens::Screens::builder(core.clone()))
-            .build();
+        let screens = library_screens(&core, &library, &scan).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());

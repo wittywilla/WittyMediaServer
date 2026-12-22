@@ -111,7 +111,12 @@ fn write_zip(to: File, entries: &[Entry]) -> Result<(), Error> {
     .unwrap_or_default();
     let mut zip = zip::ZipWriter::new(to);
     for entry in entries {
-        let options = zip::write::SimpleFileOptions::default().last_modified_time(time).unix_permissions(entry.mode);
+        // Said to come from Unix whatever it is packed on: on Windows the zip would otherwise be marked as DOS's, and
+        // whoever unpacks it isn't told which files are programs.
+        let options = zip::write::SimpleFileOptions::default()
+            .system(zip::System::Unix)
+            .last_modified_time(time)
+            .unix_permissions(entry.mode);
         if entry.folder {
             zip.add_directory(entry.name.as_str(), options)?;
         } else {

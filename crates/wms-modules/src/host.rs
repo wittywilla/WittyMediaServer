@@ -102,6 +102,7 @@ impl Inner {
         by: Option<Actor>,
     ) -> Result<(), Failed> {
         self.check_folders(schema.as_deref().map(|s| &s.0), &changed).await?;
+        self.check_picture_hosts(id, schema.as_deref(), &changed).await?;
         let keys: Vec<String> = changed.keys().cloned().collect();
         let folders = schema.as_ref().is_some_and(|s| keys.iter().any(|k| folders::access(&s.0, k).is_some()));
         let module = id.to_owned();
@@ -115,6 +116,55 @@ impl Inner {
             crate::Modules(self.clone()).start_again(id);
         }
         Ok(())
+    }
+
+    /// Checks the addresses that views load pictures from (`imageSettings`), and every address template: only a host on
+    /// the internet may get into a view's content rules.
+    async fn check_picture_hosts(
+        &self,
+        id: &str,
+        schema: Option<&Schema>,
+        changed: &BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let given = |v: &Value| v.as_str().filter(|a| !a.trim().is_empty()).map(str::to_owned);
+        let given: Vec<(&String, String)> = changed.iter().filter_map(|(k, v)| Some((k, given(v)?))).collect();
+        if given.is_empty() {
+            return Ok(());
+        }
+        let here = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let named: Vec<String> = match here {
+            Some(m) => image_settings(&m.manifest),
+            None => {
+                let asked = id.to_owned();
+                let row = self.db.read(move |c| crate::rows(c, Some(&asked))).await?.pop();
+                let Some(row) = row else { return Ok(()) };
+                let text = read(&self.root.join(id).join(&row.version), witty_manifest::FILE)?.to_string();
+                image_settings(&witty_manifest::parse(&text).map_err(|e| Problem::mismatch(e.to_string()))?)
+            }
+        };
+        for (k, address) in given {
+            let template = schema.is_some_and(|s| is_template(s, k));
+            if !template && !named.contains(k) {
+                continue;
+            }
+            if let Err(why) = witty_hostkit::egress::picture_hosts(&address, template).await {
+                let why = format!("{k}: {address:?} {why}");
+                return Err(Problem::new(400, "WM4057", "Pictures can't come from there", why)
+                    .fix("Give the https address of a host on the internet, by its name.")
+                    .into());
+            }
+        }
+        Ok(())
+    }
+
+    /// What this server can do that not every one can, for a module that asks and for its views. Only what works: it
+    /// casts nothing of a view's to another device, and has no share dialog to hand things to.
+    pub(crate) async fn can(&self) -> Vec<String> {
+        let people = match self.server().await {
+            Ok(s) => s.users().await.is_ok_and(|all| all.len() > 1),
+            Err(_) => false,
+        };
+        people.then(|| "people".to_owned()).into_iter().collect()
     }
 
     /// Changes what a person set for themselves, and tells the module which changed.
@@ -140,6 +190,16 @@ impl Inner {
     }
 }
 
+/// The settings that say where a module's views load pictures from.
+fn image_settings(m: &witty_manifest::Manifest) -> Vec<String> {
+    m.views.values().flat_map(|v| v.image_settings.iter().cloned()).collect()
+}
+
+/// Whether a setting holds an address template.
+pub(crate) fn is_template(schema: &Schema, key: &str) -> bool {
+    schema.0["properties"][key]["format"] == "address-template"
+}
+
 /// Reads a JSON file of the module's package.
 pub(crate) fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
     let text = std::fs::read_to_string(dir.join(name)).map_err(|e| Problem::mismatch(format!("{name}: {e}")))?;
@@ -150,9 +210,11 @@ impl HostApi for Api {
     type Ctx = Call;
 
     async fn hello(&self, Call { claims: c, .. }: Call) -> Result<HostInfo, Problem> {
+        let inner = self.0.upgrade().ok_or_else(gone)?;
         Ok(HostInfo {
+            can: inner.can().await,
             host: "WittyMediaServer".into(),
-            version: self.0.upgrade().ok_or_else(gone)?.version.clone(),
+            version: inner.version.clone(),
             api: witty_schemas::API.into(),
             module: c.module,
             process: c.process,

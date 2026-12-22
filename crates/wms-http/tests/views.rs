@@ -67,6 +67,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
     );
     let settings = json!({"type": "object", "additionalProperties": false, "properties": {
         "folder": {"type": "string", "default": "/x"},
+        "maps": {"type": "string", "format": "uri", "default": ""},
         "key": {"type": "string", "x-witty-secret": true},
         "speed": {"type": "number", "default": 1, "maximum": 4, "x-witty-scope": "person", "x-witty-page": "play"},
     }});
@@ -76,7 +77,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
         "settingsPages": [{"id": "main", "title": "Echo"}, {"id": "play", "title": "Playing"}],
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "views": {"player": {"root": "web", "title": "Player", "fallback": false, "features": ["fullscreen"],
-            "images": ["https://tiles.example.org"]}},
+            "images": ["https://tiles.example.org"], "imageSettings": ["maps"]}},
         "extends": {"players": [{"mediaKinds": ["clip"], "view": "player"}]}});
     manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
@@ -159,6 +160,7 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert_eq!((m.module.as_str(), m.api.as_str(), m.views[0].name.as_str()), ("echo", "7", "player"));
     assert_eq!((m.views[0].fallback.as_deref(), &m.views[0].features[..]), (None, &[ViewFeature::Fullscreen][..]));
     assert_eq!(m.players[0].media_kinds, ["clip"]);
+    assert_eq!(m.can, ["people"], "there is more than one person, and nothing else is promised");
     assert!(!ids(&all).contains(&"admin".to_owned()), "an administrator's route isn't for everyone");
     assert!(ids(&owner.list_views().await.unwrap()).contains(&"admin".to_owned()));
     assert!(m.operations.iter().any(|o| o.id == "live" && o.socket));
@@ -171,6 +173,19 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert!(rules.starts_with("sandbox allow-scripts; default-src 'none'"), "{rules}");
     assert!(rules.contains(&format!("script-src http://{}{url} ", server.address)), "{rules}");
     assert!(rules.contains("https://tiles.example.org"), "{rules}");
+
+    // An administrator says where else pictures come from: only from the internet, and at once.
+    let everyone = SaveModuleSettingsQuery { scope: ModuleSettingsScope::Server };
+    let maps = |to: &str| ModuleSettingsChange { values: Map::from_iter([("maps".to_owned(), json!(to))]) };
+    let refused = ["http://maps.example.net/x", "https://127.0.0.1/x", "https://localhost/x", "https://a@maps.example.net/"];
+    for bad in refused {
+        assert_eq!(code(owner.save_module_settings("echo", &everyone, &maps(bad)).await), "WM4057", "{bad}");
+    }
+    owner.save_module_settings("echo", &everyone, &maps("https://maps.example.net/a/b.png")).await.unwrap();
+    let (_, headers, _) = get(&server, &url).await;
+    let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert!(rules.contains("https://tiles.example.org https://maps.example.net;"), "{rules}");
+
     let (status, headers, _) = get(&server, &format!("{url}app.js")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "text/javascript");

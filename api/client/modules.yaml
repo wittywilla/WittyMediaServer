@@ -321,11 +321,12 @@ components:
         socket: { type: boolean, description: 'Whether it is a socket route (x-witty-socket).' }
     ModuleViews:
       type: object
-      required: [module, name, api, views, players, readers, operations]
+      required: [module, name, api, can, views, players, readers, operations]
       properties:
         module: { type: string, description: The module's id. }
         name: { type: string }
         api: { type: string, description: 'The bridge version its views speak, for hello.' }
+        can: { type: array, items: { type: string }, description: 'What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share.' }
         views: { type: array, items: { $ref: '#/components/schemas/View' } }
         players: { type: array, items: { $ref: '#/components/schemas/ViewPlayer' } }
         readers: { type: array, items: { $ref: '#/components/schemas/ViewReader' } }

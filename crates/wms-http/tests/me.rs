@@ -341,3 +341,19 @@ async fn the_whats_new_notice_is_hidden_for_one_administrator() {
         server.raw("PUT", "/api/v2/me/whatsnew", Some(token.expose()), Some(("application/json", &long))).await;
     assert_eq!(status, 413);
 }
+
+#[tokio::test]
+async fn a_parent_can_take_a_profiles_watch_history_from_it() {
+    let (_server, owner, child, kid) = family().await;
+    assert!(child.get_my_limits().await.unwrap().features.activity);
+    assert!(child.get_watch_history(&Default::default()).await.is_ok());
+
+    let mut limits = owner.get_limits(&kid.id).await.unwrap();
+    limits.off.get_or_insert_default().push(LimitFeature::Activity);
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    assert!(!child.get_my_limits().await.unwrap().features.activity);
+    assert!(child.get_watch_history(&Default::default()).await.is_err());
+    assert!(child.get_year_in_review(&Default::default()).await.is_err());
+    assert!(child.clear_watch_history().await.is_err());
+    assert!(owner.get_watch_history(&Default::default()).await.is_ok());
+}

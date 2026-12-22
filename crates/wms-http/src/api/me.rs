@@ -149,6 +149,7 @@ impl App {
             away: can(core::Feature::Away),
             edit_profile: can(core::Feature::EditProfile),
             edit_layout: can(core::Feature::EditLayout),
+            activity: can(core::Feature::Activity),
             live_tv: limits.allows_channels(true),
         };
         let limited = !limits.is_none();

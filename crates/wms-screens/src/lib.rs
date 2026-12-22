@@ -904,7 +904,13 @@ impl Screens {
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
-        let page = if source == "builtin" { ui.with_inserts(builtin::finished(page.clone())) } else { page.clone() };
+        let page = if source == "builtin" {
+            let mut page = ui.with_inserts(builtin::finished(page.clone()));
+            builtin::on_tv_now(&mut page, &ui.set);
+            page
+        } else {
+            page.clone()
+        };
         Ok((page, vars, source))
     }
 }

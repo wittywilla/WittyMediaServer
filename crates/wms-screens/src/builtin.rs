@@ -15,6 +15,44 @@ const NOTHING_HINT: &str = "Check the spelling, or search for fewer words.";
 /// Home's greeting. The renderer says `{greeting}` by the time of day, and `{user}` is the profile's name.
 const GREETING: &str = "{greeting}, {user}";
 
+/// The row of what the live-TV modules say is on.
+const ON_TV_NOW: &str = "On TV now";
+
+/// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
+pub(crate) const WORDS: &[&str] = &[ON_TV_NOW];
+
+/// Whether a page or one of its sections already shows this source.
+fn shows(sections: &[ws::Section], kind: &str) -> bool {
+    sections.iter().any(|s| s.source.get("type").is_some_and(|t| t == kind) || shows(&s.children, kind))
+}
+
+/// Puts what is on TV on a built-in Home: a row for every module source offered for home screens (`topShelf`) that
+/// gives channels, after what the person was in the middle of. No module is named; with none there is no row. Whoever
+/// is kept from a module has none of its sources in `ui`, and each row is answered within the profile's limits.
+pub(crate) fn on_tv_now(page: &mut ws::Page, ui: &ws::ModuleSet) {
+    if page.id != "home" {
+        return;
+    }
+    let live: Vec<_> = ui.top_shelf().filter(|s| s.yields.iter().any(|y| y == "channel")).collect();
+    let lists = std::iter::once(&mut page.sections).chain(page.variants.iter_mut().map(|v| &mut v.sections));
+    for sections in lists {
+        let found = |id: &str| sections.iter().position(|s| s.id == id);
+        let mut at = found("jump").map(|n| n + 1).or_else(|| found("recent")).unwrap_or(sections.len());
+        for (n, source) in live.iter().enumerate() {
+            if shows(sections, &source.kind) {
+                continue;
+            }
+            // Only the first is called "On TV now"; a second module's row has its own name.
+            let title = if n == 0 { ON_TV_NOW } else { &source.label };
+            let id = format!("tv-now-{}", source.kind.replace('.', "-"));
+            let mut row = section(&id, "Shelf", json!({"title": title}), json!({"type": source.kind}));
+            row.scope = source.kind.split_once('.').map(|(module, _)| module.to_owned()).unwrap_or_default();
+            sections.insert(at, row);
+            at += 1;
+        }
+    }
+}
+
 /// A section made here: a component with its properties and, when it has one, what it shows.
 fn section(id: &str, component: &str, props: Value, source: Value) -> ws::Section {
     let object = |v: Value| match v {
@@ -93,6 +131,36 @@ mod tests {
         let header = page.sections.iter().find(|s| s.component == "DetailHeader").expect("a header");
         let actions = header.props["actions"].as_array().expect("actions");
         assert_eq!(actions.iter().filter(|a| *a == "playOn").count(), 1);
+    }
+
+    /// Modules that offer these sources, as (module, name, what it gives, whether for home screens).
+    fn modules(sources: &[(&str, &str, &str, bool)]) -> ws::ModuleSet {
+        ws::ModuleSet::new(
+            sources
+                .iter()
+                .map(|(module, name, gives, offered)| {
+                    serde_json::from_value(json!({"sdui": ws::VERSION, "module": module, "sources": [{
+                        "type": format!("{module}.{name}"), "label": name, "yields": [gives], "cardStyle": "channel",
+                        "topShelf": offered}]}))
+                    .expect("a module's screens")
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn home_has_what_is_on_tv_only_when_a_module_offers_it() {
+        let home = || finished(stock_page("home").expect("home"));
+        let none = modules(&[("shelf", "new", "movie", true), ("quiet", "channels", "channel", false)]);
+        let mut page = home();
+        on_tv_now(&mut page, &none);
+        assert_eq!(page.sections, home().sections);
+        on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
+        let at = page.sections.iter().position(|s| s.id == "tv-now-aerial-now").expect("a row");
+        assert_eq!(page.sections[at - 1].id, "jump");
+        assert_eq!(page.sections[at].props["title"], ON_TV_NOW);
+        on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
+        assert_eq!(page.sections.iter().filter(|s| s.id.starts_with("tv-now-")).count(), 1);
     }
 
     #[test]

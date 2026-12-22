@@ -32,7 +32,8 @@ use serde_json::{Value, json};
 use crate::{find::Found, key::Shapes};
 
 /// Files and folders under `crates` whose texts stay English, and why.
-const LEFT_OUT: [(&str, &str); 16] = [
+const LEFT_OUT: [(&str, &str); 17] = [
+    ("witty-release/", "a tool for whoever makes a release"),
     ("wittyinfo/", "a tool for the people who write such files, in a terminal"),
     ("witty-client-api/", "generated; its checks say which field is wrong, and the app says the rest"),
     ("wittymediaserver-connect/", "a program of its own, not the server"),

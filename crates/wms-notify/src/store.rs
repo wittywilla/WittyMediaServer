@@ -149,8 +149,8 @@ fn now() -> i64 {
 /// aren't counted, and a name that is cut keeps the one at its end.
 fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
-    let seen = text.char_indices().filter(|(_, c)| ![FSI, PDI].contains(c));
-    let Some((cut, _)) = seen.skip(max).next() else { return text.to_owned() };
+    let mut seen = text.char_indices().filter(|(_, c)| ![FSI, PDI].contains(c));
+    let Some((cut, _)) = seen.nth(max) else { return text.to_owned() };
     let start = &text[..cut];
     let open = start.matches(FSI).count() > start.matches(PDI).count();
     if open { format!("{start}…{PDI}") } else { format!("{start}…") }

@@ -1,4 +1,5 @@
 {
+  "An update for {count} module": "Updates for {count} modules",
   "Signed out on {count} other device.": "Signed out on {count} other devices.",
   "{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.": "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
   "{count} album": "{count} albums",

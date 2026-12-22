@@ -1465,8 +1465,9 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
     let base = started.url.clone().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
     let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXTINF")).await;
     assert!(!list.contains("ENDLIST"), "{list}");
-    let first = list.lines().find(|l| l.starts_with("segments/seg")).unwrap().to_owned();
-    let (status, ..) = server.raw("GET", &format!("{base}{first}"), None, None).await;
+    // The newest piece: an older one may have slid out of the list by the time it is asked for.
+    let newest = list.lines().rfind(|l| l.starts_with("segments/seg")).unwrap().to_owned();
+    let (status, ..) = server.raw("GET", &format!("{base}{newest}"), None, None).await;
     assert_eq!(status, 200);
     let (status, ..) = server.raw("GET", &format!("{base}segments/..%2Fplaylist.m3u8"), None, None).await;
     assert_eq!(status, 404);

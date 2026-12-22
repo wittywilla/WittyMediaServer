@@ -1758,7 +1758,7 @@ async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_no
                 .item_file_at(&w.admin, item, n)
                 .await
                 .unwrap()
-                .map(|f| f.path.rsplit('/').next().unwrap().to_owned())
+                .map(|f| f.path.rsplit(['/', '\\']).next().unwrap().to_owned())
         }
     };
     assert_eq!(at(0).await.as_deref(), Some("Disc.bin"));

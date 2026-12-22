@@ -9,6 +9,7 @@
 //! the encryption guard has not looked at. Segments are always fragmented MP4 (what the plan decided).
 
 mod command;
+pub mod disc;
 mod encoder;
 mod error;
 pub mod filters;

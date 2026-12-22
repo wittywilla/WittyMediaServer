@@ -19,8 +19,8 @@ use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
 use witty_manifest::release::Release;
 use wms_modules::{
-    Actor, AfterUpdate, Channel, Due, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup, Situation, StepState,
-    Store, WaitReason, Wanted,
+    Actor, AfterUpdate, Channel, Due, Error, LOCAL, LocalStore, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup,
+    Situation, StepState, Store, WaitReason, Wanted,
 };
 
 /// The server the modules run on.
@@ -1205,4 +1205,109 @@ async fn a_module_waits_where_its_data_cant_go() {
     s.m.look_once().await.unwrap();
     assert_eq!(s.version("one").await, "1.0.1");
     s.m.stop().await;
+}
+
+impl Shop {
+    /// The same store as a folder: the catalogue names its packages with `before` in front of their names.
+    fn in_folder(&self, before: &str) {
+        let file = self.path("catalog.json");
+        let text = std::fs::read_to_string(&file).unwrap().replace(&format!("{}/", self.base), before);
+        std::fs::write(&file, text).unwrap();
+        self.key.sign(&file);
+    }
+}
+
+/// A server told at its start of a store that is a folder, with no other store in use.
+async fn open_local(db: &wms_db::Db, data: &Path, folder: &Shop) -> Modules {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let local_store = Some(LocalStore { folder: folder.dir.path().to_owned(), key: Some(folder.key.1.clone()) });
+    let setup = Setup { launcher: launcher(), command: Some(command), local_store, ..Setup::default() };
+    let m = Modules::open_with(db.clone(), data, SERVER, setup).await.unwrap();
+    m.set_store(OFFICIAL, false, by()).await.unwrap();
+    m
+}
+
+fn offered(offers: Vec<wms_modules::Offer>) -> Vec<String> {
+    offers.into_iter().map(|o| o.id).collect()
+}
+
+#[tokio::test]
+async fn a_folder_named_at_the_start_is_a_store() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    shop.offer(&[made("one", "1.0.0")]);
+    shop.in_folder("");
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert_eq!(offered(m.offers().await.unwrap()), ["one"]);
+    let plan = m.plan(want("one")).await.unwrap();
+    m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
+    assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
+    assert!(matches!(m.remove_store(LOCAL, by()).await, Err(Error::Invalid(_))), "it's named where it starts");
+
+    // Nobody can name a folder through the calls the web API has.
+    let path = shop.dir.path().to_string_lossy().into_owned();
+    let sneaked = NewStore { url: path.clone(), ..new_store(&shop) };
+    assert!(matches!(m.add_store(sneaked, by()).await, Err(Error::Invalid(_))));
+    assert!(matches!(m.preview_store(&path, true).await, Err(Error::Invalid(_))));
+    drop(m);
+
+    // Started without it, the store is gone and what came from it stays.
+    let m = open(&db, data.path(), SERVER).await;
+    assert!(m.stores().await.unwrap().iter().all(|s| s.id != LOCAL));
+    assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
+}
+
+#[tokio::test]
+async fn a_folders_catalogue_and_packages_are_checked_like_any_other() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    shop.offer(&[made("one", "1.0.0")]);
+    // Named by an address, as `witty catalog add` writes them: the folder's own file is what is read.
+    shop.in_folder("https://example.invalid/releases/");
+    std::fs::remove_file(shop.path("catalog.json.sig")).unwrap();
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert!(m.offers().await.unwrap().is_empty(), "an unsigned catalogue offers nothing");
+    assert!(m.store(LOCAL).await.unwrap().problem.is_some());
+
+    let other = Key::new(data.path(), "other.key");
+    other.sign(&shop.path("catalog.json"));
+    let look = m.check_store(LOCAL).await.unwrap();
+    assert!(look.problem.is_some(), "signed with another key");
+    assert!(m.offers().await.unwrap().is_empty());
+
+    shop.key.sign(&shop.path("catalog.json"));
+    assert_eq!(m.check_store(LOCAL).await.unwrap().problem, None);
+    let package = shop.path("one-1.0.0.wmod");
+    let mut bytes = std::fs::read(&package).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(&package, bytes).unwrap();
+    let plan = m.plan(want("one")).await.unwrap();
+    let refused = m.carry_out(plan, &by(), &|_, _| {}).await;
+    assert!(matches!(refused, Err(Error::Package(_))), "a changed package is refused");
+    assert!(m.get("one").await.is_err());
+}
+
+#[tokio::test]
+async fn a_store_that_cant_be_reached_says_so_and_what_is_installed_stays() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let list = s.shop.path("catalog.json");
+    let kept = std::fs::read(&list).unwrap();
+    std::fs::remove_file(&list).unwrap();
+    let look = s.m.check_store(&s.store).await.unwrap();
+    assert!(look.problem.unwrap().contains("has nothing at"), "the store answers 404, and that is said");
+    assert_eq!(s.version("one").await, "1.0.0");
+    s.managed("one").await;
+    assert_eq!(offered(s.m.offers().await.unwrap()), ["one"], "the last catalogue read is still offered");
+
+    // With none ever kept, the answer still lists what is installed.
+    std::fs::remove_dir_all(s.data.path().join("module-stores").join(&s.store)).unwrap();
+    assert!(s.m.offers().await.unwrap().is_empty());
+    s.managed("one").await;
+    assert!(s.m.stores().await.unwrap().iter().any(|x| x.id == s.store && x.problem.is_some()));
+
+    std::fs::write(&list, kept).unwrap();
+    assert_eq!(s.m.check_store(&s.store).await.unwrap().problem, None, "trying again reads it");
 }

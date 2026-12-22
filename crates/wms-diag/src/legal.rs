@@ -317,6 +317,8 @@ mod tests {
             "ns.adobe.com",
             "purl.org",
             "www.apache.org",
+            "schemas.android.com",
+            "www.idpf.org",
         ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut bad = Vec::new();

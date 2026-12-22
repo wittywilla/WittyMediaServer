@@ -125,6 +125,13 @@ pub struct Options {
     /// computer when that is someone else.
     #[arg(long, env = "WITTY_ONLY_OFFICIAL_MODULES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub only_official_modules: Option<bool>,
+    /// A folder with a signed module catalogue (catalog.json, catalog.json.sig) and its packages, offered beside the
+    /// stores. Only the config file or this flag names one: it can't be set from another device.
+    #[arg(long, value_name = "FOLDER", global = true)]
+    pub local_module_store: Option<PathBuf>,
+    /// The key that folder's catalogue has to be signed with, as ed25519:…. Without it: this project's own.
+    #[arg(long, value_name = "KEY", global = true)]
+    pub local_module_store_key: Option<String>,
     /// Serve the web app from web/dist-app on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
@@ -163,6 +170,8 @@ struct File {
     allow_network_paths: Option<bool>,
     gaming_custom_cores: Option<bool>,
     only_official_modules: Option<bool>,
+    local_module_store: Option<PathBuf>,
+    local_module_store_key: Option<String>,
     stem_separator: Option<String>,
     trusted_proxies: Option<String>,
     open_browser: Option<bool>,
@@ -220,6 +229,10 @@ pub struct Config {
     pub gaming_custom_cores: bool,
     /// Only this project's own modules may be added or run.
     pub only_official_modules: bool,
+    /// A module store that is a folder on this computer, when one was named.
+    pub local_module_store: Option<PathBuf>,
+    /// The key its catalogue has to be signed with, when it isn't this project's own.
+    pub local_module_store_key: Option<String>,
     /// The command line of the program that splits songs into stems, when there is one.
     pub stem_separator: Option<String>,
     /// The reverse proxies whose forwarded address is believed.
@@ -407,6 +420,8 @@ impl Config {
         let transcode_dir = folder(options.transcode_dir, file.transcode_dir.take(), data_dir.join("transcode"))?;
         let log_dir = folder(options.log_dir, file.log_dir.take(), data_dir.join("logs"))?;
 
+        let local_module_store = folder(options.local_module_store, file.local_module_store.take(), PathBuf::new())?;
+
         // Programs. A name with no folder in it is looked up on the path, so it stays as it is.
         let program = |command: Option<PathBuf>, in_file: Option<PathBuf>| {
             command.filter(|p| !p.as_os_str().is_empty()).or_else(|| {
@@ -495,6 +510,8 @@ impl Config {
             allow_network_paths: on(options.allow_network_paths, file.allow_network_paths),
             gaming_custom_cores: on(options.gaming_custom_cores, file.gaming_custom_cores),
             only_official_modules: on(options.only_official_modules, file.only_official_modules),
+            local_module_store: Some(local_module_store).filter(|p| !p.as_os_str().is_empty()),
+            local_module_store_key: text(options.local_module_store_key, file.local_module_store_key.take()),
             stem_separator: text(options.stem_separator, file.stem_separator.take()),
             trusted_proxies,
             dev: on(options.dev, None),

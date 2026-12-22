@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! The stream's gatekeeper: counts scrambled packets and reads the guide going by.
 
 use std::fmt;

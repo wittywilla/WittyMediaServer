@@ -22,6 +22,7 @@ COPY web/ ./
 COPY --from=frame /src/web/src/sdui/frame/pkg ./src/sdui/frame/pkg
 # The legal notices' wording, shared with the server.
 COPY internal/legal/ /src/internal/legal/
+COPY crates/wms-diag/data/legal.json /src/crates/wms-diag/data/
 # The guides become the in-app help.
 COPY docs/ /src/docs/
 COPY CHANGELOG.md SECURITY.md /src/

@@ -164,7 +164,8 @@ impl Server {
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", outside.command);
+        let setup = wms_modules::Setup { command: outside.command, ..Default::default() };
+        let modules = wms_modules::Modules::open_with(db.clone(), folder.path(), "0.10.0-alpha", setup);
         let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();

@@ -606,6 +606,7 @@ components:
       description: How steady a build is. Nightly and testing hold builds in progress, named by their date, and offer only their own. The others offer their own and steadier ones.
     ChannelNewest:
       type: object
+      description: 'What a channel has. installs is what choosing it would install now, which may come from a steadier channel. It is left out when choosing it changes nothing now.'
       required: [channel, inProgress]
       properties:
         channel: { $ref: '#/components/schemas/ModuleChannel' }
@@ -613,11 +614,21 @@ components:
         version: { type: string, description: 'The newest build of exactly this channel for this server. Left out when nothing is published yet.' }
         shown: { type: string, description: 'The same as people read it, such as Testing 2026.12.22.1.' }
         publishedAt: { type: string, description: 'As the store says it, RFC 3339.' }
+        installs: { $ref: '#/components/schemas/ChannelInstall' }
+    ChannelInstall:
+      type: object
+      required: [channel, version, shown]
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }
+        version: { type: string }
+        shown: { type: string, description: 'The version as people read it.' }
+        older: { type: boolean, description: 'Whether it is an older build than the one installed. Left out when nothing is installed, or when the two cannot be compared, as a build named by its date and a release.' }
     ChannelWaitReason:
       type: string
       enum: [nothing_published, newer_data, needs_accepting, not_for_server]
     ChannelWait:
       type: object
+      description: 'A chosen channel the module has not moved to yet. The choice stays, and the module moves by itself once it can. With needs_accepting, that is when an administrator agrees to what the build asks for (agreeToUpdate), or installs that version accepting its risks (installFromStore).'
       required: [channel, why, words]
       properties:
         channel: { $ref: '#/components/schemas/ModuleChannel' }

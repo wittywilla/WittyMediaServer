@@ -18,7 +18,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
-use wms_api::{BASE_PATH, Problem};
+use witty_client_api::BASE_PATH;
+use wms_api::Problem;
 use wms_core::Origin;
 use wms_remote::{
     net::{Client, Input, Policy, Where, secure_hint},

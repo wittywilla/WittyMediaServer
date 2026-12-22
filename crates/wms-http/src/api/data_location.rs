@@ -118,6 +118,8 @@ impl KeptPlace {
                     false => Err("Type the folder's whole path.".into()),
                 };
             }
+            // The contract's checks have refused it already.
+            DataPlaceChoice::Unknown => return Err("There's no such place.".into()),
         };
         match self.place.options().into_iter().find(|o| o.choice == offered) {
             Some(o) if o.available => Ok(o.path),
@@ -198,6 +200,7 @@ impl DataLocationApi for App {
                     DataPlaceChoice::Documents => wms_config::Choice::Documents,
                     DataPlaceChoice::Install => wms_config::Choice::Install,
                     DataPlaceChoice::Custom => wms_config::Choice::Custom,
+                    DataPlaceChoice::Unknown => return Err(refused("There's no such place.")),
                 };
                 let pointer = wms_config::Pointer { data_dir: data.clone(), choice: Some(choice), at: 0 };
                 wms_config::write_pointer(&kept.place.environment, pointer).map_err(|e| Problem::internal(&e))?;

@@ -6947,7 +6947,7 @@ pub struct ViewFilter {
     #[serde(rename = "minRating")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_rating: Option<String>,
-    /// title, added, released, creator, year, rating or shuffle.
+    /// One of the orders WittyScreens' FilterBar offers, such as title or added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<String>,
     /// 1 for descending, 0 for ascending.
@@ -6997,7 +6997,7 @@ impl Validate for ViewFilter {
             check::length(v, None, Some(2), &format!("{at}/minRating"))?;
         }
         if let Some(v) = &self.sort {
-            check::length(v, None, Some(8), &format!("{at}/sort"))?;
+            check::length(v, None, Some(20), &format!("{at}/sort"))?;
         }
         if let Some(v) = &self.desc {
             check::length(v, None, Some(1), &format!("{at}/desc"))?;

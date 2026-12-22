@@ -1814,7 +1814,7 @@ export interface ViewFilter {
   format?: string
   /** The lowest score, 1 to 10. */
   minRating?: string
-  /** title, added, released, creator, year, rating or shuffle. */
+  /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
   sort?: string
   /** 1 for descending, 0 for ascending. */
   desc?: string
@@ -2123,7 +2123,7 @@ export const LIMITS = {
     reading: { maxLength: 8 },
     format: { maxLength: 4 },
     minRating: { maxLength: 2 },
-    sort: { maxLength: 8 },
+    sort: { maxLength: 20 },
     desc: { maxLength: 1 },
   },
   SavedViewInput: {

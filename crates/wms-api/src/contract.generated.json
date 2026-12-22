@@ -11452,8 +11452,8 @@
           },
           "sort": {
             "type": "string",
-            "maxLength": 8,
-            "description": "title, added, released, creator, year, rating or shuffle."
+            "maxLength": 20,
+            "description": "One of the orders WittyScreens' FilterBar offers, such as title or added."
           },
           "desc": {
             "type": "string",

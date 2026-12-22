@@ -34,7 +34,7 @@ struct Target {
 }
 
 impl App {
-    fn lyrics(&self) -> Result<&ly::Lyrics, Problem> {
+    fn lyrics_service(&self) -> Result<&ly::Lyrics, Problem> {
         self.lyrics.as_ref().ok_or_else(|| unavailable("Lyrics aren't available on this server."))
     }
 
@@ -121,7 +121,7 @@ fn result(f: ly::online::Found) -> api::LyricsResult {
 
 impl LyricsApi for App {
     async fn get_lyrics(&self, caller: Caller, item_id: String, query: api::GetLyricsQuery) -> Outcome<api::Lyrics> {
-        let lyrics = self.lyrics()?;
+        let lyrics = self.lyrics_service()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         let settings = self.lyrics_settings().await?;
         let (fetch, again) = (query.fetch == Some(true), query.again == Some(true));
@@ -157,7 +157,7 @@ impl LyricsApi for App {
     }
 
     async fn save_lyrics(&self, caller: Caller, item_id: String, body: api::LyricsChoice) -> Outcome<()> {
-        let lyrics = self.lyrics()?;
+        let lyrics = self.lyrics_service()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         let (song, by) = (t.song.id, t.asked.account);
         if let Some(provider) = body.provider.filter(|p| !p.is_empty()) {
@@ -177,19 +177,19 @@ impl LyricsApi for App {
     }
 
     async fn forget_lyrics(&self, caller: Caller, item_id: String) -> Outcome<()> {
-        let lyrics = self.lyrics()?;
+        let lyrics = self.lyrics_service()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         lyrics.forget(t.song.id).await.map_err(lyrics_problem)?;
         Ok(().into())
     }
 
     async fn clear_lyrics_cache(&self, _: Caller) -> Outcome<()> {
-        self.lyrics()?.clear_cache().await.map_err(lyrics_problem)?;
+        self.lyrics_service()?.clear_cache().await.map_err(lyrics_problem)?;
         Ok(().into())
     }
 
     async fn set_lyrics_offset(&self, caller: Caller, item_id: String, body: api::LyricsOffset) -> Outcome<()> {
-        let lyrics = self.lyrics()?;
+        let lyrics = self.lyrics_service()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         if body.shared == Some(true) {
             if !caller.viewer()?.is_admin() {
@@ -212,7 +212,7 @@ impl LyricsApi for App {
         item_id: String,
         body: api::LyricsSearch,
     ) -> Outcome<api::LyricsResults> {
-        let lyrics = self.lyrics()?;
+        let lyrics = self.lyrics_service()?;
         let t = self.lyrics_target(&caller, &item_id).await?;
         let settings = self.lyrics_settings().await?;
         let found = lyrics.search(&t.song, &settings, body.q.as_deref().unwrap_or("")).await.map_err(lyrics_problem)?;

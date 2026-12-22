@@ -298,3 +298,26 @@ async fn a_smart_playlist_is_among_a_titles_collections() {
     let theirs = ListsOf::Person { account: kim, blocked: BTreeSet::new() };
     assert!(w.library.lists_with(vec![1, 2], theirs).await.unwrap().is_empty(), "it is the owner's alone");
 }
+
+/// A module that was only asked to describe a title gives it a route, and never takes another's.
+#[tokio::test]
+async fn only_a_module_that_was_asked_gives_a_route_and_never_over_anothers() {
+    let w = world().await;
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES
+           (1, 1, 'movie', 'a', 'A', 'a', 0, 0)",
+    )
+    .await;
+    let set = async |module: &str, route: Option<&str>, owns: bool| {
+        w.library.set_module_route(1, route.map(str::to_owned), module.to_owned(), owns).await.unwrap()
+    };
+    assert!(!set("dvd", Some("/a"), false).await, "nobody asked it");
+    w.library.mark_described(1, "dvd".into()).await.unwrap();
+    w.library.mark_described(1, "bluray".into()).await.unwrap();
+    assert!(set("dvd", Some("/a"), false).await);
+    assert!(!set("bluray", Some("/b"), false).await, "another's route");
+    assert!(!set("bluray", None, false).await, "nor taken away");
+    assert!(set("dvd", Some("/c"), false).await, "its own");
+    assert!(set("holder", Some("/h"), true).await, "who owns the item may");
+    assert!(!set("dvd", None, false).await);
+}

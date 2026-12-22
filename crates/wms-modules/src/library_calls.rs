@@ -214,8 +214,9 @@ pub trait Catalogue: Send + Sync + 'static {
     /// Changes an item's title, year and module fields.
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()>;
 
-    /// Sets or clears the route an item plays with.
-    fn set_play_route(&self, id: String, route: Option<String>) -> Answer<'_, ()>;
+    /// Sets or clears the route an item plays with, for `module`. One that doesn't own the item may only when its
+    /// `scanDescribe` was asked about it and the item has no route or one it set. Says whether it did.
+    fn set_play_route(&self, id: String, route: Option<String>, module: String, owns: bool) -> Answer<'_, bool>;
 
     /// Takes an item out of its library.
     fn delete_item(&self, id: String) -> Answer<'_, ()>;
@@ -390,8 +391,19 @@ async fn send_file(
         tracing::debug!(path = %path.display(), error = %e, "a module asked for a file that can't be read");
         Problem::new(404, "WM4001", "It isn't there", "the file can't be read now")
     };
-    let mut file = tokio::fs::File::open(path).await.map_err(gone)?;
-    let whole = file.metadata().await.map_err(gone)?.len().saturating_sub(start);
+    let file = tokio::fs::File::open(path).await.map_err(gone)?;
+    send_open(file, start, length, most_range, headers).await.map_err(gone)
+}
+
+/// The same for a file that is open already.
+pub(crate) async fn send_open(
+    mut file: tokio::fs::File,
+    start: u64,
+    length: Option<u64>,
+    most_range: u64,
+    headers: &HeaderMap,
+) -> Result<Response, std::io::Error> {
+    let whole = file.metadata().await?.len().saturating_sub(start);
     let length = length.map_or(whole, |l| l.min(whole));
     let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
     let takes = (header::ACCEPT_RANGES, "bytes".to_owned());
@@ -403,7 +415,7 @@ async fn send_file(
         Ok(Some((from, to))) => (StatusCode::PARTIAL_CONTENT, from, (to + 1).min(from.saturating_add(most_range))),
         Ok(None) => (StatusCode::OK, 0, length),
     };
-    file.seek(SeekFrom::Start(start + from)).await.map_err(gone)?;
+    file.seek(SeekFrom::Start(start + from)).await?;
     let left = file.take(to - from);
     let body = futures_util::stream::try_unfold(left, |mut left| async move {
         let mut part = Vec::with_capacity(CHUNK.min(usize::try_from(left.limit()).unwrap_or(CHUNK)));
@@ -697,18 +709,19 @@ impl Inner {
         Ok(())
     }
 
-    /// `setPlayRoute`: for the items of a library the module holds, and those its scan hook identified.
+    /// `setPlayRoute`: for the items of a library the module holds and those its scan hook identified; and for one its
+    /// `scanDescribe` was asked about, while the item has no route or the one this module gave it.
     pub(crate) async fn set_play_route(self: &Arc<Self>, c: &Call, id: &str, route: String) -> Result<(), Problem> {
         if !route.is_empty() {
             check_route(&c.module, &route)?;
         }
         let found = self.found(c, id).await?;
-        if found.identified_by.as_deref() != Some(&c.module)
-            && self.holder(&found.item.library).await?.as_deref() != Some(&c.module)
-        {
+        let owns = found.identified_by.as_deref() == Some(&c.module)
+            || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+        let route = Some(route).filter(|r| !r.is_empty());
+        if !self.catalogue()?.set_play_route(id.to_owned(), route, c.module.clone(), owns).await? {
             return Err(not_held("item", id));
         }
-        self.catalogue()?.set_play_route(id.to_owned(), Some(route).filter(|r| !r.is_empty())).await?;
         Ok(())
     }
 

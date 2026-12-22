@@ -476,10 +476,10 @@ impl Catalogue for Shelves {
         })
     }
 
-    fn set_play_route(&self, id: String, route: Option<String>) -> Answer<'_, ()> {
+    fn set_play_route(&self, id: String, route: Option<String>, module: String, owns: bool) -> Answer<'_, bool> {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
-            self.library.set_play_route(n, route).await.map_err(of("item", &id))
+            self.library.set_module_route(n, route, module, owns).await.map_err(of("item", &id))
         })
     }
 

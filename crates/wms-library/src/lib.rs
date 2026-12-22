@@ -262,6 +262,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0017_videos.sql"),
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
+    include_str!("../migrations/0022_module_routes.sql"),
 ];
 
 /// Seconds since 1970.

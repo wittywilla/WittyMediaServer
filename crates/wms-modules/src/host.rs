@@ -513,6 +513,10 @@ impl HostApi for Api {
         self.inner()?.list_facets(&c, q).await
     }
 
+    async fn read_upload(&self, c: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        self.inner()?.read_upload(&c, &headers, &id).await
+    }
+
     async fn put_item_reaction(&self, c: Call, id: String, b: ItemReaction) -> Result<(), Problem> {
         self.inner()?.put_item_reaction(&c, &id, b.value).await
     }

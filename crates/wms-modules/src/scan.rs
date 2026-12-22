@@ -160,6 +160,21 @@ impl Modules {
         tokio::time::timeout(within, ask).await.map_err(late)?
     }
 
+    /// The modules that can be asked to describe items of this kind of library, by id.
+    pub fn describers(&self, kind: &str) -> Vec<String> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        let mut found: Vec<String> = running
+            .iter()
+            .filter(|(_, m)| {
+                let scan = m.manifest.extends.scan.as_ref();
+                scan.is_some_and(|s| s.describe && s.library_kinds.iter().any(|k| k == kind)) && m.scans()
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// Asks the module to say what an item is (`scan.describe`). `None` when the module isn't one that can be asked:
     /// off, gone, or not describing. `path` is where the item is in its library.
     ///

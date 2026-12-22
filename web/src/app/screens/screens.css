@@ -7,8 +7,11 @@
 .screen-title-tools > .screen-manage { block-size: auto; }
 .screen-title-tools > .screen-manage > * { margin: 0; }
 .screen-way-label { color: var(--fg-2); }
-.screen-way nav { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-block-start: var(--sp-3); }
-.screen-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4); }
+/* The label and its link are two things on one baseline; each link is a target of its own (48px in TV mode, 44 under a finger). */
+.screen-way nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-block-start: var(--sp-3); }
+.screen-way-label + a { margin-inline-start: calc(-1 * var(--sp-2)); }
+@media (pointer: coarse) { .screen-way nav a { display: inline-flex; align-items: center; min-block-size: 44px; } }
+.screen-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-3); margin-block: var(--sp-4); }
 .screen-welcome { max-inline-size: 36rem; margin-inline: auto; }
 .screen-shuffle { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
 .screen-shuffle img { inline-size: 7rem; border-radius: var(--r-md); }
@@ -18,3 +21,12 @@
 .screen-facts dt { min-inline-size: 8rem; color: var(--fg-2); }
 .screen-facts dd { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 .screen-card { max-inline-size: 32rem; margin-inline: auto; margin-block: var(--sp-5); text-align: center; }
+
+/* A series disc's episodes on its page. */
+.screen-episodes { margin-block-start: var(--sp-4); }
+.screen-episodes h2 { margin: 0 0 var(--sp-2); font-size: var(--text-lg); }
+.screen-episodes-next { display: inline-flex; align-items: center; min-block-size: 44px; padding: 0 var(--sp-4); border-radius: var(--r-full); border: 1px solid var(--border); font-weight: 600; }
+.screen-episodes ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; max-inline-size: 28rem; }
+.screen-episodes li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); border-block-end: 1px solid var(--border); }
+.screen-episodes li a { display: inline-flex; align-items: center; min-block-size: 44px; }
+.screen-episodes li span { color: var(--fg-2); font-size: var(--text-sm); }

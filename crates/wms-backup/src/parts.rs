@@ -10,7 +10,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Folders, MANIFEST_NAME, crypt::CryptHeader, zipsafe};
+use crate::{Error, Folders, MANIFEST_NAME, crypt::CryptHeader, module_data, zipsafe};
 
 /// One of the things a backup can hold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,8 +98,8 @@ const ALL: [Part; 10] = [
     Part {
         id: MODULES,
         label: "Module settings",
-        desc: "Which modules you have and what each one keeps. Their programs aren't kept: they install again from \
-               their signed releases.",
+        desc: "Which modules you have and what each one keeps. The files a module keeps can hold keys, so they're only \
+               in a backup with a password. Their programs aren't kept: they install again from their signed releases.",
         default: true,
         needs: &[],
         has_tables: true,
@@ -259,6 +259,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What each module was told of its own life: with the version it's about.
     ("module_told", MODULES),
     ("module_notes", MODULES),
+    // The shape of what each module keeps in its folder: it goes with those files. See `restore.rs`.
+    ("module_data_format", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),
     ("module_person_store", USERS),
@@ -291,7 +293,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
-/// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
+/// - the last update of every module: taking it back needs files a backup leaves out.
 /// - hashes of files: read again from the files when asked.
 /// - notifications: what this machine had to say about itself, then.
 /// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
@@ -314,7 +316,6 @@ pub const NEVER_TABLES: &[&str] = &[
     "p2p_invites",
     "p2p_joins",
     "module_last_run",
-    "module_data_format",
     // Answers from online lyrics sources and what listening to a song found: both are asked or worked out again.
     "lyrics_cache",
     "lyrics_timing",
@@ -372,9 +373,9 @@ impl Source {
     }
 }
 
-/// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
-/// or certificates.
-pub(crate) fn sources() -> [Source; 8] {
+/// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules'
+/// programs, keys or certificates.
+pub(crate) fn sources() -> [Source; 9] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
@@ -420,6 +421,14 @@ pub(crate) fn sources() -> [Source; 8] {
             root: data("themes"),
             check: must_be_zip_name,
             skip: Some(|rel| rel.contains('/')),
+        },
+        // Which files of a module's folder are taken is told by `module_data::files`.
+        Source {
+            part: MODULES,
+            prefix: "module-data/",
+            root: module_data::root,
+            check: module_data::check,
+            skip: None,
         },
     ]
 }
@@ -473,7 +482,7 @@ fn must_be_picture(rel: &str, head: &[u8]) -> Result<(), &'static str> {
     picture_ext(head).map(drop).ok_or("it should be a picture, and isn't a JPEG, PNG, WebP or GIF")
 }
 
-fn not_a_program(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+pub(crate) fn not_a_program(rel: &str, head: &[u8]) -> Result<(), &'static str> {
     check_program_name(rel)?;
     // Windows, Linux, macOS and script programs, whatever they're called.
     let program = head.starts_with(b"MZ\x90\x00")

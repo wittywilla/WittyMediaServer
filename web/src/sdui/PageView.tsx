@@ -151,9 +151,10 @@ export function PageView({ doc, device, handlers, width, headTools, children }: 
   }, [doc.root, inert])
 
   const first = model.root.children[0]
-  // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
-  // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.
-  const homeWithPicture = doc.page.kind === 'home' && model.root.children.some((c) => c.type === 'Hero')
+  // Home never shows the word "Home": the menu already says where you are, and under a greeting and over the first
+  // row's own heading it made three headings before any content (Classic Cable, Compact, Retro). It stays the page's
+  // h1 for screen readers, in every look, with or without a featured picture.
+  const homeWithPicture = doc.page.kind === 'home'
   const title = model.root.label || said(doc.page.title)
   // A page whose first row says the page's name (Photos with one library, "Photos") shows that row's heading only:
   // the same word twice, one above the other, reads as a mistake. Only a row that draws its heading counts: Collections'

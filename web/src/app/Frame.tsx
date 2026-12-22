@@ -21,7 +21,7 @@ import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
 import { RemoteProvider } from './remote/RemoteProvider'
-import { NotFound, Spinner } from './ui/parts'
+import { Spinner } from './ui/parts'
 import { why } from './words'
 import { useTvMode } from '../tvmode/mode'
 
@@ -45,7 +45,8 @@ const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ defau
 const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default: m.PhotoRoute })))
 const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
 const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) => ({ default: m.ModulePageRoute })))
-const LiveTvAddress = lazy(() => import('./livetv/LiveTvAddress').then((m) => ({ default: m.LiveTvAddress })))
+// An address the server's table doesn't have: a module's own, or nobody's.
+const ModuleAddress = lazy(() => import('./modules/ModuleAddress').then((m) => ({ default: m.ModuleAddress })))
 const CanvasStudioPage = lazy(() => import('./canvas/CanvasStudio').then((m) => ({ default: m.CanvasStudioPage })))
 const MusicVideosPage = lazy(() => import('./music/MusicVideos').then((m) => ({ default: m.MusicVideosPage })))
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
@@ -146,8 +147,6 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
               <Route path="m/:module/:page" element={<ModulePageRoute />} />
-              <Route path="tv/guide" element={<LiveTvAddress />} />
-              <Route path="tv/recordings" element={<LiveTvAddress />} />
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
               <Route path="canvas/:item" element={<CanvasStudioPage />} />
               <Route path="music/videos" element={<MusicVideosPage />} />
@@ -160,7 +159,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="brand/:kind/:name" element={<BrandPage />} />
               <Route path="share/:items" element={<ShareRoute />} />
               <Route path="views/:module/:view" element={<ViewRoute />} />
-              <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
+              <Route path="*" element={<ScreenRoute fallback={<ModuleAddress />} />} />
             </Routes>
           </Suspense>
           {(me.role === 'kids' || me.role === 'guest') && <Suspense fallback={null}><ScreenTime key={me.id} /></Suspense>}

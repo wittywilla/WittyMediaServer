@@ -16,7 +16,6 @@ No channel lists or stream addresses come with the server. **Encrypted and DRM-p
 - [Recording](#recording)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What it costs](#what-it-costs)
-- [For developers and testers](#for-developers-and-testers)
 
 ## Try it with no tuner: the demo tuner
 
@@ -159,13 +158,6 @@ The full detail of every failure is in the server's log, never shown on a page, 
 - Watching: one FFmpeg per channel being watched, shared by its viewers. With **Pass H.264 through**, H.264 channels cost almost nothing.
 - The demo tuner: one small FFmpeg (640×360) per demo channel being watched or recorded, and nothing when none is.
 - Recording: a raw stream is written straight to disk; others are copied by FFmpeg without converting.
-
-## For developers and testers
-
-- The demo tuner is WittyTuner's `demo` driver (`demo.go`): an HTTP lineup (`/discover.json`, `/lineup.json`, `/lineup_status.json`, `/lineup.post`, `/auto/v<number>`), a discovery answer on `127.0.0.1:65001` naming its port, and `/guide.xml`. Its tests run against a real FFmpeg: `WMS_FFMPEG=<ffmpeg> go test . -run Demo`.
-- Matching is WittyTuner's `match` package. The server lists the guide's channels to it (host API `GET /tv/guide/ids`: id, name, other names, icon, source, and how far ahead its listings go).
-- A `tvg-shift` channel's programmes are kept under `<guide id>@<minutes>`, so every part of the server that reads a channel's guide sees them moved.
-- Testing with a big playlist: WittyTuner's tests make playlists of thousands of channels; for a test server, any generated M3U and XMLTV of made-up channels whose addresses lead nowhere, or to the demo tuner, will do. Don't test with pirated IPTV lists.
 
 ---
 

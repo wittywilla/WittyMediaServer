@@ -3,14 +3,13 @@
 For developers writing a client: everything needed to play a game, on a TV app or anything else. To play games, see [Games](GAMES.md).
 
 The web player uses exactly these routes and has no private ones. Conventions (sign-in, errors, versions) are those of
-[the client API](CLIENT-API.md), which also lists these routes under `/api/v1`, with the game's details and matching. Paths below are written without `/api`.
+[the client API](CLIENT-API.md). Paths below are written without `/api`.
 
 The server runs the game. A client shows a video stream, plays an audio stream and sends controller
 states, so there is no emulator or game logic to write. Playing, saves, settings, cores and consoles, and a game's details, matching, review and pictures, are the WittyPlay
-module's own routes (module API 6), under `/modules/wittyplay/` (`/api/v1/modules/wittyplay/...`): WittyPlay's `api`
-package answers them, and the server checks sign-in, the game and screen time before passing them on. A server without
-WittyPlay answers them `424`. A games library is scanned through WittyPlay too ([scan hooks](MODULES-API5.md#scan-hooks)):
-the server keeps the games as items. [The design](GAMING.md) explains it.
+module's own routes, under `/modules/wittyplay/` (`/api/v1/modules/wittyplay/...`): the server checks sign-in, the game and screen time before passing them on. A server without
+WittyPlay answers them `424`. A games library is scanned through WittyPlay too:
+the server keeps the games as items.
 
 ## Playing a game
 
@@ -97,11 +96,11 @@ Each emulator's settings are data: `GET /modules/wittyplay/docker/emulators/{id}
 | `DELETE /modules/wittyplay/play/{sid}/seats/{user}` | owner or that person | Frees a seat |
 | `GET /modules/wittyplay/gaming`, `POST /modules/wittyplay/gaming/cores/{id}/install`, `DELETE /modules/wittyplay/gaming/cores/{id}`, `DELETE /modules/wittyplay/gaming/unpacked` | admin | Server setup. An app can leave this to the web interface |
 | `GET`/`PUT /modules/wittyplay/gaming/settings` | admin | WittyPlay's settings for the whole server, as text by name: `gamingRegionOrder`, `gamingQuality`, `gamingMaxSessions`, `gamingMaxGpuSessions`, `gamingResolution`, `gamingMaxSpeed`, `gamingRewindMB`, `gamingRunAhead`, `gamingRunner`, `gamingUnpackGB`, `gamingUdpPort`, `gamingPublicIp`, `gamingStun`. `PUT` takes some of them (`""` unsets one), checks all before keeping any (400 naming the one refused) and answers as `GET`. They are WittyPlay's own, never the server's `/settings` |
-| `/modules/wittyplay/gaming/custom/...`, `/modules/wittyplay/gaming/consoles/{console}/core`, `/modules/wittyplay/gaming/games/{id}/core` | admin | An administrator's own cores and custom consoles, listed in [the client API](CLIENT-API.md). An app can leave this to the web interface too. A custom console is like any other console to every route here: its ID starts with `custom-`, and `pad` may be a whole RetroPad |
+| `/modules/wittyplay/gaming/custom/...`, `/modules/wittyplay/gaming/consoles/{console}/core`, `/modules/wittyplay/gaming/games/{id}/core` | admin | An administrator's own cores and custom consoles. An app can leave this to the web interface too. A custom console is like any other console to every route here: its ID starts with `custom-`, and `pad` may be a whole RetroPad |
 
 A session belongs to the account that started it; to anyone else its routes answer 404. One game takes at most 8 viewers and 4 connecting at once: past that the oldest goes, and a connection may answer 429 with `Retry-After`.
 
-Games in a shared PC's library (`console: rig`) go another way: see [the client API](CLIENT-API.md#game-pcs-and-game-rigs-wittycouch-wittyrigs).
+Games in a shared PC's library (`console: rig`) go another way.
 
 Starting a game can answer:
 
@@ -160,8 +159,7 @@ Where it shows: Settings → Games & emulators → Consoles & cores, for each co
 | `alternative` | `reason: "core"` | `{id, name, console}`: a core that would play it on this server, once installed |
 | `noBuild: true` | `reason: "core"` | Not one of its console's cores is published for this server's platform, so installing can't help: show it as not on this server, with `runsOn` |
 
-**Downloads.** `api/corebuilds.txt` in WittyPlay says which platforms each core is published for, from libretro's build
-server. `POST /modules/wittyplay/gaming/cores/{id}/install` for a core
+**Downloads.** `POST /modules/wittyplay/gaming/cores/{id}/install` for a core
 with no build for this server answers 409 `{error, noBuild: true, platform, alternative}`, where `platform` is like
 `macos/arm64` and `alternative` is `{id, name, console}`: a core that plays the same console here. If the download
 server answers 404 anyway, the answer is 502 with the same fields.
@@ -267,7 +265,7 @@ Playing with someone on another server is reserved and not built: clients show *
 
 ## Playing together
 
-WittyPlay Online's data (Design 2, `docs/plans/DESIGN-2-SDUI-GAPS.md` section 6). Its native views and shell
+WittyPlay Online's data. Its native views and shell
 (`gamesHome`, `quickMenu`, `lobby`, `controllers`, `memories`, the status bar and the system dock) are drawn by the
 apps from these sources; nothing here is a page of its own.
 
@@ -293,7 +291,7 @@ game; `GET` and `DELETE /modules/wittyplay/games/{id}/shots/{name}`). There are 
 
 ### Its sources
 
-WittyPlay declares them in its `sdui.json` and the server answers them, through the profile's limits, age ratings and
+WittyPlay declares them and the server answers them, through the profile's limits, age ratings and
 hidden libraries, and cleans them as any module's items. Nothing is given when games are off for the profile.
 
 | Source | Gives | Each item |
@@ -309,7 +307,7 @@ hidden libraries, and cleans them as any module's items. Nothing is given when g
 
 ### Its pages
 
-WittyPlay's `sdui.json` defines them from the catalogue's own components (revision 8), so every app draws them:
+WittyPlay defines them from the catalogue's own components, so every app draws them:
 `wittyplay-online` (tabs Recent, Classics, Together, Memories, Discover; Recent's focused tile grows with its details;
 the page puts the profile and the server into the status bar and Search, Together, Controllers, Memories and Settings
 into the round dock), `wittyplay-controllers`, the in-game menu `wittyplay-quick` (shown as a layer),
@@ -371,7 +369,7 @@ All optional, and all binary, on the `timing` data channel, or the WebSocket bes
 | `0xF2` | Server | The answer: that f64, then an i64 of the server's Unix nanoseconds. The fastest of these lines the clocks up |
 | `0xF3` | You | One byte: 1 to have a record of every frame sent, 0 to stop |
 | `0xF4` | Server | One frame's record: a byte, 1 for a keyframe; then u32 frame number, u32 newest input it saw, u32 RTP timestamp, i32 encoded size; then i64 Unix nanoseconds for when that input reached the server, when it reached the runner, when the frame began, when its picture was ready, when it reached the server, when it went to the encoder, when it came out, and when it had been sent. 0 is "not known" |
-| `0xF5` | You | One byte: 0 fastest, 1 balanced, 2 steadiest. See [the design](GAMING.md#speed-or-steadiness) |
+| `0xF5` | You | One byte: 0 fastest, 1 balanced, 2 steadiest. |
 | `0xF6` | You | An i16 of tenths of a millisecond to move when frames are made, once. Later is positive. It's held to a frame's length, and a few a second, and only with one viewer |
 | `0xF7` | You | You need a keyframe, and you don't have your stack's own way to say so |
 | `0xF8` | You | You're decoding frames yourself, so your stack's own requests for keyframes mean nothing |

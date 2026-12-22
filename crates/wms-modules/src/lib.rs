@@ -26,8 +26,10 @@ mod after_update;
 mod audit;
 mod boxed;
 mod channels;
+mod copies;
 mod data;
 mod events;
+mod failure;
 mod features;
 mod fetch;
 mod folders;
@@ -43,10 +45,12 @@ mod native;
 mod plays;
 mod reader;
 mod registry;
+mod route_media;
 mod routes;
 mod said;
 mod scan;
 mod scan_files;
+mod scans;
 mod server_calls;
 mod setup_steps;
 mod stats;
@@ -59,6 +63,7 @@ mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
+pub use copies::Prepared;
 pub use jobs::ModuleJob;
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
@@ -104,14 +109,16 @@ use wms_sandbox::Layers;
 
 pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use failure::Failure;
 pub use gathered::ItemChange;
 pub use guard::Want;
-pub use library_calls::{Catalogue, ItemsAsked};
+pub use library_calls::{Catalogue, ItemsAsked, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use scans::{ScanAsker, Scans};
 pub use server_calls::{Answer, Server, account};
-pub use setup_steps::DeclaredStep;
+pub use setup_steps::{DeclaredStep, StepRun};
 pub use transcode::{
     ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,
 };
@@ -141,6 +148,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0008_module_libraries.sql"),
     include_str!("../migrations/0009_module_told.sql"),
     include_str!("../migrations/0010_moving_asked.sql"),
+    include_str!("../migrations/0011_module_restored.sql"),
 ];
 
 /// The modules' area of the database.
@@ -456,6 +464,8 @@ pub(crate) struct Inner {
     library: OnceLock<Arc<dyn Library>>,
     /// The library as modules list and change it, once the server gives it.
     catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// Its scans.
+    scans: OnceLock<Arc<dyn Scans>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
     /// The server, once it gives itself.
@@ -721,6 +731,7 @@ impl Modules {
             me: me.clone(),
             library: OnceLock::new(),
             catalogue: OnceLock::new(),
+            scans: OnceLock::new(),
             removing: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
@@ -1081,6 +1092,12 @@ impl Modules {
                         let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
                         inner.end_activities(&module2, &process2, crashed);
                     }
+                    // The module manager shows that it stopped, and why.
+                    if matches!(state, State::Waiting | State::Disabled)
+                        && let Some(inner) = inner.upgrade()
+                    {
+                        inner.say(Changed::Module(module2.clone()));
+                    }
                     if state == State::Disabled {
                         Modules::gave_up(&inner, module2.clone(), version.clone(), why);
                     }
@@ -1179,9 +1196,13 @@ impl Modules {
         let l = p.acquire().await?;
         let asked = asked(&self.0, id, &m, None, None, process, within);
         let c = witty_api::module::ModuleClient(l.client(&asked)?.0.within(within));
+        let began = std::time::Instant::now();
         let answer = c.run_job(job, &run).await;
         drop(held);
-        answer
+        match answer {
+            Ok(done) => Ok(done),
+            Err(e) => Err(failure::explain(p, began, within, e).await),
+        }
     }
 
     /// Asks a module that is on every check it declares, one after another: the questions an administrator's diagnostics
@@ -1198,10 +1219,15 @@ impl Modules {
                 })?;
                 let l = p.acquire().await?;
                 let asked = asked(&self.0, id, &m, None, None, process, CHECK_TIME);
-                witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME)).run_check(&check.id).await
+                let client = witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME));
+                let began = std::time::Instant::now();
+                match client.run_check(&check.id).await {
+                    Ok(found) => Ok(found),
+                    Err(e) => Err(failure::explain(p, began, CHECK_TIME, e).await),
+                }
             };
             let answer = tokio::time::timeout(CHECK_START_TIME + CHECK_TIME, ask).await.unwrap_or_else(|_| {
-                Err(Problem::new(504, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
+                Err(Problem::new(503, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
             });
             // A module that hangs or can't start does so for each of its checks: once is enough to wait for.
             let stuck = answer.as_ref().is_err_and(|problem| (502..=504).contains(&problem.status));
@@ -1307,7 +1333,10 @@ impl Modules {
         self.0.made_for(&asked, &m.guards, Want::Operation(&op.id));
         // "Every call" in the log settings: without it, this line costs a level check.
         let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
-        let answer = calls::forward(p.acquire().await?, &asked, r).await;
+        let answer = match calls::forward(p.acquire().await?, &asked, r).await {
+            Ok(answer) => Ok(answer),
+            Err(e) => Err(failure::explain(p, began, within, e).await),
+        };
         tracing::debug!(
             module = id,
             topic = "calls",

@@ -274,7 +274,7 @@ fn held(held: Option<&str>, tag: &str) -> bool {
 }
 
 fn wrong(book: &Book<'_>) -> Problem {
-    Problem::new(StatusCode::BAD_GATEWAY, "WM3004", "The module's answer can't be used")
+    Problem::new(StatusCode::BAD_GATEWAY, "WM3006", "The module's answer can't be used")
         .detail(format!("{} didn't answer as a reader does", book.reader.module))
 }
 

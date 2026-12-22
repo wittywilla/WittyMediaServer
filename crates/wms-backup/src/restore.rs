@@ -20,6 +20,7 @@ use crate::{
     Error, Folders, Hooks,
     create::{hex, now, open_read_only, snapshot_to, stamp},
     inspect::Inspection,
+    module_data,
     parts::{self, MODULES, part_by_id, read_head, sources, walk_regular},
     refused, stage_db,
 };
@@ -338,7 +339,21 @@ impl Inspection {
             }
             let part = parts::table_part(&t);
             let q = format!("\"{t}\"");
-            if t == "sessions" {
+            if t == "module_data_format" && chosen.contains(&MODULES) {
+                // The shape of what a module keeps goes with the files: from the archive for those it brings, and as it
+                // is here for the rest.
+                let coming = module_data::coming(staged);
+                let named: Vec<String> = {
+                    let mut q = c.prepare(&format!("SELECT module FROM {q}"))?;
+                    q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
+                };
+                for module in named.iter().filter(|m| !coming.contains(*m)) {
+                    c.execute(&format!("DELETE FROM {q} WHERE module = ?1"), [module])?;
+                }
+                if have_current {
+                    c.execute(&format!("INSERT OR IGNORE INTO main.{q} SELECT * FROM cur.{q}"), [])?;
+                }
+            } else if t == "sessions" {
                 // Whoever is signed in keeps that only if accounts aren't being replaced.
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current && !chosen.contains(&"users") {
@@ -379,6 +394,12 @@ impl Inspection {
         if have_current {
             c.execute_batch("DETACH DATABASE cur")?;
         }
+        // Each module whose files come back is told so when it next runs.
+        if chosen.contains(&MODULES) && has_column(&c, "module_told", "restored")? {
+            for module in module_data::coming(staged) {
+                c.execute("UPDATE module_told SET restored = 1 WHERE module = ?1", [module])?;
+            }
+        }
         stage_db::remove_orphans(&c)?;
         // The rows are all in place, so what is derived from them can be filled again.
         stage_db::rebuild_derived(&c, &self.areas)?;
@@ -388,6 +409,11 @@ impl Inspection {
         let _ = fs::remove_file(&current);
         Ok(())
     }
+}
+
+fn has_column(c: &Connection, table: &str, column: &str) -> Result<bool, Error> {
+    let sql = "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2";
+    Ok(c.query_row(sql, [table, column], |r| r.get::<_, i64>(0))? > 0)
 }
 
 fn copy_from_current(c: &Connection, table: &str) -> Result<(), Error> {
@@ -512,6 +538,12 @@ fn plan_swaps(f: &Folders, safety: &Path, req: &Request) -> Vec<Swap> {
                 add(root.join(rel), st.join(rel), Path::new(name).join(rel));
                 Ok(())
             });
+        } else if name == module_data::NAME {
+            // A module's folder whole: half of what it had and half of what comes would fit nothing. The folders of
+            // modules this backup says nothing about stay.
+            for id in module_data::coming(&staged) {
+                add(root.join(&id), st.join(&id), Path::new(name).join(&id));
+            }
         } else {
             add(root, st, PathBuf::from(name));
         }

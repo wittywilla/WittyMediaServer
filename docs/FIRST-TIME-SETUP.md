@@ -1,6 +1,6 @@
 # First-time setup, step by step
 
-First-time setup happens **in a web browser only**. Until it's finished, apps can't use the server: they say "This server isn't set up yet", with the address to finish at and a QR code of it ([First run](CLIENT-API.md#first-run) says what an app is sent).
+First-time setup happens **in a web browser only**. Until it's finished, apps can't use the server: they say "This server isn't set up yet", with the address to finish at and a QR code of it ([First run](CLIENT-API.md) says what an app is sent).
 
 Setup has **six steps**, listed beside the page. Each asks one thing, with the usual answer already chosen, so you can press the big button on every page and be watching in a few minutes. Your answers are saved as you go: you can go back, or stop and carry on another day. Everything can be changed later in **Settings**.
 

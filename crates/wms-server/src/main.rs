@@ -262,10 +262,12 @@ async fn start(
     }
     .map_err(listen)?;
     let address = listener.local_addr()?;
+    let mut looks_up = None;
     if let Some(m) = &modules {
         let pictures = config.data_dir.join("module-pictures");
         let shelves =
             std::sync::Arc::new(library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
+        looks_up = Some(shelves.clone());
         let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
         taken.map_err(|e| std::io::Error::other(e.to_string()))?;
         let server = module_host::server(
@@ -324,6 +326,7 @@ async fn start(
         commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
     let remote = commands::areas::remote(&db, &config, address).await?;
+    hide_stored_secrets(&db).await;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
     let sending = tokio::spawn({
         let notify = notify.clone();
@@ -404,11 +407,19 @@ async fn start(
     let counted = core.clone();
     let titles = library.clone();
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
+    if let Some(shelves) = &looks_up {
+        shelves.look_again_with(scan.looking_again());
+    }
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     let kept_pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     scan.give_notes(notify.notes().clone());
+    if let Some(m) = &modules {
+        backups.tell_modules(std::sync::Arc::new(library_host::Backups(m.clone())));
+        let scans = std::sync::Arc::new(library_host::Scans(scan.scanner.clone()));
+        m.set_scans(scans).map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     let happens = library.events();
     // One place says where FFmpeg is, for what it plays and for converting.
     let find = module_host::locate(&config);
@@ -661,5 +672,23 @@ fn open_browser(port: u16) {
     });
     if let Err(error) = spawned {
         tracing::debug!(%error, "no browser could be opened");
+    }
+}
+
+/// Keeps the secrets stored outside the settings out of the log: channels' signing secrets, two-factor seeds and a
+/// transcode manager's key.
+async fn hide_stored_secrets(db: &Db) {
+    let read = db.read(|c| {
+        let sql = "SELECT webhook_secret FROM notify_channels
+                   UNION ALL SELECT totp_secret FROM accounts WHERE totp_secret IS NOT NULL
+                   UNION ALL SELECT api_key FROM convert_manager";
+        let mut q = c.prepare(sql)?;
+        for secret in q.query_map([], |r| r.get::<_, String>(0))? {
+            wms_log::redact::hold_secret(&secret?);
+        }
+        Ok::<_, wms_db::Error>(())
+    });
+    if let Err(error) = read.await {
+        tracing::warn!(%error, "the stored secrets can't be read, to keep them out of the log");
     }
 }

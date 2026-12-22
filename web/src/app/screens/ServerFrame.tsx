@@ -11,6 +11,7 @@ import { t } from '../../i18n'
 import { fetchNavigation, keptNavigation, onChange } from '../../sdui/client'
 import { act, hrefFor } from '../../sdui/frame/act'
 import FrameView from '../../sdui/frame/FrameView'
+import { useFrameDocument } from '../../sdui/frame/pageDocument'
 import type { Stop } from '../../sdui/frame/scene'
 import { useFrame } from '../../sdui/frame/useFrame'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
@@ -54,7 +55,8 @@ function MenuFrame({ children }: { children: ReactNode }) {
   const tv = useTvMode()
   // A TV's bar holds four tabs; the rest go under More.
   const shown = useMemo(() => (tv && menu ? tvMenu(menu) : menu), [tv, menu])
-  const frame = useFrame(shown, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const page = useFrameDocument()
+  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
   const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets

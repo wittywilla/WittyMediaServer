@@ -1174,6 +1174,27 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+export interface Bookmark {
+  id: string
+  name: string
+  /** The place, counted as saveProgress counts a book's: the reader's own number. */
+  positionMs: number
+  createdAt: string
+}
+
+export interface BookmarkList {
+  bookmarks: Bookmark[]
+}
+
+export interface BookmarkInput {
+  name: string
+  positionMs: number
+}
+
+export interface BookmarkName {
+  name: string
+}
+
 /** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
 export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
 
@@ -2693,6 +2714,31 @@ export interface ProgressInput {
   positionMs: number
   /** Set it to mark the title by hand. */
   watched?: boolean
+}
+
+export interface DiscTitle {
+  /** Its number on the disc. */
+  title: number
+  /** Its place among the episodes, from 1. */
+  episode: number
+  positionMs: number
+  runtimeMs?: number
+  watched: boolean
+}
+
+export interface DiscTitles {
+  /** The disc's own page in the app; add ttn= (and t=, seconds) to play one title. */
+  route?: string
+  titles: DiscTitle[]
+}
+
+export interface DiscTitleInput {
+  positionMs: number
+  runtimeMs: number
+  /** Set it to mark the title by hand. */
+  watched?: boolean
+  /** The disc's episode-length titles, in viewing order. */
+  episodes: number[]
 }
 
 export interface Item {
@@ -4868,6 +4914,13 @@ export interface MatchQueue {
   rows: QueueRow[]
   total: number
   counts: QueueCount[]
+}
+
+export interface ModuleStepRan {
+  /** The route of the app to open, such as /page/x or /views/module/view. */
+  to?: string
+  /** What the module's operation answered, such as a command's answer with a message or a go action. */
+  answer?: Record<string, unknown>
 }
 
 export interface ModuleAsk {
@@ -7585,6 +7638,15 @@ export interface ModuleStepChange {
   state: ModuleStepOutcome
 }
 
+/** What pressing the step does. runModuleStep does it; a page or view the app may also open itself. */
+export interface ModuleStepAction {
+  kind: ModuleStepKind
+  /** For a page or a view, the route of the app. */
+  to?: string
+}
+
+export type ModuleStepKind = 'page' | 'view' | 'call' | (string & {})
+
 export interface ModuleStep {
   module: string
   moduleName: string
@@ -7594,6 +7656,7 @@ export interface ModuleStep {
   later?: string
   /** A step with a new version is waiting again. */
   version: number
+  run?: ModuleStepAction
   state: ModuleStepState
 }
 
@@ -8750,6 +8813,13 @@ export const LIMITS = {
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
   },
+  BookmarkInput: {
+    name: { minLength: 1, maxLength: 200 },
+    positionMs: { minimum: 0 },
+  },
+  BookmarkName: {
+    name: { minLength: 1, maxLength: 200 },
+  },
   CategoryChange: {
     key: { minLength: 1, maxLength: 120 },
     name: { maxLength: 60 },
@@ -8866,6 +8936,14 @@ export const LIMITS = {
   },
   ProgressInput: {
     positionMs: { minimum: 0 },
+  },
+  DiscTitle: {
+    positionMs: { minimum: 0 },
+  },
+  DiscTitleInput: {
+    positionMs: { minimum: 0, maximum: 172800000 },
+    runtimeMs: { minimum: 1, maximum: 172800000 },
+    episodes: { minItems: 1, maxItems: 99 },
   },
   Item: {
     reaction: { minimum: -1, maximum: 1 },
@@ -10644,6 +10722,12 @@ export interface ListTaskHistoryQuery {
   library?: string
 }
 
+/** What `getItemImage` can be asked. */
+export interface GetItemImageQuery {
+  /** The widest it may be, in real pixels. Clamped to 16..3840. */
+  w?: number
+}
+
 /** What `listMyReactions` can be asked. */
 export interface ListMyReactionsQuery {
   /** Up to 1000 title ids separated by commas, such as those of a queue. */
@@ -10883,6 +10967,29 @@ export const rememberSearch = (http: Http, body: RememberedSearch, options?: Opt
 /** Forget all recent searches, or with q just that one. */
 export const forgetRecentSearches = (http: Http, query?: ForgetRecentSearchesQuery, options?: Options): Promise<void> => http.none('DELETE', `/search/recent${search(query)}`, undefined, options)
 
+/**
+ * A stream from outside, by the signed address a play action was given.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getOutsideStreamPath = (ticket: string): string => `/streams/outside/${segment(ticket)}`
+
+/** A stream from outside, by the signed address a play action was given. */
+export const getOutsideStream = (http: Http, ticket: string, options?: Options): Promise<Response> => http.raw('GET', getOutsideStreamPath(ticket), undefined, options)
+
+/** A signed address of a book's or comic's file, for a reader that draws the file itself. */
+export const signBookFile = (http: Http, itemId: string, options?: Options): Promise<SignedAddress> => http.json('POST', `/items/${segment(itemId)}/book-file`, undefined, options)
+
+/**
+ * A book's file, by its signed address. Range requests are answered.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getBookFilePath = (ticket: string): string => `/book-files/${segment(ticket)}`
+
+/** A book's file, by its signed address. Range requests are answered. */
+export const getBookFile = (http: Http, ticket: string, options?: Options): Promise<Response> => http.raw('GET', getBookFilePath(ticket), undefined, options)
+
 /** Which modules don't run on this version, and what can be done about each. installFromStore updates one. */
 export const getAfterUpdate = (http: Http, options?: Options): Promise<AfterUpdate> => http.json('GET', '/server/after-update', undefined, options)
 
@@ -10959,6 +11066,18 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** This profile's bookmarks in a book or comic, in the order of their places. */
+export const listBookmarks = (http: Http, itemId: string, options?: Options): Promise<BookmarkList> => http.json('GET', `/items/${segment(itemId)}/bookmarks`, undefined, options)
+
+/** Mark a place. Tells this profile's other devices as saving progress does. */
+export const addBookmark = (http: Http, itemId: string, body: BookmarkInput, options?: Options): Promise<Bookmark> => http.json('POST', `/items/${segment(itemId)}/bookmarks`, body, options)
+
+/** Rename a bookmark. */
+export const renameBookmark = (http: Http, itemId: string, bookmarkId: string, body: BookmarkName, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/bookmarks/${segment(bookmarkId)}`, body, options)
+
+/** Delete a bookmark. */
+export const deleteBookmark = (http: Http, itemId: string, bookmarkId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/bookmarks/${segment(bookmarkId)}`, undefined, options)
 
 /** Films, shows and videos by any of the filters getBrowseFilters lists. */
 export const browseTitles = (http: Http, query?: BrowseTitlesQuery, options?: Options): Promise<BrowsePage> => http.json('GET', `/browse${search(query)}`, undefined, options)
@@ -11331,6 +11450,12 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Where this account got to in each title of a disc that holds several episodes. */
+export const getDiscTitles = (http: Http, itemId: string, options?: Options): Promise<DiscTitles> => http.json('GET', `/items/${segment(itemId)}/disc-titles`, undefined, options)
+
+/** Keep where this account got to in one title of a disc. Send it as saveProgress is sent. */
+export const saveDiscTitle = (http: Http, itemId: string, title: string, body: DiscTitleInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/disc-titles/${segment(title)}`, body, options)
 
 /**
  * The sound of a song, as the file holds it, for a player that asks for pieces.
@@ -12016,6 +12141,19 @@ export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?:
 
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
+
+/**
+ * Everything a module keeps, as the ZIP the module makes of it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const exportModuleDataPath = (moduleId: string): string => `/module-exports/${segment(moduleId)}`
+
+/** Everything a module keeps, as the ZIP the module makes of it. */
+export const exportModuleData = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', exportModuleDataPath(moduleId), undefined, options)
+
+/** Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off. */
+export const runModuleStep = (http: Http, moduleId: string, stepId: string, options?: Options): Promise<ModuleStepRan> => http.json('POST', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}/run`, undefined, options)
 
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
@@ -12946,6 +13084,26 @@ export const resumeTask = (http: Http, taskId: string, options?: Options): Promi
 
 /** Do a task again that failed or was stopped. 409 when that can't be done. */
 export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
+
+/**
+ * A photo, or a frame of a video, no wider than asked.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemImagePath = (itemId: string, query?: GetItemImageQuery): string => `/items/${segment(itemId)}/image${search(query)}`
+
+/** A photo, or a frame of a video, no wider than asked. */
+export const getItemImage = (http: Http, itemId: string, query?: GetItemImageQuery, options?: Options): Promise<Response> => http.raw('GET', getItemImagePath(itemId, query), undefined, options)
+
+/**
+ * The untouched file of a photo or a video, to keep. Range requests are answered.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemOriginalPath = (itemId: string): string => `/items/${segment(itemId)}/original`
+
+/** The untouched file of a photo or a video, to keep. Range requests are answered. */
+export const getItemOriginal = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemOriginalPath(itemId), undefined, options)
 
 /** The cast and crew of a title, in order. */
 export const getTitleCredits = (http: Http, itemId: string, options?: Options): Promise<TitleCredits> => http.json('GET', `/items/${segment(itemId)}/credits`, undefined, options)

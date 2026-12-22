@@ -61,6 +61,31 @@ const MOST_RANGE: u64 = 4 << 20;
 /// How much of a file is held in memory while it's sent.
 const CHUNK: usize = 64 << 10;
 
+/// What a module may have items put in order by. The same ones go by title, and one without the value comes last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortBy {
+    /// From A.
+    Title,
+    /// From the oldest.
+    Added,
+    /// From the oldest.
+    Year,
+    /// From the lowest.
+    Score,
+}
+
+impl SortBy {
+    fn from_word(word: &str) -> Option<SortBy> {
+        Some(match word {
+            "title" => SortBy::Title,
+            "added" => SortBy::Added,
+            "year" => SortBy::Year,
+            "score" => SortBy::Score,
+            _ => return None,
+        })
+    }
+}
+
 /// Which items a module asks for.
 #[derive(Debug, Clone, Default)]
 pub struct ItemsAsked {
@@ -68,8 +93,18 @@ pub struct ItemsAsked {
     pub person: Option<i64>,
     /// Only this library.
     pub library: Option<String>,
-    /// Only this kind.
+    /// Only this kind, as modules know it: the word of the module that claimed the item, or else the server's.
     pub kind: Option<String>,
+    /// Only what is in libraries of this kind.
+    pub library_kind: Option<String>,
+    /// Only what has at least this score, out of 10.
+    pub min_score: Option<f64>,
+    /// What to put them in order by. None: the server's own order.
+    pub sort: Option<SortBy>,
+    /// The other way round.
+    pub desc: bool,
+    /// Starts after this many.
+    pub skip: usize,
     /// Words to search for.
     pub words: Option<String>,
     /// Only these.
@@ -197,6 +232,18 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
     Ok(())
 }
 
+/// Whether a module may say an item is `kind`: only its own items, a kind its manifest declares, and one the server
+/// knows. `None` is for an item that isn't the module's.
+fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Problem>> {
+    if !held {
+        return Err(None);
+    }
+    if !["movie", "show"].contains(&kind) || !declared.contains(&kind) {
+        return Err(Some(Problem::mismatch("kind is movie or show, and one the manifest declares in mediaKinds")));
+    }
+    Ok(())
+}
+
 /// A play route: `/play/<kind>/<module>/…`, inside the app.
 fn check_route(module: &str, route: &str) -> Result<(), Problem> {
     let mut parts = route.split('/');
@@ -319,7 +366,7 @@ impl Inner {
     }
 
     /// Whether the calling module holds a library.
-    async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
+    pub(crate) async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
         match self.holder(library).await? {
             Some(m) if m == c.module => return Ok(()),
             Some(_) => return Err(not_held("library", library)),
@@ -405,6 +452,25 @@ impl Inner {
             // Nobody reacts to items on this server yet: a list without the filter would say that they did.
             return Err(Problem::not_answered("listItems with reaction"));
         }
+        if q.r#where.is_some() {
+            // The same: without the filter the answer would hold items that don't fit.
+            return Err(Problem::not_answered("listItems with where"));
+        }
+        let sort = q
+            .sort
+            .as_deref()
+            .map(|w| SortBy::from_word(w).ok_or_else(|| Problem::mismatch("sort is title, added, year or score")));
+        let sort = sort.transpose()?;
+        if q.desc.is_some() && sort.is_none() {
+            return Err(Problem::mismatch("desc needs sort"));
+        }
+        if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
+            return Err(Problem::mismatch("minScore is 0 to 10"));
+        }
+        if q.offset.is_some() && q.cursor.is_some() {
+            return Err(Problem::mismatch("offset doesn't go with cursor"));
+        }
+        let offset = usize::try_from(q.offset.unwrap_or(0)).map_err(|_| Problem::mismatch("offset is 0 or more"))?;
         let people = self.watched_by(c, q.watched_by.as_deref()).await?;
         let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 500)).unwrap_or(50);
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
@@ -413,6 +479,10 @@ impl Inner {
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
+            library_kind: q.library_kind,
+            min_score: q.min_score,
+            sort,
+            desc: q.desc == Some(true),
             words: q.q,
             detail,
             ..ItemsAsked::default()
@@ -423,23 +493,36 @@ impl Inner {
                 if ids.len() > MOST_IDS {
                     return Err(Problem::mismatch(format!("ids has more than {MOST_IDS} ids")));
                 }
-                let from: usize = q.cursor.as_deref().unwrap_or("0").parse().map_err(|_| wrong())?;
+                let from = q.cursor.as_deref().map_or(Ok(offset), str::parse).map_err(|_| wrong())?;
                 asked.limit = ids.len();
                 asked.ids = Some(ids.clone());
                 let found = self.catalogue()?.items(asked).await?;
-                // In the order asked.
+                // In the order asked, unless another was asked for.
                 let by_id: BTreeMap<&str, &Item> = found.iter().map(|i| (i.id.as_str(), i)).collect();
-                let all = ids.iter().filter_map(|id| by_id.get(id.as_str()).copied());
-                let mut rest = all.skip(from);
+                let all: Vec<&Item> = match sort {
+                    Some(_) => found.iter().collect(),
+                    None => ids.iter().filter_map(|id| by_id.get(id.as_str()).copied()).collect(),
+                };
+                let mut rest = all.into_iter().skip(from);
                 let page: Vec<Item> = rest.by_ref().take(limit).cloned().collect();
                 let next = rest.next().map(|_| (from + limit).to_string());
                 (page, next)
+            }
+            // In an order of its own the next page is found by how many came before it.
+            None if sort.is_some() => {
+                asked.skip = q.cursor.as_deref().map_or(Ok(offset), str::parse).map_err(|_| wrong())?;
+                asked.limit = limit + 1;
+                let next = asked.skip.saturating_add(limit);
+                let mut page = self.catalogue()?.items(asked).await?;
+                let more = page.len() > limit;
+                page.truncate(limit);
+                (page, more.then(|| next.to_string()))
             }
             None => {
                 if q.cursor.as_deref().is_some_and(|c| c.parse::<i64>().is_err()) {
                     return Err(wrong());
                 }
-                (asked.after, asked.limit) = (q.cursor, limit + 1);
+                (asked.after, asked.limit, asked.skip) = (q.cursor, limit + 1, offset);
                 let mut page = self.catalogue()?.items(asked).await?;
                 let more = page.len() > limit;
                 page.truncate(limit);
@@ -472,6 +555,16 @@ impl Inner {
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
+        // The kind asked for, if any. The request's field comes with the SDK's next pin.
+        let kind: Option<&str> = None;
+        if let Some(kind) = kind {
+            let held = found.identified_by.as_deref() == Some(&c.module)
+                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+            let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+            let declared: Vec<&str> =
+                running.iter().flat_map(|m| m.manifest.declares.media_kinds.iter().map(|k| k.id.as_str())).collect();
+            check_kind(held, &declared, kind).map_err(|why| why.unwrap_or_else(|| not_held("item", id)))?;
+        }
         let names: BTreeSet<&String> = found.item.fields.keys().chain(b.fields.keys()).collect();
         if names.len() > MOST_FIELDS {
             return Err(Problem::mismatch(format!("an item has at most {MOST_FIELDS} fields")));
@@ -719,6 +812,15 @@ impl Modules {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kind_is_only_for_own_items_declared_and_known() {
+        assert!(check_kind(true, &["show"], "show").is_ok());
+        assert!(check_kind(false, &["show"], "show").unwrap_err().is_none(), "not the module's item");
+        for (declared, kind) in [(&["show"][..], "movie"), (&["episode"][..], "episode"), (&[][..], "show")] {
+            assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM3002", "{kind}");
+        }
+    }
 
     #[test]
     fn a_play_route_stays_under_its_module() {

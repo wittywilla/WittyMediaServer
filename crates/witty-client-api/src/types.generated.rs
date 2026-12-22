@@ -4101,6 +4101,88 @@ impl Validate for Cancelled {
     }
 }
 
+/// `Bookmark`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bookmark {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The place, counted as saveProgress counts a book's: the reader's own number.
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+}
+
+impl Validate for Bookmark {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `BookmarkList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookmarkList {
+    /// `bookmarks`
+    pub bookmarks: Vec<Bookmark>,
+}
+
+impl Validate for BookmarkList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.bookmarks;
+        {
+            let at = &format!("{at}/bookmarks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `BookmarkInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookmarkInput {
+    /// `name`
+    pub name: String,
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+}
+
+impl Validate for BookmarkInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(200), &format!("{at}/name"))?;
+
+        let v = &self.position_ms;
+        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `BookmarkName`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookmarkName {
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for BookmarkName {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(200), &format!("{at}/name"))?;
+
+        Ok(())
+    }
+}
+
 /// video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BrowseTitles {
@@ -9487,6 +9569,95 @@ impl Validate for ProgressInput {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.position_ms;
         check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitle {
+    /// Its number on the disc.
+    pub title: i32,
+    /// Its place among the episodes, from 1.
+    pub episode: i32,
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `watched`
+    pub watched: bool,
+}
+
+impl Validate for DiscTitle {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscTitles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscTitles {
+    /// The disc's own page in the app; add ttn= (and t=, seconds) to play one title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+    /// `titles`
+    pub titles: Vec<DiscTitle>,
+}
+
+impl Validate for DiscTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.titles;
+        {
+            let at = &format!("{at}/titles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiscTitleInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscTitleInput {
+    /// `positionMs`
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    pub runtime_ms: i64,
+    /// Set it to mark the title by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+    /// The disc's episode-length titles, in viewing order.
+    pub episodes: Vec<i32>,
+}
+
+impl Validate for DiscTitleInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.position_ms;
+        check::range(*v, Some(0), Some(172800000), &format!("{at}/positionMs"))?;
+
+        let v = &self.runtime_ms;
+        check::range(*v, Some(1), Some(172800000), &format!("{at}/runtimeMs"))?;
+
+        let v = &self.episodes;
+        check::count(v.len(), Some(1), Some(99), &format!("{at}/episodes"))?;
+        {
+            let at = &format!("{at}/episodes");
+            for (i, v) in v.iter().enumerate() {
+                check::range(i64::from(*v), Some(0), Some(99999), &format!("{at}/{i}"))?;
+            }
+        }
 
         Ok(())
     }
@@ -18024,6 +18195,23 @@ impl Validate for MatchQueue {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// `ModuleStepRan`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ModuleStepRan {
+    /// The route of the app to open, such as /page/x or /views/module/view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// What the module's operation answered, such as a command's answer with a message or a go action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ModuleStepRan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -28850,6 +29038,63 @@ impl Validate for ModuleStepChange {
     }
 }
 
+/// What pressing the step does. runModuleStep does it; a page or view the app may also open itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleStepAction {
+    /// `kind`
+    pub kind: ModuleStepKind,
+    /// For a page or a view, the route of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+impl Validate for ModuleStepAction {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `ModuleStepKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModuleStepKind {
+    /// `page`
+    #[serde(rename = "page")]
+    Page,
+    /// `view`
+    #[serde(rename = "view")]
+    View,
+    /// `call`
+    #[serde(rename = "call")]
+    Call,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ModuleStepKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::View => "view",
+            Self::Call => "call",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ModuleStepKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of page, view, call")),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `ModuleStep`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleStep {
@@ -28867,12 +29112,18 @@ pub struct ModuleStep {
     pub later: Option<String>,
     /// A step with a new version is waiting again.
     pub version: i32,
+    /// `run`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<ModuleStepAction>,
     /// `state`
     pub state: ModuleStepState,
 }
 
 impl Validate for ModuleStep {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.run {
+            v.validate(&format!("{at}/run"))?;
+        }
         let v = &self.state;
         v.validate(&format!("{at}/state"))?;
 
@@ -35833,6 +36084,21 @@ impl Validate for ListTaskHistoryQuery {
         if let Some(v) = &self.state {
             v.validate(&format!("{at}/state"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getItemImage` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetItemImageQuery {
+    /// The widest it may be, in real pixels. Clamped to 16..3840.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
+}
+
+impl Validate for GetItemImageQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

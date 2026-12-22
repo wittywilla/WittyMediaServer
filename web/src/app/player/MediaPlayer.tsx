@@ -10,13 +10,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
-import { getItem, getLyrics, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
+import { getItem, getLyrics, getOutsideStream, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
-import { clock, isHls, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
+import { clock, isHls, outsideTicket, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { asked, deviceChoice, deviceStreaming, holds, setDeviceChoice, setDeviceStreaming, streamingAsked, type DeviceStreaming, type Where } from './quality'
 import type { PartyLink } from './party'
@@ -52,6 +52,15 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 // The media keys of a remote or a keyboard.
 const MEDIA_KEYS: Record<string, 'toggle' | 'play' | 'pause' | 'back' | 'on'> = {
   MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaRewind: 'back', MediaFastForward: 'on',
+}
+
+// What a stream from outside is, read from its answer's headers; the rest of the answer is left unread.
+async function sentType(http: Http, url: string): Promise<string> {
+  const ticket = outsideTicket(url)
+  if (!ticket) return ''
+  const stop = new AbortController()
+  try { return (await getOutsideStream(http, ticket, { signal: stop.signal })).headers.get('Content-Type') ?? '' }
+  finally { stop.abort() }
 }
 
 /**
@@ -141,7 +150,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     try {
       // Where the choices can't be read, or not soon, it plays as if there were none.
       const mine = itemId ? await streamingSoon(http) : null
-      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, deviceChoice(mine.away ? 'away' : 'home')) : undefined), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
+      const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, deviceChoice(mine.away ? 'away' : 'home')) : undefined), ...streamingAsked(), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream, await sentType(http, stream!.stream))
       const page = playedElsewhere(p)
       if (page !== undefined && joined.current) { setFailed(new Error(t('A watch party can’t play this kind of title.'))); return }
       if (page !== undefined) {

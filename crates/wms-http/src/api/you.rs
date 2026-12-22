@@ -109,10 +109,15 @@ impl App {
         caller: &Caller,
         op: &str,
         request: &CommandRequest,
+        upload: Option<&crate::uploads::Taken>,
     ) -> Result<Value, Problem> {
         caller.viewer()?;
         let result = if op.starts_with("profiles.") {
             self.profiles_command(caller, op, request).await
+        } else if op.starts_with("you.look.") {
+            let empty = Map::new();
+            let form = Form(request.params.as_ref().unwrap_or(&empty));
+            self.look_command(caller.clone(), op, request, &form, upload).await
         } else {
             self.you_command(caller, op, request).await
         };

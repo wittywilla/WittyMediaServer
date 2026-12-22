@@ -14,8 +14,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, inside, later, mismatch, none,
-        relative, session_id,
+        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, fixed, inside, later, mismatch,
+        none, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -413,7 +413,8 @@ impl Inner {
         let engine = self.engine()?;
         let id = session_id();
         let bound = vec![Self::bound(c)?];
-        let owned = Owned { module: c.module.clone(), bound, lists: None, kind: Kind::Live, channel, title };
+        let owned =
+            Owned { module: c.module.clone(), bound, lists: None, feed: None, kind: Kind::Live, channel, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -514,7 +515,8 @@ impl Inner {
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
         let title = Title::default();
-        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None, title };
+        let owned =
+            Owned { module: c.module.clone(), bound: Vec::new(), lists: None, feed: None, kind, channel: None, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");
@@ -534,7 +536,7 @@ impl Inner {
 
     // ------------------------------------------------------------------------------------------------ while it runs
 
-    /// `changeTranscode`: new limits for a live stream of the module's own. A person the call acts for may watch the
+    /// `changeTranscode`: new limits for a stream of the module's own. A person the call acts for may watch the
     /// stream from now on.
     pub(crate) fn change_transcode(&self, c: &Call, id: &str, b: &TranscodeLimits) -> Result<(), Problem> {
         if b.max_height.is_none() && b.max_kbps.is_none() {
@@ -579,6 +581,14 @@ impl Inner {
         let mut spec = sessions.get(id).ok_or_else(gone)?.spec().clone();
         if spec.no_video {
             return Err(mismatch("a stream of sound has no picture size or bitrate to change"));
+        }
+        if spec.copy_video {
+            // A copy's segments begin at its own keyframes, so what a player has can't go on with converted ones.
+            let fits = b.max_kbps.is_none()
+                && b.max_height
+                    .and_then(|h| u32::try_from(h).ok())
+                    .is_none_or(|h| spec.height.is_some_and(|now| h >= now));
+            return if fits { Ok(()) } else { Err(fixed("its picture is passed through as it is")) };
         }
         if let Some(h) = b.max_height {
             spec.max_height = u32::try_from(h).ok().filter(|h| *h < 4320);

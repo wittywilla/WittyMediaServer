@@ -4,7 +4,7 @@ For developers: what a RetroArch fork would have to do to run games for this ser
 
 ## What it would be
 
-A **runner** is the process that runs one game. The server talks to it through a documented protocol over pipes, so any program that speaks it can be a runner. The built-in one, `wittyplay-game-runner`, runs every console, including those drawn on a graphics card. [The design](GAMING.md#two-runners-one-protocol) compares the two.
+A **runner** is the process that runs one game. The server talks to it through a documented protocol over pipes, so any program that speaks it can be a runner. The built-in one, `wittyplay-game-runner`, runs every console, including those drawn on a graphics card. [The design](GAMING.md) compares the two.
 
 The server looks for a program named `wittyretroarch` (`Runner` in WittyPlay's `api/decide.go`). **Game runner** in **Settings → Games & emulators → Consoles & cores → How games play → Advanced** chooses between **Automatic**, **Built in** and **A separate RetroArch-based runner, when installed**. Automatic uses it if it's found. `WMS_WITTYPLAY_RUNNER` names a runner directly and beats that setting.
 

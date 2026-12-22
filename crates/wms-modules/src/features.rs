@@ -84,7 +84,11 @@ impl Inner {
             self.made_on(&asked, &token);
         }
         let client = witty_api::module::ModuleClient(lease.client(&asked)?.0.within(FEATURE_TIME));
-        let answer = client.answer_feature(name, call, body).await?;
+        let began = std::time::Instant::now();
+        let answer = match client.answer_feature(name, call, body).await {
+            Ok(answer) => answer,
+            Err(e) => return Err(crate::failure::explain(run, began, FEATURE_TIME, e).await),
+        };
         if let Some(w) = wrong(response, &answer)? {
             let why = format!("{name}.{call} at {w}");
             return Err(Problem::new(502, "WM3006", "The answer doesn't match the contract", why));

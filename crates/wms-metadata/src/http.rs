@@ -49,6 +49,7 @@ fn public_v4(a: Ipv4Addr) -> bool {
         || a.is_documentation()
         || o[0] == 0
         || (o[0] == 100 && (64..128).contains(&o[1])) // carrier-grade NAT
+        || (o[0] == 192 && o[1] == 0 && o[2] == 0) // protocol assignments
         || (o[0] == 198 && (o[1] == 18 || o[1] == 19)) // benchmarking
         || o[0] >= 240)
 }
@@ -63,7 +64,10 @@ fn public_v6(a: Ipv6Addr) -> bool {
         || a.is_multicast()
         || (s[0] & 0xfe00) == 0xfc00 // unique local
         || (s[0] & 0xffc0) == 0xfe80 // link-local
+        || (s[0] & 0xffc0) == 0xfec0 // site-local, as unique local once was
         || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
+        || s[..6] == [0; 6] // an IPv4 address in its old form
+        || s[0] == 0x2002 || (s[0] == 0x2001 && s[1] == 0) // 6to4 and Teredo carry an IPv4 address
         || (s[0] == 0x64 && s[1] == 0xff9b)) // NAT64 can reach IPv4 private space
 }
 

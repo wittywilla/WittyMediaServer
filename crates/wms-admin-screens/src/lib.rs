@@ -26,6 +26,7 @@ mod declare;
 mod health;
 mod logs;
 mod looking_after;
+mod looks;
 mod notifications;
 mod parts;
 mod people;
@@ -46,6 +47,7 @@ pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, LOGO_UPLOAD, declaration, is_command};
 pub use logs::{module_level, module_topic};
 pub use looking_after::found_at;
+pub use looks::requirement;
 pub use people::People;
 pub use profiles::SWITCH;
 pub use values::settings_form;
@@ -191,6 +193,7 @@ impl Pages for Admin {
                     Some(tasks::history(backend, ask, Some(&other["tasks/history/".len()..])).await)
                 }
                 "connect" => Some(connect::page(backend, ask).await),
+                "looks" => Some(looks::all(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
             })
@@ -221,6 +224,7 @@ impl Source for Admin {
                 "server.settings" => settings::items(backend, ask, source).await,
                 k if k.starts_with("server.agent") => agents::items(backend, ask, k, source).await,
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
+                k if k.starts_with("server.looks") => looks::items(backend, ask, k).await,
                 k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
                 k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,
                 k if k.starts_with("server.tasks") => tasks::items(backend, ask, k, source).await,

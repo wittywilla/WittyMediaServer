@@ -113,6 +113,14 @@ pub enum Read {
     OwnerNotice,
     /// The short legal notices shown beside content.
     Notices,
+    /// The looks there are, and what was chosen and is required.
+    Looks,
+    /// What an administrator requires of looks and themes.
+    LookPolicy,
+    /// The themes this person can choose.
+    Themes,
+    /// This person's own colours over the theme.
+    MyColours,
 }
 
 /// Why a question wasn't answered.

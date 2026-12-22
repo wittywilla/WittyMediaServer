@@ -27,12 +27,12 @@ use witty_api::{
         ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
         Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
         HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
-        LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
-        Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
-        PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
-        ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
-        StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
-        TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
+        LibraryRename, LibraryScan, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
+        NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
+        PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
+        ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
+        StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest,
+        Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -211,6 +211,11 @@ impl HostApi for Api {
         // Where they are is only for who may change them.
         if !c.capabilities.iter().any(|x| x == "library.write") {
             libraries.iter_mut().for_each(|l| l.paths.clear());
+        }
+        if let Some(scans) = self.inner()?.scans.get() {
+            for l in &mut libraries {
+                l.scanning = l.id.parse().is_ok_and(|id| scans.now(id).running);
+            }
         }
         Ok(Libraries { libraries })
     }
@@ -550,6 +555,18 @@ impl HostApi for Api {
 
     async fn put_history(&self, c: Call, item: String, b: HistoryPut) -> Result<(), Problem> {
         self.inner()?.put_history(&c, item, b).await
+    }
+
+    async fn rescan_library(&self, c: Call, id: String) -> Result<ScanStarted, Problem> {
+        self.inner()?.rescan_library(&c, &id).await
+    }
+
+    async fn get_library_scan(&self, c: Call, id: String) -> Result<LibraryScan, Problem> {
+        self.inner()?.library_scan(&c, &id).await
+    }
+
+    async fn cancel_library_scan(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.cancel_library_scan(&c, &id).await
     }
 
     async fn create_library(&self, c: Call, b: LibraryNew) -> Result<Library, Problem> {

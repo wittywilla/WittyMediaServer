@@ -11,9 +11,11 @@ import { IconAudio, IconBolt, IconChapters, IconFull, IconInfo, IconMini, IconPa
 import { useBackCloses } from '../../../ui/Overlay'
 import { clock } from '../media'
 import { OptionsSheet, type OptionRow } from './OptionsSheet'
+import { PlayInfo } from './PlayInfo'
 import { PlayerTop } from './PlayerTop'
 import { Timeline } from './Timeline'
 import type { ChromeHandle, ChromeProps } from './VideoChrome'
+import { methodWords } from './words'
 import './bar.css'
 
 export type SimpleProps = Omit<ChromeProps, 'muted' | 'volume' | 'onMute' | 'onVolume' | 'onPrev' | 'onNext' | 'scenePicture' | 'barExtra'> & {
@@ -27,13 +29,14 @@ export type SimpleProps = Omit<ChromeProps, 'muted' | 'volume' | 'onMute' | 'onV
 
 export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function SimpleChrome(p, handle) {
   const [options, setOptions] = useState(false)
+  const [info, setInfo] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
-  useImperativeHandle(handle, () => ({ open: () => setOptions((o) => !o), menuOpen: () => options }), [options])
+  useImperativeHandle(handle, () => ({ open: (m) => { if (m !== 'info') setOptions((o) => !o); else if (p.playInfo) { setOptions(false); setInfo((i) => !i) } }, menuOpen: () => options || info }), [options, info, p.playInfo])
   const close = () => { setOptions(false); opener.current?.focus({ preventScroll: true }) }
   // Back closes Options first, and only then leaves the player.
   useBackCloses(options, close, 'player-options')
-  const visible = p.shown || options
+  const visible = p.shown || options || info
   useEffect(() => {
     if (!visible && (document.activeElement === document.body || root.current?.contains(document.activeElement))) root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
   }, [visible])
@@ -46,14 +49,15 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
     ...(p.marks.length > 1 ? [{ key: 'chapters', icon: <IconChapters />, label: t('Chapters'), value: p.marks[current]?.name, run: () => {} }] : []),
     ...(p.onBookmarks ? [{ key: 'marks', icon: <IconTag />, label: t('Bookmarks'), run: p.onBookmarks }] : []),
     ...(p.onViewSettings ? [{ key: 'view', icon: <IconSettings />, label: t('Viewing settings'), run: p.onViewSettings }] : []),
-    ...(p.onPlayInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: p.onPlayInfo }] : []),
+    ...(p.playInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: () => { setOptions(false); setInfo(true) } }] : []),
     ...(p.onPip ? [{ key: 'pip', icon: <IconMini />, label: t('Picture in picture'), run: p.onPip }] : []),
     ...(p.modules ?? []).map((m) => ({ ...m, key: 'module.' + m.key, icon: m.icon ?? <IconBolt /> })),
   ]
   const canForward = p.duration <= 0 || p.now < p.duration - 1
   return (
     <div ref={root} className={'pb pbs' + (visible ? '' : ' pb-hidden')} inert={!visible}>
-      <PlayerTop title={p.title} sub={p.sub} onBack={p.onBack} party={p.party} extra={p.topExtra} onPlayOn={p.onPlayOn} onNextEpisode={p.onNextEpisode} onMini={p.onMini} />
+      <PlayerTop title={p.title} sub={p.sub} onBack={p.onBack} party={p.party} extra={p.topExtra} onPlayOn={p.onPlayOn} onNextEpisode={p.onNextEpisode} onMini={p.onMini}
+        onHow={p.playInfo && methodWords(p.playInfo.method) ? () => setInfo((i) => !i) : undefined} howOpen={info} />
       <div className="pbs-mid" role="group" aria-label={t('Playback')}>
         <button type="button" className="pbs-step" disabled={p.locked} onClick={() => p.onSeekBy(-10)} aria-label={t('Back {n} seconds', { n: 10 })}><span aria-hidden="true" dir="ltr">−10</span></button>
         <button type="button" className="pbs-play" disabled={p.locked} onClick={p.onToggle} aria-label={p.paused ? t('Play') : t('Pause')}>{p.paused ? <IconPlay /> : <IconPause />}</button>
@@ -65,12 +69,13 @@ export const SimpleChrome = forwardRef<ChromeHandle, SimpleProps>(function Simpl
         <div className="pbs-row-bar">
           <span className="pb-time" dir="ltr" aria-hidden="true">{clock(p.now)}{p.duration > 0 ? ` / ${clock(p.duration)}` : ''}</span>
           <span className="pbs-end">
-            {p.onRemote && <button type="button" className="pb-ibtn" aria-pressed={!!p.remoteOn} aria-label="WittyRemote" onClick={p.onRemote}><IconRemote /></button>}
+            {p.onRemote && <button type="button" className="pb-ibtn" aria-pressed={!!p.remoteOn} aria-label="WittyRemote" title={t('Show or hide WittyRemote (R)')} onClick={p.onRemote}><IconRemote /></button>}
             <button ref={opener} type="button" className="pb-ibtn" aria-haspopup="dialog" aria-expanded={options} aria-label={t('Playback settings')} onClick={() => setOptions(true)}><IconSettings /></button>
             {p.canFullscreen !== false && <button type="button" className="pb-ibtn" aria-pressed={p.fullscreen} aria-label={p.fullscreen ? t('Leave full screen') : t('Full screen')} onClick={p.onFullscreen}><IconFull /></button>}
           </span>
         </div>
         {p.locked && p.lockedNote && <p className="pb-note">{p.lockedNote}</p>}
+        {info && p.playInfo && <PlayInfo info={p.playInfo} onClose={(refocus) => { setInfo(false); if (refocus) opener.current?.focus({ preventScroll: true }) }} />}
       </div>
       {options && <OptionsSheet rows={rows} marks={p.marks} current={current} onScene={p.onSeek} switches={p.switches} picks={p.picks} onClose={close} />}
     </div>

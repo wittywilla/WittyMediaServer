@@ -6,8 +6,9 @@
 // television, and a strip above or below the timeline when Viewing settings, Remote style, says so.
 import { RemoteBar, RemoteFloat, RemoteSheet } from '../../../player/disc/Remote'
 import { useSheetLayout } from '../../../player/disc/hooks'
-import { barAllowed, keyWorks, remoteNote, remoteRule, videoForm, type RemoteKey, type RemoteState } from '../../../player/remoteKeys'
+import { barAllowed, keyWorks, MENU_ONLY, remoteNote, remoteRule, videoForm, type RemoteKey, type RemoteState } from '../../../player/remoteKeys'
 import type { ViewPrefs } from '../../../player/viewPrefs'
+import { tk } from '../../../i18n'
 
 /** The old remote's steps: back ten seconds, on thirty. */
 const REW_S = 10, FF_S = 30
@@ -62,9 +63,16 @@ export function VideoRemote(p: Props) {
   }
   // Why the disc's keys are greyed out: the copy's own line, else the catalogue's rule for ordinary videos.
   const note = remoteNote(form, state) || remoteRule()
-  if (sheet) return <RemoteSheet onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} />
-  if ((p.style === 'bar' || p.style === 'barBelow') && barAllowed()) {
-    return <div className="dp-remote remote-strip"><RemoteBar below={p.style === 'barBelow'} onKey={onKey} enabled={enabled} note={note} form={form} /></div>
+  // Each greyed key's own reason, from lines the app has already: a disc's keys on a copy or on a plain video, and Next
+  // with nothing after this. The other greyed keys (one sound track, no subtitles, no chapters, digits) have no line yet.
+  const why = (k: RemoteKey): string => {
+    if (MENU_ONLY.includes(k)) return form === 'video' ? tk('Not on a disc') : remoteNote(form, state)
+    if (k === 'next' && !p.canNext) return tk('Nothing comes next.')
+    return ''
   }
-  return <RemoteFloat onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} />
+  if (sheet) return <RemoteSheet onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} />
+  if ((p.style === 'bar' || p.style === 'barBelow') && barAllowed()) {
+    return <div className="dp-remote remote-strip"><RemoteBar below={p.style === 'barBelow'} onKey={onKey} enabled={enabled} note={note} why={why} form={form} /></div>
+  }
+  return <RemoteFloat onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} />
 }

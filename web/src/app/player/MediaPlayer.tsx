@@ -132,7 +132,9 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const chrome = useRef<ChromeHandle | null>(null)
   const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null)
   // WittyRemote, the remote on screen (bar/VideoRemote.tsx): its button on the bar, or R.
-  const [remoteUp, setRemoteUp] = useState(false)
+  // Whether it is up is the view preference `remote` (player/viewPrefs.ts), the one the disc player keeps too.
+  const remoteUp = view_.remote
+  const setRemoteUp = (on: boolean | ((was: boolean) => boolean)) => changeView({ remote: typeof on === 'function' ? on(view_.remote) : on })
   // This device's own choice of picture size and data rate, for where it is now. Null for a stream, which plays as it is.
   const [quality, setQuality] = useState<{ where: Where; chosen: string } | null>(null)
   // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
@@ -485,6 +487,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     else if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
     else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute() }
     else if ((e.key === 'f' || e.key === 'F') && fullSupported) { e.preventDefault(); toggleFull() }
+    // R, WittyRemote, where the simple bar is drawn (the bar of a computer has it in bar/keys.ts).
+    else if (simple && !tv && !sound && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); setRemoteUp((on) => !on) }
   }
 
   // A press on the picture, by the one rule every player keeps (player/gestures.ts): a finger's tap shows or hides the
@@ -542,7 +546,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     else if (k.do === 'quality') { if (!quality) return false; chrome.current?.open('quality') }
     else if (k.do === 'help') chrome.current?.open('help')
     else if (k.do === 'remote') setRemoteUp((on) => !on)
-    else return false // "How this is playing" is not here yet
+    else if (k.do === 'info') { if (!playback) return false; chrome.current?.open('info') }
+    else return false
     return true
   }
   // Steered from another device, and handed over to one.
@@ -640,7 +645,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality, advanced: () => openSheet('quality') } : undefined}
           speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined}
           fullscreen={full} onFullscreen={toggleFull} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
-          onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
+          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
           onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [
@@ -660,8 +665,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
           onAudio={audio.length > 1 ? () => openSheet('audio') : undefined} onSubtitles={subtitles.length > 0 ? () => openSheet('subtitles') : undefined}
           quality={quality ? { chip: qualityChip(playback, quality.chosen), rows: qualityRows(playback, quality.chosen), where: quality.where, pick: chooseQuality } : undefined} onQuality={() => openSheet('quality')}
           speed={itemId ? { now: speedNow, all: speeds.map((x) => x.id), pick: chooseSpeed } : undefined} onSpeed={() => openSheet('speed')}
-          fullscreen={full} onFullscreen={toggleFull} canFullscreen={fullSupported}
-          onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
+          fullscreen={full} onFullscreen={toggleFull} canFullscreen={fullSupported} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)}
+          playInfo={playback} onViewSettings={() => openSheet('view')} onPip={canPip ? togglePip : undefined}
           onBookmarks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video') ? () => openSheet('marks') : undefined}
           switches={[{ key: 'marks', label: t('Chapter marks'), on: view_.chapterMarks, set: (chapterMarks) => changeView({ chapterMarks }) }]}
           picks={itemId ? [

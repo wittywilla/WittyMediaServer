@@ -21,19 +21,23 @@ type Props = {
   label?: string
   /** Why the menu keys are greyed out, when they are. */
   note?: string
+  /** Why one greyed key does nothing, in English (shown through tx()), or '' when there is no line for it. */
+  why?: (k: RemoteKey) => string
 }
 
 const COLOUR_NAMES: Record<string, string> = { red: tk('Red'), green: tk('Green'), yellow: tk('Yellow'), blue: tk('Blue') }
 const ejectTip = (form: RemoteForm) => (form.startsWith('dvd') ? t('Eject the DVD') : form.startsWith('bluray') ? t('Eject the Blu-ray') : t('Stop and close'))
 
-const KeyCtx = createContext<{ enabled: (k: RemoteKey) => boolean; press: (k: RemoteKey) => void; pressed: RemoteKey | null }>({ enabled: () => true, press: () => {}, pressed: null })
+const KeyCtx = createContext<{ enabled: (k: RemoteKey) => boolean; press: (k: RemoteKey) => void; pressed: RemoteKey | null; why?: (k: RemoteKey) => string }>({ enabled: () => true, press: () => {}, pressed: null })
 
 // Keys are module-level components, so a re-render keeps the same DOM buttons: focus, hover and keyboard navigation
 // survive the player's frequent updates.
 function Key({ k, children, cls = '', title }: { k: RemoteKey; children: React.ReactNode; cls?: string; title: string }) {
-  const { enabled, press, pressed } = useContext(KeyCtx)
+  const { enabled, press, pressed, why } = useContext(KeyCtx)
+  // A greyed key says why it does nothing, where there is a line for it: as its tooltip, and to a screen reader.
+  const reason = !enabled(k) && why ? tx(why(k)) : ''
   return (
-    <button type="button" className={'rk ' + cls + (pressed === k ? ' down' : '')} disabled={!enabled(k)} title={title} aria-label={title}
+    <button type="button" className={'rk ' + cls + (pressed === k ? ' down' : '')} disabled={!enabled(k)} title={reason || title} aria-label={title} aria-description={reason || undefined}
       onClick={(e) => { e.stopPropagation(); press(k) }}>
       {children}
     </button>
@@ -49,7 +53,7 @@ function Colours() {
 }
 
 /** The remote as a sheet along the bottom. Every key is on it: the first page has the menus, arrows, tracks and playback, the second the digits and colours. */
-export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docked = false }: Omit<Props, 'label'> & { form?: RemoteForm; docked?: boolean }) {
+export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, docked = false }: Omit<Props, 'label'> & { form?: RemoteForm; docked?: boolean }) {
   const [page, setPage] = useState<'keys' | 'numbers'>('keys')
   const [pressed, setPressed] = useState<RemoteKey | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -82,7 +86,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
   }, [docked])
   const name = form === 'video' ? remoteLabel(form) : form.startsWith('dvd') ? 'DVD' : 'Blu-ray'
   const sheet = (
-    <KeyCtx.Provider value={{ enabled, press, pressed }}>
+    <KeyCtx.Provider value={{ enabled, press, pressed, why }}>
       <div ref={own} className={'dp-remote remote-sheet' + (docked ? ' docked' : '')} role="dialog" aria-label={t('{name} remote', { name })}
         onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
@@ -142,7 +146,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
 /** The remote as a floating panel inside the player, on a computer: dragged by its header (or moved with the arrow keys
  * while the header has the focus), kept where it was put, as see-through as the viewer chose. Not modal: the player's
  * own keys go on working, and Escape closes it. */
-export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note }: Omit<Props, 'label'> & { form?: RemoteForm }) {
+export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }: Omit<Props, 'label'> & { form?: RemoteForm }) {
   const [pressed, setPressed] = useState<RemoteKey | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -150,7 +154,7 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note }: Omi
   const float = useFloatPlace('wms.remote.geom')
   const name = remoteLabel(form)
   return (
-    <KeyCtx.Provider value={{ enabled, press, pressed }}>
+    <KeyCtx.Provider value={{ enabled, press, pressed, why }}>
       <div ref={float.el} className="dp-remote remote-float" style={float.style} role="dialog" aria-label={t('{name} remote', { name })}
         onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => { if (isBack(e.nativeEvent) || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
@@ -205,10 +209,10 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note }: Omi
 }
 
 /** The same remote laid out as one strip above (or below) the timeline, for viewers who prefer it out of the picture. */
-export function RemoteBar({ onKey, enabled, note, below = false, form }: { onKey: (k: RemoteKey) => void; enabled: (k: RemoteKey) => boolean; note?: string; below?: boolean; form?: RemoteForm }) {
+export function RemoteBar({ onKey, enabled, note, why, below = false, form }: { onKey: (k: RemoteKey) => void; enabled: (k: RemoteKey) => boolean; note?: string; why?: (k: RemoteKey) => string; below?: boolean; form?: RemoteForm }) {
   const head = form ? kindLabel(form) : ''
   return (
-    <KeyCtx.Provider value={{ enabled, press: onKey, pressed: null }}>
+    <KeyCtx.Provider value={{ enabled, press: onKey, pressed: null, why }}>
       <div className={'dp-remote-bar' + (below ? ' below' : '')} role="toolbar" aria-label={t('Disc remote')} onClick={(e) => e.stopPropagation()}>
         {head && <span className="rb-title">{t('{name} remote', { name: tx(head) })}</span>}
         {note && <span className="rb-note" role="note">{tx(note)}</span>}

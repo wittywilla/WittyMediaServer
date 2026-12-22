@@ -250,6 +250,9 @@ paths:
       operationId: getScreenCatalogue
       tags: [editor]
       summary: WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
+      description: >-
+        With what the modules that are on add to each. modules has what each of them brings: its pages, sections,
+        sources, commands and menu entries.
       x-witty-auth: admin
       x-witty-raw: true
       responses:

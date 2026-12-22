@@ -409,7 +409,9 @@ impl App {
     /// Lets the installed modules bring their pages, once there are both.
     fn bring_module_pages(&self) {
         if let Some(m) = &self.modules {
-            self.screens.set_modules(std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone())));
+            let pages = std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone()));
+            self.screens.set_modules(pages.clone());
+            self.screens.set_settings(pages);
         }
     }
 

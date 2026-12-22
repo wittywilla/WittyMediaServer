@@ -43,14 +43,19 @@ impl ModulesApi for App {
     }
 
     async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
-        let account = caller.viewer()?.account.id;
-        let (keys, bytes) = self.running_modules()?.kept_keys(&module_id, account).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        let (keys, bytes) =
+            self.modules_for(viewer, &module_id)?.kept_keys(&module_id, viewer.account.id).await.map_err(said)?;
         Ok(StorageKeys { keys, bytes }.into())
     }
 
     async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
-        let account = caller.viewer()?.account.id;
-        let json = self.running_modules()?.kept_value(&module_id, account, &key).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        let json = self
+            .modules_for(viewer, &module_id)?
+            .kept_value(&module_id, viewer.account.id, &key)
+            .await
+            .map_err(said)?;
         Ok(StorageValue { json }.into())
     }
 
@@ -61,14 +66,17 @@ impl ModulesApi for App {
         key: String,
         body: StorageValue,
     ) -> Outcome<()> {
-        let account = caller.viewer()?.account.id;
-        self.running_modules()?.keep_value(&module_id, account, &key, &body.json).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?
+            .keep_value(&module_id, viewer.account.id, &key, &body.json)
+            .await
+            .map_err(said)?;
         Ok(().into())
     }
 
     async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
-        let account = caller.viewer()?.account.id;
-        self.running_modules()?.drop_value(&module_id, account, &key).await.map_err(said)?;
+        let viewer = caller.viewer()?;
+        self.modules_for(viewer, &module_id)?.drop_value(&module_id, viewer.account.id, &key).await.map_err(said)?;
         Ok(().into())
     }
 
@@ -168,7 +176,13 @@ impl App {
             let mut request = Request::from_parts(parts, body);
             *request.uri_mut() = uri;
             let session = caller.viewer.as_ref().map(|v| v.session);
-            self.running_modules()?.request(&id, person, session, request).await.map_err(said)
+            let modules = match &caller.viewer {
+                Some(v) => self.modules_for(v, &id)?,
+                None => self.running_modules()?,
+            };
+            let mut answer = modules.request(&id, person, session, request).await.map_err(said)?;
+            only_data(answer.headers_mut());
+            Ok(answer)
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }
@@ -199,6 +213,16 @@ impl App {
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }
+}
+
+/// Keeps what a module's route answers from being a page of this server's. The route shares the server's origin, so a page
+/// it answered would act as whoever opened it; in a sandbox it has no origin and runs nothing. A module's own pages are
+/// its views, which have an origin of their own. Pictures, media and JSON are not touched by this.
+pub(super) fn only_data(headers: &mut http::HeaderMap) {
+    let rules = http::HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox");
+    headers.insert(http::header::CONTENT_SECURITY_POLICY, rules);
+    headers.remove("clear-site-data");
+    headers.remove("service-worker-allowed");
 }
 
 /// Writes a package that is sent to the data folder: it can be too large to keep in memory.

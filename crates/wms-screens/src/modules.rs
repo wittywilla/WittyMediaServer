@@ -3,10 +3,14 @@
 
 //! The modules' part of the pages: their own pages, sections, sources, commands and menu entries.
 
-use std::sync::{Arc, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Arc, PoisonError},
+};
 
 use serde_json::json;
 use witty_screens as ws;
+use wms_core::{Feature, Viewer};
 
 use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, looks};
 
@@ -19,6 +23,19 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// Its categories.
+    pub categories: Vec<String>,
+}
+
+/// The words of the features a profile is kept from.
+fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
+    Feature::ALL.into_iter().filter(|f| !viewer.limits.can(*f)).map(Feature::word).collect()
+}
+
+/// Whether a profile is kept from a module: one of the module's categories is a feature that is off for it, as a module
+/// for `games` is where games are.
+pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
+    kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -71,7 +88,11 @@ impl std::ops::Deref for InUse {
 
 /// What was made of the modules that were on at a generation.
 #[derive(Default)]
-pub(crate) struct Made(Option<(u64, Arc<InUse>)>);
+pub(crate) struct Made {
+    generation: u64,
+    /// By the features that are off for whoever asks.
+    sets: HashMap<Vec<&'static str>, Arc<InUse>>,
+}
 
 impl Screens {
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
@@ -79,18 +100,34 @@ impl Screens {
         let _ = self.0.modules.set(modules);
     }
 
-    /// What the server's areas and the modules that are on bring. It is made when a page first needs it, and again once
-    /// a module was turned on or off.
+    /// Lets the installed modules' settings be drawn. Given once, as the modules are.
+    pub fn set_settings(&self, settings: Arc<dyn crate::Settings>) {
+        let _ = self.0.settings.set(settings);
+    }
+
+    /// What the server's areas and the modules that are on bring, for the page editor.
     pub(crate) async fn ui(&self) -> Result<Arc<InUse>, crate::Error> {
+        self.ui_without(Vec::new()).await
+    }
+
+    /// The same, without the modules this person is kept from.
+    pub(crate) async fn ui_for(&self, viewer: &Viewer) -> Result<Arc<InUse>, crate::Error> {
+        self.ui_without(kept_from(viewer)).await
+    }
+
+    /// It is made when a page first needs it, and again once a module was turned on or off.
+    async fn ui_without(&self, off: Vec<&'static str>) -> Result<Arc<InUse>, crate::Error> {
         let generation = self.0.modules.get().map_or(0, |m| m.generation());
-        if let Made(Some((at, set))) = &*self.0.made.lock().unwrap_or_else(PoisonError::into_inner)
-            && *at == generation
         {
-            return Ok(set.clone());
+            let made = self.0.made.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(set) = made.sets.get(&off).filter(|_| made.generation == generation) {
+                return Ok(set.clone());
+            }
         }
         let inner = self.0.clone();
         let make = move || {
-            let brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            let mut brought = inner.modules.get().map(|m| m.brought()).unwrap_or_default();
+            brought.retain(|b| !b.categories.iter().any(|c| off.contains(&c.as_str())));
             let mut uis = inner.declared.clone();
             for b in &brought {
                 uis.extend(b.screens.iter().filter(|ui| ui.module == b.module && b.module != crate::SERVER).cloned());
@@ -100,7 +137,11 @@ impl Screens {
                 set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
             }
             let set = Arc::new(InUse { set, on: brought.into_iter().map(|b| b.module).collect() });
-            *inner.made.lock().unwrap_or_else(PoisonError::into_inner) = Made(Some((generation, set.clone())));
+            let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
+            if made.generation != generation {
+                *made = Made { generation, sets: HashMap::new() };
+            }
+            made.sets.insert(off, set.clone());
             set
         };
         tokio::task::spawn_blocking(make).await.map_err(looks::failed)
@@ -114,6 +155,9 @@ impl Screens {
 
     /// The module whose page this is, if it is one's.
     pub async fn page_module(&self, id: &str) -> Result<Option<String>, crate::Error> {
+        if let Some(module) = crate::module_settings::module_of(id) {
+            return Ok(Some(module.to_owned()));
+        }
         Ok(self.ui().await?.page_module(id).map(str::to_owned))
     }
 

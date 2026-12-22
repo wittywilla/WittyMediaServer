@@ -127,17 +127,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 19 | 63 | 1 | 45 | 267 |
-| library | 291 | 3 | 8 | 9 | 1 | 270 |
+| core | 395 | 19 | 63 | 0 | 45 | 268 |
+| library | 291 | 3 | 9 | 8 | 1 | 270 |
 | system | 530 | 10 | 159 | 1 | 0 | 360 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
-| sdui | 84 | 71 | 4 | 5 | 0 | 4 |
+| sdui | 84 | 71 | 4 | 0 | 0 | 9 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **266** | **234** | **16** | **81** | **902** |
+| **All** | **1499** | **266** | **235** | **9** | **81** | **908** |
 
-By kind: route 476 unmatched of 749, setting 187 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 17 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 481 unmatched of 749, setting 187 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 

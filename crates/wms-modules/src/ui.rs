@@ -7,16 +7,15 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use witty_api::{
     Problem,
-    host::events::SETTINGS_CHANGED,
     module::{CommandRequest, ModuleClient, Person, SourceRequest},
 };
 use witty_hostkit::routes::Routes;
 use witty_screens as ws;
 
-use crate::{Error, Modules, ROUTE_TIME, Running, asked, data};
+use crate::{Modules, ROUTE_TIME, Running, asked};
 
 /// The most items one call asks a module's data source for, as the Module API says.
 const MOST_ITEMS: usize = 200;
@@ -32,6 +31,8 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// The views its manifest declares: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// Its categories.
+    pub categories: Vec<String>,
 }
 
 /// A page of what a module's data source answered.
@@ -116,6 +117,7 @@ impl Modules {
         on.into_iter()
             .map(|(id, m)| Brought {
                 screens: screens(&id, &m),
+                categories: m.manifest.categories.clone(),
                 views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
                 module: id,
             })
@@ -195,27 +197,15 @@ impl Modules {
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
 
-    /// Changes what a person set for themselves in a module. A null takes a value away, so its default applies again.
-    /// The module hears which changed.
-    pub async fn set_person_settings(
-        &self,
-        id: &str,
-        account: i64,
-        values: BTreeMap<String, Value>,
-    ) -> Result<(), Error> {
-        let m = self.on(id).map_err(|_| Error::NotFound(id.into()))?;
-        let keys: Vec<String> = values.keys().cloned().collect();
-        let (module, schema) = (id.to_owned(), m.settings.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), account, &values)
-        };
-        self.0.db.write(write).await.map_err(|f| match f {
-            data::Failed::Db(e) => e,
-            data::Failed::Said(p) => Error::Invalid(p.detail),
-        })?;
-        if !keys.is_empty() {
-            self.0.tell(id, SETTINGS_CHANGED, json!({ "keys": keys }));
-        }
-        Ok(())
+    /// The modules that are on: each one's id, name and categories.
+    pub fn named(&self) -> Vec<(String, String, Vec<String>)> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        running.iter().map(|(id, m)| (id.clone(), m.manifest.name.clone(), m.manifest.categories.clone())).collect()
+    }
+
+    /// The categories of a module that is on.
+    pub fn categories(&self, id: &str) -> Option<Vec<String>> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        running.get(id).map(|m| m.manifest.categories.clone())
     }
 }

@@ -237,7 +237,7 @@ impl Server {
     }
 
     /// With every module's process running this program, in place of its package's.
-    pub async fn start_with_module_program(program: Vec<String>) -> Server {
+    pub async fn start_running(program: Vec<String>) -> Server {
         Server::start_opts(Opts { module_command: Some(program), ..Opts::default() }).await
     }
 

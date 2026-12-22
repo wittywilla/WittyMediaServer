@@ -1294,6 +1294,7 @@ impl Modules {
     /// Stops a module, and takes back what its processes could do.
     pub(crate) async fn halt(&self, id: &str) {
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
+        self.0.generation.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         if let Some(r) = before {
             self.0.turned.send_replace(());
             self.0.halt(id, &r).await;

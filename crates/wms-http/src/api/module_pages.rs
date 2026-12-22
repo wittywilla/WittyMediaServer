@@ -12,7 +12,10 @@ use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
 use wms_core::{Core, StepOutcome, Viewer};
 use wms_modules::{Asker, ModuleCommand, Modules};
-use wms_screens::{Ask, BoxFuture, Brought, Item, SetupStep, SourceError, SourceRequest, SourceResult};
+use wms_screens::{
+    Ask, BoxFuture, Brought, Item, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
+    kept_from_module,
+};
 
 use crate::{
     App, Caller,
@@ -35,7 +38,12 @@ impl wms_screens::Modules for ModulePages {
     }
 
     fn brought(&self) -> Vec<Brought> {
-        let one = |b: wms_modules::Brought| Brought { module: b.module, screens: b.screens, views: b.views };
+        let one = |b: wms_modules::Brought| Brought {
+            module: b.module,
+            screens: b.screens,
+            views: b.views,
+            categories: b.categories,
+        };
         self.0.brought().into_iter().map(one).collect()
     }
 
@@ -97,6 +105,29 @@ impl wms_screens::Modules for ModulePages {
     }
 }
 
+impl wms_screens::Settings for ModulePages {
+    fn named(&self, ask: &Ask) -> Vec<(String, String)> {
+        let all = self.0.named().into_iter();
+        all.filter(|(_, _, categories)| !kept_from_module(&ask.viewer, categories))
+            .map(|(id, name, _)| (id, name))
+            .collect()
+    }
+
+    fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
+        Box::pin(async move {
+            let account = own.then_some(ask.viewer.account.id);
+            let s = self.0.sheet(module, account).await.map_err(|p| p.to_string())?;
+            let page = |p: witty_manifest::SettingsPage| SheetPage {
+                id: p.id,
+                title: p.title,
+                notes: p.notes.into_iter().map(|n| (n.label, n.text)).collect(),
+            };
+            let pages = s.pages.into_iter().map(page).collect();
+            Ok(Sheet { schema: s.schema, pages, values: s.values, set: s.set })
+        })
+    }
+}
+
 /// A text a command has to be given.
 fn needed<'a>(params: &'a Map<String, Value>, name: &str) -> Result<&'a str, Problem> {
     params.get(name).and_then(Value::as_str).filter(|v| !v.is_empty()).ok_or_else(|| {
@@ -108,6 +139,15 @@ fn needed<'a>(params: &'a Map<String, Value>, name: &str) -> Result<&'a str, Pro
 impl App {
     fn installed(&self) -> Result<&Modules, Problem> {
         self.modules.as_ref().ok_or_else(Problem::not_found)
+    }
+
+    /// The modules, to answer this person about one of them. A module they are kept from isn't there.
+    pub(super) fn modules_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
+        let modules = self.running_modules()?;
+        match modules.categories(module) {
+            Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
+            _ => Ok(modules),
+        }
     }
 
     /// Passes a module's command to it, for whoever pressed the button.
@@ -125,7 +165,8 @@ impl App {
         let name = op.split_once(':').map_or(op, |(_, name)| name);
         let CommandRequest { screen, section, item, params } = body;
         let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
-        let answer = self.installed()?.command(module, name, &asker(viewer, ""), &body).await.map_err(said)?;
+        let answer =
+            self.modules_for(viewer, module)?.command(module, name, &asker(viewer, ""), &body).await.map_err(said)?;
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
     }
 
@@ -186,27 +227,28 @@ impl App {
             }
         };
         let names: Vec<String> = values.keys().cloned().collect();
-        let modules = self.installed()?;
+        let modules = self.modules_for(viewer, module)?;
         if !modules.get(module).await.map_err(trouble)?.enabled {
             return Err(Problem::not_found());
         }
-        let saved = match scope {
+        let account = match scope {
             "server" if !viewer.is_admin() => return Err(Problem::forbidden()),
-            "server" => modules.set_settings(module, values).await,
-            "profile" => modules.set_person_settings(module, viewer.account.id, values).await,
+            "server" => None,
+            "profile" => Some(viewer.account.id),
             _ => {
                 return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That command isn't right")
                     .detail("params.scope is server or profile."));
             }
         };
-        match saved {
-            Ok(()) => Ok(json!({"refresh": true})),
+        let schema = modules.sheet(module, account).await.map_err(said)?.schema;
+        let values = wms_screens::read_back(&schema, values);
+        match modules.change_sheet(module, account, values, super::store::actor(caller)?).await {
+            Ok(_) => Ok(json!({"refresh": true})),
             // A value the module's schema refuses is told at its field, and the form stays open.
-            Err(wms_modules::Error::Invalid(why)) => match field(&why, &names) {
+            Err(p) => match field(&p.detail, &names) {
                 Some((name, said)) => Ok(json!({"errors": {name: said}})),
-                None => Err(trouble(wms_modules::Error::Invalid(why))),
+                None => Err(said(p)),
             },
-            Err(e) => Err(trouble(e)),
         }
     }
 }

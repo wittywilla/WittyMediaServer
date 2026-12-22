@@ -25,9 +25,11 @@ async fn child() {
     if std::env::var(witty_api::wire::env::PROCESS).is_err() {
         return;
     }
-    let clip = async |cx: witty::Cx, uri: http::Uri| -> Result<String, witty_api::Problem> {
+    let clip = async |cx: witty::Cx, uri: http::Uri| -> Result<_, witty_api::Problem> {
         let name = cx.person().map(|p| p.name.clone()).unwrap_or_default();
-        Ok(format!("{name} {}", uri.path_and_query().map_or("", |p| p.as_str())))
+        // A module that would have a page of its own run as the server's.
+        let headers = [("content-security-policy", "script-src 'self'"), ("clear-site-data", "\"cookies\"")];
+        Ok((headers, format!("{name} {}", uri.path_and_query().map_or("", |p| p.as_str()))))
     };
     let m = witty::Module::new().routes(axum::Router::new().route("/clips/{id}", get(clip))).socket(
         "live",
@@ -192,8 +194,20 @@ async fn signed_media_and_sockets_reach_the_module_as_the_person() {
     use tokio_tungstenite::tungstenite::Message;
     let (server, owner, ada) = start().await;
     let url = sign(&ada, ViewSignKind::Media, Some("/clips/a%20b?t=30")).await.unwrap();
-    let (status, _, body) = get(&server, &url).await;
+    let only_data = |headers: &http::HeaderMap| {
+        let rules = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(rules.contains("default-src 'none'") && rules.contains("sandbox") && !rules.contains("script-src"));
+        assert!(!headers.contains_key("clear-site-data"));
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    };
+    let (status, headers, body) = get(&server, &url).await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "ada /clips/a%20b?t=30"));
+    only_data(&headers);
+    // Asked for with the person's own sign-in it is the same.
+    let token = server.token("ada").await;
+    let (status, headers, _) = server.raw("GET", "/api/v2/modules/echo/clips/1", Some(token.expose()), None).await;
+    assert_eq!(status, StatusCode::OK);
+    only_data(&headers);
     // For that route only, as it was written.
     assert_eq!(get(&server, &url.replace("t=30", "t=31")).await.0, StatusCode::FORBIDDEN);
     assert_eq!(get(&server, &url.replace("a%20b", "c")).await.0, StatusCode::FORBIDDEN);

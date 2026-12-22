@@ -93,7 +93,10 @@ impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
         let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
-        all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
+        all.retain(|m| {
+            !wms_screens::kept_from_channels(viewer, &m.manifest.id)
+                && !wms_screens::kept_from_module(viewer, &m.manifest.categories)
+        });
         Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
     }
 

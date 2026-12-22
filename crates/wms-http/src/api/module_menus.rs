@@ -6,7 +6,7 @@
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ModuleMenusApi};
 use wms_modules::{Entries, Entry, EntryRuns};
-use wms_screens::kept_from_module;
+use wms_screens::{kept_from_channels, kept_from_module};
 
 use super::modules::trouble;
 use crate::{App, Caller};
@@ -44,7 +44,8 @@ impl App {
         let mut all = modules.entries(language).await.map_err(trouble)?;
         let admin = viewer.is_admin();
         let may = |e: &Entry, administrators: bool| {
-            let kept = modules.categories(&e.module).is_some_and(|c| kept_from_module(&viewer, &c));
+            let kept = kept_from_channels(&viewer, &e.module)
+                || modules.categories(&e.module).is_some_and(|c| kept_from_module(&viewer, &c));
             goes_to(admin, administrators, kept)
         };
         all.menus.retain(|e| may(e, e.admin || e.menu == "admin"));

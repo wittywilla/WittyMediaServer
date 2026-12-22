@@ -731,6 +731,8 @@ impl App {
                     }
                 }
             })
+            // Inside the gate, so it lets in nobody the gate wouldn't.
+            .layer(middleware::from_fn(any_origin_reads_what_we_are))
             // Inside the answer headers, so a refusal gets them too. The last one here runs first.
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
@@ -914,6 +916,22 @@ fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
         || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
     // A browser says which page asked. It has to be this server's own.
     local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+}
+
+/// `GET /server` alone may be read by a page from any origin, so that a web page elsewhere can tell what is at an
+/// address before anyone signs in. Never with credentials.
+async fn any_origin_reads_what_we_are(request: Request, next: Next) -> Response {
+    let ours = request.uri().path().strip_prefix(BASE_PATH) == Some("/server");
+    if !ours || !matches!(*request.method(), Method::GET | Method::OPTIONS) {
+        return next.run(request).await;
+    }
+    let mut response = if request.method() == Method::OPTIONS {
+        (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")]).into_response()
+    } else {
+        next.run(request).await
+    };
+    response.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    response
 }
 
 /// Headers that go on every answer.

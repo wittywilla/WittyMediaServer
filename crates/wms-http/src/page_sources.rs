@@ -694,6 +694,8 @@ mod tests {
             admin_only: false,
             can_pause: false,
             can_retry: false,
+            can_cancel: false,
+            fix: None,
             private: false,
         };
         let going = task_row(task(TaskState::Running, "Over the hill"), 1500);

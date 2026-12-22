@@ -120,6 +120,10 @@ impl LooksApi for App {
         }
         let name = query.name.unwrap_or_default();
         let added = self.screens.add_theme(viewer, whose(query.r#for), zip, &name).await.map_err(screen_problem)?;
+        // Another package in place of one with its ID starts at the usual size.
+        if self.core.theme_scales(Some(viewer)).await.map_err(problem)?.contains_key(&added.meta.id) {
+            self.core.set_theme_scale(viewer, &added.meta.id, 1.0).await.map_err(problem)?;
+        }
         Ok(summary(added, 1.0)?.into())
     }
 
@@ -127,7 +131,8 @@ impl LooksApi for App {
         let viewer = caller.viewer()?;
         let scale = wms_core::theme_scale(body.scale).map_err(problem)?;
         let made = self.screens.make_theme(viewer, whose(body.r#for), body.theme).await.map_err(screen_problem)?;
-        if scale != 1.0 {
+        let had = self.core.theme_scales(Some(viewer)).await.map_err(problem)?.get(&made.meta.id).copied();
+        if had.unwrap_or(1.0) != scale {
             self.core.set_theme_scale(viewer, &made.meta.id, scale).await.map_err(problem)?;
         }
         Ok(summary(made, scale)?.into())
@@ -220,22 +225,7 @@ impl LooksApi for App {
         let viewer = caller.viewer()?;
         let device = form_factor(query.form_factor);
         let in_force = self.screens.in_force(viewer, device).await.map_err(screen_problem)?;
-        let everyone = query.r#for.map(whose) == Some(ArrangedFor::Everyone);
-        // Everyone's are kept by look: the one asked about, or else the one in force here.
-        let look = match query.look.filter(|l| everyone && !l.is_empty()) {
-            Some(id) => witty_screens::catalogue::experience(&id).ok_or_else(Problem::not_found)?,
-            None => in_force.look,
-        };
-        let (of, key) = if everyone { (ArrangedFor::Everyone, look.id.as_str()) } else { (ArrangedFor::Me, device) };
-        // Everyone's are refused to all but an administrator.
-        let own = self.screens.placements(viewer, of, key).await.map_err(screen_problem)?;
-        let server_wide;
-        let placements = if everyone {
-            server_wide = witty_screens::merge_placements(&[&look.placements, &own]);
-            &server_wide
-        } else {
-            &in_force.placements
-        };
+        let own = self.screens.placements(viewer, ArrangedFor::Me, device).await.map_err(screen_problem)?;
         #[derive(Serialize)]
         struct Answer<'a> {
             look: &'a str,
@@ -245,11 +235,11 @@ impl LooksApi for App {
             editable: bool,
         }
         let answer = Answer {
-            look: &look.id,
+            look: &in_force.look.id,
             regions: &witty_screens::catalogue::catalogue().lists.regions,
-            placements,
+            placements: &in_force.placements,
             own: &own,
-            editable: wms_core::may_rearrange(viewer),
+            editable: wms_core::may_arrange(viewer),
         };
         Ok(json_answer(&answer)?.into())
     }

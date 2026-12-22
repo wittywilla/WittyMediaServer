@@ -149,7 +149,10 @@ impl App {
             away: can(core::Feature::Away),
             edit_profile: can(core::Feature::EditProfile),
             edit_layout: can(core::Feature::EditLayout),
-            live_tv: limits.allows_channels(true),
+            activity: can(core::Feature::Activity),
+            live_tv: limits.allows_channels(true) || limits.allows_channels(false),
+            tuner_channels: limits.allows_channels(true),
+            library_channels: limits.allows_channels(false),
         };
         let theirs = self.core.my_stream_limits(&viewer).await.map_err(problem)?;
         let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(theirs);

@@ -282,15 +282,10 @@ paths:
       operationId: getPlacements
       tags: [looks]
       summary: Where the frame's regions are on a kind of device, the person's own, and whether they may change them.
-      description: >-
-        With for=everyone (an administrator), own is what is kept for everyone in one look (look, or else the one in
-        force) and placements is the look with those over it.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
         - { name: formFactor, in: query, required: true, schema: { $ref: '#/components/schemas/FormFactor' } }
-        - { name: for, in: query, required: false, schema: { $ref: '#/components/schemas/PersonalFor' } }
-        - { name: look, in: query, required: false, schema: { type: string, maxLength: 60 } }
       responses:
         '200':
           description: The look, its regions, the placements in force and the person's own.

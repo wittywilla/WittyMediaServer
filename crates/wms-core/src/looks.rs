@@ -297,7 +297,7 @@ impl Core {
                 }
                 tx.execute(
                     "INSERT INTO themes (id, account_id, package, stamp) VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (id) DO UPDATE SET account_id = ?2, package = ?3, stamp = max(?4, stamp + 1), scale = 1",
+                     ON CONFLICT (id) DO UPDATE SET account_id = ?2, package = ?3, stamp = max(?4, stamp + 1)",
                     params![id, account, package, stamp],
                 )?;
                 Ok::<_, Error>(())
@@ -333,48 +333,6 @@ impl Core {
                     .map_err(Error::from)
             })
             .await
-    }
-
-    /// Puts another package, and the size of its writing, in place of a theme's, keeping whose it is: for its maker or
-    /// an administrator.
-    pub async fn replace_theme(
-        &self,
-        viewer: &Viewer,
-        id: &str,
-        package: Vec<u8>,
-        scale: f64,
-    ) -> Result<ThemeKept, Error> {
-        let scale = theme_scale(Some(scale))?;
-        let owned = self.theme_owner(id).await?.ok_or(Error::NotFound)?;
-        may_change_theme(viewer, owned)?;
-        let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-        let kept =
-            ThemeKept { id: id.to_owned(), own: owned == Some(viewer.account.id), size: package.len() as u64, stamp };
-        let id = id.to_owned();
-        self.inner
-            .db
-            .write(move |tx| {
-                let bytes: i64 =
-                    tx.query_row("SELECT ifnull(sum(length(package)), 0) FROM themes WHERE id <> ?1", [&id], |r| {
-                        r.get(0)
-                    })?;
-                if bytes + package.len() as i64 > MOST_THEME_BYTES {
-                    return Err(Error::Conflict(
-                        "The server's themes take as much room as they may. Delete one first.",
-                    ));
-                }
-                tx.execute(
-                    "UPDATE themes SET package = ?2, stamp = max(?3, stamp + 1), scale = ?4 WHERE id = ?1",
-                    params![id, package, stamp, scale],
-                )?;
-                Ok::<_, Error>(())
-            })
-            .await?;
-        self.tell(match owned {
-            Some(account) => Change::Me(account),
-            None => Change::Server,
-        });
-        Ok(kept)
     }
 
     /// Sets how big the writing of a theme just kept is.

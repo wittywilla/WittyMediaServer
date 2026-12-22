@@ -829,6 +829,7 @@ impl Library {
         if !(2000..=3000).contains(&year) {
             return Err(Error::invalid("year", "That isn't a year."));
         }
+        viewer.may(wms_core::Feature::Activity)?;
         let viewer = viewer.clone();
         self.db.read(move |c| review(c, &viewer, year)).await
     }
@@ -872,6 +873,7 @@ impl Library {
 
     /// Forgets what the viewer watched: their statistics and their daily record. Their places, likes and lists stay.
     pub async fn clear_watch_history(&self, viewer: &Viewer) -> Result<(), Error> {
+        viewer.may(wms_core::Feature::Activity)?;
         let account = viewer.account.id;
         self.db.write(move |tx| crate::history::clear(tx, account)).await
     }

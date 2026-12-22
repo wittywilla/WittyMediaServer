@@ -23,6 +23,7 @@ pub(crate) const STEPS: &[&str] = &[
     include_str!("../migrations/0010_screens.sql"),
     include_str!("../migrations/0011_personal.sql"),
     include_str!("../migrations/0012_task_private.sql"),
+    include_str!("../migrations/0013_task_fix.sql"),
     include_str!("../migrations/0014_theme_scale.sql"),
 ];
 

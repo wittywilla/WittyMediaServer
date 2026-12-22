@@ -204,43 +204,6 @@ impl Screens {
         self.keep_theme(viewer, whose, package).await
     }
 
-    /// Puts a theme made again in the theme maker in place of one made before, under its ID: for its maker or an
-    /// administrator.
-    pub async fn update_theme(
-        &self,
-        viewer: &Viewer,
-        id: &str,
-        theme: Map<String, Value>,
-        scale: f64,
-    ) -> Result<ThemeInfo, Error> {
-        if catalogue::is_built_in(id) {
-            return Err(Error::Core(wms_core::Error::Conflict("A built-in theme can't be changed.")));
-        }
-        let owner = self.0.core.theme_owner(id).await?.ok_or(Error::NotFound)?;
-        if !viewer.is_admin() {
-            match owner {
-                Some(account) if account == viewer.account.id => self.may_add(viewer, ArrangedFor::Me).await?,
-                Some(_) => return Err(Error::NotFound),
-                None => return Err(Error::Core(wms_core::Error::NotAllowed("That takes an administrator."))),
-            }
-        }
-        if !own_name(id).starts_with("custom-") {
-            return Err(Error::Core(wms_core::Error::Conflict("Only a theme made in the theme maker can be changed.")));
-        }
-        let made: Made = serde_json::from_value(theme.into())
-            .map_err(|e| Error::Invalid(vec![("/theme".into(), format!("isn't a theme: {e}"))]))?;
-        let theme = catalogue::make(&made).map_err(|e| refused("/theme", &e))?;
-        let mut package = ThemePackage::new(theme, BTreeMap::new()).map_err(|e| refused("/theme", &e))?;
-        package.theme.id = id.to_owned();
-        let (package, zip) = tokio::task::spawn_blocking(move || package.write().map(|zip| (package, zip)))
-            .await
-            .map_err(failed)?
-            .map_err(failed)?;
-        let kept = self.0.core.replace_theme(viewer, id, zip, scale).await?;
-        self.0.memo.forget(id);
-        Ok(ThemeInfo { own: kept.own, meta: package.data().meta(kept.size, kept.stamp / 1000) })
-    }
-
     /// Whether this person may add a theme: an administrator always, a profile for itself where the server lets it.
     async fn may_add(&self, viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
         let fine = match whose {

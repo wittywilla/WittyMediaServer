@@ -100,6 +100,10 @@ pub struct Task {
     pub can_pause: bool,
     /// Whether it ended unfinished and can be done again.
     pub can_retry: bool,
+    /// Whether it's going on here and can be asked to stop.
+    pub can_cancel: bool,
+    /// What to do about it, when it failed and what failed knows.
+    pub fix: Option<String>,
 }
 
 /// Which finished tasks to list.
@@ -195,6 +199,11 @@ impl TaskSpec {
 }
 
 impl Task {
+    /// Whether it is held now and can be let go on.
+    pub fn can_resume(&self) -> bool {
+        self.can_pause && self.state == TaskState::Paused
+    }
+
     /// Whether a viewer may see it: an administrator any; anyone else what is not for administrators only, of what is
     /// private only their own, and of a library only what their limits let them see.
     pub fn is_for(&self, viewer: &Viewer) -> bool {
@@ -212,6 +221,8 @@ impl Task {
             self.by = self.by.filter(|by| *by == viewer.account.id);
             self.can_pause = false;
             self.can_retry = false;
+            self.can_cancel = false;
+            self.fix = self.fix.filter(|_| self.private);
         }
         self
     }
@@ -224,6 +235,13 @@ pub enum Unfinished {
     Cancelled,
     /// It failed, for this reason, in words fit to show.
     Failed(String),
+    /// It failed, for this reason, and this is what to do about it; both in words fit to show.
+    Advised {
+        /// Why it failed.
+        why: String,
+        /// What to do about it.
+        fix: String,
+    },
     /// The server is stopping, and this says what becomes of it.
     Interrupted(String),
 }
@@ -461,10 +479,12 @@ fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Task> {
         can_pause: false,
         can_retry: again && state.is_over() && state != TaskState::Done,
         private: row.get::<_, i64>(15)? != 0,
+        can_cancel: state == TaskState::Running,
+        fix: row.get(16)?,
     })
 }
 
-const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only, again IS NOT NULL, private";
+const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only, again IS NOT NULL, private, fix";
 
 /// Marks what an earlier run left unfinished, and forgets what is only shown while it runs.
 pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
@@ -578,10 +598,15 @@ impl Core {
 
     async fn end_task(&self, slot: Slot, id: i64, outcome: Result<String, Unfinished>) {
         let kind = slot.0.clone();
+        let mut fix = None;
         let (state, detail) = match outcome {
             Ok(did) => (TaskState::Done, Some(did)),
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
             Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
+            Err(Unfinished::Advised { why, fix: what }) => {
+                fix = Some(what);
+                (TaskState::Failed, Some(why))
+            }
             Err(Unfinished::Interrupted(why)) => (TaskState::Interrupted, Some(why)),
         };
         // First, so whoever sees it ended can start another at once.
@@ -595,8 +620,8 @@ impl Core {
             .and_then(|r| r.task.as_ref())
             .map_or((None, None, None), |t| (t.done, t.total, t.unit.clone()));
         let write = self.inner.db.write(move |tx| {
-            let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3, done = ?5, total = ?6, unit = ?7 WHERE id = ?4";
-            tx.execute(sql, params![state.word(), detail, now(), id, counted.0, counted.1, counted.2])?;
+            let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3, done = ?5, total = ?6, unit = ?7, fix = ?8 WHERE id = ?4";
+            tx.execute(sql, params![state.word(), detail, now(), id, counted.0, counted.1, counted.2, fix])?;
             // Read before it is trimmed away.
             let ended = tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?;
             if forget {
@@ -651,6 +676,8 @@ impl Core {
                         private: false,
                         can_pause: false,
                         can_retry: false,
+                        can_cancel: false,
+                        fix: None,
                     };
                     shown.all.insert(kind.to_owned(), (task.clone(), Instant::now()));
                     Some(task)
@@ -955,6 +982,8 @@ impl Task {
             admin_only: true,
             can_pause: false,
             can_retry: false,
+            can_cancel: false,
+            fix: None,
             private: false,
         }
     }
@@ -1424,4 +1453,15 @@ mod tests {
         }
         panic!("it stayed in the history");
     }
+
+    #[tokio::test]
+    async fn a_failure_keeps_its_advice_and_only_what_goes_on_can_be_stopped() {
+        let (_folder, core) = core().await;
+        let fail = |_| async { Err(Unfinished::Advised { why: "No room.".into(), fix: "Make room.".into() }) };
+        let task = core.start_task(TaskSpec::new("advised", "Advised"), fail).await.expect("started");
+        assert!(task.can_cancel && !task.can_resume());
+        let done = ended(&core, task.id).await;
+        assert_eq!((done.fix.as_deref(), done.can_cancel, done.can_resume()), (Some("Make room."), false, false));
+    }
+
 }

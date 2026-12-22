@@ -68,12 +68,15 @@ async fn a_profile_reads_its_own_limits() {
     assert_eq!(mine.kinds.and_then(|k| k.music).map(|a| a.age), Some(16));
     assert_eq!(mine.time.and_then(|t| t.school_day_minutes), Some(120));
     let f = mine.features;
-    assert!(f.games && !f.sharing && !f.comments && !f.write_comments && !f.away && !f.live_tv && f.edit_layout);
+    assert!(f.games && !f.sharing && !f.comments && !f.write_comments && !f.away && f.edit_layout);
+    // Channels made from the libraries, and none from a tuner.
+    assert!(f.live_tv && f.library_channels && !f.tuner_channels);
     assert!(mine.parents_pin_set && mine.pin_to_leave);
 
     let mine = owner.get_my_limits().await.unwrap();
     assert!(!mine.limited && mine.ages.is_none() && mine.time.is_none());
     assert!(mine.features.sharing && mine.features.write_comments && mine.features.live_tv && !mine.pin_to_leave);
+    assert!(mine.features.tuner_channels && mine.features.library_channels);
     assert!(mine.screen_time.allowed);
 
     // A guest reads comments when allowed, and never writes them or makes share links.
@@ -340,4 +343,20 @@ async fn the_whats_new_notice_is_hidden_for_one_administrator() {
     let (status, _, _) =
         server.raw("PUT", "/api/v2/me/whatsnew", Some(token.expose()), Some(("application/json", &long))).await;
     assert_eq!(status, 413);
+}
+
+#[tokio::test]
+async fn a_parent_can_take_a_profiles_watch_history_from_it() {
+    let (_server, owner, child, kid) = family().await;
+    assert!(child.get_my_limits().await.unwrap().features.activity);
+    assert!(child.get_watch_history(&Default::default()).await.is_ok());
+
+    let mut limits = owner.get_limits(&kid.id).await.unwrap();
+    limits.off.get_or_insert_default().push(LimitFeature::Activity);
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    assert!(!child.get_my_limits().await.unwrap().features.activity);
+    assert!(child.get_watch_history(&Default::default()).await.is_err());
+    assert!(child.get_year_in_review(&Default::default()).await.is_err());
+    assert!(child.clear_watch_history().await.is_err());
+    assert!(owner.get_watch_history(&Default::default()).await.is_ok());
 }

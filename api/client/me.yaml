@@ -182,7 +182,7 @@ components:
     MyFeatures:
       type: object
       description: What this profile may do.
-      required: [games, recordings, downloads, sharing, comments, writeComments, watchParties, remoteControl, away, editProfile, editLayout, liveTv]
+      required: [games, recordings, downloads, sharing, comments, writeComments, watchParties, remoteControl, away, editProfile, editLayout, liveTv, tunerChannels, libraryChannels, activity]
       properties:
         games: { type: boolean }
         recordings: { type: boolean }
@@ -195,7 +195,10 @@ components:
         away: { type: boolean }
         editProfile: { type: boolean }
         editLayout: { type: boolean }
-        liveTv: { type: boolean, description: Watch channels from tuners and internet TV. }
+        activity: { type: boolean, description: See its own watch history and year in review. }
+        liveTv: { type: boolean, description: 'Watch channels of any kind: tunerChannels or libraryChannels.' }
+        tunerChannels: { type: boolean, description: Watch channels from tuners and internet TV. }
+        libraryChannels: { type: boolean, description: Watch channels made from the server's libraries. }
     MyLimitsChange:
       type: object
       additionalProperties: false

@@ -225,6 +225,8 @@ pub enum Feature {
     EditProfile,
     /// Rearrange pages for itself.
     EditLayout,
+    /// See what it watched, and its year in review, and clear them. Whoever looks after it still sees the record.
+    Activity,
 }
 
 impl Feature {
@@ -241,11 +243,12 @@ impl Feature {
             Feature::Away => "away",
             Feature::EditProfile => "editProfile",
             Feature::EditLayout => "editLayout",
+            Feature::Activity => "activity",
         }
     }
 
     /// Every feature, in the order settings show them.
-    pub const ALL: [Feature; 10] = [
+    pub const ALL: [Feature; 11] = [
         Feature::Games,
         Feature::Recordings,
         Feature::Downloads,
@@ -256,6 +259,7 @@ impl Feature {
         Feature::Away,
         Feature::EditProfile,
         Feature::EditLayout,
+        Feature::Activity,
     ];
 
     /// What someone is told when it's off for them.
@@ -271,6 +275,7 @@ impl Feature {
             Feature::Away => "This profile can only be used at home.",
             Feature::EditProfile => "Only whoever looks after this profile can change its name and picture.",
             Feature::EditLayout => "Rearranging pages is turned off for this profile.",
+            Feature::Activity => "Watch history is turned off for this profile.",
         }
     }
 }

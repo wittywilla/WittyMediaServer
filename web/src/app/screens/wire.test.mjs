@@ -39,6 +39,7 @@ test('a page is asked for with renderScreen and what this window is', () => {
   assert.equal('params' in screenRequest(device, {}, size), false)
   assert.equal(wire.menu(device, '').path, '/menu')
   assert.equal(wire.diff, null)
+  assert.deepEqual(wire.items(device), { platform: 'web', formFactor: 'desktop', width: '1280', height: '720', scalePercent: '125', locale: 'en-GB' }, 'only what getSectionItems takes')
   assert.deepEqual(wire.personalBody({ hidden: ['a'] }), { personal: { hidden: ['a'] } })
 })
 

@@ -86,6 +86,8 @@ export function useHeadingFocus(key: string, first = false) {
     let timer = 0
     const look = () => {
       if (document.querySelector(DIALOGS)) return
+      // A field of the page that has the cursor keeps it: a password asked for, or a search being typed.
+      if (document.activeElement?.matches('#main input, #main textarea, #main select')) return
       const heading = document.querySelector<HTMLElement>('#main h1')
       if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); return }
       if (performance.now() - began < 5000) timer = window.setTimeout(look, 100)

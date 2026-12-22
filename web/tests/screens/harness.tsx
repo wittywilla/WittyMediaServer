@@ -77,6 +77,7 @@ window.fetch = async (input, init) => {
     const json = (v: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', ...headers } })
     if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: NAME_PARTS, mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
     if (path === '/api/v2/libraries') return json({ libraries: [] })
+    if (path === '/api/v2/me/streaming') return json({ prefs: {}, choice: { mode: 'auto' }, away: false, awayLimits: {} })
     if (path === '/api/v2/menu' && appMenu) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appMenu, 200, { ETag: '"menu"' }) }
     if (playing && /^\/api\/v2\/(items|playbacks)\//.test(path)) return playing(path, (init?.method || 'GET').toUpperCase(), init?.body ? JSON.parse(String(init.body)) : undefined, json)
     if (/^\/api\/v2\/screens\/[^/]+$/.test(path) && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
@@ -383,10 +384,10 @@ async function sduiPlay() {
     await until('a double tap on the right of the picture did not say it skipped on', () => /Forward 10 seconds/.test(document.querySelector('.ap-skip')?.textContent || ''))
   }
   // The sound track: from the settings panel, asked for again where it got to; the first playback stopped.
-  press('.ap-top .ap-pill', 'Audio, subtitles and speed')
+  press('.ap-top .ap-pill', 'Audio, subtitles, speed and quality')
   await until('the settings panel did not open', () => !!document.querySelector('.ap-sheet[role="dialog"] [role="menuitemradio"]'))
   const tabs = [...document.querySelectorAll('.ap-tab')].map((e) => e.textContent)
-  if (tabs.join() !== 'Audio,Subtitles,Speed') wrong.push(`the panel's tabs are ${tabs.join()}`)
+  if (tabs.join() !== 'Audio,Subtitles,Speed,Quality') wrong.push(`the panel's tabs are ${tabs.join()}`)
   // The second sound track, whatever this browser's language calls it.
   const second = document.querySelectorAll<HTMLElement>('.ap-sheet .ap-choice')[1]
   if (second) second.click(); else wrong.push('the panel lists one sound track, not two')

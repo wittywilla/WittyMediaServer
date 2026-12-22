@@ -29,6 +29,8 @@ export type Wire = {
   diff: ((page: string, device: Device, params: Record<string, string>, preview: string, since: string) => string) | null
   menu: (device: Device, preview: string) => Call
   menuPersonal: string
+  /** What the device is, as the address of a section's further items says it; left out, as a page's own address does. */
+  items?: (device: Device) => Record<string, string>
   /** A personal change as the server takes it. */
   personalBody: (p: Personal) => unknown
 }
@@ -162,7 +164,8 @@ export function fetchItems(url: string, device: Device): Promise<SectionItems> {
   if (!url.startsWith('/api/')) return Promise.reject(new SduiError(0, t('That isn’t an address on this server.')))
   const [path, had = ''] = url.split('?')
   const q = new URLSearchParams(had)
-  for (const [k, v] of new URLSearchParams(pageQuery(device, {}))) if (!q.has(k)) q.set(k, v)
+  const about = on().items
+  for (const [k, v] of about ? Object.entries(about(device)) : new URLSearchParams(pageQuery(device, {}))) if (!q.has(k)) q.set(k, v)
   const full = path + '?' + q.toString()
   const key = on().who() + ' ' + full
   const going = inFlight.get(key)

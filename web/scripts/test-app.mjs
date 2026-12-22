@@ -102,7 +102,6 @@ async function person() {
   const page = await browser.open()
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: EYES })
   const q = JSON.stringify
-  let typed = ''
   const me = {
     page,
     go: async (path) => { await page.go(base + path) },
@@ -156,12 +155,17 @@ async function person() {
       throw new Error(`“${words}” was slowed down for too long`)
     },
     async type(label, text) {
-      typed = label
       await page.until(`window.see?.field(${q(label)})`, 40000, `the field “${label}”`)
       // A dialog or page that is just opening may take the focus in between: then it is typed again. A field may shorten
       // what it is given (a letter in a number), but never keeps what was there or loses all of it.
-      for (let i = 0; i < 6; i++) {
-        await page.eval(`(() => { const f = window.see.field(${q(label)}); f.focus(); f.select?.() })()`)
+      for (let i = 0; i < 20; i++) {
+        // The page may still be putting the cursor somewhere itself (the first field that is wrong): typed once it stays here.
+        const here = await page.eval(`(async () => {
+          const f = window.see.field(${q(label)}); f.focus(); f.select?.()
+          for (let i = 0; i < 4; i++) await new Promise((d) => requestAnimationFrame(d))
+          return document.activeElement === f
+        })()`)
+        if (!here) continue
         if (text) await page.send('Input.insertText', { text }); else await page.eval(`document.execCommand('delete')`)
         const now = await page.eval(`window.see.field(${q(label)})?.value ?? null`)
         if (now === text || (now && now.length < text.length)) return
@@ -174,8 +178,7 @@ async function person() {
       await page.eval(`(() => { const f = window.see.field(${q(label)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, ${q(value)}); f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     },
     field: (label, what) => page.eval(`window.see.field(${q(label)})?.${what}`),
-    // In the field typed in last: a page that has just opened may have given its heading the focus since.
-    enter: () => page.eval(`window.see.field(${q(typed)})?.focus()`).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
+    enter: () => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
     // Signed in as this name: the server knows them, and the app has drawn it.
     is: async (name) => {
       for (const until = Date.now() + 40000; ; await new Promise((d) => setTimeout(d, 150))) {
@@ -420,6 +423,10 @@ test('a wrong password says so, and a code or Someone else goes back to the prof
   await a.see('Who’s watching?')
   ok(await a.offers('Sign in with another account') && await a.offers('Sign in with your phone'), 'the ways to sign in are missing')
   await a.press('sam')
+  // The cursor is in the password, and stays there: the heading takes the focus only where there is nothing to type in.
+  await a.page.until(`!!window.see.field('Password')`, 40000, 'the password')
+  await new Promise((d) => setTimeout(d, 400))
+  same(await a.page.eval(`document.activeElement === window.see.field('Password')`), true, 'the cursor is in the password')
   await a.type('Password', 'not-it-at-all')
   await a.enter()
   await a.see('That password isn’t right. Try again.')

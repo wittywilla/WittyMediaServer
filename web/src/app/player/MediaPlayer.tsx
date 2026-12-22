@@ -19,7 +19,7 @@ import { thisDevice } from './device'
 import { clock, isHls, playedElsewhere, progressOf, SAVE_EVERY_MS, soundOnly, streamPlayback, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
 import { asked, deviceChoice, holds, setDeviceChoice, type Where } from './quality'
-import { myStreaming, qualityOptions } from './streaming'
+import { qualityOptions, streamingSoon } from './streaming'
 import { isBackKey } from '../../ui/spatial'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
@@ -78,8 +78,8 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
     setFailed(null)
     const was = current.current
     try {
-      // Where the choices can't be read, it plays as if there were none.
-      const mine = itemId ? await myStreaming(http).catch(() => null) : null
+      // Where the choices can't be read, or not soon, it plays as if there were none.
+      const mine = itemId ? await streamingSoon(http) : null
       const p = itemId ? await startPlayback(http, itemId, { ...asked(thisDevice(), mine ? holds(mine, deviceChoice(mine.away ? 'away' : 'home')) : undefined), ...(positionMs === undefined ? {} : { positionMs }), ...chosen }) : streamPlayback(stream!.stream)
       const page = playedElsewhere(p)
       if (page !== undefined) {

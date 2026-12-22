@@ -16,6 +16,9 @@ export function myStreaming(http: Http): Promise<MyStreaming> {
   mine.answer.catch(() => { if (kept === mine) kept = null })
   return mine.answer
 }
+/** The same for the player, which doesn't wait long: null when there is no answer in time, or none at all. */
+export const streamingSoon = (http: Http, ms = 1500): Promise<MyStreaming | null> =>
+  Promise.race([myStreaming(http).catch(() => null), new Promise<null>((done) => { setTimeout(() => done(null), ms) })])
 export const forgetStreaming = () => { kept = null }
 
 /** The choices to show in a list. `auto` is what leaving it to someone else is called there. */

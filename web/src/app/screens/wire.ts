@@ -63,6 +63,11 @@ export function appWire(http: Http, who: () => string, size: () => WindowSize = 
     who,
     page: (page, device, params) => ({ method: 'POST', path: `/screens/${encodeURIComponent(page)}`, body: screenRequest(device, params, size()) }),
     diff: null,
+    // getSectionItems' own names: it refuses one it doesn't know.
+    items: (device) => {
+      const { platform, formFactor, width, height, scalePercent, locale } = screenRequest(device, {}, size())
+      return Object.fromEntries(Object.entries({ platform, formFactor, width, height, scalePercent, locale }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+    },
     menu: (device) => ({ method: 'POST', path: '/menu', body: screenRequest(device, {}, size()) }),
     menuPersonal: `${BASE}/menu/personal?for=me`,
     personalBody: (p) => ({ personal: p }),

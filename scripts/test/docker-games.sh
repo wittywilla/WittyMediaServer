@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 # Plays games in the image the way a NAS runs it: locked down, on Docker's own network, with no
-# graphics card. WittyPlay comes from a test catalogue (scripts/make-test-catalog.sh), so the image
-# has to be built with GOTAGS=updatetest. Two real cores are downloaded and each plays a tiny ROM
+# graphics card. WittyPlay comes from a signed test catalogue, so the image has to be one that trusts its key. Two real cores are downloaded and each plays a tiny ROM
 # this script writes itself; each has to send pictures over the server's own port.
 #   scripts/test/docker-games.sh <image> <catalogue folder>
 # Set KEEP=1 to leave the container running afterwards (port in the output).

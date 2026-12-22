@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! After the server is updated to a new minor version, modules that are on may be made for the older one. They don't
-//! run, so only administrators can use the server until each of those is updated, removed or kept off for now. A patch
-//! never asks for this, and neither does a new server. It ends by itself once nothing needs a choice.
+//! After the server is updated to a new minor version, or goes between builds named by their date and numbered releases,
+//! modules that are on may be made for the older one. They don't run, so only administrators can use the server until
+//! each of those is updated, removed or kept off for now. A patch never asks for this, and neither does a new server. It
+//! ends by itself once nothing needs a choice.
 
 use std::{
     collections::BTreeSet,
@@ -15,7 +16,10 @@ use std::{
 };
 
 use rusqlite::{OptionalExtension, params};
-use wms_update::post_update::{LAST_RUN_VERSION, POST_UPDATE_FROM};
+use wms_update::{
+    post_update::{LAST_RUN_LINE, LAST_RUN_VERSION, POST_UPDATE_FROM},
+    version::{line_of, read, shown},
+};
 
 use crate::{Actor, Error, Modules, manage, manage::Managed};
 
@@ -85,10 +89,21 @@ struct Inner {
     looked: tokio::sync::Mutex<Option<Instant>>,
 }
 
-/// Whether going from `last` to `now` is a new minor version: never a patch, and never a step back.
-fn new_minor(last: &str, now: &str) -> bool {
-    let read = |v: &str| semver::Version::parse(v.trim_start_matches('v')).ok().map(|v| (v.major, v.minor));
-    read(last).zip(read(now)).is_some_and(|(last, now)| last < now)
+/// Whether modules made for the server `last` may not be for `now`: it is of a later release line, never a patch, and
+/// never a step back. Going between a date and a number always counts, as nothing says which of the two is later.
+/// `line` is the release line the last one was kept with, which a build named by its date doesn't say itself.
+fn new_release(last: &str, line: Option<&str>, now: &str) -> bool {
+    let Some((was, is)) = read(last).zip(read(now)) else { return false };
+    if was.in_progress() != is.in_progress() {
+        return true;
+    }
+    let was = if was.in_progress() { line.and_then(|l| l.parse().ok()) } else { line_of(last) };
+    // When it isn't known it is looked at, which is over at once unless a module doesn't run.
+    was != line_of(now) && was < line_of(now)
+}
+
+fn line_text(version: &str) -> String {
+    line_of(version).map(|l| l.to_string()).unwrap_or_default()
 }
 
 impl AfterUpdate {
@@ -101,9 +116,11 @@ impl AfterUpdate {
         }));
         let now = this.version();
         let last = this.get(LAST_RUN_VERSION).await?;
+        let line = this.get(LAST_RUN_LINE).await?;
+        this.0.modules.follow_server(last.as_deref()).await?;
         let from = match this.get(POST_UPDATE_FROM).await?.filter(|v| !v.is_empty()) {
             Some(from) => Some(from),
-            None => last.clone().filter(|last| new_minor(last, now)),
+            None => last.clone().filter(|last| new_release(last, line.as_deref(), now)),
         };
         match from {
             Some(from) => {
@@ -115,7 +132,9 @@ impl AfterUpdate {
                     this.conclude(&Actor::default()).await?;
                 }
             }
-            None if last.as_deref() != Some(now) => this.set(vec![(LAST_RUN_VERSION, now.to_owned())]).await?,
+            None if last.as_deref() != Some(now) || line.as_deref() != Some(&line_text(now)) => {
+                this.set(vec![(LAST_RUN_VERSION, now.to_owned()), (LAST_RUN_LINE, line_text(now))]).await?;
+            }
             None => {}
         }
         Ok(this)
@@ -211,7 +230,9 @@ impl AfterUpdate {
 
     async fn conclude(&self, by: &Actor) -> Result<(), Error> {
         let (now, by) = (self.version().to_owned(), by.clone());
-        self.set(vec![(LAST_RUN_VERSION, now.clone()), (POST_UPDATE_FROM, String::new())]).await?;
+        let kept =
+            [(LAST_RUN_VERSION, now.clone()), (LAST_RUN_LINE, line_text(&now)), (POST_UPDATE_FROM, String::new())];
+        self.set(kept.into()).await?;
         // Two may get here at once; one of them says so.
         if !self.0.waiting.swap(false, Ordering::AcqRel) {
             return Ok(());
@@ -222,7 +243,8 @@ impl AfterUpdate {
             manage::note(tx, "", "ready", Some(&version), &by, None)?;
             Ok::<_, Error>(crate::administrators(tx)?)
         });
-        let mut note = wms_notify::Note::new(wms_notify::Kind::Server, format!("The server is ready on {now}"));
+        let mut note =
+            wms_notify::Note::new(wms_notify::Kind::Server, format!("The server is ready on {}", shown(&now)));
         note.body = "Every module has had its choice after the update. Everyone can use the server again.".into();
         if let Err(error) = inner.notes.send(&admins.await?, note, &format!("after-update:{now}")).await {
             tracing::warn!(%error, "administrators couldn't be told that the server is ready");
@@ -286,10 +308,10 @@ fn situation(now: &Managed, unreachable: Option<String>) -> (Situation, Option<S
 
 #[cfg(test)]
 mod tests {
-    use super::new_minor;
+    use super::new_release;
 
     #[test]
-    fn only_a_new_minor_version_asks_for_choices() {
+    fn only_a_new_release_line_or_kind_of_build_asks_for_choices() {
         for (last, now, asks) in [
             ("0.10.0", "0.11.0", true),
             ("0.10.0-alpha", "0.11.0-alpha.2", true),
@@ -299,7 +321,19 @@ mod tests {
             ("0.11.0", "0.10.9", false),
             ("dev", "0.11.0", false),
         ] {
-            assert_eq!(new_minor(last, now), asks, "{last} to {now}");
+            assert_eq!(new_release(last, None, now), asks, "{last} to {now}");
+        }
+        // What a build named by its date leads to is kept beside it, and this source's is what the new one has.
+        let line = wms_update::version::LINE;
+        for (last, line, now, asks) in [
+            ("2026.12.22-testing.1", line, "0.10.0-alpha", true),
+            ("0.10.0-alpha", line, "2026.12.22-testing.1", true),
+            ("2026.12.21-testing.1", line, "2026.12.22-testing.1", false),
+            ("2026.12.21-testing.1", line, "2026.12.22-nightly.1", false),
+            ("2026.12.21-testing.1", "0.9", "2026.12.22-testing.1", true),
+            ("2026.12.21-testing.1", "", "2026.12.22-testing.1", true),
+        ] {
+            assert_eq!(new_release(last, Some(line), now), asks, "{last} of {line} to {now}");
         }
     }
 }

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Stations: a play queue made from one song.
+paths:
+  /queue/station:
+    post:
+      operationId: startStation
+      tags: [stations]
+      summary: 'Start the queue over with a station: a song, then others like it.'
+      description: >-
+        The others are picked from the song's own library by who performs them, their genre and their years, and by what
+        this account heard on the same days, with some chance in it, so two stations of one song differ. Nothing outside
+        this account's limits is in it, and nothing it dislikes. A song it may not see is 404. The version is as for
+        startQueue: none is 428, and an older one is 412 with the queue as it is now in current.
+      x-witty-auth: user
+      parameters:
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StationStart' }
+      responses:
+        '200':
+          description: The queue, with the song first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Queue' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    StationStart:
+      type: object
+      additionalProperties: false
+      required: [songId]
+      properties:
+        songId: { type: string }
+        limit: { type: integer, format: int32, minimum: 2, maximum: 200, description: 'How many songs in all. 50 when left out.' }

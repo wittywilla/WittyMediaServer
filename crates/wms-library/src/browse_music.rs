@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use wms_core::{Columns, Limits, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 
-use crate::{Error, Library, items};
+use crate::{Error, Library, items, loudness};
 
 /// The most songs, albums or artists one page holds.
 const MAX_PAGE: u32 = 500;
@@ -60,6 +60,8 @@ pub struct Song {
     pub play_count: i64,
     /// Where this account stopped, when it did.
     pub position_ms: Option<i64>,
+    /// How to play it, and its album, at the same level as others.
+    pub loudness: crate::Loudness,
 }
 
 /// An album (or a book in an audiobook library).
@@ -85,6 +87,8 @@ pub struct Album {
     pub has_picture: bool,
     /// When it came.
     pub added_at: i64,
+    /// How to play all of it at the same level as other albums.
+    pub loudness: crate::Loudness,
 }
 
 /// An artist (or an author).
@@ -533,10 +537,20 @@ pub(crate) fn songs(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<
                 liked: r.get(15)?,
                 play_count: r.get(16)?,
                 position_ms: r.get(17)?,
+                loudness: crate::Loudness::default(),
             })
         })?
         .map(|s| s.map(|s| (s.id, s)))
         .collect::<Result<_, _>>()?;
+    let kept = loudness::of_songs(c, ids)?;
+    let mut held: Vec<i64> = found.values().filter_map(|s| s.album_id).collect();
+    held.sort_unstable();
+    held.dedup();
+    let albums = loudness::of_albums(c, &held)?;
+    for song in found.values_mut() {
+        let album = song.album_id.and_then(|id| albums.get(&id)).copied().unwrap_or_default();
+        song.loudness = kept.get(&song.id).copied().unwrap_or_default().or(album);
+    }
     Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
@@ -564,6 +578,7 @@ fn albums(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Album>, Er
          FROM items WHERE id IN ({})",
         marks(ids.len())
     );
+    let levels = loudness::of_albums(c, ids)?;
     let mut found: HashMap<i64, Album> = c
         .prepare(&sql)?
         .query_map(params_from_iter(ints(ids)), |r| {
@@ -580,6 +595,7 @@ fn albums(c: &Connection, viewer: &Viewer, ids: &[i64]) -> Result<Vec<Album>, Er
                 has_picture: r.get(7)?,
                 songs,
                 runtime_ms,
+                loudness: levels.get(&id).copied().unwrap_or_default(),
             })
         })?
         .map(|a| a.map(|a| (a.id, a)))
@@ -921,24 +937,29 @@ pub(crate) fn song(c: &Connection, viewer: &Viewer, id: i64) -> Result<Song, Err
     songs(c, viewer, &[id])?.pop().ok_or(Error::NotFound)
 }
 
-/// The song, then others of its library by how close they are (same performer, album artist, genre and years), with
-/// enough chance in it that two of them differ.
+/// The song, then others of its library by how close they are (same performer, album artist, genre and years, and heard
+/// on the same days by this account), with enough chance in it that two of them differ.
 fn radio(c: &Connection, viewer: &Viewer, id: i64, limit: u32) -> Result<Vec<Song>, Error> {
     let seed = song(c, viewer, id)?;
     let seen = song_seen(viewer);
     let genre = seed.genres.first().cloned().unwrap_or_default();
     let year = seed.year.unwrap_or(0);
     let sql = format!(
-        "SELECT i.id FROM {} WHERE {} AND +i.library_id = ? AND i.id != ?
+        "WITH together AS (SELECT b.item_id AS item, count(*) AS days FROM play_log a
+             JOIN play_log b ON b.account_id = a.account_id AND b.day = a.day AND b.item_id <> a.item_id
+             WHERE a.account_id = ? AND a.item_id = ? GROUP BY b.item_id)
+         SELECT i.id FROM {} LEFT JOIN together t ON t.item = i.id WHERE {} AND +i.library_id = ? AND i.id != ?
            AND NOT EXISTS (SELECT 1 FROM item_reactions r WHERE r.account_id = ? AND r.item_id = i.id AND r.value < 0)
          ORDER BY (coalesce(i.artist, '') = ? COLLATE NOCASE) * 4 + (coalesce(i.album_artist, '') = ? COLLATE NOCASE) * 2
            + EXISTS (SELECT 1 FROM json_each(i.genres) WHERE value = ? COLLATE NOCASE) * 3
-           + (? > 0 AND abs(coalesce(i.year, -99) - ?) <= 5) * 2 + (abs(random()) % 500) / 100.0 DESC
+           + (? > 0 AND abs(coalesce(i.year, -99) - ?) <= 5) * 2 + min(coalesce(t.days, 0), 3) * 1.5
+           + (abs(random()) % 500) / 100.0 DESC
          LIMIT ?",
         items::FROM,
         seen.text
     );
-    let mut args = seen.args;
+    let mut args = vec![Value::Integer(viewer.account.id), Value::Integer(seed.id)];
+    args.extend(seen.args);
     args.extend([
         Value::Integer(seed.library_id),
         Value::Integer(seed.id),

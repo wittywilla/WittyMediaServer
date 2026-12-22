@@ -93,7 +93,7 @@ if [ "${SMOKE_ALL_MODULES:-}" = 1 ]; then
   ids=$(json "' '.join(sorted({m['id'] for m in (d.get('modules') or d.get('entries') or [])}))" <"$catalog/catalog.json")
   echo "catalogue: $ids" >>"$LOG"
   # A module the server refuses straight away (one it's built on isn't in the catalogue: WittyCouch Host has a build
-  # of its own beyond Go, which make-test-catalog.sh skips) is left out and named, not waited for.
+  # of its own beyond Go, which a catalogue can lack) is left out and named, not waited for.
   wanted=
   for id in $ids; do
     r=$(api POST "/api/modules/$id/add" '{}')

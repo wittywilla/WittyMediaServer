@@ -31,7 +31,6 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       full: ${{ steps.changes.outputs.full }}
-      go: ${{ steps.changes.outputs.go }}
       web: ${{ steps.changes.outputs.web }}
       docs: ${{ steps.changes.outputs.docs }}
       rust: ${{ steps.changes.outputs.rust }}
@@ -72,7 +71,7 @@ jobs:
       - name: Scripts are executable in git
         run: bash scripts/check-executable.sh
 
-  # The web client: types, build, its unit tests, its rules and its packages. No Go.
+  # The web client: types, build, its unit tests, its rules and its packages.
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -136,8 +135,7 @@ jobs:
       - name: Every golden case, drawn by the browser
         run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 
-  # The legal words, licences, media types and uninstall texts are still checked by the Go tests beside them, which
-  # read the web app and the documents; and the guides and Help by scripts/docs-check.py. The docs job runs the same.
+  # The guides and Help, by scripts/docs-check.py. The docs job runs the same.
   words:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -147,15 +145,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
       - name: The guides and Help agree, and no other media server is named
         run: python3 scripts/docs-check.py
-      - name: The Go tests that still build
-        run: go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
 
   # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
   # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
@@ -169,11 +160,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
@@ -184,12 +170,8 @@ jobs:
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
       - name: In-app Help reads the guides
         run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
-      # The Python port of internal/docscheck, which the Go copy leaves with the rest of the Go.
       - name: The guides and Help agree (links, listing, pictures, footers)
         run: python3 scripts/docs-check.py
-      - name: Every test that reads the docs
-        run: |
-          go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
       # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
       # documentation, and the web job doesn't run for it.
       - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
@@ -202,27 +184,13 @@ jobs:
   # Stand-ins take their place in the other two folders.
   package:
     needs: changes
-    if: (needs.changes.outputs.go == 'true' || needs.changes.outputs.rust == 'true') && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
       - name: The C compiler for musl
         run: |
           sudo apt-get update
@@ -250,21 +218,13 @@ jobs:
           dist/wittymediaserver-ci-test-linux-amd64/bin/wittymediaserver version
           # A package holds no module unless a starter set was asked for.
           test ! -e dist/wittymediaserver-ci-test-linux-amd64/modules
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   # The app on a Mac: Apple silicon (macos-latest) and Intel (macos-15-intel). Both build the app and the .pkg, install
   # it, see the service answer, and uninstall it. rust.yml runs the tests. Nothing here is signed. docs/MACOS.md says
   # what this can't show.
   macos:
     needs: changes
-    if: (needs.changes.outputs.go == 'true' || needs.changes.outputs.rust == 'true') && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -277,20 +237,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/Library/Caches/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 26
@@ -341,14 +287,6 @@ jobs:
           codesign -dv "$helper" 2>&1 || true
           sudo -u runner env WITTY_NO_BROWSER=1 WITTY_SUPERVISED=1 WITTY_DATA_DIR="$HOME/Library/Application Support/WittyMediaServer"             perl -e 'alarm 15; exec @ARGV' "$helper" serve 2>&1 | tail -60; echo "the helper ended with ${PIPESTATUS[0]}"
           find ~/Library/Application\ Support/WittyMediaServer -name '*.log' -exec tail -50 {} \; 2>/dev/null || true
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/Library/Caches/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:

@@ -123,7 +123,7 @@ pub fn screens_texts() -> Vec<String> {
     let mut all: Vec<String> = BUTTONS.iter().chain(&OTHERS).chain(&MENU).map(|s| (*s).to_owned()).collect();
     all.extend(USUAL.iter().flat_map(|(_, _, texts)| *texts).map(|s| (*s).to_owned()));
     for page in &catalogue.stock_pages {
-        page_texts(&mut page.clone(), &mut |s| all.push(s.clone()));
+        page_texts(&mut crate::builtin::finished(page.clone()), &mut |s| all.push(s.clone()));
     }
     let menu = catalogue.stock_navigation.items.iter().map(|i| &i.label);
     let screens = catalogue.native_screens.iter().filter(|s| s.menu).map(|s| &s.label);

@@ -211,7 +211,8 @@ components:
       enum: [all, liked, mostPlayed, recent, added]
     MusicExtraKind:
       type: string
-      enum: [booklet, text]
+      description: 'A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures.'
+      enum: [booklet, text, picture]
     MusicSong:
       type: object
       required: [id, libraryId, title, genres, addedAt, liked, playCount]
@@ -234,6 +235,7 @@ components:
         playCount: { type: integer, format: int64 }
         positionMs: { type: integer, format: int64, description: 'Where this account stopped, when it did.' }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        loudness: { $ref: '#/components/schemas/MusicLoudness' }
     MusicAlbum:
       type: object
       required: [id, libraryId, title, songs, runtimeMs, addedAt]
@@ -248,6 +250,7 @@ components:
         runtimeMs: { type: integer, format: int64 }
         addedAt: { type: string, format: date-time }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        loudness: { $ref: '#/components/schemas/MusicLoudness' }
     MusicArtist:
       type: object
       required: [id, libraryId, name, albums, songs]
@@ -334,7 +337,10 @@ components:
         text: { type: string }
     MusicLoudness:
       type: object
-      description: 'What is not known is left out.'
+      description: >-
+        What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a
+        share of full scale. It is what the files say, or else what the server measured once after a scan. What is not
+        known is left out. A song has all four; an album has the two of the album, once every song of it was listened to.
       properties:
         trackGainDb: { type: number }
         albumGainDb: { type: number }

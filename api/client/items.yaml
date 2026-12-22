@@ -366,7 +366,26 @@ components:
         attachedTo: { $ref: '#/components/schemas/AttachedTo' }
         source: { $ref: '#/components/schemas/ItemSourceKind' }
         disc: { $ref: '#/components/schemas/ItemDisc' }
+        network: { type: string, description: 'The network a show is on.' }
+        tmdbId: { type: string, description: 'Its id at TMDB. A film''s and a show''s ids are separate there: kind says which it is.' }
+        serviceIds: { type: array, items: { $ref: '#/components/schemas/ItemServiceId' }, description: 'Its ids at every service it is known at, TMDB included. Left out when there are none.' }
+        describedBy: { $ref: '#/components/schemas/ItemDescribedBy' }
+        reaction: { type: integer, format: int32, minimum: -1, maximum: 1, description: 'What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it.' }
+        path: { type: string, description: 'Where its first file is, on the server''s computer. Only getItem tells it, and only an administrator is told.' }
         motion: { type: string, description: 'The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.' }
+    ItemServiceId:
+      type: object
+      required: [service, id]
+      properties:
+        service: { type: string, description: 'Such as tmdb, imdb or tvdb.' }
+        id: { type: string }
+    ItemDescribedBy:
+      type: object
+      description: 'The metadata provider its details come from. An episode or a season is described by its show''s. Only getItem tells it. Left out when none did.'
+      required: [provider, name]
+      properties:
+        provider: { type: string, description: 'Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one.' }
+        name: { type: string, description: 'What to call it on a page.' }
     ItemSourceKind:
       type: string
       description: 'Where its file comes from: a plain file, a disc image, or a disc''s folder.'
@@ -377,7 +396,7 @@ components:
       required: [kind]
       properties:
         kind: { $ref: '#/components/schemas/DiscKind' }
-        root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
+        root: { type: string, description: 'The folder that holds the disc, for a disc folder. Only an administrator is told.' }
     DiscKind:
       type: string
       enum: [dvd, bluray, cd]

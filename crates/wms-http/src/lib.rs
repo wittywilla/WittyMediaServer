@@ -6,6 +6,7 @@
 mod api;
 mod asks;
 mod brand;
+mod channel_rows;
 mod events;
 mod files;
 mod folders;
@@ -190,7 +191,13 @@ impl std::fmt::Debug for ManagerNet {
 
 /// What answers the pages about the server itself. One is shared by every set of screens built over the server.
 #[derive(Clone)]
-pub(crate) struct PageSources(pub(crate) Arc<page_sources::ServerSources>);
+pub(crate) struct PageSources(Arc<page_sources::ServerSources>, Arc<channel_rows::ChannelSources>);
+
+impl PageSources {
+    fn add_to(&self, screens: wms_screens::Builder) -> wms_screens::Builder {
+        screens.source(self.0.clone()).source(self.1.clone())
+    }
+}
 
 impl std::fmt::Debug for PageSources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -274,7 +281,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        library_screens(&self.core, &self.library, &self.scan).source(self.page_sources.0.clone())
+        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -286,7 +293,8 @@ impl App {
         let page_modules = Arc::default();
         let module_watching: Arc<module_watching::ModuleWatching> = Arc::default();
         let canvases: Arc<api::Canvases> = Arc::default();
-        let page_sources = PageSources(Arc::new(page_sources::ServerSources {
+        let channels = Arc::new(channel_rows::ChannelSources::new(core.clone()));
+        let rows = Arc::new(page_sources::ServerSources {
             core: core.clone(),
             library: library.clone(),
             scan: Arc::clone(&scan),
@@ -297,8 +305,9 @@ impl App {
             modules: Arc::clone(&page_modules),
             module_watching: Arc::clone(&module_watching),
             started: std::time::Instant::now(),
-        }));
-        let screens = library_screens(&core, &library, &scan).source(page_sources.0.clone()).build();
+        });
+        let page_sources = PageSources(rows, channels);
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -428,6 +437,7 @@ impl App {
             });
         });
         self.scan.give_modules(modules.clone());
+        self.page_sources.1.give_modules(modules.clone());
         let _ = self.page_modules.set(modules.clone());
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();

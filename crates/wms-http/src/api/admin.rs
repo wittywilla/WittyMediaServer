@@ -23,6 +23,7 @@ use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
     NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
+    UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -258,9 +259,9 @@ impl App {
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {
-                let found = self.library.facets(viewer, None).await.map_err(library_problem)?;
-                let genres: std::collections::BTreeSet<String> = found.genres.into_iter().map(|g| g.value).collect();
-                Ok(json!(genres))
+                // As titles write them: a limit matches that, and not a category's name.
+                let found = self.library.genres(viewer, None).await.map_err(library_problem)?;
+                Ok(json!(found.into_iter().map(|g| g.name).collect::<Vec<_>>()))
             }
             Read::Collections => value(self.list_collections(c).await),
             Read::Titles(ids) => {
@@ -376,6 +377,11 @@ impl App {
             op if op.starts_with("admin.update.") => {
                 match op {
                     "admin.update.check" => self.check_for_update(c).await?,
+                    "admin.update.channel" => {
+                        // Left empty, it's the running version's own.
+                        let channel = form.typed("channel").map(Value::from).unwrap_or_default();
+                        self.set_update_channel(c, body(json!({"channel": channel}))?).await?
+                    }
                     "admin.update.apply" => self.apply_update(c).await?,
                     "admin.update.installer" => self.fetch_update_installer(c).await?,
                     _ => return Err(Problem::not_found().detail("There's no such command.")),

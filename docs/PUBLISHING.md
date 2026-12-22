@@ -49,7 +49,7 @@ Before it, a soak run of at least 4 hours on Linux, and on Windows when a machin
 4. Check the **Releases** page lists the archives for all ten platforms, the installers (Windows `.msi`, macOS `.pkg`, Linux `.deb`, `.rpm`, `.AppImage`, `.flatpak` and `.snap`, FreeBSD `.pkg`), `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`.
 5. Give the release a short summary. Installed servers show it as the notes under **Settings → About**.
 
-A tag with a suffix such as `-alpha` is published as a pre-release, and its Docker image is tagged `alpha`. Only a tag with no suffix moves `latest`.
+A tag with a suffix such as `-alpha` is published as a pre-release. The Docker image has a tag for each channel, which moves with every release that channel offers: `testing` and `nightly` with their own builds, `alpha` with alpha, beta and full releases, `beta` with beta and full ones, and `latest` only with a tag that has no suffix.
 
 **The tracking issue.** Starting the **release tracking** workflow by hand with a version opens an issue called "Release <version> tracking", labelled `release`, with the checklist in `.github/release-checklist.md`. Starting it again brings the issue up to date and keeps its ticks. Once the release is published, the workflow ticks every line whose files the release has, says in a comment what's left, and closes the issue when nothing is. `scripts/release-tracking.sh` does the same from your own computer, and `DRY_RUN=1` only says what it would do.
 
@@ -77,8 +77,7 @@ proxy keeps every version it has seen for ever. So in every repository that rele
 - **Nobody moves or deletes one**, the owner included: there's no exception.
 
 `scripts/set-tag-rules.sh` sets this up (the `tag` environment, its deploy key, the two rulesets) for every repository, and
-`scripts/set-tag-rules.sh --check` says what each has. `scripts/publish-all.sh --apply` asks each repository's Release workflow
-for its tags.
+`scripts/set-tag-rules.sh --check` says what each has.
 
 ## Signing releases
 
@@ -163,7 +162,6 @@ The catalogue also needs the public half, as the variable `MODULE_PUBLIC_KEY` in
 gh workflow run tag.yml -R wittywilla/<Repository> -f version=<x.y.z> -f branch=main
 ```
 
-`scripts/publish-all.sh` rehearses a release of every repository at once, in throwaway clones, and changes nothing on GitHub unless given `--apply`.
 
 - **Module key lost:** make a new one, set it in `keys.go`, and publish a server release. Older servers can't take new module versions until they update, and keep working with what they have.
 - **Module key stolen:** the same, and replace the secret in every repository straight away.

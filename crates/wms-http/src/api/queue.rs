@@ -44,7 +44,7 @@ fn entry(e: lib::QueueEntry) -> QueueEntry {
 }
 
 /// The version a change was made from. A change that doesn't say is refused.
-fn version(wanted: Option<i64>) -> Result<i64, Problem> {
+pub(super) fn version(wanted: Option<i64>) -> Result<i64, Problem> {
     wanted.ok_or_else(|| {
         Problem::new(
             StatusCode::PRECONDITION_REQUIRED,

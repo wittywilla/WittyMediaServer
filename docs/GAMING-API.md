@@ -161,7 +161,7 @@ Where it shows: Settings → Games & emulators → Consoles & cores, for each co
 | `noBuild: true` | `reason: "core"` | Not one of its console's cores is published for this server's platform, so installing can't help: show it as not on this server, with `runsOn` |
 
 **Downloads.** `api/corebuilds.txt` in WittyPlay says which platforms each core is published for, from libretro's build
-server; CI checks every listed download weekly (`scripts/corebuilds`). `POST /modules/wittyplay/gaming/cores/{id}/install` for a core
+server. `POST /modules/wittyplay/gaming/cores/{id}/install` for a core
 with no build for this server answers 409 `{error, noBuild: true, platform, alternative}`, where `platform` is like
 `macos/arm64` and `alternative` is `{id, name, console}`: a core that plays the same console here. If the download
 server answers 404 anyway, the answer is 502 with the same fields.

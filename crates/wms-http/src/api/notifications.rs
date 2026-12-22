@@ -116,7 +116,7 @@ impl App {
             None | Some("") => 0,
             Some(text) => id_of(text, "/before")?,
         };
-        let notes = service(self)?.notes().list(uid, before, query.limit.map_or(0, i64::from)).await.map_err(fail)?;
+        let notes = self.fit_to_see(ctx.viewer()?, before, query.limit.map_or(0, i64::from)).await?;
         let counted = self.counted(uid).await?;
         let said = |n: notify::Note| if let Some(words) = &words { n.said(words) } else { n };
         Ok(NotificationList {
@@ -124,6 +124,42 @@ impl App {
             unread: counted.unread,
             latest: counted.latest,
         })
+    }
+
+    /// A page of someone's notifications. One about a show their limits have come to hide since is forgotten, not shown:
+    /// its words name the show.
+    async fn fit_to_see(
+        &self,
+        viewer: &wms_core::Viewer,
+        before: i64,
+        limit: i64,
+    ) -> Result<Vec<notify::Note>, Problem> {
+        let (store, uid) = (service(self)?.notes(), viewer.account.id);
+        loop {
+            let notes = store.list(uid, before, limit).await.map_err(fail)?;
+            if viewer.limits.is_none() {
+                return Ok(notes);
+            }
+            let mut hidden = Vec::new();
+            for note in notes.iter().filter(|n| n.kind == notify::Kind::Episodes) {
+                // One that doesn't say which show it is about can't be checked, so it isn't shown either.
+                let show = note.link.strip_prefix("/show/").and_then(|id| id.parse().ok());
+                let seen = match show {
+                    Some(show) => self.library.may_open(viewer, show).await.map_err(library_problem)?,
+                    None => false,
+                };
+                if !seen {
+                    hidden.push(note.id);
+                }
+            }
+            if hidden.is_empty() {
+                return Ok(notes);
+            }
+            // The page is read again without them, so that it is as long as was asked.
+            for id in hidden {
+                store.clear(uid, id).await.map_err(fail)?;
+            }
+        }
     }
 
     async fn counted(&self, uid: i64) -> Result<NotificationCount, Problem> {

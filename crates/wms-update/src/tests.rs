@@ -24,9 +24,10 @@ use crate::{
     extract::tests::make_tar_gz,
     installer::InstallerPhase,
     layout::MARKER,
-    release::{Platform, archive_name, sums_name},
+    release::{GhRelease, Platform, archive_name, sums_name},
     updater::Method,
     verify::{sha256_hex, sign},
+    version::{Channel, channel_of},
     withdrawn,
 };
 
@@ -220,14 +221,16 @@ async fn the_channel_decides_what_is_offered_and_nobody_steps_back() {
         rel("nightly", true)
     ]))
     .expect("list");
-    let pick = |current: &str| crate::release::latest(&list, current, LINUX, None, true).map(|r| r.version);
+    let pick = |current: &str| {
+        crate::release::latest(&list, current, channel_of(current), LINUX, None, true).map(|r| r.version)
+    };
     assert_eq!(pick("0.9.4-alpha").as_deref(), Some("0.9.6-alpha"));
     assert_eq!(pick("0.9.4-beta").as_deref(), Some("0.9.5"));
     assert_eq!(pick("0.9.4").as_deref(), Some("0.9.5"));
     assert_eq!(pick("0.9.5"), None);
     assert_eq!(pick("0.9.6-alpha"), None);
     let w = withdrawn::Withdrawals::parse(br#"{"module":"wittymediaserver","serial":1,"versions":[{"version":"0.9.5","severity":"broken","reason":"x"}]}"#).expect("list");
-    assert_eq!(crate::release::latest(&list, "0.9.4", LINUX, Some(&w), true), None);
+    assert_eq!(crate::release::latest(&list, "0.9.4", Channel::Stable, LINUX, Some(&w), true), None);
 }
 
 /// A made-up list with builds of every kind: each server is offered only what its own channel follows.
@@ -250,6 +253,59 @@ async fn testing_and_nightly_servers_are_offered_only_their_own_builds() {
     assert_eq!(version(newest("2026.12.22-nightly.1").await).as_deref(), Some("2026.12.23-nightly.1"));
     assert_eq!(version(newest("0.9.5-alpha").await).as_deref(), Some("0.10.0-alpha"));
     assert_eq!(version(newest("0.10.0-alpha").await), None, "a date is not a newer release");
+}
+
+/// A server goes to the channel chosen for it, and never to something older: its database couldn't be opened there.
+#[tokio::test]
+async fn a_chosen_channel_is_followed_and_never_back_in_time() {
+    let rel = |v: &str, day: &str| {
+        serde_json::json!({"tag_name": format!("v{v}"), "published_at": format!("{day}T10:00:00Z"),
+            "assets": [{"name": archive_name(v, LINUX), "browser_download_url": format!("http://127.0.0.1/{v}")}]})
+    };
+    let list = serde_json::json!([
+        rel("2026.12.23-nightly.1", "2026-12-23"),
+        rel("0.10.0-alpha", "2026-12-22"),
+        rel("0.9.9", "2026-12-24"),
+        rel("2026.12.21-testing.1", "2026-12-21"),
+        rel("0.9.8-alpha", "2026-12-01"),
+    ]);
+    let list: Vec<GhRelease> = serde_json::from_value(list).expect("releases");
+    let pick = |current: &str, follows| {
+        crate::release::latest(&list, current, follows, LINUX, None, true).map(|r| r.version).unwrap_or_default()
+    };
+    assert_eq!(pick("2026.12.21-testing.1", Channel::Alpha), "0.10.0-alpha", "it came out later");
+    assert_eq!(pick("2026.12.21-testing.1", Channel::Stable), "", "0.9.9 is later, and of an older line");
+    assert_eq!(pick("2026.12.23-nightly.1", Channel::Alpha), "", "it came out before what runs");
+    assert_eq!(pick("2026.12.23-nightly.1", Channel::Testing), "");
+    assert_eq!(pick("2026.12.23-testing.4", Channel::Alpha), "", "one that isn't listed goes by its date");
+    assert_eq!(pick("0.10.0-alpha", Channel::Nightly), "2026.12.23-nightly.1");
+    assert_eq!(pick("0.10.0-alpha", Channel::Testing), "", "that one was before it");
+    assert_eq!(pick("0.10.0-alpha", Channel::Stable), "", "never an older number");
+    assert_eq!(pick("0.9.8-alpha", Channel::Stable), "0.9.9");
+}
+
+#[tokio::test]
+async fn choosing_a_channel_asks_again_and_forgets_what_was_found() {
+    let (fake, feed) = github().await;
+    let made = |v: &str| publish(&fake, v, NEW, &key());
+    set_feed(&feed, vec![made("0.10.1-alpha"), made("0.10.0")]);
+    let dir = tempfile::tempdir().expect("folder");
+    let up = updater(&fake, "0.9.5-alpha", &install_dir(dir.path(), "archive"), &[]);
+    assert_eq!((up.channel(), up.status().channel_chosen), (Channel::Alpha, false), "its own until someone chooses");
+    let hour = Duration::from_secs(3600);
+    assert_eq!(up.check(hour).await.latest.map(|l| l.version).as_deref(), Some("0.10.1-alpha"));
+    up.follow(Some(Channel::Stable));
+    let st = up.status();
+    assert_eq!((st.channel, st.channel_chosen, st.latest), (Channel::Stable, true, None));
+    assert!(up.apply().is_err(), "what was found before can't be installed");
+    assert_eq!(up.check(hour).await.latest.map(|l| l.version).as_deref(), Some("0.10.0"));
+    // Nothing changes, so nothing is asked.
+    let asked = fake.hits();
+    up.follow(Some(Channel::Stable));
+    up.check(hour).await;
+    assert_eq!(fake.hits(), asked);
+    up.follow(None);
+    assert_eq!((up.channel(), up.status().channel_chosen), (Channel::Alpha, false));
 }
 
 /// Many nightly builds don't hide a release, or the signed list of withdrawn versions, from the other channels.

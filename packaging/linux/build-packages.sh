@@ -7,7 +7,7 @@
 #
 #   arch: amd64, arm64, armv7 or 386
 #
-# Needs nfpm: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+# Needs nfpm (scripts/ci/nfpm.sh fetches it): NFPM= names the program.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

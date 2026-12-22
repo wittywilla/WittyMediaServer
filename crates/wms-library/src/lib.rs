@@ -12,6 +12,7 @@ mod collections;
 mod comments;
 mod convert;
 mod convert_auto;
+mod convert_runs;
 mod convert_store;
 mod creators;
 mod credits;
@@ -47,6 +48,7 @@ pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRu
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
+pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertedFile, RunAsk, RunNews};
 pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
@@ -217,6 +219,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0012_wittyinfo.sql"),
     include_str!("../migrations/0013_module_files.sql"),
     include_str!("../migrations/0014_convert_runs.sql"),
+    include_str!("../migrations/0015_convert_files.sql"),
 ];
 
 /// Seconds since 1970.

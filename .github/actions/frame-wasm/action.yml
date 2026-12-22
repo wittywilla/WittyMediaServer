@@ -22,13 +22,26 @@ runs:
       id: bindgen
       shell: bash
       run: echo "version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' wittymodule/Cargo.lock)" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # In a folder of its own version: our own machines keep it, and other builds there use other versions.
+    - if: runner.environment == 'github-hosted'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.cargo/bin/wasm-bindgen
-        key: wasm-bindgen-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
+        path: ~/.cache/witty-ci/wasm-bindgen-${{ steps.bindgen.outputs.version }}
+        key: wasm-bindgen-dir-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
+    - name: wasm-bindgen
+      shell: bash
+      env:
+        VERSION: ${{ steps.bindgen.outputs.version }}
+      run: |
+        tool="$HOME/.cache/witty-ci/wasm-bindgen-$VERSION"
+        # Built beside it and moved into place, so two jobs at once never see half a tool.
+        if [ ! -x "$tool/bin/wasm-bindgen" ]; then
+          cargo install wasm-bindgen-cli --version "$VERSION" --locked --root "$tool.$$"
+          mkdir -p "$tool/bin" && mv -f "$tool.$$/bin/"* "$tool/bin/" && rm -rf "$tool.$$"
+        fi
+        echo "$tool/bin" >> "$GITHUB_PATH"
     - name: Build the frame
       shell: bash
       run: |
         rustup target add wasm32-unknown-unknown
-        [ "$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2)" = "${{ steps.bindgen.outputs.version }}" ] || cargo install wasm-bindgen-cli --version "${{ steps.bindgen.outputs.version }}" --locked
         cd web && WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" node scripts/frame-wasm.mjs

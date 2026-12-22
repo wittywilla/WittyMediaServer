@@ -7,7 +7,10 @@ on:
     paths:
       - "api/**"
       - "crates/**"
-      - "scripts/rust/**"
+      - "scripts/rust/areas*"
+      - "scripts/rust/budgets*"
+      - "scripts/ci/changes.sh"
+      - ".github/actions/**"
       - "web/app/**"
       - "web/src/app/**"
       - web/vite.app.config.ts
@@ -31,56 +34,102 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
+# Most jobs run on our own machines (linux-box, windows-pc), which keep their build folders and have a shorter queue. This
+# repository is public, so only its own branches may: a fork's pull request runs on GitHub's runners. Setting the
+# repository variable SELF_HOSTED decides: only "on" uses our machines, so jobs never wait for one that is off.
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  # Which jobs the pull request needs (scripts/ci/changes.sh). Any other event runs them all.
+  changes:
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+      - id: changes
+        run: bash scripts/ci/changes.sh
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-setup
+        with:
+          name: checks
       - run: cargo fmt --all --check
       - name: The generated code is what the contract says
         run: cargo run --locked -p wms-contract -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
+
+  # A container action, so it stays on GitHub's runner.
+  deny:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   test:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+        include:
+          - { os: linux, ours: '["self-hosted","linux-box"]', github: ubuntu-latest }
+          - { os: linux-arm64, ours: '"ubuntu-24.04-arm"', github: ubuntu-24.04-arm }
+          - { os: macos, ours: '"macos-latest"', github: macos-latest }
+          - { os: windows, ours: '["self-hosted","windows-pc"]', github: windows-latest }
+    name: test (${{ matrix.os }})
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(matrix.ours) || matrix.github }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/rust-setup
+        with:
+          name: test
       - run: cargo test --locked --workspace
+        shell: bash
 
   # The program as it ships on Linux, held to one processor core and 256 MB of memory.
   budgets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60  # a fat-LTO release build, on a machine that other builds share
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/rust-setup
+        with:
+          name: release-musl
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
       # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyModule.
       - uses: ./.github/actions/frame-wasm
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
-      - run: sudo apt-get install -y --no-install-recommends musl-tools
+      - if: runner.environment == 'github-hosted'
+        run: sudo apt-get install -y --no-install-recommends musl-tools
       - run: rustup target add x86_64-unknown-linux-musl
       # Built with its symbol table, which the areas need; the budgets below measure a stripped copy, as shipped.
       - run: cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
@@ -90,7 +139,9 @@ jobs:
         run: python3 scripts/rust/areas.py target/x86_64-unknown-linux-musl/release/wittymediaserver
       - run: strip --strip-all -o "$RUNNER_TEMP/wittymediaserver" target/x86_64-unknown-linux-musl/release/wittymediaserver
       - name: Budgets
-        run: >-
-          sudo systemd-run --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0
-          env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY"
-          python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver"
+        run: |
+          # Our machine's runner has no sudo, and sets the same limits through its own systemd.
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then scope=(systemd-run --user); else scope=(sudo systemd-run); fi
+          "${scope[@]}" --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0 \
+            env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY" \
+            python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver"

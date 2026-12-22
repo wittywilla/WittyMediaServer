@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -34,6 +34,19 @@ pub struct Server {
     /// The server's database.
     pub db: Db,
     _folder: TempDir,
+}
+
+/// What a server under test reaches for outside itself.
+#[derive(Default)]
+struct Outside {
+    media: Option<wms_media::Locate>,
+    metadata: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
+    /// The data sources that answer pages, in place of the bare ones.
+    sources: Vec<Arc<dyn wms_screens::Source>>,
+    /// What pages' titles are read from.
+    titles: Option<Arc<dyn wms_screens::Titles>>,
+    /// What every module's process runs, in place of its package's program.
+    program: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -118,12 +131,12 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, Outside::default()).await
     }
 
     /// With these data sources answering pages.
     pub async fn start_with_sources(sources: Vec<std::sync::Arc<dyn wms_screens::Source>>) -> Server {
-        Server::start_app_with(false, None, false, sources, None, None).await
+        Server::start_app(false, None, false, Outside { sources, ..Outside::default() }).await
     }
 
     /// With these pages' titles and data sources.
@@ -131,41 +144,45 @@ impl Server {
         titles: std::sync::Arc<dyn wms_screens::Titles>,
         sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
     ) -> Server {
-        Server::start_app_with(false, None, false, sources, Some(titles), None).await
+        Server::start_app(false, None, false, Outside { sources, titles: Some(titles), ..Outside::default() }).await
     }
 
     /// With every module's process running this program, in place of its package's.
     pub async fn start_with_module_program(program: Vec<String>) -> Server {
-        Server::start_app_with(false, None, false, Vec::new(), None, Some(program)).await
+        Server::start_app(false, None, false, Outside { program: Some(program), ..Outside::default() }).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, Outside::default()).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, Outside::default()).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
-        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new(), None, None).await
+    /// Looking for FFmpeg there.
+    pub async fn start_media(locate: wms_media::Locate) -> Server {
+        Server::start_app(false, None, false, Outside { media: Some(locate), ..Outside::default() }).await
     }
 
-    async fn start_app_with(
+    /// Asking metadata providers through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_app(false, None, false, Outside { metadata: Some((fetch, urls)), ..Outside::default() }).await
+    }
+
+    async fn start_app(
         setup_from_home: bool,
         updater: Option<wms_update::Updater>,
         with_diag: bool,
-        sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
-        titles: Option<std::sync::Arc<dyn wms_screens::Titles>>,
-        program: Option<Vec<String>>,
+        outside: Outside,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules =
-            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", program).await.unwrap();
+            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", outside.program).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
@@ -178,15 +195,24 @@ impl Server {
             .setup_from_home(setup_from_home)
             .backup(backups)
             .modules(modules.clone());
+        // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+        let (fetch, urls) = outside
+            .metadata
+            .unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        app = app.metadata(fetch, urls);
+        if let Some(locate) = outside.media {
+            app = app.ffmpeg(locate);
+        }
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
         }
-        if !sources.is_empty() {
-            let mut screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
-            if let Some(titles) = titles {
+        if !outside.sources.is_empty() {
+            let mut screens =
+                outside.sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            if let Some(titles) = outside.titles {
                 screens = screens.titles(titles);
             }
             app = app.screens(screens.build());

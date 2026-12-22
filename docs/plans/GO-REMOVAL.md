@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 19 | 56 | 0 | 45 | 275 |
-| library | 291 | 3 | 7 | 8 | 1 | 272 |
-| system | 530 | 10 | 155 | 1 | 0 | 364 |
+| core | 395 | 19 | 63 | 0 | 45 | 268 |
+| library | 291 | 3 | 9 | 8 | 1 | 270 |
+| system | 530 | 10 | 159 | 1 | 0 | 360 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 71 | 4 | 0 | 0 | 9 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **266** | **222** | **9** | **81** | **921** |
+| **All** | **1499** | **266** | **235** | **9** | **81** | **908** |
 
-By kind: route 494 unmatched of 749, setting 187 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 481 unmatched of 749, setting 187 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 454 | 48 | 137 | 2 | 191 |  |
+| `internal/server` | 164 | core | 441 | 53 | 145 | 2 | 184 |  |
 | `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 21 | 10 | 19 | 0 | 20 |  |
-| `internal/server` | 56 | library | 225 | 3 | 9 | 1 | 236 |  |
-| `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
+| `internal/server` | 56 | library | 225 | 3 | 9 | 1 | 234 |  |
+| `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 171 |  |
 | `pkg/sdui` | 52 | sdui | 37 | 17 | 46 | 1 | 0 |  |
 | `internal/server` | 43 | sdui | 35 | 4 | 83 | 0 | 9 |  |
 | `cmd/wittymediaserver` | 40 | system | 32 | 18 | 64 | 1 | 94 |  |

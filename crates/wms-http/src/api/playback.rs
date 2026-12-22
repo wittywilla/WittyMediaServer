@@ -564,7 +564,7 @@ impl App {
 }
 
 /// The hardware encoders a stream may use: `have` narrowed by the owner's setting, which is `auto` or a list, best first.
-fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
+pub(super) fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
     if setting.trim() == "auto" {
         return have.to_vec();
     }
@@ -572,7 +572,7 @@ fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
 }
 
 /// What is done to a converted picture before it is sized: deinterlacing, then one eye of a 3D picture when asked for.
-fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
+pub(super) fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
     let deinterlace = v.interlaced.then_some("bwdif=mode=send_frame:parity=auto:deint=interlaced");
     let one_eye = v.stereo.filter(|_| flatten).and_then(|m| wms_media::flatten_filter(m, v.width, v.height));
     let chain: Vec<&str> = deinterlace.into_iter().chain(one_eye).collect();

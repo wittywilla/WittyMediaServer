@@ -21,9 +21,9 @@ use wms_play::{
 use wms_share::{Draft, Kind, Link, Opened, Shares};
 
 use super::offline::send_range;
-use super::playback::{busy, hls_problem, text_answer};
+use super::playback::{allowed_hardware, busy, hls_problem, picture_filter, text_answer};
 use super::*;
-use crate::{App, Caller, shared_streams};
+use crate::{App, Caller, play::PlayRules, shared_streams};
 
 /// What a playlist is sent as.
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -114,6 +114,9 @@ struct Convertible {
     info: MediaInfo,
     plan: Plan,
     seconds: f64,
+    rules: PlayRules,
+    /// The hardware encoders the owner allows.
+    encoders: String,
 }
 
 impl App {
@@ -138,7 +141,9 @@ impl App {
             first_info.get_or_insert(info);
         }
         let Some(info) = first_info.filter(|info| info.video().is_some()) else { return Ok(None) };
-        let rules = self.play_rules();
+        let settings = self.core.settings().await.map_err(problem)?;
+        let away = self.core.away_limits().await.map_err(problem)?;
+        let rules = PlayRules::of(&settings).held_away(away);
         let request = PlanRequest {
             subtitle: SubtitleWish::Off,
             // Never the file itself: what it says about where it was made is left out of a stream.
@@ -147,10 +152,19 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             file_parts: u32::try_from(files.len()).unwrap_or(1),
+            mp3_sound: rules.mp3_sound,
+            audio_kbps: rules.audio_kbps,
             ..PlanRequest::default()
         };
         let plan = plan::plan(&info, &plan::web_browser(), &request);
-        Ok(Some(Convertible { files, info, plan, seconds: length as f64 / 1000.0 }))
+        Ok(Some(Convertible {
+            files,
+            info,
+            plan,
+            seconds: length as f64 / 1000.0,
+            rules,
+            encoders: settings.hw_encoders,
+        }))
     }
 
     /// A shared picture that only FFmpeg reads, such as a phone's HEIC. What can't be read isn't there.
@@ -215,7 +229,8 @@ impl App {
         let transfer = picture.and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref());
         let range = if transfer == Some("arib-std-b67") { HdrRange::Hlg } else { HdrRange::Pq };
         let mut spec = Spec::from_plan(id, input, found.seconds, &found.plan, range);
-        spec.quality.hw.clone_from(&engine.hardware);
+        found.rules.apply(&mut spec);
+        spec.quality.hw = allowed_hardware(&found.encoders, &engine.hardware);
         spec.item_id = item;
         if let Some(stream) = picture {
             spec.video_codec.clone_from(&stream.codec);
@@ -223,6 +238,10 @@ impl App {
                 spec.height = Some(facts.height);
                 spec.pix_fmt = facts.pixel_format.clone().unwrap_or_default();
             }
+        }
+        if !spec.copy_video {
+            let facts = found.info.video().and_then(|v| v.video.as_ref());
+            spec.video_filter = facts.and_then(|f| picture_filter(f, false));
         }
         engine.sessions.cap_for_machine(&mut spec);
         engine.sessions.ensure(spec).await.map_err(hls_problem)

@@ -508,7 +508,7 @@ impl Library {
                      UPDATE items SET hidden = 1 WHERE id IN (SELECT id FROM under)",
                     [item],
                 )?;
-                Ok::<_, Error>(with_all_inside(tx, item)?)
+                with_all_inside(tx, item)
             })
             .await?;
         self.core.tell(Change::Items { library: lib });

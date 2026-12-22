@@ -363,7 +363,8 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     }
     let r = Request::builder().uri("/hello").body(Body::empty()).unwrap();
     let (_, seen) = read(m.request("games", Some(sam()), None, r).await).await;
-    assert_eq!(seen["native"], json!(dir.path().join("data/module-native/games")));
+    // Compared as paths: Windows writes them with either slash.
+    assert_eq!(Path::new(seen["native"].as_str().unwrap()), dir.path().join("data/module-native/games"));
 
     let tools = h.list_tools().await.unwrap().tools;
     assert_eq!(tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [tool]);

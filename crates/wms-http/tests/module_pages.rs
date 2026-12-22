@@ -489,7 +489,7 @@ async fn the_top_shelf_has_a_modules_row() {
     let (server, _dir) = started().await;
     let sam = App::of(&server, "sam").await;
     let auth = [("authorization", sam.auth.as_str())];
-    let (status, _, shelf) = server.get("/api/v2/topshelf", &auth).await;
+    let (status, _, shelf) = server.send("GET", "/api/v2/topshelf", &auth).await;
     assert_eq!(status.as_u16(), 200, "{shelf}");
     assert!(shelf.contains(r#""Rows""#) && shelf.contains("Row 0 for sam"), "{shelf}");
 }

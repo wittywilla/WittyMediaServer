@@ -17,12 +17,20 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     }
 }
 
+/// The refusal's code for taking a title's original. It is a file, so the typed client only gives its path.
+async fn original(server: &Server, token: Option<&str>, item: &str) -> String {
+    let path = format!("/api/v2/items/{item}/original");
+    let (_, _, body) = server.raw("GET", &path, token, None).await;
+    let problem: serde_json::Value = serde_json::from_str(&body).unwrap();
+    problem["code"].as_str().unwrap().to_owned()
+}
+
 #[tokio::test]
 async fn the_original_takes_a_sign_in_the_downloads_feature_and_a_title_one_may_see() {
     let server = Server::start().await;
     let owner = server.owner().await;
-    assert_eq!(code(server.client().get_item_original("1").await), "signed_out");
-    assert_eq!(code(owner.get_item_original("999").await), "not_found");
+    assert_eq!(original(&server, None, "1").await, "signed_out");
+    assert_eq!(original(&server, Some(server.token("owner").await.expose()), "999").await, "not_found");
     assert_eq!(code(owner.get_item_credits("999").await), "not_found");
     let made = owner
         .create_account(&NewAccount {
@@ -35,6 +43,6 @@ async fn the_original_takes_a_sign_in_the_downloads_feature_and_a_title_one_may_
         .unwrap();
     let limits = Limits { off: Some(vec![LimitFeature::Downloads]), ..Limits::default() };
     owner.set_limits(&made.id, &limits).await.unwrap();
-    let child = server.sign_in("Little").await;
-    assert_eq!(code(child.get_item_original("999").await), "feature_off");
+    let child = server.token("Little").await;
+    assert_eq!(original(&server, Some(child.expose()), "999").await, "feature_off");
 }

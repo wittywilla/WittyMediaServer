@@ -225,8 +225,10 @@ impl HostApi for Api {
         // Nobody named is the administrators.
         let to =
             if b.to.is_empty() { inner.db.read(|c| Ok::<_, Failed>(crate::administrators(c)?)).await? } else { b.to };
-        let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, b.title);
-        note.body = b.body.unwrap_or_default();
+        // The module's own words, which the server has no translation of.
+        let theirs = |text: &str| wms_words::isolate(&wms_words::plain(text.trim()));
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, theirs(&b.title));
+        note.body = theirs(&b.body.unwrap_or_default());
         // A page of the module's own.
         note.link = b.link.map(|l| format!("/modules/{}/{}", c.module, l.trim_start_matches('/'))).unwrap_or_default();
         inner.notes.send(&to, note, "").await.map_err(|e| {

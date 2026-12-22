@@ -13,9 +13,14 @@ use std::sync::{Arc, LazyLock};
 use http::{HeaderMap, StatusCode, header};
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{LibraryInput, LibraryKind, NewAccount, Role, SettingsChange};
+use witty_client_api::{
+    Secret,
+    types::{Confirmation, LibraryInput, LibraryKind, NewAccount, Role, SettingsChange},
+};
 use witty_screens::{Item, SourceError, SourceRequest, SourceResult};
+use wms_notify::{Kind, Note};
 use wms_screens::{Ask, BoxFuture, Screens, Source};
+use wms_words::isolate;
 
 /// Asks for a page or the menu as a device in this language does.
 async fn ask(server: &Server, token: &str, path: &str, locale: &str) -> (HeaderMap, String) {
@@ -273,4 +278,37 @@ async fn a_command_answers_in_the_language() {
     let headers = [("authorization", token.as_str()), ("accept-language", "de")];
     let (status, headers, body) = server.json("/api/v2/commands/profiles.password", &headers, &sent.to_string()).await;
     assert_eq!(headers[header::CONTENT_LANGUAGE], "de", "{status} {body}");
+}
+
+#[tokio::test]
+async fn a_notice_is_read_in_german_and_by_someone_else_in_english() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let (token, _) = house(&server).await;
+    let owner = server.sign_in("owner").await;
+    owner.confirm_me(&Confirmation { password: Secret::new(PASSWORD), code: None }).await.unwrap();
+    let me: i64 = owner.get_me().await.unwrap().id.parse().unwrap();
+    let ben =
+        NewAccount { name: "Ben".into(), password: Some(Secret::new(PASSWORD)), role: Role::Admin, picture: None };
+    let ben: i64 = owner.create_account(&ben).await.unwrap().id.parse().unwrap();
+    let bens = format!("Bearer {}", server.token("Ben").await.expose());
+    let mut note = Note::new(Kind::Server, "Every title is matched.");
+    note.body = format!("Update to {}", isolate("Settings"));
+    server.notify.as_ref().unwrap().notes().send(&[me, ben], note, "").await.unwrap();
+
+    let (german, english) = (
+        ("Jeder Titel ist zugeordnet.", "Auf Settings aktualisieren"),
+        ("Every title is matched.", "Update to Settings"),
+    );
+    for (token, language, (title, body)) in [(&token, "de", german), (&bens, "en", english)] {
+        let headers = [("authorization", token.as_str()), ("accept-language", language)];
+        let (_, _, answer) = server.bytes("GET", "/api/v2/me/notifications", None, &headers, "".into()).await;
+        let list: Value = serde_json::from_slice(&answer).unwrap();
+        let one = &list["notifications"][0];
+        assert_eq!((one["title"].as_str(), one["body"].as_str()), (Some(title), Some(body)), "{list}");
+        for path in ["/api/v2/screens/you%2Fnotifications", "/api/v2/screens/admin%2Fnotifications"] {
+            let (_, page) = ask(&server, token, path, language).await;
+            assert!(page.contains(title) && page.contains(body), "{path} in {language}: {page}");
+            assert!(!page.contains(['\u{2068}', '\u{2069}']), "{path} in {language}");
+        }
+    }
 }

@@ -180,7 +180,7 @@ pub(crate) fn with_control(mut it: Item, control: Control) -> Item {
 
 /// The last line of a page: which version this is. An early one says so itself, as in "0.10.0-alpha".
 pub(crate) fn version() -> Section {
-    text("version", "caption", concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION")))
+    text("version", "caption", &isolate(concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION"))))
 }
 
 /// A row with buttons.

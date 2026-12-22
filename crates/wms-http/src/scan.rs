@@ -15,6 +15,7 @@ use wms_library::{
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
 use wms_pictures::ImageCache;
+use wms_words::{counted, isolate};
 
 use crate::internet::LogoService;
 
@@ -285,15 +286,16 @@ impl Shared {
                     to.push(*id);
                 }
             }
-            let title = match show.count {
-                1 => format!("New episode of {}", show.title),
-                n => format!("{n} new episodes of {}", show.title),
+            let of = isolate(&show.title);
+            let title = match u64::try_from(show.count).unwrap_or_default() {
+                1 => format!("New episode of {of}"),
+                n => counted(&format!("{{count}} new episode of {of}"), &format!("{{count}} new episodes of {of}"), n),
             };
             let mut note = wms_notify::Note::new(wms_notify::Kind::Episodes, title);
             if show.count == 1 {
                 note.body = match (show.season, show.episode) {
-                    (Some(s), Some(e)) => format!("S{s} E{e} · {}", show.name),
-                    _ => show.name,
+                    (Some(s), Some(e)) => format!("S{s} E{e} · {}", isolate(&show.name)),
+                    _ => isolate(&show.name),
                 };
             }
             note.link = format!("/show/{}", show.show);
@@ -335,7 +337,7 @@ impl Shared {
         let people = self.library.everyone().await.map_err(|e| e.to_string())?;
         let admins: Vec<i64> = people.into_iter().filter(|(_, role)| role == "admin").map(|(id, _)| id).collect();
         let name = self.library.name_of(library).await.map_err(|e| e.to_string())?;
-        let mut note = wms_notify::Note::new(wms_notify::Kind::Scans, format!("The scan of {name} failed"));
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Scans, format!("The scan of {} failed", isolate(&name)));
         note.body = why.to_owned();
         note.link = format!("/manage/library/{library}");
         let about = format!("scan:{library}:{}", jiff::Timestamp::now().as_second());

@@ -1170,7 +1170,8 @@ async fn told(server: &Server, name: &'static str, kind: wms_notify::Kind) -> Ve
         .await
         .unwrap();
     let all = wms_notify::Notifications::new(server.db.clone()).list(id, 0, 100).await.unwrap();
-    all.into_iter().filter(|n| n.kind == kind).map(|n| (n.title, n.body, n.link)).collect()
+    let all = all.into_iter().map(|n| n.said(&wms_words::Words::of("en")));
+    all.filter(|n| n.kind == kind).map(|n| (n.title, n.body, n.link)).collect()
 }
 
 #[tokio::test]

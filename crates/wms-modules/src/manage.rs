@@ -25,6 +25,7 @@ use witty_hostkit::{
     withdrawals::{Severity, withdrawn},
 };
 use witty_manifest::{Manifest, Permission, fits};
+use wms_words::{counted, isolate};
 
 use crate::{
     Error, Inner, Installed, Modules, Row,
@@ -1667,7 +1668,7 @@ impl Modules {
         });
     }
 
-    /// Tells the administrators something about modules, once for each `about`.
+    /// Tells the administrators something about modules, once for each `about`. Names in it are [`isolate`]d.
     async fn tell(&self, title: String, body: String, about: &str) {
         let admins = match self.0.db.read(|c| Ok::<_, Error>(crate::administrators(c)?)).await {
             Ok(admins) => admins,
@@ -1691,13 +1692,13 @@ impl Modules {
         for (id, m) in self.managed().await? {
             let Some(to) = m.latest.filter(|_| !m.pinned) else { continue };
             let Some(now) = names.iter().find(|n| n.id == id) else { continue };
-            waiting.push((format!("{} {to}", now.name), format!("{id}@{to}")));
+            waiting.push((isolate(&format!("{} {to}", now.name)), format!("{id}@{to}")));
         }
         waiting.sort();
         let title = match waiting.as_slice() {
             [] => return Ok(()),
             [one] => format!("An update for a module: {}", one.0),
-            all => format!("Updates for {} modules", all.len()),
+            all => counted("An update for {count} module", "Updates for {count} modules", all.len() as u64),
         };
         let body = waiting.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(", ");
         let which = waiting.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(",");
@@ -1730,7 +1731,7 @@ impl Modules {
             None => format!("Version {version} kept failing here, so it was stopped."),
         };
         let about = format!("module-failed:{id}@{version}:{}", Timestamp::now().as_second());
-        self.tell(format!("{name} stopped working"), body, &about).await;
+        self.tell(format!("{} stopped working", isolate(&name)), body, &about).await;
         // With nothing to go back to it stays as it is: stopped, until someone turns it on again.
         let Some(to) = to else { return Ok(()) };
         self.run_version(id, &to, None).await?;
@@ -1804,15 +1805,15 @@ impl Modules {
                 "a module was taken back as unsafe, and is off now"
             );
             self.halt(&m.id).await;
-            let title = format!("{} was turned off", m.name);
-            let body = format!("Version {} was taken back as unsafe: {}", m.version, e.reason);
+            let name = isolate(&m.name);
+            let body = format!("Version {} was taken back as unsafe: {}", m.version, isolate(&e.reason));
             let about = format!("module-unsafe:{}@{}", m.id, m.version);
             let write = self.0.db.write(move |tx| {
                 tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [&m.id])?;
                 note(tx, &m.id, "unsafe", Some(&m.version), &Actor::default(), Some(&e.reason))
             });
             write.await?;
-            self.tell(title, body, &about).await;
+            self.tell(format!("{name} was turned off"), body, &about).await;
         }
         Ok(())
     }

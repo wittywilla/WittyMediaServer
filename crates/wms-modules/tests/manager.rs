@@ -497,7 +497,8 @@ async fn administrator(db: &wms_db::Db) -> i64 {
 /// What an account was told about modules, newest first.
 async fn notes(db: &wms_db::Db, account: i64) -> Vec<(String, String)> {
     let all = wms_notify::Notifications::new(db.clone()).list(account, 0, 100).await.unwrap();
-    all.into_iter().filter(|n| n.kind == wms_notify::Kind::Modules).map(|n| (n.title, n.body)).collect()
+    let all = all.into_iter().map(|n| n.said(&wms_words::Words::of("en")));
+    all.filter(|n| n.kind == wms_notify::Kind::Modules).map(|n| (n.title, n.body)).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]

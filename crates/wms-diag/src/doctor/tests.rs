@@ -474,7 +474,7 @@ fn module_tables(fx: &Fx) {
         return;
     }
     // A program another test starts holds this one's lock too, for the moment before it runs.
-    let db = (0..100)
+    let db = (0..1000)
         .find_map(|_| wms_db::Db::open(&fx.env.data).map_err(|_| std::thread::sleep(Duration::from_millis(20))).ok())
         .expect("a database");
     tokio::runtime::Builder::new_current_thread()

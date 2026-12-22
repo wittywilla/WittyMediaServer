@@ -1549,3 +1549,21 @@ async fn a_title_says_which_copies_are_here_and_who_else_has_it() {
     let unknown = add_film(&w, "Nobody Knows This.mkv").await;
     assert_eq!(w.library.watching(&who, unknown, "", &s).await.unwrap().reason, Some(NoOffers::NotMatched));
 }
+
+/// A library whose module is gone is listed with the module's name, from what is stored.
+#[tokio::test]
+async fn health_names_the_module_a_library_is_missing() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    w.db.write(move |tx| {
+        tx.execute("UPDATE items SET identified_by = 'shelf' WHERE id = ?1", [id])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    let q = HealthQuery { limit: 25, unscanned: vec![(1, None)], ..HealthQuery::default() };
+    let r = w.library.health(q).await.unwrap();
+    let missing = section(&r, "modules");
+    assert_eq!(missing.count, 1);
+    assert!(missing.rows[0].detail.contains("shelf"), "{missing:?}");
+}

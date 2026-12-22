@@ -282,7 +282,7 @@ fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
     }
     if let (Some(pictures), Some(own)) = (pictures, &mut d.pictures) {
         let base = first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let beside = r.pictures_beside(pictures, &base);
+        let beside = r.pictures_beside(pictures, &base, r.kind == LibraryKind::Movies);
         let more: Vec<_> = beside.into_iter().filter(|p| own.iter().all(|o| o.role != p.role)).collect();
         own.extend(more);
     }

@@ -16,8 +16,8 @@ use crate::names::kinds::LibraryKind;
 use crate::names::title::release_name;
 
 /// The sections, in the order they're shown.
-pub const SECTIONS: [&str; 8] =
-    ["missing", "unmatched", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly"];
+pub const SECTIONS: [&str; 9] =
+    ["missing", "unmatched", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly", "modules"];
 
 /// The file has gone, and scans keep what is known in case it comes back.
 pub const MISSING: &str = "missing";
@@ -35,6 +35,8 @@ pub const ARTWORK: &str = "artwork";
 pub const UNREADABLE: &str = "unreadable";
 /// Files that end before their container says.
 pub const ENDS_EARLY: &str = "endsearly";
+/// Libraries whose module isn't installed or is off.
+pub const MODULES: &str = "modules";
 
 /// The fixes a row can offer. The page draws a button for each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -173,6 +175,8 @@ pub struct Options {
     pub set_aside: BTreeSet<String>,
     /// The last NFO check's rows.
     pub sidecars: Option<SidecarCheck>,
+    /// A row for each library whose module isn't there.
+    pub modules: Vec<Row>,
 }
 
 const MAX_ROWS: usize = 500;
@@ -184,6 +188,14 @@ impl Options {
             n => n.min(MAX_ROWS),
         }
     }
+}
+
+/// The row of a library whose module isn't there. `module` names it, when that is known.
+pub fn module_row(library: i64, name: &str, module: Option<&str>) -> Row {
+    let mut row = Row::new(format!("modules:{library}"), "library", library, library, name, None, "");
+    let who = module.map_or_else(|| "The module for this library".to_owned(), |m| format!("The module {m}"));
+    row.detail = format!("{who} isn't installed or is turned off. The library's titles are kept as they are.");
+    row
 }
 
 /// A library.
@@ -744,6 +756,7 @@ pub fn health(input: &HealthInput, o: &Options) -> Result<Report, HealthError> {
             },
             ARTWORK => run.artwork(),
             UNREADABLE => run.unreadable(),
+            MODULES => o.modules.iter().filter(|r| run.kinds.contains_key(&r.library_id)).cloned().collect(),
             _ => run.ends_early(),
         };
         for r in rows {

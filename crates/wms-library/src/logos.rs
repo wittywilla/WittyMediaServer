@@ -5,7 +5,9 @@
 
 use wms_db::Db;
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
-use wms_pictures::logos::{Draw, Drawing, Found, Logo, LogoError, LogoKind, LogoStatus, LogoStore};
+use wms_pictures::logos::{
+    CONSENT_VERSION, Draw, Drawing, Found, Logo, LogoError, LogoKind, LogoStatus, LogoStore, SETTING_CONSENT,
+};
 
 use crate::{Error, Library};
 
@@ -23,6 +25,12 @@ impl LogoRows {
     /// The store over an open database whose library tables are up to date ([`Library::start`] did that).
     pub fn new(db: Db) -> LogoRows {
         LogoRows { db }
+    }
+
+    /// Whether the owner agreed to logos being looked up outside. No answer, a no, or a database that can't be read
+    /// all count as not agreed.
+    pub async fn agreed(&self) -> bool {
+        self.setting(SETTING_CONSENT).await.is_ok_and(|v| v.as_deref() == Some(CONSENT_VERSION))
     }
 
     async fn read<T: Send + 'static>(
@@ -393,6 +401,16 @@ mod tests {
         store.set_setting("logoConsent", "1").await.unwrap();
         store.set_setting("logoConsent", "0").await.unwrap();
         assert_eq!(store.setting("logoConsent").await.unwrap().as_deref(), Some("0"));
+    }
+
+    #[tokio::test]
+    async fn only_a_yes_counts_as_agreeing_to_logo_lookups() {
+        let (store, _dir) = rows().await;
+        assert!(!store.agreed().await, "nobody was asked");
+        store.set_setting(SETTING_CONSENT, "0").await.unwrap();
+        assert!(!store.agreed().await);
+        store.set_setting(SETTING_CONSENT, CONSENT_VERSION).await.unwrap();
+        assert!(store.agreed().await);
     }
 
     /// The whole service over the real tables: an upload, a drawing, a redraw, and declining.

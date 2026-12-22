@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /screens/{screenId}/diff:
+    post:
+      operationId: diffRenderedScreen
+      tags: [screen-diff]
+      summary: What changed on a page since the render the app has.
+      description: >-
+        The page is rendered as renderScreen does, with the same body. 304 when it is still the one `since` names. When
+        the server still has that render, the answer is {etag, patches}, WittyScreens' Patches from it to the page now.
+        Otherwise it is {etag, document}, the whole page. Only the account's own recent renders are kept.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+        - { name: since, in: query, required: true, description: The entity tag of the render the app has., schema: { type: string, minLength: 1, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenRequest' }
+      responses:
+        '200':
+          description: The patches, or the whole page.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }

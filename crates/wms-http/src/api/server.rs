@@ -11,6 +11,35 @@ use wms_api::{Outcome, rt::Upload, server::ServerApi};
 use super::{name::*, *};
 use crate::{App, Caller, events};
 
+impl App {
+    /// What this server can do now, by what is installed, switched on and at hand. Anyone may ask: it says nothing of
+    /// what is in the libraries or who has an account.
+    async fn features(&self, share_links: bool) -> Vec<String> {
+        // By what the modules that are on declare. Modules that can't be read add nothing.
+        let gives = self.screens.modules_give().await.unwrap_or_default();
+        let together = match &self.together {
+            Some(service) => Some(service.settings().await),
+            None => None,
+        };
+        [
+            ("liveTv", gives.contains("channel")),
+            ("recordings", gives.contains("recording")),
+            ("games", gives.contains("game")),
+            // Keeping a file as it is needs nothing more than the server.
+            ("downloads", true),
+            ("sharing", share_links && self.shares.is_some()),
+            ("watchParties", together.as_ref().is_some_and(|s| s.syncplay)),
+            ("remote", together.as_ref().is_some_and(|s| s.remote_control)),
+            ("karaoke", self.karaoke.get().is_some()),
+            ("lyrics", self.lyrics.is_some()),
+            ("midi", self.midi.get().is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, can)| can.then(|| name.to_owned()))
+        .collect()
+    }
+}
+
 impl ServerApi for App {
     async fn get_health(&self, caller: Caller) -> Outcome<Health> {
         // Which version a server lacks is nobody's business on the network.
@@ -35,6 +64,8 @@ impl ServerApi for App {
             wms_core::MarkKind::Image => self.brand_address().await?,
             _ => None,
         };
+        let held_up = self.held_up().await;
+        let features = if setup_required || held_up { Vec::new() } else { self.features(settings.share_links).await };
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
             name_parts: settings.name_parts().into_iter().map(name_part).collect(),
@@ -53,7 +84,8 @@ impl ServerApi for App {
             unencrypted: caller.origin.plain_away().then_some(true),
             open_unencrypted: open.then_some(true),
             ui_language: settings.ui_language.into(),
-            after_update: self.held_up().await.then_some(true),
+            after_update: held_up.then_some(true),
+            features,
         };
         Ok(info.into())
     }

@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryItemId, LibraryNew,
-        ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library,
+        LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -115,6 +115,88 @@ pub struct ItemsAsked {
     pub limit: usize,
     /// With their detail.
     pub detail: bool,
+    /// Only what `person` liked (1) or disliked (-1). With no person nothing fits.
+    pub reaction: Option<i64>,
+    /// Only what has, for each of these facets, one of its values. The names have been checked.
+    pub wanted: Vec<(String, Vec<String>)>,
+}
+
+/// How many items fit, and for each facet asked for, in that order, its values with how many items have each.
+pub type FacetCounts = (i64, Vec<Vec<(String, i64)>>);
+
+/// The most facets one call may name.
+const MOST_FACETS: usize = 16;
+
+/// Whether this is a facet: a shared name, or a module's own field as `<module>.<name>`.
+fn facet_name(name: &str) -> Result<(), Problem> {
+    let shared = ["genre", "studio", "network", "certificate", "year", "decade", "kind", "library", "tag"];
+    let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
+    if shared.contains(&name) || field && !name.contains(['"', '\\']) {
+        return Ok(());
+    }
+    Err(Problem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet"))
+        .fix("Use one listFacets names (genre, year, tag …), or a module's own field as <module>.<name>."))
+}
+
+/// A `where` of `listItems` and `listFacets`: a JSON object of facet names, each with a value or a list of values.
+fn wanted(asked: Option<&str>) -> Result<Vec<(String, Vec<String>)>, Problem> {
+    let wrong = || Problem::mismatch("where is a JSON object of facet names, each with a text or a list of texts");
+    let text = |v: &Value| match v {
+        Value::String(s) if !s.is_empty() => Ok(s.clone()),
+        Value::Number(_) | Value::Bool(_) => Ok(v.to_string()),
+        _ => Err(wrong()),
+    };
+    let all: BTreeMap<String, Value> = asked.map_or(Ok(BTreeMap::new()), serde_json::from_str).map_err(|_| wrong())?;
+    if all.len() > MOST_FACETS {
+        return Err(Problem::mismatch(format!("where names more than {MOST_FACETS} facets")));
+    }
+    all.into_iter()
+        .map(|(name, v): (String, Value)| -> Result<(String, Vec<String>), Problem> {
+            facet_name(&name)?;
+            let values = match &v {
+                Value::Array(all) => all.iter().map(text).collect::<Result<_, _>>()?,
+                v => vec![text(v)?],
+            };
+            Ok((name, values))
+        })
+        .collect()
+}
+
+/// The reaction `listItems` filters by: it needs reactions.read and a person.
+fn reaction_filter(c: &Call, value: i64) -> Result<i64, Problem> {
+    if !c.capabilities.iter().any(|x| x == "reactions.read") {
+        let why = "reaction needs the capability reactions.read";
+        return Err(Problem::new(403, "WM2003", "The module may not do this", why)
+            .fix("Ask for reactions.read in witty.json's permissions."));
+    }
+    if c.person.is_none() {
+        return Err(no_reaction_person("the reaction filter"));
+    }
+    if value != 1 && value != -1 {
+        return Err(bad_reaction());
+    }
+    Ok(value)
+}
+
+/// A reaction is for the person a call acts for.
+fn no_reaction_person(what: &str) -> Problem {
+    let why = format!("{what} is for the person the call acts for, and this call acts for nobody");
+    Problem::new(400, "WM4050", "A reaction needs a person", why)
+}
+
+fn bad_reaction() -> Problem {
+    let why = "1 likes an item, -1 dislikes it and 0 takes the reaction away";
+    Problem::new(400, "WM4051", "A reaction is -1, 0 or 1", why)
+        .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
+}
+
+/// Where a library's files are, and whether anything may be written there.
+#[derive(Debug, Clone, Default)]
+pub struct LibraryPlace {
+    /// Its folders.
+    pub folders: Vec<String>,
+    /// Nothing is ever written into them.
+    pub read_only: bool,
 }
 
 /// The library as modules list and change it: the server gives one with [`Modules::set_catalogue`]. Who may do what
@@ -122,6 +204,15 @@ pub struct ItemsAsked {
 pub trait Catalogue: Send + Sync + 'static {
     /// Items, in an order that stays the same from one page to the next.
     fn items(&self, asked: ItemsAsked) -> Answer<'_, Vec<Item>>;
+
+    /// Counts these facets over the items asked for. The order and the page of `asked` mean nothing here.
+    fn facets(&self, asked: ItemsAsked, by: Vec<String>) -> Answer<'_, FacetCounts>;
+
+    /// What this person reacted to each of these items: 1, -1 or 0.
+    fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>>;
+
+    /// Keeps a person's like (1), dislike (-1) or neither (0) of an item they may see.
+    fn set_reaction(&self, person: i64, item: String, value: i64) -> Answer<'_, ()>;
 
     /// What each of these people watched of each of these items, in the order asked.
     fn watched(&self, items: Vec<String>, people: Vec<i64>) -> Answer<'_, Vec<Vec<ItemWatched>>>;
@@ -132,8 +223,9 @@ pub trait Catalogue: Send + Sync + 'static {
     /// Changes an item's title, year and module fields.
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()>;
 
-    /// Sets or clears the route an item plays with.
-    fn set_play_route(&self, id: String, route: Option<String>) -> Answer<'_, ()>;
+    /// Sets or clears the route an item plays with, for `module`. One that doesn't own the item may only when its
+    /// `scanDescribe` was asked about it and the item has no route or one it set. Says whether it did.
+    fn set_play_route(&self, id: String, route: Option<String>, module: String, owns: bool) -> Answer<'_, bool>;
 
     /// Takes an item out of its library.
     fn delete_item(&self, id: String) -> Answer<'_, ()>;
@@ -145,8 +237,36 @@ pub trait Catalogue: Send + Sync + 'static {
     /// one before.
     fn set_picture(&self, item: String, kind: String, picture: Option<(&'static str, Bytes)>) -> Answer<'_, bool>;
 
-    /// Makes a library with no folders.
-    fn create_library(&self, name: String, kind: String) -> Answer<'_, Library>;
+    /// Makes a library, with a folder when one is given.
+    fn create_library(&self, name: String, kind: String, folder: Option<String>) -> Answer<'_, Library>;
+
+    /// A library's folders, if it is there.
+    fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>>;
+
+    /// The item made of the file at this path, if a scan has made one.
+    fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>>;
+
+    /// Takes out the item that was made of a file which is gone.
+    fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()>;
+
+    /// The file of an item, or the folder of one that is a disc; none for what is no file.
+    fn location(&self, item: String) -> Answer<'_, Option<PathBuf>>;
+
+    /// Writes a file beside an item, under a name one of `patterns` allows.
+    fn beside_put(
+        &self,
+        module: String,
+        patterns: Vec<String>,
+        item: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Answer<'_, ()>;
+
+    /// A file this module wrote beside an item.
+    fn beside_get(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, Vec<u8>>;
+
+    /// Takes away a file this module wrote beside an item.
+    fn beside_delete(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, ()>;
 
     /// Renames a library.
     fn rename_library(&self, id: String, name: String) -> Answer<'_, Library>;
@@ -263,7 +383,7 @@ fn check_route(module: &str, route: &str) -> Result<(), Problem> {
 }
 
 /// What type a picture is, from its first bytes: its media type and its extension.
-fn picture_type(b: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(crate) fn picture_type(b: &[u8]) -> Option<(&'static str, &'static str)> {
     if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         Some(("image/png", "png"))
     } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
@@ -320,8 +440,19 @@ async fn send_file(
         tracing::debug!(path = %path.display(), error = %e, "a module asked for a file that can't be read");
         Problem::new(404, "WM4001", "It isn't there", "the file can't be read now")
     };
-    let mut file = tokio::fs::File::open(path).await.map_err(gone)?;
-    let whole = file.metadata().await.map_err(gone)?.len().saturating_sub(start);
+    let file = tokio::fs::File::open(path).await.map_err(gone)?;
+    send_open(file, start, length, most_range, headers).await.map_err(gone)
+}
+
+/// The same for a file that is open already.
+pub(crate) async fn send_open(
+    mut file: tokio::fs::File,
+    start: u64,
+    length: Option<u64>,
+    most_range: u64,
+    headers: &HeaderMap,
+) -> Result<Response, std::io::Error> {
+    let whole = file.metadata().await?.len().saturating_sub(start);
     let length = length.map_or(whole, |l| l.min(whole));
     let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
     let takes = (header::ACCEPT_RANGES, "bytes".to_owned());
@@ -333,7 +464,7 @@ async fn send_file(
         Ok(Some((from, to))) => (StatusCode::PARTIAL_CONTENT, from, (to + 1).min(from.saturating_add(most_range))),
         Ok(None) => (StatusCode::OK, 0, length),
     };
-    file.seek(SeekFrom::Start(start + from)).await.map_err(gone)?;
+    file.seek(SeekFrom::Start(start + from)).await?;
     let left = file.take(to - from);
     let body = futures_util::stream::try_unfold(left, |mut left| async move {
         let mut part = Vec::with_capacity(CHUNK.min(usize::try_from(left.limit()).unwrap_or(CHUNK)));
@@ -351,7 +482,7 @@ async fn send_file(
 }
 
 impl Inner {
-    fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
+    pub(crate) fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
         self.catalogue.get().cloned().ok_or_else(|| Problem::not_answered("the library, on this server"))
     }
 
@@ -437,25 +568,15 @@ impl Inner {
         let people = self.watched_by(c, watched_by).await?;
         let mut item = self.get_item(c, id, detail).await?;
         self.add_watched(std::slice::from_mut(&mut item), people).await?;
+        self.add_reactions(c, std::slice::from_mut(&mut item)).await?;
         Ok(item)
     }
 
     /// `listItems`. The detail of a disc is only there once `getItem` or a page asked for it: a list doesn't start a
     /// disc module for each of its rows.
     pub(crate) async fn list_items(&self, c: &Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
-        if q.reaction.is_some() {
-            if !c.capabilities.iter().any(|x| x == "reactions.read") {
-                let why = "reaction needs the capability reactions.read";
-                return Err(Problem::new(403, "WM2003", "The module may not do this", why)
-                    .fix("Ask for reactions.read in witty.json's permissions."));
-            }
-            // Nobody reacts to items on this server yet: a list without the filter would say that they did.
-            return Err(Problem::not_answered("listItems with reaction"));
-        }
-        if q.r#where.is_some() {
-            // The same: without the filter the answer would hold items that don't fit.
-            return Err(Problem::not_answered("listItems with where"));
-        }
+        let reaction = q.reaction.map(|v| reaction_filter(c, v)).transpose()?;
+        let wanted = wanted(q.r#where.as_deref())?;
         let sort = q
             .sort
             .as_deref()
@@ -485,6 +606,8 @@ impl Inner {
             desc: q.desc == Some(true),
             words: q.q,
             detail,
+            reaction,
+            wanted,
             ..ItemsAsked::default()
         };
         let (mut items, next) = match q.ids.as_deref() {
@@ -539,7 +662,62 @@ impl Inner {
             }
         }
         self.add_watched(&mut items, people).await?;
+        self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
+    }
+
+    /// Says what the person the call acts for thinks of these items, to a module that may read it.
+    async fn add_reactions(&self, c: &Call, items: &mut [Item]) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Ok(()) };
+        if items.is_empty() || !c.capabilities.iter().any(|x| x == "reactions.read") {
+            return Ok(());
+        }
+        let Ok(catalogue) = self.catalogue() else { return Ok(()) };
+        let ids = items.iter().map(|i| i.id.clone()).collect();
+        let values = catalogue.reactions(account(&person.id)?, ids).await?;
+        for (item, value) in items.iter_mut().zip(values) {
+            item.reaction = Some(value);
+        }
+        Ok(())
+    }
+
+    /// `listFacets`: counted over what the person the call acts for may see.
+    pub(crate) async fn list_facets(&self, c: &Call, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+        let by: Vec<String> = q.by.split(',').filter(|n| !n.is_empty()).map(str::to_owned).collect();
+        if by.is_empty() || by.len() > MOST_FACETS {
+            return Err(Problem::mismatch(format!("by names 1 to {MOST_FACETS} facets")));
+        }
+        by.iter().try_for_each(|n| facet_name(n))?;
+        if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
+            return Err(Problem::mismatch("minScore is 0 to 10"));
+        }
+        let asked = ItemsAsked {
+            person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
+            library: q.library,
+            kind: q.kind,
+            library_kind: q.library_kind,
+            min_score: q.min_score,
+            words: q.q,
+            wanted: wanted(q.r#where.as_deref())?,
+            ..ItemsAsked::default()
+        };
+        let (count, counted) = self.catalogue()?.facets(asked, by.clone()).await?;
+        let value = |(value, count)| ItemFacetValue { value, count };
+        let facets = by.into_iter().zip(counted);
+        let facets = facets.map(|(name, values)| ItemFacet { name, values: values.into_iter().map(value).collect() });
+        Ok(ItemFacets { count, facets: facets.collect() })
+    }
+
+    /// `putItemReaction`: the person's own, of an item they may see.
+    pub(crate) async fn put_item_reaction(&self, c: &Call, id: &str, value: i64) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Err(no_reaction_person("putItemReaction")) };
+        if !(-1..=1).contains(&value) {
+            return Err(bad_reaction());
+        }
+        // What a person may not see isn't there for them.
+        let seen = self.library("an item")?.item(id, Some(person)).await?;
+        seen.ok_or_else(|| missing("item", id))?;
+        self.catalogue()?.set_reaction(account(&person.id)?, id.to_owned(), value).await
     }
 
     /// `updateItem`.
@@ -590,18 +768,19 @@ impl Inner {
         Ok(())
     }
 
-    /// `setPlayRoute`: for the items of a library the module holds, and those its scan hook identified.
+    /// `setPlayRoute`: for the items of a library the module holds and those its scan hook identified; and for one its
+    /// `scanDescribe` was asked about, while the item has no route or the one this module gave it.
     pub(crate) async fn set_play_route(self: &Arc<Self>, c: &Call, id: &str, route: String) -> Result<(), Problem> {
         if !route.is_empty() {
             check_route(&c.module, &route)?;
         }
         let found = self.found(c, id).await?;
-        if found.identified_by.as_deref() != Some(&c.module)
-            && self.holder(&found.item.library).await?.as_deref() != Some(&c.module)
-        {
+        let owns = found.identified_by.as_deref() == Some(&c.module)
+            || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+        let route = Some(route).filter(|r| !r.is_empty());
+        if !self.catalogue()?.set_play_route(id.to_owned(), route, c.module.clone(), owns).await? {
             return Err(not_held("item", id));
         }
-        self.catalogue()?.set_play_route(id.to_owned(), Some(route).filter(|r| !r.is_empty())).await?;
         Ok(())
     }
 
@@ -626,10 +805,6 @@ impl Inner {
         if !is_kind(&b.kind) {
             return Err(Problem::mismatch("a library's kind is lowercase letters, digits and dashes"));
         }
-        if b.folder == Some(true) {
-            // It would have nowhere to go: this server doesn't take a module's files into a library yet.
-            return Err(Problem::not_answered("createLibrary with folder"));
-        }
         let module = c.module.clone();
         let count = self.db.read(move |c| {
             let sql = "SELECT count(*) FROM module_libraries WHERE module = ?1";
@@ -639,7 +814,30 @@ impl Inner {
             return Err(Problem::mismatch(format!("a module holds at most {MOST_LIBRARIES} libraries")));
         }
         let catalogue = self.catalogue()?;
-        let made = catalogue.create_library(name, b.kind).await?;
+        // A folder of its own in the server's library storage, which an administrator may move later.
+        let folder = match b.folder {
+            Some(true) => {
+                Some(self.own_folder().join(crate::folders::LIBRARY_STORAGE).join(&witty_hostkit::secret()[..16]))
+            }
+            _ => None,
+        };
+        if let Some(dir) = &folder {
+            tokio::fs::create_dir_all(dir).await.map_err(|error| {
+                tracing::error!(%error, "a module's library folder couldn't be made");
+                Problem::new(500, "WM3004", "Something went wrong inside", "the folder couldn't be made")
+            })?;
+        }
+        let given = folder.as_ref().map(|d| d.to_string_lossy().into_owned());
+        let mut made = match catalogue.create_library(name, b.kind, given).await {
+            Ok(made) => made,
+            Err(e) => {
+                if let Some(dir) = &folder {
+                    let _ = tokio::fs::remove_dir(dir).await;
+                }
+                return Err(e);
+            }
+        };
+        made.paths.clear();
         let id: i64 = made.id.parse().map_err(|_| Problem::mismatch("the library has no number"))?;
         let module = c.module.clone();
         let kept = self.db.write(move |tx| {

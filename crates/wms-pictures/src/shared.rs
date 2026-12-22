@@ -13,7 +13,7 @@ use image::{DynamicImage, ImageDecoder, ImageEncoder};
 
 use crate::cache::{touch_if_old, write_atomic};
 use crate::thumbs::shrink;
-use crate::{PictureError, Rounding, Slots, read_header, small_copy_name, snap_width};
+use crate::{PictureError, Rounding, Slots, fit_width, read_header, small_copy_name, snap_width};
 
 /// The widest copy handed out.
 pub const SHARED_MAX_WIDTH: u32 = 1920;
@@ -36,20 +36,25 @@ pub fn shared_width(ask: Option<i64>) -> u32 {
 /// A JPEG copy of a picture at most `width` wide, upright, holding the pixels and nothing else, kept in
 /// `images_dir`. Call from a thread that may block.
 pub fn shared_copy(source: &Path, images_dir: &Path, width: u32, slots: &Slots) -> Result<PathBuf, PictureError> {
-    shared_copy_from(source, source, images_dir, width, slots)
+    shared_copy_from(source, source, images_dir, width, 0, slots)
 }
 
 /// As [`shared_copy`], with the pixels read from `readable`: what FFmpeg made of a source this crate can't read. It is
-/// written again all the same, since FFmpeg may carry over what the camera noted.
+/// written again all the same, since FFmpeg may carry over what the camera noted. `turn` turns it that many degrees
+/// clockwise (0, 90, 180 or 270).
 pub fn shared_copy_from(
     source: &Path,
     readable: &Path,
     images_dir: &Path,
     width: u32,
+    turn: u32,
     slots: &Slots,
 ) -> Result<PathBuf, PictureError> {
     let meta = fs::metadata(source)?;
-    let key = format!("shared:{}|{}", source.display(), meta.len());
+    let mut key = format!("shared:{}|{}", source.display(), meta.len());
+    if turn != 0 {
+        key.push_str(&format!("|r{turn}"));
+    }
     let name = small_copy_name(&key, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), width);
     let out = images_dir.join(name);
     if fs::metadata(&out).is_ok_and(|m| m.is_file() && m.len() > 0) {
@@ -57,8 +62,43 @@ pub fn shared_copy_from(
         return Ok(out);
     }
     let _turn = slots.take();
+    let picture = turned(upright(readable)?, turn);
+    let width = width.min(picture.width());
+    write_jpeg(&out, picture, width)?;
+    Ok(out)
+}
+
+/// A JPEG copy of a picture turned by `turn` degrees clockwise (90, 180 or 270) from how it is meant to be seen, no
+/// wider than `ask_width` and no taller than `ask_height` of the turned picture. Kept in `images_dir`; the source is
+/// left as it is. Call from a thread that may block.
+pub fn turned_copy(
+    source: &Path,
+    images_dir: &Path,
+    turn: u32,
+    ask_width: Option<u32>,
+    ask_height: Option<u32>,
+    slots: &Slots,
+) -> Result<PathBuf, PictureError> {
+    let meta = fs::metadata(source)?;
+    let key = format!("turned:{}|{}|r{turn}|{ask_width:?}x{ask_height:?}", source.display(), meta.len());
+    let out = images_dir.join(small_copy_name(&key, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), 0));
+    if fs::metadata(&out).is_ok_and(|m| m.is_file() && m.len() > 0) {
+        touch_if_old(&out);
+        return Ok(out);
+    }
+    let _turn = slots.take();
+    let picture = turned(upright(source)?, turn);
+    let width = fit_width(picture.width(), picture.height(), ask_width, ask_height)
+        .unwrap_or(picture.width())
+        .min(picture.width());
+    write_jpeg(&out, picture, width)?;
+    Ok(out)
+}
+
+/// The picture of a file, the right way up as the camera noted it. Too big is refused before a pixel is read.
+fn upright(readable: &Path) -> Result<DynamicImage, PictureError> {
     let mut file = BufReader::new(File::open(readable)?);
-    // By the bytes, never the name, and too big is refused before a pixel is read.
+    // By the bytes, never the name.
     let header = read_header(&mut file)?;
     if header.pixels() > MAX_SHARED_SOURCE_PIXELS {
         return Err(PictureError::TooManyPixels(MAX_SHARED_SOURCE_PIXELS / 1_000_000));
@@ -75,14 +115,26 @@ pub fn shared_copy_from(
     let orientation = decoder.orientation().map_err(damaged)?;
     let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
     picture.apply_orientation(orientation);
-    let width = width.min(picture.width());
+    Ok(picture)
+}
+
+fn turned(picture: DynamicImage, turn: u32) -> DynamicImage {
+    match turn % 360 {
+        90 => picture.rotate90(),
+        180 => picture.rotate180(),
+        270 => picture.rotate270(),
+        _ => picture,
+    }
+}
+
+fn write_jpeg(out: &Path, picture: DynamicImage, width: u32) -> Result<(), PictureError> {
     let small = shrink(picture, width);
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, QUALITY)
         .write_image(small.as_raw(), small.width(), small.height(), image::ExtendedColorType::Rgb8)
         .map_err(|e| PictureError::Encode(e.to_string()))?;
-    write_atomic(&out, &jpeg)?;
-    Ok(out)
+    write_atomic(out, &jpeg)?;
+    Ok(())
 }
 
 /// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say. None for
@@ -99,5 +151,25 @@ pub fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
         // Read at half its size: only one too large for this crate comes here.
         [0xFF, 0xD8, 0xFF, ..] => Some(&["-f", "image2", "-c:v", "mjpeg", "-lowres", "1"]),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod turn_tests {
+    use super::*;
+
+    #[test]
+    fn a_turned_copy_changes_shape_and_leaves_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("wide.png");
+        image::RgbImage::new(8, 4).save(&source).unwrap();
+        let before = fs::read(&source).unwrap();
+        let slots = Slots::new(1);
+        let made = turned_copy(&source, dir.path(), 90, None, None, &slots).unwrap();
+        assert_eq!(image::image_dimensions(made).unwrap(), (4, 8));
+        let small = turned_copy(&source, dir.path(), 180, Some(4), None, &slots).unwrap();
+        assert_eq!(image::image_dimensions(small).unwrap(), (4, 2));
+        assert_eq!(fs::read(&source).unwrap(), before);
     }
 }

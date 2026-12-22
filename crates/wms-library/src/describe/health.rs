@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use wms_db::rusqlite::{Connection, params};
+use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use wms_media::MediaInfo;
 use wms_scan::names::LibraryKind;
 use wms_scan::sidecars::health::{
@@ -32,6 +32,27 @@ pub struct HealthQuery {
     pub only: Option<String>,
     /// Libraries being scanned right now, whose numbers are moving.
     pub scanning: Vec<i64>,
+    /// Libraries whose module isn't installed or is off, each with the module's name when the module host knows it.
+    pub unscanned: Vec<(i64, Option<String>)>,
+}
+
+/// A row for each of these libraries, naming the module: the one given, or else the one that made most of its titles.
+fn module_rows(c: &Connection, unscanned: &[(i64, Option<String>)]) -> Result<Vec<health::Row>, Error> {
+    let mut library = c.prepare("SELECT name FROM libraries WHERE id = ?1")?;
+    let mut made = c.prepare(
+        "SELECT identified_by FROM items WHERE library_id = ?1 AND identified_by IS NOT NULL
+         GROUP BY identified_by ORDER BY count(*) DESC, identified_by LIMIT 1",
+    )?;
+    let mut rows = Vec::new();
+    for (id, module) in unscanned {
+        let Some(name) = library.query_row([id], |r| r.get::<_, String>(0)).optional()? else { continue };
+        let module = match module {
+            Some(m) => Some(m.clone()),
+            None => made.query_row([id], |r| r.get(0)).optional()?,
+        };
+        rows.push(health::module_row(*id, &name, module.as_deref()));
+    }
+    Ok(rows)
 }
 
 /// The kinds of problem the page lists, in the order it shows them.
@@ -183,8 +204,14 @@ impl Library {
                     .prepare("SELECT key FROM health_aside")?
                     .query_map([], |r| r.get(0))?
                     .collect::<Result<_, _>>()?;
-                let o =
-                    Options { library: q.library, limit: q.limit, only: q.only.clone(), set_aside: aside, sidecars };
+                let o = Options {
+                    library: q.library,
+                    limit: q.limit,
+                    only: q.only.clone(),
+                    set_aside: aside,
+                    sidecars,
+                    modules: module_rows(c, &q.unscanned)?,
+                };
                 health::health(&input, &o).map_err(|e| Error::invalid("library", e.to_string()))
             })
             .await

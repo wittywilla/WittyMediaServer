@@ -242,8 +242,10 @@ components:
       enum: [stopped, starting, running, waiting, disabled]
     Module:
       type: object
-      required: [id, version, name, summary, enabled, asks, grants]
+      required: [id, version, name, summary, enabled, asks, grants, builtOn, usedBy]
       properties:
+        builtOn: { type: array, items: { type: string }, description: 'The ids of the modules it depends on.' }
+        usedBy: { type: array, items: { type: string }, description: 'The ids of the installed modules that depend on it.' }
         id: { type: string }
         version: { type: string }
         name: { type: string }

@@ -79,7 +79,8 @@ async fn a_module_writes_reads_and_deletes_only_what_it_wrote_in_the_items_own_f
     // A new file is made in the item's folder, and read back.
     w.library.beside_put("play", &p, w.item, "game.sav", b"one".to_vec()).await.unwrap();
     assert_eq!(std::fs::read(w.folder.join("game.sav")).unwrap(), b"one");
-    assert_eq!(w.library.beside_get(&p, w.item, "game.sav").await.unwrap(), b"one");
+    assert_eq!(w.library.beside_get("play", &p, w.item, "game.sav").await.unwrap(), b"one");
+    assert!(matches!(w.library.beside_get("other", &p, w.item, "game.sav").await, Err(Error::NotFound)));
     // The file it wrote it may replace; nothing half written is left behind.
     w.library.beside_put("play", &p, w.item, "game.sav", b"two".to_vec()).await.unwrap();
     assert_eq!(std::fs::read(w.folder.join("game.sav")).unwrap(), b"two");
@@ -106,7 +107,7 @@ async fn a_module_writes_reads_and_deletes_only_what_it_wrote_in_the_items_own_f
     w.library.beside_delete("play", &p, w.item, "game.sav").await.unwrap();
     assert!(!w.folder.join("game.sav").exists());
     assert!(matches!(w.library.beside_delete("play", &p, w.item, "game.sav").await, Err(Error::NotFound)));
-    assert!(matches!(w.library.beside_get(&p, w.item, "game.sav").await, Err(Error::NotFound)));
+    assert!(matches!(w.library.beside_get("play", &p, w.item, "game.sav").await, Err(Error::NotFound)));
 }
 
 #[tokio::test]
@@ -130,6 +131,6 @@ async fn names_outside_the_patterns_folders_links_and_big_bodies_are_refused() {
             w.library.beside_put("play", &p, w.item, "link.sav", b"x".to_vec()).await,
             Err(Error::Conflict(_))
         ));
-        assert!(matches!(w.library.beside_get(&p, w.item, "link.sav").await, Err(Error::NotFound)));
+        assert!(matches!(w.library.beside_get("play", &p, w.item, "link.sav").await, Err(Error::NotFound)));
     }
 }

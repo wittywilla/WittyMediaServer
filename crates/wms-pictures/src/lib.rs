@@ -39,7 +39,7 @@ pub use frames::{
     scan_still_time, still_args,
 };
 pub use shared::{
-    MAX_SHARED_SOURCE_PIXELS, SHARED_MAX_WIDTH, foreign_input, shared_copy, shared_copy_from, shared_width,
+    MAX_SHARED_SOURCE_PIXELS, SHARED_MAX_WIDTH, foreign_input, shared_copy, shared_copy_from, shared_width, turned_copy,
 };
 pub use slate::{SLATE_SIZE, Slate, render_slate};
 pub use sniff::{PictureKind, is_picture, picture_ext, sniff};

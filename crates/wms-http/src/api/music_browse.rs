@@ -65,6 +65,7 @@ fn song(s: library::Song) -> MusicSong {
         position_ms: s.position_ms,
         pictures: poster(s.picture_of),
         loudness: known(s.loudness),
+        video_id: None,
     }
 }
 
@@ -258,7 +259,8 @@ impl MusicApi for App {
             cursor: query.cursor,
         };
         let found = self.library.songs(caller.viewer()?, asked).await.map_err(library_problem)?;
-        Ok(MusicSongPage { items: songs(found.rows), total: found.total, next_cursor: found.next_cursor }.into())
+        let items = self.with_videos(caller.viewer()?, songs(found.rows)).await?;
+        Ok(MusicSongPage { items, total: found.total, next_cursor: found.next_cursor }.into())
     }
 
     async fn get_music_home(&self, caller: Caller, query: GetMusicHomeQuery) -> Outcome<MusicHome> {
@@ -268,8 +270,8 @@ impl MusicApi for App {
             hero: albums(home.hero),
             albums: albums(home.albums),
             artists: home.artists.into_iter().map(artist).collect(),
-            songs: songs(home.songs),
-            recent: songs(home.recent),
+            songs: self.with_videos(caller.viewer()?, songs(home.songs)).await?,
+            recent: self.with_videos(caller.viewer()?, songs(home.recent)).await?,
             album_count: home.album_count,
             artist_count: home.artist_count,
             song_count: home.song_count,
@@ -292,8 +294,8 @@ impl MusicApi for App {
         Ok(MusicArtistDetail {
             artist: artist(page.artist),
             albums: albums(page.albums),
-            top_songs: songs(page.top),
-            songs: songs(page.songs),
+            top_songs: self.with_videos(caller.viewer()?, songs(page.top)).await?,
+            songs: self.with_videos(caller.viewer()?, songs(page.songs)).await?,
             genres: page.genres,
             facts: facts.map(|f| MusicFacts { title: f.title, bio: f.bio, url: f.url }),
             online,
@@ -354,6 +356,6 @@ impl MusicApi for App {
             .radio(caller.viewer()?, number(&song_id)?, limit(query.limit).unwrap_or(50))
             .await
             .map_err(library_problem)?;
-        Ok(MusicSongList { items: songs(found) }.into())
+        Ok(MusicSongList { items: self.with_videos(caller.viewer()?, songs(found)).await? }.into())
     }
 }

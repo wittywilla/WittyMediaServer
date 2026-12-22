@@ -2303,6 +2303,7 @@ async fn a_small_machine_converts_a_4k_film_to_720_lines() {
     let base = converted(&server, id, token.expose(), json!({})).await;
     let (status, _, master) = server.raw("GET", &format!("{base}master.m3u8"), None, None).await;
     assert!(status == 200 && master.contains("RESOLUTION=1280x720"), "{status} {master}");
+    assert!(master.contains("CODECS=\"avc1.640028,mp4a.40.2\"") && master.contains("VIDEO-RANGE=SDR"), "{master}");
 }
 
 #[tokio::test]

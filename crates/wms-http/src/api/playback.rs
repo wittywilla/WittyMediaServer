@@ -536,6 +536,68 @@ fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
     (!chain.is_empty()).then(|| chain.join(","))
 }
 
+/// The CODECS and VIDEO-RANGE the master playlist gives for a stream of `height` lines (LIB2-038). A codec is named only
+/// when it is certain: a wrong name makes a player refuse a stream that would have played.
+fn variant_names(info: &MediaInfo, chosen: &plan::Plan, height: u32) -> (String, String) {
+    let Some(video) = &chosen.video else { return (String::new(), String::new()) };
+    let sound = chosen.audio.as_ref().map(|a| match a.codec.as_str() {
+        "aac" => Some("mp4a.40.2"),
+        "ac3" => Some("ac-3"),
+        "eac3" => Some("ec-3"),
+        "mp3" => Some("mp4a.40.34"),
+        _ => None,
+    });
+    let (picture, range) = if let Some(to) = &video.target {
+        let range = match to.hdr {
+            None => "SDR",
+            Some(plan::HdrFormat::Hlg) => "HLG",
+            Some(_) => "PQ",
+        };
+        // H.264 High at a level that covers what is made. Claiming a little more than the encoder uses is safe.
+        let level = if height > 1080 { "avc1.640033" } else { "avc1.640028" };
+        ((to.codec == "h264").then(|| level.to_owned()), range)
+    } else {
+        let stream = info.video();
+        let range = match stream.map(wms_media::picture_range) {
+            Some(wms_media::PictureRange::Hdr10 | wms_media::PictureRange::Dv5) => "PQ",
+            Some(wms_media::PictureRange::Hlg) => "HLG",
+            _ => "SDR",
+        };
+        (stream.and_then(copied_picture_name), range)
+    };
+    let codecs = match (picture, sound) {
+        (Some(v), None) => v,
+        (Some(v), Some(Some(a))) => format!("{v},{a}"),
+        // Half a list would be wrong: name nothing.
+        _ => String::new(),
+    };
+    (codecs, range.to_owned())
+}
+
+/// The RFC 6381 name of a picture that is passed on as it is.
+fn copied_picture_name(s: &StreamInfo) -> Option<String> {
+    let level = s.level.filter(|l| *l > 0)?;
+    let profile = s.profile.as_deref()?;
+    match s.codec.as_str() {
+        "h264" => {
+            let (idc, constraint) = match profile {
+                "Constrained Baseline" => (0x42, 0x40),
+                "Baseline" => (0x42, 0),
+                "Main" => (0x4d, 0),
+                "High" => (0x64, 0),
+                _ => return None,
+            };
+            Some(format!("avc1.{idc:02x}{constraint:02x}{level:02x}"))
+        }
+        "hevc" => match profile {
+            "Main" => Some(format!("hvc1.1.6.L{level}.B0")),
+            "Main 10" => Some(format!("hvc1.2.4.L{level}.B0")),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl PlaybackApi for App {
     async fn get_canvas(&self, caller: Caller, item_id: String) -> Outcome<Canvas> {
         self.canvas_info(caller, item_id).await
@@ -1307,7 +1369,10 @@ impl App {
                     step.quality.capped = true;
                     let height = step.max_height.unwrap_or(r.height);
                     let height = if src_h > 0 { height.min(src_h) } else { height };
+                    let (codecs, range) = variant_names(&info, &chosen, height);
                     step.variant = Some(Variant {
+                        codecs,
+                        range,
                         bandwidth_kbps: r.kbps,
                         width: width_for(height),
                         height,
@@ -1318,7 +1383,10 @@ impl App {
                 }
             } else {
                 let height = spec.out_height();
+                let (codecs, range) = variant_names(&info, &chosen, height);
                 spec.variant = Some(Variant {
+                    codecs,
+                    range,
                     bandwidth_kbps: chosen.max_total_kbps.unwrap_or(0),
                     width: width_for(height),
                     height,
@@ -1525,6 +1593,24 @@ fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_copied_picture_is_named_only_when_certain() {
+        use wms_media::{StreamInfo, StreamKind};
+        let named = |codec: &str, profile: &str, level| {
+            let s: StreamInfo = serde_json::from_value(serde_json::json!({
+                "index": 0, "kind": StreamKind::Video, "codec": codec, "codecTag": "", "profile": profile, "level": level,
+                "default": false, "forced": false,
+            }))
+            .ok()?;
+            super::copied_picture_name(&s)
+        };
+        assert_eq!(named("h264", "High", 41).as_deref(), Some("avc1.640029"));
+        assert_eq!(named("h264", "Constrained Baseline", 30).as_deref(), Some("avc1.42401e"));
+        assert_eq!(named("hevc", "Main 10", 150).as_deref(), Some("hvc1.2.4.L150.B0"));
+        assert_eq!(named("h264", "High 10", 41), None);
+        assert_eq!(named("vp9", "Profile 0", 40), None);
+    }
+
     #[test]
     fn the_owners_setting_narrows_the_hardware_encoders() {
         let have: Vec<String> = ["h264_nvenc", "h264_qsv", "h264_vaapi"].map(String::from).to_vec();

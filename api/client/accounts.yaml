@@ -546,6 +546,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScreenTime' }
         default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/activity:
+    get:
+      operationId: getActivity
+      tags: [accounts]
+      summary: What a profile with limits watched and was refused lately, for whoever looks after it.
+      description: >-
+        Kept only for profiles with limits, for 90 days; 409 for one without. Nobody sees their own, and nothing is kept
+        about an administrator.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+        - { name: days, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 90 }, description: 'How many days, today included. 14 when left out.' }
+      responses:
+        '200':
+          description: The report, the newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Activity' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearActivity
+      tags: [accounts]
+      summary: Forget what was written down about a profile. Today's screen time stays.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/stream-limits:
+    get:
+      operationId: getStreamLimits
+      tags: [accounts]
+      summary: The most an account may stream.
+      x-witty-auth: admin
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The limits.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamLimits' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setStreamLimits
+      tags: [accounts]
+      summary: Set the most an account may stream. It holds from the next thing it plays.
+      x-witty-auth: admin
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StreamLimits' }
+      responses:
+        '200':
+          description: Set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamLimits' }
+        default: { $ref: '#/components/responses/Problem' }
   /pairings:
     post:
       operationId: startPairing
@@ -1239,6 +1302,53 @@ components:
         remainingSeconds: { type: integer, format: int64, description: How long playing may go on from now. Left out when nothing stops it today. }
         until: { type: string, format: date-time, description: When playing must stop. }
         nextAt: { type: string, format: date-time, description: When playing may start again. }
+    Activity:
+      type: object
+      required: [screenTime, days, watched, refused]
+      properties:
+        screenTime: { $ref: '#/components/schemas/ScreenTime' }
+        days: { type: array, items: { $ref: '#/components/schemas/ActivityDay' }, description: Its screen time on each day it played. }
+        watched: { type: array, items: { $ref: '#/components/schemas/WatchedTitle' }, description: 'What it watched, once for each day.' }
+        refused: { type: array, items: { $ref: '#/components/schemas/RefusedRequest' }, description: 'What it asked for and was refused, once for each day.' }
+    ActivityDay:
+      type: object
+      required: [day, usedSeconds, extraSeconds]
+      properties:
+        day: { type: string, description: 'The day on the server''s calendar, such as 2026-12-22.' }
+        usedSeconds: { type: integer, format: int64 }
+        extraSeconds: { type: integer, format: int64, description: Extra time a parent gave that day. }
+    WatchedTitle:
+      type: object
+      required: [day, itemId, title, seconds, at]
+      properties:
+        day: { type: string }
+        itemId: { type: string, description: 'It may be gone since.' }
+        title: { type: string }
+        show: { type: string, description: The show an episode is from. }
+        seconds: { type: integer, format: int64 }
+        at: { type: string, format: date-time, description: When it was last watched that day. }
+    RefusedKind:
+      type: string
+      description: 'title: something its limits hide. feature: something turned off for it. time: playing, with no screen time left.'
+      enum: [title, feature, time]
+    RefusedRequest:
+      type: object
+      required: [kind, times, at]
+      properties:
+        kind: { $ref: '#/components/schemas/RefusedKind' }
+        itemId: { type: string, description: 'For title.' }
+        title: { type: string, description: 'For title.' }
+        feature: { $ref: '#/components/schemas/LimitFeature' }
+        reason: { $ref: '#/components/schemas/ScreenTimeReason' }
+        times: { type: integer, format: int64, description: How often that day. }
+        at: { type: string, format: date-time, description: The last time. }
+    StreamLimits:
+      type: object
+      additionalProperties: false
+      required: [maxHeight, maxKbps]
+      properties:
+        maxHeight: { type: integer, format: int32, minimum: 0, maximum: 8640, description: 'Lines, such as 1080. 0 for no limit.' }
+        maxKbps: { type: integer, format: int32, minimum: 0, maximum: 1000000, description: 'Picture and sound together. 0 for no limit.' }
     ScreenTimeReason:
       type: string
       description: allowance is today's time used up, bedtime past the last hour, and early before the first.

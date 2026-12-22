@@ -416,6 +416,7 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 pub fn areas() -> Vec<wms_db::Area> {
     vec![
         wms_db::core_area(),
+        wms_core::activity_area(),
         wms_library::area(),
         wms_modules::area(),
         wms_notify::area(),

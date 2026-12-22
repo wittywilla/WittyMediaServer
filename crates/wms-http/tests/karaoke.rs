@@ -440,3 +440,33 @@ async fn a_midi_song_says_why_it_has_no_karaoke() {
     assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "audio/wav"));
     assert_eq!(&wav[..4], b"RIFF");
 }
+
+/// The whole-library work gives a song added again its uploads before it decides the song needs separating.
+#[tokio::test]
+async fn the_library_work_does_not_separate_a_song_whose_uploads_are_waiting() {
+    let rig = rig(fake_separator).await;
+    let sound = std::fs::read(rig.music.path().join("Paper Band/Harbour/02 Reef.flac")).unwrap();
+    for stem in ["vocals", "instrumental"] {
+        assert_eq!(rig.upload(&rig.reef, stem, sound.clone()).await.0, StatusCode::OK);
+    }
+    let owner = rig.server.sign_in("owner").await;
+    let library = owner.list_libraries().await.unwrap().libraries.remove(0).id;
+    owner.delete_library(&library).await.unwrap();
+    let folders = vec![rig.music.path().to_str().unwrap().to_owned()];
+    let again =
+        owner.create_library(&LibraryInput { name: "Music".into(), kind: LibraryKind::Music, folders }).await.unwrap();
+    let reef = scanned_reef(&rig, &again.id).await;
+
+    let (_, settings) = rig.call("PATCH", "/settings", &rig.token, Some(json!({ "karaokeLibrary": "idle" }))).await;
+    assert_eq!(settings["karaokeLibrary"], "idle", "{settings}");
+    // The other song has stems beside it, so there is nothing to make.
+    rig.server.app.karaoke_library_step().await.unwrap();
+    let (_, list) = rig.get(&format!("/items/{reef}/stems")).await;
+    assert_eq!(names(&list["stems"]), ["vocals", "instrumental"], "{list}");
+    let made = std::fs::read_dir(rig.server.data.join("media-extras"))
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().path().join("separated").exists())
+        .count();
+    let (_, status) = rig.get("/karaoke/status").await;
+    assert_eq!((made, status["songs"].as_u64()), (0, Some(0)), "{status}");
+}

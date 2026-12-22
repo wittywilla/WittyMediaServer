@@ -171,9 +171,15 @@ impl Inner {
         if b.position.is_some_and(|p| !p.is_finite() || p < 0.0) {
             return Err(Problem::mismatch("position is 0 or more"));
         }
+        if b.title.as_ref().is_some_and(|t| t.trim().is_empty() || t.chars().count() > 200) {
+            return Err(Problem::mismatch("title is 1 to 200 characters"));
+        }
         self.with_play(c, id, |plays| {
             let Some(p) = plays.get_mut(id) else { return };
             p.now.position = b.position.or(p.now.position);
+            if let Some(t) = &b.title {
+                p.now.title = t.trim().to_owned();
+            }
             if let Some(s) = b.state {
                 p.now.paused = s == PlayChangeState::Paused;
                 p.bell.notify_one();

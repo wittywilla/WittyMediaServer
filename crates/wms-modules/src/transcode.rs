@@ -351,6 +351,25 @@ pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
 }
 
+/// Refuses what this server can't do to a picture or a sound yet, which a module must hear of rather than miss.
+fn not_offered(b: &TranscodeRequest) -> Result<(), Problem> {
+    let seconds = b.second_audio.is_some() || b.second_video.is_some();
+    if seconds && (b.media.is_none() || b.still == Some(true)) {
+        return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
+    }
+    let what = if b.second_audio.is_some() {
+        "secondAudio"
+    } else if b.second_video.is_some() {
+        "secondVideo"
+    } else if b.hdr.is_some() {
+        "hdr"
+    } else {
+        return Ok(());
+    };
+    Err(Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
+        .fix("Ask again without it, and tell the person what is missing."))
+}
+
 /// A running stream can't be changed this way.
 pub(crate) fn fixed(why: &str) -> Problem {
     Problem::new(422, "WM3002", "The stream can't be changed this way", why)
@@ -913,6 +932,7 @@ impl Inner {
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
+        not_offered(&b)?;
         if crate::live::is_live(&b) {
             return self.go_live(c, b).await;
         }
@@ -986,7 +1006,7 @@ impl Inner {
             }
         };
         if still {
-            return self.still(c, source, b.item.as_deref(), b.max_height, file).await;
+            return self.still(c, source, b.item.as_deref(), b.max_height, file, b.copy_video == Some(true)).await;
         }
         self.begin(c, source, &b).await
     }
@@ -999,6 +1019,7 @@ impl Inner {
         item: Option<&str>,
         max_height: Option<i64>,
         to: Option<PathBuf>,
+        copy: bool,
     ) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
@@ -1038,11 +1059,17 @@ impl Inner {
             let _ = std::fs::remove_dir_all(&dir);
             return Err(problem);
         }
+        let copied = copy.then_some(false);
         if let Some(to) = to {
             let kept = keep_picture(&out, &to).await;
             let _ = std::fs::remove_dir_all(&dir);
             kept?;
-            return Ok(TranscodeStream { url: String::new(), session: None });
+            return Ok(TranscodeStream {
+                url: String::new(),
+                session: None,
+                video_copied: copied,
+                video_not_copied: copied.map(|_| "a still is a picture made from the video".into()),
+            });
         }
         let bound = vec![Self::bound(c)?];
         let owned = Owned {
@@ -1058,7 +1085,12 @@ impl Inner {
         let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
         forget_stills(&mut all, &c.module);
         all.insert(id.clone(), owned);
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{STILL}"), session: None })
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{STILL}"),
+            session: None,
+            video_copied: copied,
+            video_not_copied: copied.map(|_| "a still is a picture made from the video".into()),
+        })
     }
 
     /// Where a picture a module keeps goes: a new file of its data folder, of the format asked for.
@@ -1177,6 +1209,7 @@ impl Inner {
             spec.preset = Some("ultrafast".into());
         }
         t.sessions.cap_for_machine(&mut spec);
+        let passed = spec.copy_video;
         // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
         // next pin.
         let warm = false;
@@ -1213,7 +1246,14 @@ impl Inner {
         if let (Some(broke), Some(me)) = (broke, self.me.upgrade()) {
             me.watch_broken(id.clone(), broke);
         }
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+        let asked = b.copy_video == Some(true);
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
+            session: Some(id),
+            video_copied: asked.then_some(passed),
+            video_not_copied: (asked && !passed)
+                .then(|| "the picture can't be passed through as it is, so it is made anew".into()),
+        })
     }
 
     /// Whom a stream started by this call is for.

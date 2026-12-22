@@ -5,7 +5,7 @@
 
     scripts/rust/rust-inventory.py                 prints the inventory
     scripts/rust/rust-inventory.py --out FILE      writes it to FILE
-    scripts/rust/rust-inventory.py --module-src D  where the WittyModule checkout (witty-api) is, if it isn't in cargo's
+    scripts/rust/rust-inventory.py --module-src D  where the WittyMediaSDK checkout (witty-api) is, if it isn't in cargo's
 
 Nothing is built or run: the source is read as text, with Python's standard library only. The shape:
 
@@ -978,7 +978,7 @@ def scan_env() -> None:
 
 
 def find_witty_api(given: Optional[str]) -> Optional[pathlib.Path]:
-    """The checkout of the WittyModule repository at the revision the workspace pins, which has witty-api's host.rs."""
+    """The checkout of the WittyMediaSDK repository at the revision the workspace pins, which has witty-api's host.rs."""
     if given:
         p = pathlib.Path(given)
         for candidate in (p / "crates/witty-api/src/host.rs", p / "host.rs", p):
@@ -989,14 +989,14 @@ def find_witty_api(given: Optional[str]) -> Optional[pathlib.Path]:
     if not rev:
         return None
     home = pathlib.Path(os.environ.get("CARGO_HOME", pathlib.Path.home() / ".cargo"))
-    for checkout in sorted((home / "git" / "checkouts").glob("wittymodule-*")):
+    for checkout in sorted((home / "git" / "checkouts").glob("wittymediasdk-*")):
         for short in (rev.group(1)[:7], rev.group(1)):
             host = checkout / short / "crates/witty-api/src/host.rs"
             if host.is_file():
                 return host
     # Not built here (CI's ledger check builds nothing): fetch that one file at the commit Cargo.lock pins, so the
     # inventory is the same wherever it runs.
-    lock = re.search(r"git\+https://github\.com/wittywilla/WittyModule[^\"#]*#([0-9a-f]{40})",
+    lock = re.search(r"git\+https://github\.com/wittywilla/WittyMediaSDK[^\"#]*#([0-9a-f]{40})",
                      (ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     if not lock:
         return None
@@ -1004,7 +1004,7 @@ def find_witty_api(given: Optional[str]) -> Optional[pathlib.Path]:
     import urllib.request
     target = pathlib.Path(tempfile.gettempdir()) / f"witty-api-host-{lock.group(1)}.rs"
     if not target.is_file():
-        url = f"https://raw.githubusercontent.com/wittywilla/WittyModule/{lock.group(1)}/crates/witty-api/src/host.rs"
+        url = f"https://raw.githubusercontent.com/wittywilla/WittyMediaSDK/{lock.group(1)}/crates/witty-api/src/host.rs"
         try:
             with urllib.request.urlopen(url, timeout=30) as answer:
                 target.write_bytes(answer.read())
@@ -1019,7 +1019,7 @@ def scan_hostcalls(given: Optional[str]) -> None:
         miss(
             "hostcall",
             "Cargo.toml",
-            "the WittyModule source at the pinned revision is neither in cargo's git cache nor reachable on GitHub, so "
+            "the WittyMediaSDK source at the pinned revision is neither in cargo's git cache nor reachable on GitHub, so "
             "no Host API operations were listed; pass --module-src",
         )
         return
@@ -1201,7 +1201,7 @@ def build(module_src: Optional[str]) -> Dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Lists what the Rust server exposes, as JSON.")
     parser.add_argument("--out", metavar="FILE", help="write the JSON here instead of printing it")
-    parser.add_argument("--module-src", metavar="DIR", help="the WittyModule checkout (or witty-api's host.rs) to read the Host API from")
+    parser.add_argument("--module-src", metavar="DIR", help="the WittyMediaSDK checkout (or witty-api's host.rs) to read the Host API from")
     args = parser.parse_args()
     text = json.dumps(build(args.module_src), indent=2, sort_keys=False) + "\n"
     if args.out:

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Builds the app's frame: witty-screens' Frame as WebAssembly (WittyModule crates/witty-screens-wasm), at the
-// WittyModule commit web/sdui-sdk.json pins, into src/sdui/frame/pkg (not kept in git). The browser loads it after
+// Builds the app's frame: witty-screens' Frame as WebAssembly (WittyMediaSDK crates/witty-screens-wasm), at the
+// WittyMediaSDK commit web/sdui-sdk.json pins, into src/sdui/frame/pkg (not kept in git). The browser loads it after
 // a page's first paint (src/sdui/frame/useFrame.ts). `npm run build` runs it first (prebuild), so no build can
 // forget it; a package already built from the pinned commit is kept (pkg/.rev), so a second build costs nothing.
 //
@@ -10,7 +10,7 @@
 //   node scripts/frame-wasm.mjs --golden <folder>   the test build (Frame.golden, goldenDocument): never shipped
 //
 // WITTY_MODULE=<a checkout at the pin> builds from that checkout; without it, the pinned commit is fetched into
-// web/.cache/wittymodule. Needs Rust (rustup); the rust-version WittyModule asks for, the wasm32-unknown-unknown
+// web/.cache/wittymodule. Needs Rust (rustup); the rust-version WittyMediaSDK asks for, the wasm32-unknown-unknown
 // target and wasm-bindgen-cli at the version its Cargo.lock has are added when missing.
 
 import { spawnSync } from 'node:child_process'
@@ -34,7 +34,7 @@ const run = (cmd, argv, opts = {}) => {
 }
 const said = (cmd, argv, opts = {}) => spawnSync(cmd, argv, { encoding: 'utf8', ...opts }).stdout?.trim() || ''
 
-// The pinned WittyModule: the one named, or fetched once into the cache.
+// The pinned WittyMediaSDK: the one named, or fetched once into the cache.
 let sdk = process.env.WITTY_MODULE || ''
 if (!sdk) {
   sdk = join(web, '.cache/wittymodule')
@@ -48,9 +48,9 @@ if (!sdk) {
 const head = said('git', ['-C', sdk, 'rev-parse', 'HEAD'])
 if (head !== pin.commit) { console.error(`${sdk} is at ${head.slice(0, 9)}, and web/sdui-sdk.json names ${pin.commit.slice(0, 9)}.`); process.exit(2) }
 const script = join(sdk, 'crates/witty-screens-wasm/build.sh')
-if (!existsSync(script)) { console.error(`${script} is missing: the pinned WittyModule has no frame for the browser.`); process.exit(2) }
+if (!existsSync(script)) { console.error(`${script} is missing: the pinned WittyMediaSDK has no frame for the browser.`); process.exit(2) }
 
-// The tools, as the pinned WittyModule asks for them.
+// The tools, as the pinned WittyMediaSDK asks for them.
 const env = { ...process.env }
 const wants = /^rust-version = "([^"]+)"/m.exec(readFileSync(join(sdk, 'Cargo.toml'), 'utf8'))?.[1]
 const has = /rustc (\d+\.\d+)/.exec(said('rustc', ['--version']))?.[1]

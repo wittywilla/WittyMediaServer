@@ -41,18 +41,21 @@ fn is_zero(n: &u64) -> bool {
 
 /// Reads the machine information. Reads small files, the registry's text form or the system's counters only.
 pub fn read_info() -> Info {
-    let mut sys = sysinfo::System::new();
-    sys.refresh_memory();
-    sys.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
-    let cpu = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+    let (mut cpu, mut memory, mut free) = (String::new(), 0, 0);
+    if let Ok(mut sys) = sysinfo::System::new() {
+        sys.refresh_memory();
+        sys.refresh_cpu_list(sysinfo::CpuRefreshKind::nothing());
+        cpu = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+        (memory, free) = (sys.total_memory(), sys.available_memory());
+    }
     Info {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
         release: os_release(),
         cpu,
         cores: std::thread::available_parallelism().map_or(1, usize::from),
-        memory_mb: sys.total_memory() >> 20,
-        free_memory_mb: sys.available_memory() >> 20,
+        memory_mb: memory >> 20,
+        free_memory_mb: free >> 20,
         gpus: gpus(),
         container: in_container(),
     }
@@ -69,7 +72,7 @@ fn os_release() -> String {
         }
         return format!("{name} (kernel {kernel})").trim().to_string();
     }
-    let name = sysinfo::System::long_os_version().or_else(sysinfo::System::name).unwrap_or_default();
+    let name = sysinfo::System::long_os_version().or_else(|_| sysinfo::System::name()).unwrap_or_default();
     let kernel = sysinfo::System::kernel_version().unwrap_or_default();
     if cfg!(windows) && !kernel.is_empty() {
         return format!("{name} {kernel}").trim().to_string();
@@ -189,9 +192,9 @@ pub enum DiskError {
 /// The room on the disk that holds `path`.
 pub fn disk_usage(path: &Path) -> Result<DiskSpace, DiskError> {
     let real = plain(std::fs::canonicalize(path).map_err(|e| DiskError::Folder(path.display().to_string(), e))?);
-    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
+    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage())
+        .map_err(|_| DiskError::Unknown(path.display().to_string()))?;
     disks
-        .list()
         .iter()
         .filter(|d| real.starts_with(d.mount_point()))
         .max_by_key(|d| d.mount_point().as_os_str().len())

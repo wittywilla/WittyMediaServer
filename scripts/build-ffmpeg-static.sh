@@ -16,12 +16,12 @@ OUT="${1:-$(pwd)/.tools/ffmpeg-static}"
 WORK="${WORK:-$(pwd)/.tools/ffmpeg-src}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 # What goes into a release, by exact commit and hash: moving to a newer one is a deliberate change here.
-FFMPEG_VER=9.0.2
-FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-LAME_VER=3.100
-LAME_SHA256=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
-OPUS_VER=1.5.2
-OPUS_SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
+FFMPEG_VER=9.1
+FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+LAME_VER=4.1
+LAME_SHA256=9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11
+OPUS_VER=1.6.1
+OPUS_SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
 X264_COMMIT=b35605ace3ddf7c1a5d67a2eb553f034aef41d55 # the stable branch
 MAKE=make; command -v gmake >/dev/null 2>&1 && MAKE=gmake
 # FreeBSD (and macOS) ship clang as "cc" and no gcc, but x264 and FFmpeg
@@ -100,20 +100,18 @@ step x264-install $MAKE install
 cd "$WORK"
 
 echo "==> lame"
-dl lame.tar.gz "https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz" \
-  "https://deb.debian.org/debian/pool/main/l/lame/lame_$LAME_VER.orig.tar.gz"
+dl lame.tar.gz "https://downloads.sourceforge.net/project/lame/lame/$LAME_VER/lame-$LAME_VER.tar.gz"
 checked lame.tar.gz "$LAME_SHA256"
 [ -d "lame-$LAME_VER" ] || tar -xzf lame.tar.gz
 cd "lame-$LAME_VER"
-step lame-configure sh ./configure --prefix="$PREFIX" --enable-static --disable-shared --disable-frontend
+step lame-configure sh ./configure --prefix="$PREFIX" --enable-static --disable-shared --disable-frontend --disable-decoder
 step lame-make $MAKE -j"$JOBS"
 step lame-install $MAKE install
 cd "$WORK"
 
 echo "==> opus"
 dl opus.tar.gz "https://downloads.xiph.org/releases/opus/opus-$OPUS_VER.tar.gz" \
-  "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-$OPUS_VER.tar.gz" \
-  "https://github.com/xiph/opus/releases/download/v$OPUS_VER/opus-$OPUS_VER.tar.gz"
+  "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-$OPUS_VER.tar.gz"
 checked opus.tar.gz "$OPUS_SHA256"
 [ -d "opus-$OPUS_VER" ] || tar -xzf opus.tar.gz
 cd "opus-$OPUS_VER"

@@ -4,7 +4,6 @@
 //! A look into the server's folders, for choosing where a library's files are.
 
 use http::StatusCode;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::FsApi};
 
 use super::*;

@@ -9,6 +9,9 @@
 //!
 //! It prints its addresses, one a line, each ending in `/p2p/` and its ID, and runs until it is stopped.
 
+// libp2p's NetworkBehaviour derive writes calls after ones that never return.
+#![allow(unreachable_code)]
+
 use std::error::Error;
 
 use futures::StreamExt;

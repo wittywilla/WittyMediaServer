@@ -6,19 +6,25 @@
 # Build stages run on the build machine's own architecture and cross-compile,
 # so multi-arch images (amd64, arm64, armv7) don't build under emulation.
 
-# The app's frame (WebAssembly), from the WittyModule commit web/sdui-sdk.json pins. It is fetched and built
+# The app's frame (WebAssembly), from the WittyMediaSDK commit web/sdui-sdk.json pins. It is fetched and built
 # here because the web stage has no Rust.
-FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS frame
+FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS frame
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs
 WORKDIR /src/web
-COPY web/sdui-sdk.json ./
+COPY web/sdui-sdk.json web/visualizer.json ./
 COPY web/scripts/ ./scripts/
 RUN node scripts/frame-wasm.mjs
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS web
+# The music visualizer's WebAssembly, from the commit web/visualizer.json pins.
+RUN node scripts/visualizer.mjs --wasm
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
+COPY --from=frame /src/web/.cache/wittyvisualizer/web/wasm ./.cache/wittyvisualizer/web/wasm
+COPY --from=frame /src/web/.cache/wittyvisualizer/web/src ./.cache/wittyvisualizer/web/src
+COPY --from=frame /src/web/.cache/wittyvisualizer/web/tsconfig.json ./.cache/wittyvisualizer/web/
+COPY --from=frame /src/web/.cache/wittyvisualizer/dist ./.cache/wittyvisualizer/dist
 COPY --from=frame /src/web/src/sdui/frame/pkg ./src/sdui/frame/pkg
 # The legal notices' wording, shared with the server.
 COPY internal/legal/ /src/internal/legal/
@@ -29,7 +35,7 @@ COPY CHANGELOG.md SECURITY.md /src/
 COPY scripts/changelog.mjs /src/scripts/
 RUN npm run build:app
 
-FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS build
+FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
 ARG TARGETARCH TARGETVARIANT
 # Zig is the C compiler and linker for whichever processor the image is for (SQLite and the cryptography are C).
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \

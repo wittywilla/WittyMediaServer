@@ -125,6 +125,7 @@ impl Inner {
         }
         let sound = b.profile == TranscodeRequestProfile::AudioHls;
         let convert = b.copy_video == Some(false);
+        let asked = b.copy_video == Some(true);
         let shape = Shape { max_height: height(b.max_height)?, sound, convert, ..Shape::default() };
         // Before a tuner is opened for them: a channel their limits leave out, to watch or to record.
         let channel = channel_of(&b);
@@ -144,10 +145,11 @@ impl Inner {
         let origin = self.origin(c, &b, &title, &shown, &mut broke).await?;
         self.forget_ended();
         match to {
-            Some(to) => self.record(c, origin, to),
+            Some(to) => self.record(c, origin, to, asked),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                let made = self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown))?;
+                let made =
+                    self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown), asked)?;
                 if let (Some(broke), Some(id), Some(me)) = (broke, &made.session, self.me.upgrade()) {
                     me.watch_broken(id.clone(), broke);
                 }
@@ -462,6 +464,7 @@ impl Inner {
         low: bool,
         channel: Option<ChannelKind>,
         (title, shown): (Title, Shown),
+        asked: bool,
     ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
@@ -500,7 +503,14 @@ impl Inner {
             ));
         }
         tracing::info!(module = c.module, session = id, "a module's live stream started");
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+        let copied = asked.then_some(false);
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
+            session: Some(id),
+            video_copied: copied,
+            // Each stretch is looked at as it comes, long after this answer.
+            video_not_copied: copied.map(|_| "only the parts every player can show are copied".into()),
+        })
     }
 
     pub(crate) fn tell_ended(&self, module: &str, session: &str, why: End) {
@@ -565,7 +575,7 @@ impl Inner {
         Ok(RecordTo { path, append })
     }
 
-    fn record(&self, c: &Call, origin: Origin, to: RecordTo) -> Result<TranscodeStream, Problem> {
+    fn record(&self, c: &Call, origin: Origin, to: RecordTo, asked: bool) -> Result<TranscodeStream, Problem> {
         let tools = self.transcoding()?.tools.clone();
         let id = session_id();
         let (stop, stopped) = watch::channel(false);
@@ -587,7 +597,13 @@ impl Inner {
             }
             over.send_replace(true);
         });
-        Ok(TranscodeStream { url: String::new(), session: Some(id) })
+        // A recording is what came, as it came.
+        Ok(TranscodeStream {
+            url: String::new(),
+            session: Some(id),
+            video_copied: asked.then_some(true),
+            video_not_copied: None,
+        })
     }
 
     // ------------------------------------------------------------------------------------------------ while it runs
@@ -739,9 +755,8 @@ fn escaped(v: &str) -> String {
 }
 
 /// What an entry's end credits make room for.
-// The pinned SDK's PlayoutEntry has no `squeeze` yet. Once it has: `e.squeeze.as_ref().map(|s| &s.next)`.
-fn squeezed_for(_e: &PlayoutEntry) -> Option<&SlateNext> {
-    None
+fn squeezed_for(e: &PlayoutEntry) -> Option<&SlateNext> {
+    e.squeeze.as_ref().map(|s| &s.next)
 }
 
 /// Checks what is said of what comes next.
@@ -1043,7 +1058,7 @@ fn draw_card(over: &str, title: &str, art: Option<&Path>, to: &Path) -> Result<(
 
 /// A time of day here, as 20:30.
 fn clock(t: Timestamp) -> String {
-    t.to_zoned(TimeZone::system()).strftime("%H:%M").to_string()
+    t.to_zoned_datetime(TimeZone::system()).strftime("%H:%M").to_string()
 }
 
 impl Pieces for Playing {

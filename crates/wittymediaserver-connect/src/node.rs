@@ -6,6 +6,9 @@
 //!
 //! The server's side and the app's side are the same node. What differs is only what is asked of it.
 
+// libp2p's NetworkBehaviour derive writes calls after ones that never return.
+#![allow(unreachable_code)]
+
 use std::{
     collections::{HashMap, HashSet},
     net::IpAddr,
@@ -563,7 +566,7 @@ impl Node {
         let mut swarm = SwarmBuilder::with_existing_identity(config.keypair)
             .with_tokio()
             .with_other_transport(|_| transport)
-            .map_err(|e| e.to_string())?
+            .unwrap_or_else(|never| match never {})
             .with_dns()
             .map_err(|e| e.to_string())?
             .with_relay_client(noise::Config::new, yamux::Config::default)
@@ -580,7 +583,7 @@ impl Node {
                 autonat: autonat.into(),
                 autonat_server: autonat_server.into(),
             })
-            .map_err(|e| e.to_string())?
+            .unwrap_or_else(|never| match never {})
             .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
             .build();
         let status = Arc::new(Status::default());

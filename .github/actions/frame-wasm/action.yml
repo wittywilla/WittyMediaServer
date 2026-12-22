@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 # The app's frame for the browser (web/scripts/frame-wasm.mjs): witty-screens' Frame built as WebAssembly from the
-# WittyModule commit web/sdui-sdk.json pins, into web/src/sdui/frame/pkg, before the web app is built. It is not kept
+# WittyMediaSDK commit web/sdui-sdk.json pins, into web/src/sdui/frame/pkg, before the web app is built. It is not kept
 # in git. Leaves the checkout in wittymodule/ for steps that need it after (the golden cases).
 name: The app's frame (WebAssembly)
-description: Builds web/src/sdui/frame/pkg from the pinned WittyModule.
+description: Builds web/src/sdui/frame/pkg from the pinned WittyMediaSDK.
 runs:
   using: composite
   steps:
-    - name: The WittyModule commit the web app is pinned to
+    - name: The WittyMediaSDK commit the web app is pinned to
       id: pin
       shell: bash
       run: echo "commit=$(node -p "require('./web/sdui-sdk.json').commit")" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        repository: wittywilla/WittyModule
+        repository: wittywilla/WittyMediaSDK
         ref: ${{ steps.pin.outputs.commit }}
         path: wittymodule
         persist-credentials: false
-    - name: The wasm-bindgen WittyModule's Cargo.lock has
+    - name: The wasm-bindgen WittyMediaSDK's Cargo.lock has
       id: bindgen
       shell: bash
       run: echo "version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' wittymodule/Cargo.lock)" >> "$GITHUB_OUTPUT"

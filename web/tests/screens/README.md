@@ -1,14 +1,14 @@
 # The SDUI 9 golden cases, drawn by the browser
 
 `npm run test:screens` (scripts/test-screens.mjs) proves the browser draws every page the way the Rust apps do.
-For each case in WittyModule's `schemas/sdui/9/cases`, at the commit `web/sdui-sdk.json` names, it:
+For each case in WittyMediaSDK's `schemas/sdui/9/cases`, at the commit `web/sdui-sdk.json` names, it:
 
 1. draws `expected.document` with the app's own components and CSS (harness.tsx), in headless, muted Chrome, at the
    case's window size (its `canvas`, else 390, 720, 1024 or 1440 points wide for compact, medium, expanded, large);
 2. reads the layout off the page (read.ts), in the form of `expected.layout`;
-3. runs WittyModule's `witty screens test --layouts <folder>` on what it read. That compares it with each case.
+3. runs WittyMediaSDK's `witty screens test --layouts <folder>` on what it read. That compares it with each case.
 
-It needs `WITTY_MODULE`, a WittyModule checkout at the pinned commit. `WITTY` names a built `witty`; without it, witty
+It needs `WITTY_MODULE`, a WittyMediaSDK checkout at the pinned commit. `WITTY` names a built `witty`; without it, witty
 is run through cargo. Options: `--only <id part>`, `--keep <folder>` (keep the layouts), `--shots` and `--html` (a
 picture and the markup of each page), `--debug` (no minifying), `--probe <js>` (prints what the script says, per case).
 
@@ -47,5 +47,5 @@ columns, is one the profile sees as a list (`view: list`).
 
 ## Where it stands
 
-At WittyModule `8226c21`, all 139 golden cases with a layout match, and so do all 23 golden frames. A case that fails is
-reported to WittyModule, not worked around here, and the cases are never edited to pass.
+At WittyMediaSDK `8226c21`, all 139 golden cases with a layout match, and so do all 23 golden frames. A case that fails is
+reported to WittyMediaSDK, not worked around here, and the cases are never edited to pass.

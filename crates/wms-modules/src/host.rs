@@ -188,6 +188,7 @@ impl HostApi for Api {
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
             devices: p.devices.clone(),
+            images: p.images.clone(),
             features: p.features.clone(),
             // The ports the manifest asked for; an administrator moving them comes with RS5d.
             ports: p

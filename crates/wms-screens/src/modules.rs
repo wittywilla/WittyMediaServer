@@ -97,6 +97,8 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// The kinds of library it looks after, the server's own among them.
+    pub library_kinds: Vec<String>,
     /// Its categories.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -295,7 +297,9 @@ impl Screens {
             }
             let mut set = ws::ModuleSet::new(uis).with_server_commands(inner.commands.values().cloned());
             for b in &brought {
-                set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
+                set = set
+                    .with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)))
+                    .with_library_kinds(&b.module, &b.library_kinds);
             }
             let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
             let gives = gives(&brought);

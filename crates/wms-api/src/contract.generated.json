@@ -20673,8 +20673,8 @@
         "tags": [
           "screens"
         ],
-        "summary": "The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.",
-        "description": "The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.",
+        "summary": "One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.",
+        "description": "The query is what the page was opened with and where to carry on (cursor), as live.url and more.url give it; the device may add what it is, which otherwise is a web browser's. With no cursor, or 0, the answer is the section as it is now and takes its place (replace), with how it is kept so from here on (live); after that it is the items that follow. The answer's next is where the items after these are.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -20779,6 +20779,15 @@
           },
           {
             "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "of",
             "in": "query",
             "required": false,
             "schema": {
@@ -47931,6 +47940,12 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "The name of a studio, network or category."
+          },
+          "of": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What a page that is for many things is about, in the page's own words: `$of` in its sources."
           },
           "q": {
             "type": "string",

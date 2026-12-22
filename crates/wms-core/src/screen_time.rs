@@ -17,7 +17,7 @@ use std::{
 };
 
 use jiff::{
-    Timestamp, ToSpan, Zoned,
+    Timestamp, ToSpan, ZonedDateTime,
     civil::{Date, Weekday},
     tz::TimeZone,
 };
@@ -158,7 +158,7 @@ impl TimeRules {
 
     /// Whether it may play at `now`, having had `usage` today. Extra time counts twice over, as a parent means it to:
     /// it's added to the day's allowance, and until it runs out the hours don't apply.
-    pub fn verdict(&self, now: &Zoned, usage: Usage) -> Verdict {
+    pub fn verdict(&self, now: &ZonedDateTime, usage: Usage) -> Verdict {
         let mut v = Verdict {
             allowed: true,
             reason: None,
@@ -326,10 +326,10 @@ pub(crate) struct Tracker {
 }
 
 impl Tracker {
-    fn now(&self) -> Zoned {
+    fn now(&self) -> ZonedDateTime {
         let turned = self.turned.load(Ordering::Relaxed);
         let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
-        now.to_zoned(wms_settings::clock::zone())
+        now.to_zoned_datetime(wms_settings::clock::zone())
     }
 }
 
@@ -355,7 +355,12 @@ fn unread() -> Error {
 
 impl Core {
     /// Brings an account's day up to date in `tracked`, loading it the first time and when the day has turned.
-    async fn entry<'a>(&self, tracked: &'a mut HashMap<i64, Tracked>, account: i64, now: &Zoned) -> &'a mut Tracked {
+    async fn entry<'a>(
+        &self,
+        tracked: &'a mut HashMap<i64, Tracked>,
+        account: i64,
+        now: &ZonedDateTime,
+    ) -> &'a mut Tracked {
         let ms = now.timestamp().as_millisecond();
         if !tracked.contains_key(&account) && tracked.len() >= MAX_TRACKED {
             // Whoever stopped a while ago has nothing held here.
@@ -418,7 +423,7 @@ impl Core {
     }
 
     /// Notes that an account is playing something now, and what it has had today.
-    async fn tick(&self, account: i64) -> (Zoned, Usage) {
+    async fn tick(&self, account: i64) -> (ZonedDateTime, Usage) {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
         let ms = now.timestamp().as_millisecond();
@@ -451,7 +456,7 @@ impl Core {
     }
 
     /// What an account has had today, with what isn't written down yet.
-    async fn usage(&self, account: i64) -> (Zoned, Usage) {
+    async fn usage(&self, account: i64) -> (ZonedDateTime, Usage) {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
         let t = self.entry(&mut tracked, account, &now).await;
@@ -462,7 +467,7 @@ impl Core {
 
     /// The same, for deciding whether someone with time rules may play: when their day can't be read, that's an error and
     /// never a day with nothing played.
-    async fn known_usage(&self, account: i64) -> Result<(Zoned, Usage), Error> {
+    async fn known_usage(&self, account: i64) -> Result<(ZonedDateTime, Usage), Error> {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
         let t = self.entry(&mut tracked, account, &now).await;
@@ -477,7 +482,7 @@ impl Core {
     /// What an account has had today, counting the stretch it is watching now: the time since its last request, when
     /// that is short of a pause. A playback's stop asks this, so it comes at the moment the time runs out rather than
     /// at the next request.
-    async fn usage_now(&self, account: i64) -> Result<(Zoned, Usage), Error> {
+    async fn usage_now(&self, account: i64) -> Result<(ZonedDateTime, Usage), Error> {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
         let t = self.entry(&mut tracked, account, &now).await;
@@ -493,7 +498,7 @@ impl Core {
     }
 
     /// The time by the clock screen time goes by.
-    pub(crate) fn screen_now(&self) -> Zoned {
+    pub(crate) fn screen_now(&self) -> ZonedDateTime {
         self.inner.screen.now()
     }
 
@@ -761,8 +766,8 @@ mod tests {
     }
 
     /// A moment on a day of December 2026 where the server is: the 14th is a Monday.
-    fn on(day: i8, hour: i8, minute: i8) -> Zoned {
-        jiff::civil::date(2026, 12, day).at(hour, minute, 0, 0).to_zoned(zone()).expect("a moment")
+    fn on(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+        jiff::civil::date(2026, 12, day).at(hour, minute, 0, 0).to_zoned_datetime(zone()).expect("a moment")
     }
 
     fn rules() -> TimeRules {

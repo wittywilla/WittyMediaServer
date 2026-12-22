@@ -168,7 +168,7 @@ Where there's a key in `config.toml`, that's the simplest way. For a variable wi
 
 Portable mode keeps **everything** in one place: program, database, artwork and logs. You can run the server from a USB drive or an external disk, or keep several separate copies.
 
-To make an unpacked copy portable, put a `config.toml` beside the program:
+To make an unpacked copy portable, put a `config.toml` beside the program (in `bin`, in a release package):
 
 ```toml
 portable = true
@@ -177,7 +177,7 @@ data-dir = "data"
 
 Or run `wittymediaserver config init --portable`. Any `config.toml` there makes a copy portable, whatever it says. The data then lives in a `data` folder beside the program.
 
-Keep a portable server on a drive that stays plugged in while it runs. Back up the whole folder to keep your libraries, accounts and watch history.
+Keep a portable server on a drive that stays plugged in while it runs. [Uninstalling](UNINSTALL.md#what-goes-and-what-stays) a portable copy removes `bin`, data and all, so move the data out first. Back up the whole folder to keep your libraries, accounts and watch history.
 
 ## Folders the server uses
 
@@ -201,7 +201,7 @@ Without a config file, and before setup has asked, the data folder is:
 - With a copy from `install.sh`, add `--data /var/lib/wittymediaserver`.
 - For the Windows service, add `--data C:\ProgramData\WittyMediaServer`, in a terminal opened with **Run as administrator**.
 
-**One server per data folder.** Two servers can run on one computer, each with its own data folder and port (`--data` and `--listen`). Starting a second one on a folder already in use prints where the running one is and exits with code 3. A data folder on a network share may not be lockable: the server then starts anyway and says in its log that it can't stop a second server on it.
+**One server per data folder.** Two servers can run on one computer, each with its own data folder and port (`--data` and `--listen`). Starting a second one on a folder already in use prints where the running one is and exits with code 3. The tray app asks instead: open the running one, or start another with a folder and port of its own. A data folder on a network share may not be lockable: the server then starts anyway and says in its log that it can't stop a second server on it.
 
 **To move the artwork folder:**
 

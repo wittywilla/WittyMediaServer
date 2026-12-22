@@ -148,7 +148,7 @@ struct Seeded {
 async fn seed() -> Seeded {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [exe.as_str(), "--exact", "child", "--nocapture"].map(String::from).to_vec();
-    let server = Server::start_running_modules(command).await;
+    let server = Server::start_modules(command).await;
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().to_path_buf();
     let books = [
@@ -195,7 +195,7 @@ async fn seed() -> Seeded {
     let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
     owner_client.set_limits(&kid.id, &limits).await.unwrap();
     let child = server.token("Kit").await.expose().to_owned();
-    let modules = server.modules();
+    let modules = server.modules.clone();
     for (id, formats, routes) in
         [("texts", &["epub"][..], true), ("pictures", &["cbz", "cb7"], true), ("plain", &["pdf"], false)]
     {
@@ -281,7 +281,7 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
     let other: Value = serde_json::from_str(&other).unwrap();
     assert_eq!(other["positionMs"], 0);
     assert_eq!(s.json(&s.child, pdf, "/pages/0").await.1["code"], "WM4016");
-    s.server.modules().stop().await;
+    s.server.modules.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -299,13 +299,13 @@ async fn a_book_someone_may_not_see_asks_no_module() {
     assert_eq!((status, &said["code"]), (404, &json!("WM4019")), "no module reads it: {said}");
 
     // With the module off, someone who may see the book is told so; someone who may not learns nothing.
-    s.server.modules().set("texts", false, Vec::new()).await.unwrap();
+    s.server.modules.set("texts", false, Vec::new()).await.unwrap();
     let (status, said) = s.json(&s.owner, adult, "").await;
     assert_eq!((status, &said["code"]), (404, &json!("WM5004")), "{said}");
     assert!(said["detail"].as_str().unwrap().contains("texts reads .epub books"), "{said}");
     let (status, said) = s.json(&s.child, adult, "").await;
     assert_eq!((status, &said["code"]), (404, &json!("not_found")), "{said}");
-    s.server.modules().stop().await;
+    s.server.modules.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -330,5 +330,5 @@ async fn what_a_module_answers_is_bounded_and_checked() {
     }
     let (status, found) = s.json(&s.owner, epub, "/search?q=many").await;
     assert_eq!((status, found["hits"].as_array().unwrap().len()), (200, 200));
-    s.server.modules().stop().await;
+    s.server.modules.stop().await;
 }

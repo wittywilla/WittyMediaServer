@@ -120,6 +120,7 @@ impl App {
             words: None,
             author: None,
             language: None,
+            direction: None,
         };
         // A reader that takes no book apart, such as one that draws the file itself, says no more than that.
         if !book.reader.takes_apart {

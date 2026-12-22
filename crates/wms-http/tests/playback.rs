@@ -1226,7 +1226,7 @@ async fn a_title_a_module_plays_is_not_played_here() {
         .db
         .write(move |tx| {
             tx.execute(
-                "UPDATE items SET identified_by = 'wittydvd', play_route = '/api/modules/wittydvd/discs/1/play' WHERE id = ?1",
+                "UPDATE items SET identified_by = 'wittydvd', play_route = '/play/disc/wittydvd/1?mode=title' WHERE id = ?1",
                 [id],
             )?;
             Ok::<_, wms_library::Error>(())
@@ -1237,7 +1237,7 @@ async fn a_title_a_module_plays_is_not_played_here() {
     let (status, played) =
         post(&server, &format!("/api/v2/items/{id}/playback"), token, &json!({ "device": device })).await;
     assert_eq!(status, 201, "{played}");
-    assert_eq!(played["route"], "/api/modules/wittydvd/discs/1/play");
+    assert_eq!(played["route"], "/play/disc/wittydvd/1?mode=title");
     assert_eq!(played["kind"], "film");
     // Nothing was started here, so there is nothing at the playback's addresses.
     let (status, ..) =
@@ -1248,8 +1248,9 @@ async fn a_title_a_module_plays_is_not_played_here() {
 /// A disc module's plan for a Blu-ray title, run by the host: the extents are 192-byte source packets of one file.
 #[tokio::test]
 async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
+    logged();
     let Some(server) = Server::start_media().await else { return };
-    let _owner = server.owner().await;
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
     let ff = ffmpeg_path().await;
@@ -1312,6 +1313,22 @@ async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
     assert_eq!(status, 204);
     let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
     assert_eq!(status, 404);
+
+    // The owner's limit for everyone and their quality hold for a disc as well.
+    let change = PlaybackSettingsChange {
+        max_height: Some(120),
+        max_kbps: Some(700),
+        quality_mode: Some(QualityMode::Advanced),
+        crf: Some(29),
+        ..Default::default()
+    };
+    choose(&owner, change).await;
+    let media = wms_play::disc::Media { video: 0x100, ..media };
+    server.app.start_disc_plan(&viewer, &media, &listed, 0.0).await.unwrap();
+    let command = last_command(&server);
+    for wanted in ["min(ih,120)", "-crf 29", "-maxrate 572k", "-b:a 128k"] {
+        assert!(command.contains(wanted), "no {wanted:?} in {command}");
+    }
 }
 
 fn listed_secs(text: &str) -> f64 {
@@ -1896,7 +1913,7 @@ fn codes(played: &Value) -> Vec<String> {
 #[tokio::test]
 async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     let Some(server) = Server::start_media().await else { return };
-    let _owner = server.owner().await;
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
     let folder = tempfile::tempdir().unwrap();
@@ -1916,20 +1933,23 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     assert_eq!((status.as_u16(), played["method"].as_str()), (201, Some("direct")), "{played}");
 
     // The owner turned Direct Play off (LIB2-001, LIB2-002).
-    server.app.set_play_rules(wms_http::PlayRules { allow_direct: false, ..wms_http::PlayRules::default() });
+    choose(&owner, PlaybackSettingsChange { direct_play: Some(false), ..Default::default() }).await;
     let (_, played) = start(json!({ "device": device })).await;
     assert_ne!(played["method"], "direct", "{played}");
     assert!(codes(&played).contains(&"direct-play-off".to_owned()), "{played}");
 
     // A limit of the server below the picture's height converts it (LIB2-001, LIB2-002, LIB2-026).
-    server.app.set_play_rules(wms_http::PlayRules {
-        limits: wms_play::plan::Limits { max_height: 48, max_kbps: 0 },
-        ..wms_http::PlayRules::default()
-    });
+    let lines = |n| PlaybackSettingsChange { direct_play: Some(true), max_height: Some(n), ..Default::default() };
+    choose(&owner, lines(48)).await;
     let (_, played) = start(json!({ "device": device })).await;
     assert_eq!(played["method"], "transcode", "{played}");
     assert!(codes(&played).contains(&"video-height".to_owned()), "{played}");
-    server.app.set_play_rules(wms_http::PlayRules::default());
+    // A viewer can't raise it (SET-083).
+    for quality in ["original", "h1080"] {
+        let (_, played) = start(json!({ "device": device, "quality": quality })).await;
+        assert_eq!(played["method"], "transcode", "{quality}: {played}");
+    }
+    choose(&owner, lines(0)).await;
 
     // The viewer's own choice, written as the header was (LIB2-018, LIB2-022), and 3D shown flat.
     let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
@@ -1941,6 +1961,208 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     wild["video"][0]["modes"] = json!([{ "width": 99999, "height": 99999 }]);
     let (status, played) = start(json!({ "device": wild })).await;
     assert_eq!(status, 201, "{played}");
+}
+
+/// Changes the playback settings through the API, as the settings page does.
+async fn choose(owner: &witty_client_api::Client<support::Wire>, change: PlaybackSettingsChange) {
+    owner.change_settings(&SettingsChange { playback: Some(change), ..Default::default() }).await.unwrap();
+}
+
+/// Starts a playback from away from home: a request that was passed on.
+async fn post_away(server: &Server, path: &str, token: &str, body: &Value) -> Value {
+    let headers = [("x-forwarded-for", "192.0.2.1"), ("content-type", "application/json")];
+    let (status, _, bytes) = server.bytes("POST", path, Some(token), &headers, body.to_string().into()).await;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    assert_eq!(status, 201, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The command FFmpeg was started with for this playback, which is asked for its first piece here.
+async fn command_of(server: &Server, played: &Value) -> String {
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    let (status, ..) = server.raw("GET", &format!("{base}segments/init.mp4"), None, None).await;
+    assert_eq!(status, 200, "{}", logged());
+    last_command(server)
+}
+
+/// The last command FFmpeg was started with on this server, from the log that every test here shares.
+fn last_command(server: &Server) -> String {
+    let folder = server.data.to_string_lossy().into_owned();
+    let log = logged();
+    log.lines().rfind(|l| l.contains("ffmpeg command") && l.contains(&folder)).expect("FFmpeg was started").to_owned()
+}
+
+/// A film of noise, which takes several Mbit/s.
+async fn noisy_film(server: &Server, folder: &Path, size: &str) -> i64 {
+    let film = folder.join("noisy film.mp4");
+    make_film(&ffmpeg_path().await, &film, size, "3", &["-vf", "noise=alls=60:allf=t"]);
+    seed_film(server, 3000, &[&film]).await
+}
+
+/// The owner's limits: one for everyone, and one for viewers away from home alone (SET-083).
+#[tokio::test]
+async fn the_owners_limits_hold_viewers_away_from_home() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let home = || async { post(&server, &path, token, &body).await.1 };
+
+    assert_eq!(home().await["method"], "direct");
+    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "nothing is limited yet");
+
+    // A height for viewers away from home.
+    choose(&owner, PlaybackSettingsChange { remote_max_height: Some(240), ..Default::default() }).await;
+    assert_eq!(home().await["method"], "direct", "at home nothing changed");
+    let played = post_away(&server, &path, token, &body).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"remote-limit".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    // A rate for them: picture and sound together, so the picture gets what the sound leaves.
+    let rate = PlaybackSettingsChange { remote_max_height: Some(0), remote_max_kbps: Some(517), ..Default::default() };
+    choose(&owner, rate).await;
+    assert_eq!(home().await["method"], "direct");
+    let played = post_away(&server, &path, token, &body).await;
+    assert!(codes(&played).contains(&"remote-limit".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("-maxrate 389k"), "{command}");
+
+    // A rate for everyone.
+    let rate = PlaybackSettingsChange { remote_max_kbps: Some(0), max_kbps: Some(600), ..Default::default() };
+    choose(&owner, rate).await;
+    let played = home().await;
+    assert!(codes(&played).contains(&"video-bitrate".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("-maxrate 472k"), "{command}");
+}
+
+/// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
+/// changes nothing (SET-160).
+#[tokio::test]
+async fn the_servers_robust_mode_gives_viewers_away_from_home_a_ladder() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "1280x720").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device, "measuredKbps": 3000 });
+    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "standard at first");
+
+    let robust = SettingsChange { remote_streaming: Some(RemoteStreaming::Robust), ..Default::default() };
+    owner.change_settings(&robust).await.unwrap();
+    let played = post_away(&server, &path, token, &body).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"robust-stream".to_owned()), "{played}");
+    let (status, _, master) = server.raw("GET", played["url"].as_str().unwrap(), None, None).await;
+    assert_eq!(status, 200, "{master}");
+    assert!(master.matches("#EXT-X-STREAM-INF").count() > 1, "a ladder: {master}");
+
+    assert_eq!(post(&server, &path, token, &body).await.1["method"], "direct", "at home");
+    let own = json!({ "device": device, "measuredKbps": 3000, "streaming": "standard" });
+    assert_eq!(post_away(&server, &path, token, &own).await["method"], "direct", "the device's own choice wins");
+}
+
+/// How video is converted: the easy profiles, the advanced values and the expert options, each in FFmpeg's own command
+/// from the next playback on (LIB2-072, SET-095, SET-112 to SET-119).
+#[tokio::test]
+async fn the_owners_quality_settings_reach_ffmpeg() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("plain film.mp4");
+    // Its sound is one no browser plays, so it is converted too.
+    make_film(&ffmpeg_path().await, &film, "320x180", "2", &["-c:a", "ac3"]);
+    let film = seed_film(&server, 2000, &[&film]).await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device, "forceTranscode": true });
+    let command = async |change: PlaybackSettingsChange| {
+        choose(&owner, change).await;
+        let (status, played) = post(&server, &path, token, &body).await;
+        assert_eq!(status, 201, "{played}");
+        command_of(&server, &played).await
+    };
+    let has = |command: &str, wanted: &[&str]| {
+        for w in wanted {
+            assert!(command.contains(w), "no {w:?} in {command}");
+        }
+    };
+
+    has(&command(PlaybackSettingsChange::default()).await, &["-preset veryfast -crf 21", "-c:a aac", "-b:a 192k"]);
+    let profile = |p| PlaybackSettingsChange { quality_profile: Some(p), ..Default::default() };
+    has(&command(profile(QualityProfile::Speed)).await, &["-preset superfast -crf 23", "-b:a 160k"]);
+    has(&command(profile(QualityProfile::Quality)).await, &["-preset medium -crf 19", "-b:a 256k"]);
+
+    let advanced = PlaybackSettingsChange {
+        quality_mode: Some(QualityMode::Advanced),
+        preset: Some(EncoderPreset::Faster),
+        crf: Some(27),
+        video_max_kbps: Some(1234),
+        audio_kbps: Some(96),
+        // Kept, and not used until the mode is expert.
+        video_args: Some("-preset slow -crf 33 -tune film".into()),
+        output_args: Some("-max_muxing_queue_size 777".into()),
+        ..Default::default()
+    };
+    let line = command(advanced).await;
+    has(&line, &["-preset faster -crf 27", "-maxrate 1234k -bufsize 1234k", "-b:a 96k"]);
+    assert!(!line.contains("-tune film") && !line.contains("777"), "{line}");
+
+    let expert = PlaybackSettingsChange { quality_mode: Some(QualityMode::Expert), ..Default::default() };
+    let line = command(expert).await;
+    has(&line, &["-c:v libx264", "-preset slow -crf 33 -tune film", "-max_muxing_queue_size 777"]);
+    assert!(!line.contains("-crf 27"), "the owner's options replace the server's: {line}");
+    // The limits still hold over the owner's options.
+    let line = command(PlaybackSettingsChange { max_kbps: Some(900), ..Default::default() }).await;
+    has(&line, &["-preset slow -crf 33 -tune film -maxrate 804k"]);
+
+    let back = PlaybackSettingsChange {
+        quality_mode: Some(QualityMode::Easy),
+        quality_profile: Some(QualityProfile::Balanced),
+        max_kbps: Some(0),
+        sound_codec: Some(SoundCodec::Mp3),
+        gpu_paths_off: Some(vec!["pipeline:cuda".into(), "tonemap:libplacebo".into()]),
+        ..Default::default()
+    };
+    has(&command(back).await, &["-preset veryfast -crf 21", "-c:a libmp3lame"]);
+    // FFmpeg takes it, and what comes out is what was asked for.
+    let (_, played) = post(&server, &path, token, &body).await;
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap();
+    let mut made = Vec::new();
+    for piece in ["init.mp4", "0.m4s"] {
+        let (status, _, bytes) = server.send_bytes("GET", &format!("{base}segments/{piece}"), &[]).await;
+        assert_eq!(status, 200, "{piece}: {}", logged());
+        made.extend_from_slice(&bytes);
+    }
+    let file = folder.path().join("made.mp4");
+    std::fs::write(&file, made).unwrap();
+    let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
+    let info = tools.probe(&file).await.unwrap();
+    assert_eq!(info.audio().next().map(|a| a.codec.as_str()), Some("mp3"));
+    // The chip's paths that are off (SET-110).
+    assert_eq!(server.app.gpu_paths_off(), ["pipeline:cuda", "tonemap:libplacebo"]);
+    command(PlaybackSettingsChange { gpu_paths_off: Some(Vec::new()), ..Default::default() }).await;
+    assert!(server.app.gpu_paths_off().is_empty());
+
+    // Options that came into the database some other way are checked again, and left out.
+    server.set_setting("playback", r#"{"qualityMode":"expert","crf":24,"videoArgs":"-vf movie=other.mp4"}"#).await;
+    let line = command(PlaybackSettingsChange::default()).await;
+    assert!(line.contains("-preset veryfast -crf 24") && !line.contains("other.mp4"), "{line}");
 }
 
 #[tokio::test]
@@ -2222,4 +2444,218 @@ async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["state"], "cancelled", "{text}");
     let (_, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["available"], false, "nothing is kept: {text}");
+}
+
+/// Starts a converted stream of `film` for a browser that reads subtitles from the playlist, and says where its files are.
+async fn converted(server: &Server, film: i64, token: &str, extra: Value) -> String {
+    let mut device = web_device(server, token).await;
+    device["hls"] = json!(true);
+    device["subtitles"] = json!([{ "format": "webvtt", "hls": true }]);
+    let mut body = json!({ "device": device, "forceTranscode": true });
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let (status, played) = post(server, &format!("/api/v2/items/{film}/playback"), token, &body).await;
+    assert_eq!(status, 201, "{played}");
+    let url = played["url"].as_str().unwrap();
+    url.rsplit_once('/').unwrap().0.to_owned() + "/"
+}
+
+#[tokio::test]
+async fn a_subtitle_file_the_server_cannot_read_itself_is_converted_too() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("styled film.mp4");
+    make_film(&ffmpeg_path().await, &film, "320x180", "3", &[]);
+    // A byte that is not UTF-8, as older files have.
+    let ass = folder.path().join("styled film.en.ass");
+    let mut text = b"[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,Caf".to_vec();
+    text.extend(b"\xE9 words\n");
+    std::fs::write(&ass, text).unwrap();
+    let id = seed_film(&server, 3000, &[&film]).await;
+    let path = ass.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO side_files (item_id, role, path, facts) VALUES (?1, 'subtitle', ?2, '{\"language\":\"en\"}')",
+                wms_db::rusqlite::params![id, path],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let base = converted(&server, id, token.expose(), json!({ "subtitleTrack": 0 })).await;
+    let (status, _, vtt) = server.raw("GET", &format!("{base}subtitles/0.vtt"), None, None).await;
+    assert!(status == 200 && vtt.starts_with("WEBVTT") && vtt.contains("Caf\u{e9} words"), "{status} {vtt}");
+}
+
+#[tokio::test]
+async fn starting_a_film_again_ends_that_viewers_other_conversion() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let (first_sign_in, other_sign_in) = (server.token("owner").await, server.token("owner").await);
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("twice film.mp4");
+    make_film(&ffmpeg_path().await, &film, "320x180", "3", &[]);
+    let id = seed_film(&server, 3000, &[&film]).await;
+    let status = |base: &str| {
+        let url = format!("{base}master.m3u8");
+        let server = &server;
+        async move { server.raw("GET", &url, None, None).await.0 }
+    };
+    let one = converted(&server, id, first_sign_in.expose(), json!({})).await;
+    let elsewhere = converted(&server, id, other_sign_in.expose(), json!({})).await;
+    assert_eq!(status(&one).await, 200);
+    let two = converted(&server, id, first_sign_in.expose(), json!({})).await;
+    assert_eq!(status(&one).await, 404, "the stream it changed from is gone");
+    assert_eq!(status(&two).await, 200);
+    assert_eq!(status(&elsewhere).await, 200, "another sign-in keeps its own");
+}
+
+#[tokio::test]
+async fn a_small_machine_converts_a_4k_film_to_720_lines() {
+    let Some(server) = Server::start_media_small().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("large film.mp4");
+    make_film(&ffmpeg_path().await, &film, "3840x2160", "1", &["-preset", "ultrafast"]);
+    let id = seed_film(&server, 1000, &[&film]).await;
+    let base = converted(&server, id, token.expose(), json!({})).await;
+    let (status, _, master) = server.raw("GET", &format!("{base}master.m3u8"), None, None).await;
+    assert!(status == 200 && master.contains("RESOLUTION=1280x720"), "{status} {master}");
+    assert!(master.contains("CODECS=\"avc1.640028,mp4a.40.2\"") && master.contains("VIDEO-RANGE=SDR"), "{master}");
+}
+
+#[tokio::test]
+async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    // Two 320x180 pictures side by side, said so by its name.
+    let film = folder.path().join("deep film.3D.SBS.mp4");
+    make_film(&ff, &film, "640x180", "1", &[]);
+    let id = seed_film(&server, 1000, &[&film]).await;
+    let base = converted(&server, id, token.expose(), json!({ "flatten3d": true })).await;
+    let mut made = Vec::new();
+    for part in ["segments/init.mp4", "segments/0.m4s"] {
+        let url = format!("{base}{part}");
+        let mut got = server.send_bytes("GET", &url, &[]).await;
+        for _ in 0..200 {
+            if got.0 != 503 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            got = server.send_bytes("GET", &url, &[]).await;
+        }
+        assert_eq!(got.0, 200, "{part}: {}", logged());
+        made.extend_from_slice(&got.2);
+    }
+    let out = folder.path().join("made.mp4");
+    std::fs::write(&out, made).unwrap();
+    let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
+    let info = tools.probe(&out).await.unwrap();
+    let picture = info.video().unwrap().video.as_ref().unwrap();
+    assert_eq!((picture.width, picture.height), (320, 180));
+}
+
+/// Puts a title's library over a folder, so that what lies beside its file is inside it.
+async fn keep_in(server: &Server, folder: &Path) {
+    let folder = folder.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+async fn canvas_of(server: &Server, token: &str, film: i64) -> Value {
+    let (status, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+#[tokio::test]
+async fn a_canvas_beside_the_media_is_offered_and_wins_over_a_cut_one() {
+    let server = Server::start().await;
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let outside = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let film_file = folder.path().join("Made Film.mkv");
+    std::fs::write(&film_file, b"film").unwrap();
+    let film = seed_film(&server, 12_000, &[&film_file]).await;
+    keep_in(&server, folder.path()).await;
+    let url = format!("/api/v2/items/{film}/canvas/file");
+    let fetch =
+        async |range: &str| server.bytes("GET", &url, Some(token), &[("range", range)], bytes::Bytes::new()).await;
+    assert_eq!(canvas_of(&server, token, film).await["available"], false);
+
+    // The folder's own, then the title's own, which is wanted more.
+    std::fs::write(folder.path().join("canvas.webm"), b"the folder's clip").unwrap();
+    let info = canvas_of(&server, token, film).await;
+    assert_eq!((info["available"].clone(), info["sizeBytes"].clone()), (json!(true), json!(17)), "{info}");
+    let (status, headers, body) = fetch("bytes=4-11").await;
+    assert_eq!((status.as_u16(), &body[..]), (206, &b"folder's"[..]));
+    assert_eq!(headers["content-type"], "video/webm");
+    std::fs::write(folder.path().join("Made Film.canvas.mp4"), b"the film's own clip").unwrap();
+    let (status, headers, body) = fetch("bytes=4-9").await;
+    assert_eq!((status.as_u16(), &body[..]), (206, &b"film's"[..]));
+    assert_eq!(headers["content-type"], "video/mp4");
+    let tag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, ..) = server.bytes("GET", &url, Some(token), &[("if-none-match", &tag)], bytes::Bytes::new()).await;
+    assert_eq!(status.as_u16(), 304);
+    // Removing is only for a cut one: the file beside the media stays.
+    let (status, ..) = server.raw("DELETE", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
+    assert_eq!(status.as_u16(), 404);
+    assert!(folder.path().join("Made Film.canvas.mp4").exists());
+
+    // A link that leads out of the library is not followed.
+    std::fs::remove_file(folder.path().join("Made Film.canvas.mp4")).unwrap();
+    std::fs::remove_file(folder.path().join("canvas.webm")).unwrap();
+    #[cfg(unix)]
+    {
+        std::fs::write(outside.path().join("secret.mp4"), b"not the library's").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.mp4"), folder.path().join("canvas.mp4")).unwrap();
+        assert_eq!(canvas_of(&server, token, film).await["available"], false);
+        let (status, ..) = fetch("bytes=0-1").await;
+        assert_eq!(status.as_u16(), 404);
+    }
+    let _ = &outside;
+}
+
+#[tokio::test]
+async fn a_cut_canvas_gives_way_to_one_beside_the_media_and_a_long_one_is_not_taken() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let film_file = folder.path().join("Made Film.mp4");
+    make_film(&ff, &film_file, "320x180", "12", &[]);
+    let film = seed_film(&server, 12_000, &[&film_file]).await;
+    keep_in(&server, folder.path()).await;
+    let task = canvas_task(&server, token, film, &json!({ "startMs": 2000, "durationMs": 3000 })).await;
+    assert_eq!(task["state"], "done", "{task} {}", logged());
+    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
+
+    // Too long to be a canvas: the cut one stays.
+    let beside = folder.path().join("Made Film.canvas.mp4");
+    make_film(&ff, &beside, "160x90", "61", &[]);
+    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
+    make_film(&ff, &beside, "128x72", "2", &[]);
+    let info = canvas_of(&server, token, film).await;
+    assert_eq!((info["width"].clone(), info["height"].clone()), (json!(128), json!(72)), "{info}");
+    let url = info["url"].as_str().unwrap();
+    let (status, _, body) = server.bytes("GET", url, Some(token), &[], bytes::Bytes::new()).await;
+    assert_eq!(status.as_u16(), 200);
+    assert_eq!(body.len() as u64, std::fs::metadata(&beside).unwrap().len());
 }

@@ -189,11 +189,22 @@ impl Runner {
         if let Some(rule) = &p.rule {
             d.tags = rule.tags.clone();
             d.extra.insert("rule".into(), json!({"id": rule.rule, "lookup": rule.lookup, "edition": rule.edition}));
+            if !rule.edition.is_empty() {
+                d.extra.insert("edition".into(), json!(rule.edition.join("|")));
+            }
         }
         if let Some(e) = &p.extra {
             d.extra.insert("extraType".into(), json!(e.kind.as_str()));
         } else if let Some(e) = p.rule.as_ref().and_then(|r| r.extra) {
             d.extra.insert("extraType".into(), json!(e.as_str()));
+        }
+        let made = (self.kind.is_creator() && first.folder.is_none()).then(|| {
+            let size = info0.and_then(|i| i.video()).and_then(|s| s.video.as_ref());
+            let size = size.map(|v| (i64::from(v.width), i64::from(v.height)));
+            super::creators::read(self.kind, &self.roots, first, p.creator.as_ref(), size)
+        });
+        if let Some(made) = &made {
+            d.year = made.upload_date.get(..4).and_then(|y| y.parse().ok()).or(d.year);
         }
         if let Some(c) = &p.creator {
             d.artist = Some(c.creator.clone());
@@ -217,6 +228,7 @@ impl Runner {
         }
         d.pictures = Some(found);
         let mut job = Job::of(d);
+        job.made = made;
         if let Some(e) = &p.extra {
             let film_dir = match &e.owner_name {
                 Some(_) => dir.clone(),

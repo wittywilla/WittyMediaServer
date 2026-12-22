@@ -14,18 +14,21 @@ pub(crate) use metafolder::Meta;
 mod accounts;
 mod activity;
 pub(crate) mod backup;
+mod browse;
 mod canvas;
 mod collections;
 mod comments;
 mod convert;
+mod convert_library;
 mod creators;
 mod diag;
-pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;
 mod libraries;
 mod logos;
+mod lyrics;
+mod meta;
 mod metafolder;
 mod modules;
 mod music;
@@ -43,6 +46,7 @@ mod server;
 mod settings;
 mod stream;
 mod tasks;
+mod transcode_manager;
 mod update;
 mod wittyinfo;
 
@@ -112,6 +116,9 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
                 .detail(message)
                 .field(format!("/{field}"))
+        }
+        wms_library::Error::Source(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "source", "A metadata source didn't help").detail(words)
         }
         e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
     }

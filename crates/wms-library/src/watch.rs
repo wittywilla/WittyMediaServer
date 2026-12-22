@@ -354,7 +354,10 @@ impl Watch {
                         again.touched.extend(p.touched);
                         again.last = Some(Instant::now());
                     }
-                    Ok(_) => tracing::debug!(library, whole = p.whole, "a watched change is being scanned"),
+                    Ok(Started::Started) => {
+                        tracing::debug!(library, whole = p.whole, "a watched change is being scanned");
+                    }
+                    Ok(why) => tracing::debug!(library, ?why, "a watched change isn't scanned"),
                     Err(error) => tracing::warn!(%error, library, "a watched change couldn't be scanned"),
                 }
             }

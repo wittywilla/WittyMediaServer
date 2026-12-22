@@ -7,6 +7,7 @@ use axum::response::Response;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, rt::Upload, server::LibrariesApi};
 use wms_core as core;
+use wms_library as lib;
 
 use super::wittyinfo;
 use super::*;
@@ -67,6 +68,31 @@ impl LibrariesApi for App {
         Ok(self.scan_of(&caller, &library_id).await?.into())
     }
 
+    async fn pause_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
+        Ok(self.steer_scan(&caller, &library_id, lib::Scanner::pause).await?.into())
+    }
+
+    async fn resume_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
+        Ok(self.steer_scan(&caller, &library_id, lib::Scanner::resume).await?.into())
+    }
+
+    async fn cancel_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
+        Ok(self.steer_scan(&caller, &library_id, lib::Scanner::cancel).await?.into())
+    }
+
+    async fn start_suggesting(&self, caller: Caller, body: SuggestRequest) -> Outcome<SuggestRun> {
+        Ok(self.start_suggest_run(&caller, body).await?.into())
+    }
+
+    async fn get_suggesting(&self, _: Caller) -> Outcome<SuggestRun> {
+        Ok(self.suggest_run().into())
+    }
+
+    async fn stop_suggesting(&self, _: Caller) -> Outcome<SuggestRun> {
+        self.scan.shared.work.stop_suggesting();
+        Ok(self.suggest_run().into())
+    }
+
     async fn get_match_rules(&self, _: Caller, query: GetMatchRulesQuery) -> Outcome<MatchRules> {
         Ok(self.match_rules_of(&query.library).await?.into())
     }
@@ -115,6 +141,26 @@ impl LibrariesApi for App {
     async fn convert_wittyinfo(&self, caller: Caller, body: ConvertStart) -> Outcome<ConvertStarted> {
         let by = caller.viewer()?.account.id;
         Ok(self.convert_start(by, body).await?.into())
+    }
+
+    async fn get_transcode_manager(&self, _: Caller) -> Outcome<TranscodeManager> {
+        Ok(self.transcode_manager().await?.into())
+    }
+
+    async fn set_transcode_manager(&self, caller: Caller, body: TranscodeManagerSave) -> Outcome<TranscodeManager> {
+        Ok(self.transcode_manager_save(caller.viewer()?, body).await?.into())
+    }
+
+    async fn test_transcode_manager(
+        &self,
+        caller: Caller,
+        body: TranscodeManagerTest,
+    ) -> Outcome<TranscodeManagerLook> {
+        Ok(self.transcode_manager_test(caller.viewer()?, body).await?.into())
+    }
+
+    async fn send_to_transcode_manager(&self, _: Caller, body: TranscodeManagerSend) -> Outcome<TranscodeManagerSent> {
+        Ok(self.transcode_manager_send(body).await?.into())
     }
 
     async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {

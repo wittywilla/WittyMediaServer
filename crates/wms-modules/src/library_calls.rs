@@ -6,11 +6,10 @@
 //! removes them. The rules are here; the server does the work, through [`Catalogue`].
 
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet},
     io::SeekFrom,
     path::{Path, PathBuf},
     sync::{Arc, PoisonError},
-    time::{Duration, Instant},
 };
 
 use axum::{
@@ -25,7 +24,7 @@ use witty_api::{
     Problem,
     host::{
         HistoryPut, Item, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryItemId, LibraryNew,
-        ListItemsParams, PictureMade, ReadScanFileParams, events,
+        ListItemsParams, PictureMade, events,
     },
 };
 
@@ -55,11 +54,6 @@ const MOST_PEOPLE: usize = 50;
 
 /// The pictures an item has, as modules name them.
 const PICTURES: [&str; 4] = ["poster", "backdrop", "logo", "thumbnail"];
-
-/// How long a file that a scan sent a module can be read, the most that are remembered, and the most given at once.
-const SCAN_TIME: Duration = Duration::from_secs(600);
-const MOST_SENT: usize = 20_000;
-const SCAN_BYTES: u64 = 1 << 20;
 
 /// How much of a file is held in memory while it's sent.
 const CHUNK: usize = 64 << 10;
@@ -125,18 +119,6 @@ pub trait Catalogue: Send + Sync + 'static {
     /// Makes these entries all that a library holds: each stays the item it was, by its path. Gives their ids, in the
     /// same order.
     fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
-}
-
-/// A file a scan sent to a module.
-#[derive(Debug)]
-pub(crate) struct Sent {
-    module: String,
-    library: String,
-    /// As the module was told it, with `/` between names.
-    path: String,
-    /// Where it is.
-    file: PathBuf,
-    at: Instant,
 }
 
 fn missing(what: &str, id: &str) -> Problem {
@@ -673,85 +655,12 @@ impl Inner {
         send_file(&place.path, place.offset, length, headers).await
     }
 
-    /// `readScanFile`: a part of a file a scan sent this module, or of one beside it.
-    pub(crate) async fn read_scan_file(&self, c: &Call, q: ReadScanFileParams) -> Result<Response, Problem> {
-        let bad = || Problem::mismatch("Range is bytes=a-b or bytes=a-");
-        let (from, to) = q.range.strip_prefix("bytes=").and_then(|r| r.split_once('-')).ok_or_else(bad)?;
-        let from: u64 = from.parse().map_err(|_| bad())?;
-        let to: Option<u64> = if to.is_empty() { None } else { Some(to.parse().map_err(|_| bad())?) };
-        if to.is_some_and(|t| t < from) {
-            return Err(bad());
-        }
-        let none = || missing("file", &q.path);
-        let file = self.sent_file(&c.module, &q.library, &q.path).await.ok_or_else(none)?;
-        let mut f = tokio::fs::File::open(&file).await.map_err(|_| none())?;
-        let length = f.metadata().await.map_err(|_| none())?.len();
-        if from >= length {
-            let why = format!("the file has {length} bytes");
-            return Err(Problem::new(416, "WM3002", "The request doesn't match the contract", why));
-        }
-        let last = to.map_or(length - 1, |t| t.min(length - 1)).min(from + SCAN_BYTES - 1);
-        f.seek(SeekFrom::Start(from)).await.map_err(|_| none())?;
-        let mut part = Vec::new();
-        f.take(last - from + 1).read_to_end(&mut part).await.map_err(|_| none())?;
-        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
-        let range = (header::CONTENT_RANGE, format!("bytes {from}-{last}/{length}"));
-        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part).into_response())
-    }
-
-    /// Where a file is that a scan sent this module in the last ten minutes, or a plain file right beside such a one.
-    async fn sent_file(&self, module: &str, library: &str, path: &str) -> Option<PathBuf> {
-        let split = |p: &str| p.rsplit_once('/').map_or((String::new(), p.to_owned()), |(a, b)| (a.into(), b.into()));
-        let (folder, name): (String, String) = split(path);
-        let beside = {
-            let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-            let fresh = |s: &&Sent| s.module == module && s.library == library && s.at.elapsed() <= SCAN_TIME;
-            if let Some(s) = sent.iter().rev().filter(fresh).find(|s| s.path == path) {
-                return Some(s.file.clone());
-            }
-            let near = sent.iter().rev().filter(fresh).find(|s| split(&s.path).0 == folder)?;
-            near.file.parent()?.to_owned()
-        };
-        // The name is only ever compared with what is in the folder, and never made into a path.
-        crate::native::apart(move || {
-            let mut like = Vec::new();
-            for f in std::fs::read_dir(&beside).ok()?.flatten() {
-                // A link could lead out of the folder.
-                if !f.file_type().is_ok_and(|t| t.is_file()) {
-                    continue;
-                }
-                let found = f.file_name();
-                let Some(found) = found.to_str() else { continue };
-                if found == name {
-                    return Some(f.path());
-                }
-                if found.eq_ignore_ascii_case(&name) {
-                    like.push(f.path());
-                }
-            }
-            // A sheet made on another system may name FILM.BIN for film.bin: the one file it can be, or none.
-            if like.len() == 1 { like.pop() } else { None }
-        })
-        .await
-        .ok()?
-    }
 }
 
 impl Modules {
     /// Lets modules list and change the library. Given once.
     pub fn set_catalogue(&self, c: Arc<dyn Catalogue>) -> Result<(), crate::Error> {
         self.0.catalogue.set(c).map_err(|_| crate::Error::Invalid("the catalogue was given already".into()))
-    }
-
-    /// Remembers that a scan sends a module a file to identify, so the module may read it (`readScanFile`) for ten
-    /// minutes. `path` is what the module is told, with `/` between names, and `file` is where it is.
-    pub fn sent_to_scan(&self, module: &str, library: &str, path: &str, file: &Path) {
-        let mut sent = self.0.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        while sent.len() >= MOST_SENT || sent.front().is_some_and(|s| s.at.elapsed() > SCAN_TIME) {
-            sent.pop_front();
-        }
-        let (module, library, path) = (module.to_owned(), library.to_owned(), path.to_owned());
-        sent.push_back(Sent { module, library, path, file: file.to_owned(), at: Instant::now() });
     }
 
     /// Removes the libraries a module holds, when the module is removed: nobody else could fill them.
@@ -773,9 +682,6 @@ impl Modules {
         Ok(())
     }
 }
-
-/// The files scans sent, oldest first.
-pub(crate) type SentFiles = VecDeque<Sent>;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

@@ -29,6 +29,8 @@ pub struct Server {
     /// The app itself, for what only code in the server calls.
     pub app: App,
     pub core: Core,
+    /// The installed modules.
+    pub modules: wms_modules::Modules,
     /// The library, for what a test sets up through it.
     pub library: wms_library::Library,
     pub network: wms_http::Network,
@@ -36,7 +38,6 @@ pub struct Server {
     pub data: std::path::PathBuf,
     /// The server's database.
     pub db: Db,
-    modules: wms_modules::Modules,
     _folder: TempDir,
 }
 
@@ -100,21 +101,6 @@ impl Listening {
     }
 }
 
-/// What a test's server is started with. Tools without `scanning` turn playback on.
-#[derive(Default)]
-struct Opts {
-    setup_from_home: bool,
-    fake: Option<wms_http::Fake>,
-    scanning: bool,
-    fetch: Option<wms_metadata::FixtureFetch>,
-    tools: Option<wms_media::Tools>,
-    idle: Option<std::time::Duration>,
-    updater: Option<wms_update::Updater>,
-    diag: bool,
-    offline_look: Option<std::time::Duration>,
-    module_command: Option<Vec<String>>,
-}
-
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -146,6 +132,18 @@ impl Server {
         Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
     }
 
+    /// As `start_media`, converting as a machine with two processors and 2 GB would.
+    pub async fn start_media_small() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), small: true, ..Opts::default() }).await)
+    }
+
+    /// As `start_media`, converting as a large machine would, whatever this one is: the encoder's preset is left alone.
+    pub async fn start_media_roomy() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), roomy: true, ..Opts::default() }).await)
+    }
+
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
@@ -167,6 +165,11 @@ impl Server {
         Server::start_describing_with(fetch, None).await
     }
 
+    /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
+    pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tvmaze: true, ..Opts::default() }).await
+    }
+
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
         Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
@@ -182,14 +185,14 @@ impl Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
-    /// With modules that run `command` instead of their own programs, for a test that is the module.
-    pub async fn start_running_modules(command: Vec<String>) -> Server {
-        Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
+    /// Reaching a transcode manager through `transport`.
+    pub async fn start_managing(transport: std::sync::Arc<dyn wms_play::convert::manager::Transport>) -> Server {
+        Server::start_opts(Opts { manager: Some(transport), ..Opts::default() }).await
     }
 
-    /// The server's module host.
-    pub fn modules(&self) -> wms_modules::Modules {
-        self.modules.clone()
+    /// As `start_scanning`, with every module's process running `command` in place of its package's program.
+    pub async fn start_modules(command: Vec<String>) -> Server {
+        Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
@@ -205,18 +208,20 @@ impl Server {
             scanning,
             fetch,
             tools,
+            tvmaze,
             idle,
             updater,
             diag: with_diag,
             offline_look,
+            manager,
+            small,
+            roomy,
             module_command,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command)
-            .await
-            .unwrap();
-        let kept = modules.clone();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
+        let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -229,7 +234,7 @@ impl Server {
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
         let base = wms_metadata::Config {
-            tvmaze_on: false,
+            tvmaze_on: tvmaze,
             wikidata_on: false,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
@@ -254,12 +259,15 @@ impl Server {
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
                 .backup(backups)
-                .modules(modules);
+                .modules(modules.clone());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if let Some(transport) = manager {
+            app = app.with_manager_transport(transport);
         }
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
@@ -267,7 +275,18 @@ impl Server {
         let mut app = app;
         app = match tools {
             Some(tools) if !scanning => {
-                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+                let mut playback = wms_http::Playback::new(tools, folder.path().join("transcode"), 2);
+                if small {
+                    let class = wms_media::hw::Class::Small;
+                    let machine = wms_media::hw::Machine { class, cores: 2, host_cores: 2, memory_mb: 2048 };
+                    playback = playback.with_machine(machine);
+                }
+                if roomy {
+                    let class = wms_media::hw::Class::Roomy;
+                    let machine = wms_media::hw::Machine { class, cores: 8, host_cores: 8, memory_mb: 16_384 };
+                    playback = playback.with_machine(machine);
+                }
+                app.with_playback(playback)
             }
             _ => app,
         };
@@ -276,17 +295,7 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server {
-            address,
-            modules: kept,
-            app,
-            core,
-            library,
-            network,
-            data: folder.path().to_path_buf(),
-            db,
-            _folder: folder,
-        }
+        Server { address, app, core, modules, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.
@@ -370,19 +379,6 @@ impl Server {
         (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
-    /// The same, with the answer's body as it came.
-    pub async fn send_bytes(
-        &self,
-        method: &str,
-        path: &str,
-        headers: &[(&str, &str)],
-    ) -> (StatusCode, http::HeaderMap, Bytes) {
-        let request = Request::builder().method(method).uri(path);
-        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
-        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
-        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
-    }
-
     /// One request with these headers and a JSON body.
     pub async fn json(
         &self,
@@ -396,6 +392,19 @@ impl Server {
             self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// The same, with the answer's body as it came.
+    pub async fn send_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
     /// One request with a body of bytes, and what came back as bytes.
@@ -553,4 +562,23 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
         roomy: false,
     };
     wms_diag::service::Diag::start(setup).await.unwrap()
+}
+
+/// What a test server is started with.
+#[derive(Default)]
+struct Opts {
+    setup_from_home: bool,
+    fake: Option<wms_http::Fake>,
+    scanning: bool,
+    fetch: Option<wms_metadata::FixtureFetch>,
+    tools: Option<wms_media::Tools>,
+    tvmaze: bool,
+    idle: Option<std::time::Duration>,
+    updater: Option<wms_update::Updater>,
+    diag: bool,
+    small: bool,
+    roomy: bool,
+    offline_look: Option<std::time::Duration>,
+    manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
+    module_command: Option<Vec<String>>,
 }

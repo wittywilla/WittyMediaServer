@@ -5,11 +5,15 @@
 //! for it by id finds nothing.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use wms_core::{Columns, Limits, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
+use wms_scan::music::{MAX_CANVAS_SIDECAR, canvas_candidates};
+
+use crate::describe::run::show_dir_of;
 use crate::{Error, Library};
 
 /// What an item is.
@@ -147,6 +151,26 @@ pub struct Item {
     pub added_at: i64,
     /// Pictures that exist, by role.
     pub pictures: Vec<String>,
+    /// A line under its name.
+    pub tagline: Option<String>,
+    /// A song's or album's artist.
+    pub artist: Option<String>,
+    /// The artist an album is filed under; a book's author.
+    pub album_artist: Option<String>,
+    /// The album a song is on; a comic's series.
+    pub album: Option<String>,
+    /// Studios.
+    pub studios: Vec<String>,
+    /// A song's disc.
+    pub disc_number: Option<i64>,
+    /// The picture's width, as the file said.
+    pub width: Option<i64>,
+    /// The picture's height, as the file said.
+    pub height: Option<i64>,
+    /// A show's network.
+    pub network: Option<String>,
+    /// A book's file format.
+    pub format: Option<String>,
 }
 
 /// How a list is sorted.
@@ -211,7 +235,10 @@ pub struct Page {
 
 pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
-    (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id)";
+    (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
+    i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
+    CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
+    json_extract(i.extra, '$.format')";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -239,6 +266,16 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         ids: json(r.get(15)?),
         added_at: r.get(16)?,
         pictures: pictures.map(|p| p.split(',').map(str::to_owned).collect()).unwrap_or_default(),
+        tagline: r.get(18)?,
+        artist: r.get(19)?,
+        album_artist: r.get(20)?,
+        album: r.get(21)?,
+        studios: json(r.get(22)?),
+        disc_number: r.get(23)?,
+        width: r.get(24)?,
+        height: r.get(25)?,
+        network: r.get(26)?,
+        format: r.get(27)?,
     })
 }
 
@@ -494,7 +531,11 @@ impl Library {
                 let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
                 let disc = &extra["disc"];
                 let (format, how) = (text(&disc["format"]), text(&disc["source"]));
-                let kind_of = |f: &str| if f.starts_with("dvd") { "dvd" } else { "bluray" };
+                let kind_of = |f: &str| match f {
+                    f if f.starts_with("dvd") => "dvd",
+                    f if f.starts_with("cd") => "cd",
+                    _ => "bluray",
+                };
                 Ok(match (how.as_deref(), format) {
                     (Some("folder"), Some(f)) => {
                         ItemSource { source: "disc-folder", disc_kind: Some(kind_of(&f).to_owned()), disc_root: path }
@@ -585,6 +626,55 @@ impl Library {
                 Ok(inside.then_some(path))
             })
             .await
+    }
+
+    /// The canvas lying beside the media of a title the viewer may see (LIB-104): the first of the usual names that is
+    /// a file, no bigger than a canvas may be, and inside the library's folders as the disk has them now.
+    pub async fn canvas_beside(&self, viewer: &Viewer, id: i64) -> Result<Option<PathBuf>, Error> {
+        let viewer = viewer.clone();
+        let found = self
+            .db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let media: Option<String> = c
+                    .query_row(
+                        "SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
+                        [id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(media) = media else { return Ok::<_, Error>(None) };
+                let mut roots: Vec<PathBuf> = Vec::new();
+                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
+                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
+                    roots.push(PathBuf::from(r?));
+                }
+                // An episode may also have its show's.
+                let show: Option<(i64, String)> = c
+                    .query_row(
+                        "SELECT s.id, s.key FROM items e JOIN items p ON p.id = e.parent_id
+                         JOIN items s ON s.id = p.parent_id WHERE e.id = ?1 AND e.kind = 'episode'",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let show_dir = match show {
+                    Some((show, key)) => show_dir_of(c, show, &key, &roots)?,
+                    None => None,
+                };
+                Ok(Some((PathBuf::from(media), show_dir, roots)))
+            })
+            .await?;
+        let Some((media, show_dir, roots)) = found else { return Ok(None) };
+        let looked = tokio::task::spawn_blocking(move || {
+            let roots: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
+            canvas_candidates(&media, media.is_dir(), show_dir.as_deref()).into_iter().find(|path| {
+                *path != media
+                    && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_CANVAS_SIDECAR)
+                    && std::fs::canonicalize(path).is_ok_and(|real| roots.iter().any(|r| real.starts_with(r)))
+            })
+        });
+        Ok(looked.await.ok().flatten())
     }
 
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop

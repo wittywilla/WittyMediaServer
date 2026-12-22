@@ -15,6 +15,7 @@ mod offline;
 mod pages;
 mod play;
 mod scan;
+mod scan_modules;
 mod serve;
 
 use std::{
@@ -43,7 +44,7 @@ pub use host_media::{
 };
 pub use internet::Fake;
 pub use network::Network;
-pub use play::{PlayRules, Playback, PlaybackEvent};
+pub use play::{Playback, PlaybackEvent};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
@@ -65,7 +66,6 @@ pub struct App {
     setup_from_home: bool,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
-    play_rules: Arc<std::sync::RwLock<play::PlayRules>>,
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
@@ -81,8 +81,20 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// How the server reaches a transcode manager.
+    manager_net: ManagerNet,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+}
+
+/// How the server reaches a transcode manager.
+#[derive(Clone)]
+pub(crate) struct ManagerNet(pub(crate) Arc<dyn wms_play::convert::manager::Transport>);
+
+impl std::fmt::Debug for ManagerNet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ManagerNet")
+    }
 }
 
 /// What a handler is told about the caller.
@@ -126,10 +138,16 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
-        let screens = wms_screens::Screens::builder(core.clone()).build();
+        let scan = Arc::new(scan);
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
+        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
+        let _ = scan.shared.playing.set(Arc::clone(&engine));
         App {
             core,
             library,
@@ -139,23 +157,18 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
             playbacks: Arc::default(),
-            play_rules: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
-            engine: Arc::default(),
+            engine,
             module_reader: Arc::default(),
             modules: None,
+            screens,
             updater: None,
             backup: None,
             diag: None,
-            screens,
+            manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
         }
-    }
-
-    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
-    pub fn screens(self, screens: wms_screens::Screens) -> App {
-        App { screens, ..self }
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -173,6 +186,22 @@ impl App {
     /// aborted.
     pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
         self.scan.keep_going()
+    }
+
+    /// For tests: searches for suggested matches started after this wait until the returned gate is notified.
+    #[doc(hidden)]
+    pub fn hold_suggestions(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.suggest_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// For tests: the scan job, so that a test can hold every scan back.
+    #[doc(hidden)]
+    pub fn scanner(&self) -> wms_library::Scanner {
+        self.scan.scanner.clone()
     }
 
     /// Starts watching the libraries' folders, without the periodic scan: what [`App::keep_scanning`] starts too.
@@ -193,8 +222,20 @@ impl App {
         App { logos, internet, ..self }
     }
 
-    /// Serves the installed modules: their routes, and installing and turning them on.
+    /// Reaches the transcode manager through `transport`, so tests never leave the machine.
+    pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
+        App { manager_net: ManagerNet(transport), ..self }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on. Libraries of a kind a module
+    /// scans are scanned by it from now on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
+        self.scan.give_modules(modules.clone());
         App { modules: Some(modules), ..self }
     }
 
@@ -238,14 +279,12 @@ impl App {
         self.playbacks.events()
     }
 
-    /// What the owner allows when a plan is made: Direct Play, the streaming mode and the limits.
-    pub fn set_play_rules(&self, rules: PlayRules) {
-        *self.play_rules.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
-    }
-
-    /// What the owner allows now.
-    pub fn play_rules(&self) -> PlayRules {
-        *self.play_rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// The ways of using the graphics chip that conversions leave alone now. For tests.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn gpu_paths_off(&self) -> Vec<&'static str> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        engine.selector.gpu_paths().into_iter().filter(|p| p.off).map(|p| p.id).collect()
     }
 
     /// How many subtitle files are converted and kept ready (LIB-073). For tests.
@@ -264,9 +303,7 @@ impl App {
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
     /// finished, and nothing when no hardware encoder is allowed.
     pub fn working_encoders(&self) -> Vec<String> {
-        let Some(engine) = self.engine.get() else { return Vec::new() };
-        let (status, _) = engine.selector.hardware_status();
-        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+        self.engine.get().map(|engine| engine.working_encoders()).unwrap_or_default()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -343,11 +380,10 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
-        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
-        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, if_none_match) = (header("x-setup-code"), header("if-none-match"));
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = header("range").filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }

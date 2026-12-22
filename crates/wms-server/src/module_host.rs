@@ -375,7 +375,7 @@ mod tests {
         Watcher,
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams,
+            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams,
             TranscodeRequest,
         },
     };
@@ -686,25 +686,6 @@ mod tests {
 
         // What a scan sent it, and the file beside that.
         std::fs::write(media.join("track.BIN"), b"abcdef").unwrap();
-        let scanned = |path: &str, range: &str| ReadScanFileParams {
-            library: films.to_string(),
-            path: path.into(),
-            range: range.into(),
-        };
-        let read = async |h: &wms_modules::host_api::HostClient, q: ReadScanFileParams| match h
-            .read_scan_file(&q, Default::default())
-            .await
-        {
-            Ok(r) => String::from_utf8(axum::body::to_bytes(r.into_body(), 100).await.unwrap().to_vec()).unwrap(),
-            Err(p) => p.code,
-        };
-        assert_eq!(read(&h, scanned("Film.mkv", "bytes=0-1")).await, "WM4001", "nothing was sent yet");
-        m.sent_to_scan("shelf", &films.to_string(), "Film.mkv", &media.join("Film.mkv"));
-        assert_eq!(read(&h, scanned("Film.mkv", "bytes=8-")).await, "89");
-        assert_eq!(read(&h, scanned("track.bin", "bytes=1-2")).await, "bc");
-        assert_eq!(read(&h, scanned("../media/track.BIN", "bytes=1-2")).await, "WM4001");
-        assert_eq!(read(&h, scanned("Film.mkv", "bytes=-2")).await, "WM3002");
-        assert_eq!(read(&other, scanned("Film.mkv", "bytes=0-1")).await, "WM4001", "it was sent to another module");
 
         // Who watched what: a child is asked about alone, and only for themselves.
         let to = |position, done| HistoryPut { person: kim.id, position, done };

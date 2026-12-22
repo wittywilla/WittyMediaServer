@@ -5,6 +5,9 @@
 
 #![allow(clippy::unwrap_used)]
 
+#[path = "support/package.rs"]
+mod support;
+
 use axum::{
     body::{Body, to_bytes},
     http::Request,
@@ -24,11 +27,15 @@ use witty::{
 use witty_api::{
     host::{
         EmitEvent, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, Notification,
-        PersonSettings, PlayoutEntry, Progress, PutStoreParams, SettingsPut, StorePut, TranscodeRequest,
+        PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, StorePut,
+        TranscodeRequest,
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{
+    Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims, ScannedBy, Served,
+    Transcoding, Unidentified, Watcher,
+};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -64,9 +71,20 @@ async fn child() {
         .event("library.item.added", record)
         .event("transcode.ended", record)
         .job("sync", sync)
+        .identify(identify)
         .feature("disc.playback", "titles", disc_titles)
         .feature("disc.playback", "media", disc_media);
     let _ = m.run().await;
+}
+
+/// Takes roms, never answers about one, stops on another, and has a problem with a third.
+async fn identify(_: Cx, f: Identify) -> Result<Identified, Problem> {
+    match f.path.as_str() {
+        "hangs.rom" => std::future::pending().await,
+        "stops.rom" => std::process::exit(1),
+        "bad.rom" => Err(Problem::new(422, "ROM422", "That rom can't be read", "")),
+        path => Ok(Identified { claim: path.ends_with(".rom"), kind: Some(f.kind), ..Default::default() }),
+    }
 }
 
 /// The disc of the disc tests: one disc, `disc-1`, with a short title 1 and a main title 3 of 12 seconds.
@@ -339,6 +357,9 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     let stray = Progress { run: "sync-nope".into(), done: Some(0.5), note: None };
     assert_eq!(code(module.job_progress(&stray).await), "WM4001");
     let core = wms_core::Core::new(db.clone()).await.unwrap();
+    let origin = wms_core::Origin { address: std::net::Ipv4Addr::LOCALHOST.into(), here: true, home: true };
+    let signed_in = core.sign_in("ada", None, None, "test".into(), origin).await.unwrap();
+    let viewer = core.viewer(&signed_in.token).await.unwrap().unwrap();
     let modules = m.clone();
     let task = core
         .start_task(wms_core::TaskSpec::new("module.echo.sync", "Sync"), move |p| async move {
@@ -742,5 +763,161 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     assert_eq!(echo.get_server().await.unwrap().address, "http://192.168.1.20:9797");
     assert_eq!(code(echo.list_libraries().await), "WM2003");
     assert_eq!(code(echo.list_users().await), "WM2003");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_that_scans_a_kind_of_library_is_found_and_asked_what_a_file_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let scan = |identify: bool| json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": identify}}});
+    assert_eq!(m.scanned_by("games").await.unwrap(), None, "nothing is installed");
+    m.install(&package(dir.path(), &manifest("describes", &[], scan(false)), &[])).await.unwrap();
+    m.set("describes", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), None, "it doesn't identify files");
+
+    let by = |id: &str, on| Some(ScannedBy { id: id.into(), name: "Echo".into(), on });
+    for id in ["play", "sport"] {
+        m.install(&package(dir.path(), &manifest(id, &[], scan(true)), &[])).await.unwrap();
+    }
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("play", false), "installed off");
+    m.set("sport", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("sport", true), "the one that is on");
+    m.set("play", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("play", true));
+    assert_eq!(m.scanned_by("movies").await.unwrap(), None);
+
+    let ask = |path: &str, seconds| {
+        let file = Identify { library: "1".into(), kind: "games".into(), path: path.into(), ..Default::default() };
+        let m = m.clone();
+        let at = Folders { from: Path::new("/games"), all: &[] };
+        async move { m.identify("play", &file, at, Duration::from_secs(seconds)).await }
+    };
+    let said = ask("a.rom", 30).await.unwrap();
+    assert!(said.claim && said.kind.as_deref() == Some("games"));
+    assert!(!ask("notes.txt", 30).await.unwrap().claim);
+    assert!(matches!(ask("bad.rom", 30).await, Err(Unidentified::Refused(p)) if p.code == "ROM422"));
+    assert!(matches!(ask("hangs.rom", 1).await, Err(Unidentified::Silent(_))), "it isn't waited for");
+    assert!(matches!(ask("stops.rom", 30).await, Err(Unidentified::Silent(_))));
+    assert!(ask("a.rom", 30).await.unwrap().claim, "it was started again");
+    m.set("play", false, vec![]).await.unwrap();
+    assert!(matches!(ask("a.rom", 30).await, Err(Unidentified::Off(_))));
+    m.stop().await;
+}
+
+/// A read of a file a scan asked about: the range given and the bytes, or the status and code of the refusal.
+async fn part(c: &HostClient, library: &str, path: &str, range: &str) -> Result<(String, Vec<u8>), (u16, String)> {
+    let q = ReadScanFileParams { library: library.into(), path: path.into(), range: range.into() };
+    let r = c.read_scan_file(&q, axum::http::HeaderMap::new()).await.map_err(|p| (p.status, p.code))?;
+    assert_eq!(r.status().as_u16(), 206);
+    let given = r.headers()[axum::http::header::CONTENT_RANGE].to_str().unwrap().to_owned();
+    Ok((given, to_bytes(r.into_body(), 4 << 20).await.unwrap().to_vec()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_reads_only_the_files_a_running_scan_asked_it_about_and_those_beside_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let hook = json!({"extends": {"scan": {"libraryKinds": ["movies"], "process": "main", "identify": true}}});
+    for (id, asks) in [("reads", &[("media.read", false)][..]), ("other", &[("media.read", false)]), ("without", &[])] {
+        m.install(&package(dir.path(), &manifest(id, asks, hook.clone()), &[])).await.unwrap();
+        m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    }
+    let films = dir.path().join("films");
+    for sub in ["a/deeper", "b"] {
+        std::fs::create_dir_all(films.join(sub)).unwrap();
+    }
+    let long: Vec<u8> = (0..(3 << 20)).map(|i| (i % 251) as u8).collect();
+    std::fs::write(films.join("long.rom"), &long).unwrap();
+    for (name, bytes) in
+        [("a/disc.rom", "SHEET"), ("a/Disc.BIN", "DATA0123"), ("a/deeper/x.bin", "DEEP"), ("b/never.rom", "NEVER")]
+    {
+        std::fs::write(films.join(name), bytes).unwrap();
+    }
+    std::fs::write(dir.path().join("secret.txt"), "SECRET").unwrap();
+    let all = [films.clone()];
+    let ask = |module: &'static str, path: &'static str| {
+        let file = Identify { library: "1".into(), kind: "movies".into(), path: path.into(), ..Default::default() };
+        let (m, all) = (m.clone(), &all);
+        async move { m.identify(module, &file, Folders { from: &all[0], all }, Duration::from_secs(30)).await.unwrap() }
+    };
+    let (c, other) = (m.host_client("reads", None).unwrap(), m.host_client("other", None).unwrap());
+    let no = |status: u16, code: &str| Err((status, code.to_owned()));
+    assert_eq!(part(&c, "1", "a/disc.rom", "bytes=0-").await, no(404, "WM4001"), "nothing was asked yet");
+    ask("reads", "a/disc.rom").await;
+    ask("reads", "long.rom").await;
+    ask("without", "a/disc.rom").await;
+
+    // The file itself, by range; an end past the file's is cut to it, and a long range to 1 MiB.
+    assert_eq!(part(&c, "1", "a/disc.rom", "bytes=1-3").await, Ok(("bytes 1-3/5".into(), b"HEE".to_vec())));
+    assert_eq!(part(&c, "1", "a/disc.rom", "bytes=3-99").await, Ok(("bytes 3-4/5".into(), b"ET".to_vec())));
+    let (given, bytes) = part(&c, "1", "long.rom", "bytes=5-").await.unwrap();
+    assert_eq!((given.as_str(), bytes.len()), ("bytes 5-1048580/3145728", 1 << 20));
+    assert_eq!(bytes, long[5..5 + (1 << 20)]);
+    // A file beside it, by its name in any case.
+    for name in ["a/Disc.BIN", "a/disc.bin"] {
+        assert_eq!(part(&c, "1", name, "bytes=0-3").await, Ok(("bytes 0-3/8".into(), b"DATA".to_vec())), "{name}");
+    }
+
+    for bad in ["", "bytes=-4", "bytes=0-1,3-4", "bytes=5-2", "bytes=+1-2", "items=0-1", "0-1"] {
+        assert_eq!(part(&c, "1", "a/disc.rom", bad).await, no(400, "WM3002"), "{bad}");
+    }
+    assert_eq!(part(&c, "1", "a/disc.rom", "bytes=5-").await, no(416, "WM3002"));
+    let secret = dir.path().join("secret.txt").to_string_lossy().into_owned();
+    for (library, path) in [
+        ("1", "b/never.rom"),
+        ("1", "a/deeper/x.bin"),
+        ("1", "a/deeper"),
+        ("1", "a/../b/never.rom"),
+        ("1", "../secret.txt"),
+        ("1", "a/"),
+        ("1", "a/.."),
+        ("1", "a\\disc.rom"),
+        ("1", "a/gone.bin"),
+        ("1", "/long.rom"),
+        ("1", secret.as_str()),
+        ("2", "a/disc.rom"),
+        ("", ""),
+    ] {
+        assert_eq!(part(&c, library, path, "bytes=0-3").await, no(404, "WM4001"), "{library:?} {path:?}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path().join("secret.txt"), films.join("a/out.bin")).unwrap();
+        std::os::unix::fs::symlink(films.join("b/never.rom"), films.join("a/in.bin")).unwrap();
+        assert_eq!(part(&c, "1", "a/out.bin", "bytes=0-3").await, no(404, "WM4001"), "a link out of the library");
+        assert_eq!(part(&c, "1", "a/in.bin", "bytes=0-3").await, Ok(("bytes 0-3/5".into(), b"NEVE".to_vec())));
+        std::fs::remove_file(films.join("long.rom")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("secret.txt"), films.join("long.rom")).unwrap();
+        assert_eq!(part(&c, "1", "long.rom", "bytes=0-3").await, no(404, "WM4001"), "the file became a link out");
+    }
+    // What one module was asked about is not another's, and it takes the permission.
+    assert_eq!(part(&other, "1", "a/disc.rom", "bytes=0-3").await, no(404, "WM4001"));
+    let without = m.host_client("without", None).unwrap();
+    assert_eq!(part(&without, "1", "a/disc.rom", "bytes=0-3").await, no(403, "WM2003"));
+
+    m.scan_ended("2");
+    assert!(part(&c, "1", "a/disc.rom", "bytes=0-3").await.is_ok(), "another library's scan ended");
+    m.scan_ended("1");
+    assert_eq!(part(&c, "1", "a/disc.rom", "bytes=0-3").await, no(404, "WM4001"), "the scan ended");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_takes_files_in_a_kind_of_library_only_by_the_endings_it_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let hook = |endings: Value| {
+        json!({"extends": {"scan": {"libraryKinds": ["movies"], "process": "main", "identify": true,
+            "extensions": endings}}})
+    };
+    for (id, endings) in [("none", json!([])), ("off", json!([".iso"])), ("on", json!([".iso", ".img"]))] {
+        m.install(&package(dir.path(), &manifest(id, &[], hook(endings)), &[])).await.unwrap();
+        m.set(id, id != "off", vec![]).await.unwrap();
+    }
+    let by = ScannedBy { id: "on".into(), name: "Echo".into(), on: true };
+    let only = ScanClaims { by, endings: vec!["iso".into(), "img".into()] };
+    assert_eq!(m.claims("movies").await.unwrap(), [only]);
+    assert_eq!(m.claims("shows").await.unwrap(), []);
     m.stop().await;
 }

@@ -138,6 +138,8 @@ pub(crate) struct Known {
     pub size: i64,
     pub modified: i64,
     pub read_at: i64,
+    /// A module's scan made it what it is, so the server's own scan has not read it.
+    pub taken: bool,
 }
 
 const CHUNK: usize = 400;
@@ -148,12 +150,16 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
     for chunk in paths.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
         let sql = format!(
-            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at
+            "SELECT m.path, m.item_id, m.size, m.modified, m.read_at,
+                    i.identified_by IS NOT NULL AND json_extract(i.extra, '$.moduleKind') IS NOT NULL
              FROM media_files m JOIN items i ON i.id = m.item_id WHERE m.path IN ({marks})"
         );
         let mut q = c.prepare(&sql)?;
         let rows = q.query_map(params_from_iter(chunk.iter()), |r| {
-            Ok((r.get::<_, String>(0)?, Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)? }))
+            Ok((
+                r.get::<_, String>(0)?,
+                Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)?, taken: r.get(5)? },
+            ))
         })?;
         for row in rows {
             let (path, k) = row?;
@@ -166,7 +172,11 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
 /// Whether a known file may be left as it is: same size and time, read before, and, in a full rescan, read since it
 /// began (LIB-002).
 pub(crate) fn unchanged(k: &Known, size: u64, mtime_ns: i64, run: &Run) -> bool {
-    k.size == size as i64 && k.modified == mtime_ns && k.read_at > 0 && (!run.full() || k.read_at >= run.since)
+    !k.taken
+        && k.size == size as i64
+        && k.modified == mtime_ns
+        && k.read_at > 0
+        && (!run.full() || k.read_at >= run.since)
 }
 
 /// Says a folder's unchanged files were seen, and brings back any that had gone.
@@ -333,6 +343,14 @@ fn json_list(v: &[String]) -> String {
 /// Saves an item: adds it, or brings what the scan owns up to date. A title the owner locked, or one that has been
 /// matched, keeps its details; what the scan reads from the files (numbers, files, markers) is always current.
 pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64) -> Result<Saved, Error> {
+    // What sits inside a title belongs where the title is: a show moved to another library keeps its new episodes.
+    let scanning = library;
+    let library = match d.parent {
+        Some(p) => {
+            c.query_row("SELECT library_id FROM items WHERE id = ?1", [p], |r| r.get(0)).optional()?.unwrap_or(library)
+        }
+        None => library,
+    };
     type Row = (
         i64,
         String,
@@ -370,9 +388,15 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             },
         )
         .optional()?;
-    let extra_new = |old: &str| -> String {
+    if existing.is_none()
+        && let Some(id) = moved_away(c, scanning, d)?
+    {
+        // A title that was moved to another library stays there, whatever happened to its files since.
+        return Ok(Saved { id, is_new: false, changed: false });
+    }
+    let extra_new = |old: &str, found: &Map<String, Value>| -> String {
         let mut m: Map<String, Value> = serde_json::from_str(old).unwrap_or_default();
-        for (k, v) in &d.extra {
+        for (k, v) in found {
             if v.is_null() {
                 m.remove(k); // null says the scan found nothing of it any more
             } else {
@@ -383,6 +407,15 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     };
     let (id, is_new, mut changed) = match existing {
         None => {
+            // What is new inside a removed show stays out of sight with the rest of it.
+            let hidden = d.hidden
+                || match d.parent {
+                    Some(p) => c
+                        .query_row("SELECT hidden FROM items WHERE id = ?1", [p], |r| r.get::<_, i64>(0))
+                        .optional()?
+                        .is_some_and(|h| h != 0),
+                    None => false,
+                };
             c.execute(
                 "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, number_end,
                    disc_number, year, genres, tags, runtime_ms, artist, album_artist, album, content_rating, min_age,
@@ -408,12 +441,22 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     d.album,
                     d.content_rating,
                     d.min_age,
-                    extra_new("{}"),
-                    i64::from(d.hidden),
+                    extra_new("{}", &d.extra),
+                    i64::from(hidden),
                     now,
                 ],
             )?;
-            (c.last_insert_rowid(), true, true)
+            let id = c.last_insert_rowid();
+            if library != scanning {
+                // The files are still in the folders of the library that found them; the new library's scans must
+                // not take them for gone.
+                c.execute(
+                    "INSERT OR IGNORE INTO library_moves (item_id, from_library, to_library, title, moved_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, scanning, library, d.title, now],
+                )?;
+            }
+            (id, true, true)
         }
         Some((id, locks, state, extra, was_missing, title, number, number_end, disc, year, sort, album)) => {
             let locks: Vec<String> = serde_json::from_str(&locks).unwrap_or_default();
@@ -434,8 +477,19 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                 && was_missing == 0
                 && !d.describe
                 && d.files.is_empty();
+            // An edition a person set stays, whatever a naming rule reads from the path.
+            let mut found = d.extra.clone();
+            if locked("edition") {
+                found.remove("edition");
+            }
+            if d.reidentify {
+                // What a module said of it goes with the module.
+                for key in ["moduleKind", "moduleGroup", "facets"] {
+                    found.insert(key.into(), Value::Null);
+                }
+            }
             // An unchanged item is not saved again (LIB-012): not even its timestamp moves.
-            if same && !extra_differs(c, id, &d.extra)? && !parent_differs(c, id, d.parent)? {
+            if same && !extra_differs(c, id, &found)? && !parent_differs(c, id, d.parent)? {
                 (id, false, false)
             } else {
                 c.execute(
@@ -462,7 +516,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                         d.content_rating,
                         d.min_age,
                         d.genres.as_deref().map(json_list),
-                        extra_new(&extra),
+                        extra_new(&extra, &found),
                         now,
                         d.describe,
                     ],
@@ -527,10 +581,101 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     if let Some(pics) = &d.pictures {
         save_pictures(c, id, pics)?;
     }
-    if !d.hidden && (is_new || changed) {
+    let hidden_now: bool = c.query_row("SELECT hidden != 0 FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+    if !d.hidden && !hidden_now && (is_new || changed) {
         crate::search::index(c, id)?;
     }
     Ok(Saved { id, is_new, changed })
+}
+
+/// Before a module's claim is saved: the item that has its files becomes the claim's, so what is known of the title
+/// (its matches, what was watched) is kept. Says whether the claim is what the library already has.
+pub(crate) fn hand_over(c: &Connection, library: i64, d: &Draft, module: &str) -> Result<bool, Error> {
+    let Some(first) = d.files.first() else { return Ok(false) };
+    let held: Option<i64> = c
+        .query_row(
+            "SELECT id FROM items WHERE library_id = ?1 AND kind = ?2 AND key = ?3",
+            params![library, d.kind, d.key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if held.is_none() {
+        let mut owner = None;
+        for f in &d.files {
+            owner = c
+                .query_row(
+                    "SELECT i.id FROM media_files m JOIN items i ON i.id = m.item_id
+                     WHERE m.path = ?1 AND i.library_id = ?2",
+                    params![f.path, library],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if owner.is_some() {
+                break;
+            }
+        }
+        // One that also holds files the module didn't claim stays what those are.
+        if let Some(id) = owner {
+            let mut q = c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0")?;
+            for path in q.query_map([id], |r| r.get::<_, String>(0))? {
+                let path = path?;
+                if d.files.iter().all(|f| f.path != path) {
+                    return Ok(false);
+                }
+            }
+        }
+        if owner.is_none()
+            && let Some((item, old)) =
+                moved_from(c, library, first.file_id.as_deref(), first.size as u64, first.modified)?
+        {
+            rebase(c, item, &old, &first.path)?;
+            owner = Some(item);
+        }
+        if let Some(id) = owner {
+            c.execute(
+                "UPDATE items SET kind = ?2, key = ?3, parent_id = NULL WHERE id = ?1",
+                params![id, d.kind, d.key],
+            )?;
+        }
+    }
+    let word = d.extra.get("moduleKind").and_then(Value::as_str);
+    let same: bool = c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM items i JOIN media_files m ON m.item_id = i.id AND m.path = i.key
+           WHERE i.library_id = ?1 AND i.kind = ?2 AND i.key = ?3 AND i.identified_by = ?4
+             AND json_extract(i.extra, '$.moduleKind') IS ?5 AND i.missing = 0 AND m.size = ?6 AND m.modified = ?7)",
+        params![library, d.kind, d.key, module, word, first.size, first.modified],
+        |r| r.get(0),
+    )?;
+    Ok(same)
+}
+
+/// The files of the item a module made of a group, in order.
+pub(crate) fn group_files(
+    c: &Connection,
+    library: i64,
+    module: &str,
+    group: &str,
+) -> Result<Vec<std::path::PathBuf>, Error> {
+    let mut q = c.prepare_cached(
+        "SELECT m.path FROM media_files m JOIN items i ON i.id = m.item_id
+         WHERE i.library_id = ?1 AND i.identified_by = ?2 AND json_extract(i.extra, '$.moduleGroup') = ?3
+           AND i.missing = 0 AND m.missing = 0 ORDER BY i.id, m.part",
+    )?;
+    let rows = q.query_map(params![library, module, group], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?.into_iter().map(Into::into).collect())
+}
+
+/// The title this draft is, when it was moved out of `library` into another one.
+fn moved_away(c: &Connection, library: i64, d: &Draft) -> Result<Option<i64>, Error> {
+    let same: Option<i64> = c
+        .query_row(
+            "SELECT i.id FROM items i JOIN library_moves lm ON lm.item_id = i.id
+             WHERE lm.from_library = ?1 AND i.library_id != ?1 AND i.kind = ?2 AND i.key = ?3",
+            params![library, d.kind, d.key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(same)
 }
 
 fn extra_differs(c: &Connection, id: i64, extra: &Map<String, Value>) -> Result<bool, Error> {
@@ -602,7 +747,8 @@ pub(crate) fn mark_missing(
     {
         let mut q = c.prepare(
             "SELECT m.id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2",
+             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2
+               AND NOT EXISTS (SELECT 1 FROM library_moves lm WHERE lm.item_id = i.id AND lm.to_library = ?1)",
         )?;
         for row in q.query_map(params![library, run.token], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
             let (id, path) = row?;
@@ -626,6 +772,13 @@ pub(crate) fn mark_missing(
         "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0
            AND EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id)
            AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id AND m.missing = 0)",
+        [library],
+    )?;
+    // A title whose files all went to another one, as when a module makes one item of several discs.
+    c.execute(
+        "UPDATE items SET missing = 1 WHERE library_id = ?1 AND missing = 0
+           AND kind IN ('movie', 'extra', 'episode', 'video', 'track')
+           AND NOT EXISTS (SELECT 1 FROM media_files m WHERE m.item_id = items.id)",
         [library],
     )?;
     c.execute(

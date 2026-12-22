@@ -563,3 +563,27 @@ fn an_automatic_search_retries_without_the_first_words_and_a_typed_one_does_not(
     assert!(typed.results.is_empty());
     assert_eq!(f.count("/search/movie"), before + 1, "a typed search asks once");
 }
+
+/// TMDB never answers; everyone else answers from the fixtures.
+struct OneHangs(FixtureFetch);
+
+impl crate::fetch::Fetch for OneHangs {
+    fn fetch(
+        &self,
+        req: crate::fetch::Request,
+    ) -> crate::fetch::BoxFuture<'_, Result<Response, crate::fetch::FetchError>> {
+        if req.url.contains("themoviedb") { Box::pin(std::future::pending()) } else { self.0.fetch(req) }
+    }
+}
+
+// LIB-032: the sources are asked at once, each with a limit, so one that hangs costs only its own answer.
+#[test]
+fn a_source_that_hangs_does_not_hold_the_others_back() {
+    let f = FixtureFetch::new()
+        .json("/search/shows", json!([{"show": {"id": 3, "name": "Harbour Nights", "premiered": "2019-03-01"}}]));
+    let s = Sources::new(cfg(), Arc::new(OneHangs(f)));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().expect("runtime");
+    let res = rt.block_on(s.search(&SearchQuery::auto(TitleKind::Show, LibType::Shows, "Harbour Nights", None)));
+    assert_eq!(res.results.first().map(|c| c.id.as_str()), Some("3"), "{res:?}");
+    assert!(res.warnings.iter().any(|w| w.starts_with("TMDB")), "{res:?}");
+}

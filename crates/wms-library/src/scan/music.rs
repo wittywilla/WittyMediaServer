@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
-use wms_db::rusqlite::{Connection, params, params_from_iter};
+use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use wms_media::MediaInfo;
 use wms_scan::music::group::album_folder;
 use wms_scan::music::tags::{fill_from_names, tags_from_info, tags_from_map};
@@ -254,7 +254,7 @@ fn track_job(
         d.extra.insert("mbid".into(), json!(t.mbid));
     }
     d.files = vec![c.file_row(info)];
-    Job { ancestors: vec![artist, album], draft: d, attach: None }
+    Job { ancestors: vec![artist, album], draft: d, attach: None, made: None }
 }
 
 /// Whether the song a stem goes with is in the library already.
@@ -471,9 +471,57 @@ async fn import_playlists(r: &mut Runner) -> R<()> {
                     }
                 }
             }
-            Ok::<_, Error>(())
+            let songs: Vec<i64> = resolved.songs.iter().filter_map(|s| ids.get(s).copied()).collect();
+            shelve(tx, &path2, &songs, resolved.is_album_tracklist)
         }))
         .await?;
+    }
+    Ok(())
+}
+
+/// A playlist file is also a collection everyone can open (LIB-080), owned by the first administrator. A later scan
+/// brings its songs up to date and leaves the name alone. An album's own track list is not one.
+fn shelve(tx: &Connection, path: &Path, songs: &[i64], tracklist: bool) -> Result<(), Error> {
+    let owner: Option<i64> = tx
+        .query_row("SELECT id FROM accounts WHERE role = 'admin' ORDER BY id LIMIT 1", [], |r| r.get(0))
+        .optional()?;
+    let Some(owner) = owner else { return Ok(()) }; // nobody to give it to yet: a later scan will
+    let from = format!("Playlist file: {}", path.display());
+    if tracklist {
+        tx.execute("DELETE FROM collections WHERE owner_id = ?1 AND description = ?2", params![owner, from])?;
+        return Ok(());
+    }
+    if songs.is_empty() {
+        return Ok(());
+    }
+    let at = crate::now();
+    let found: Option<i64> = tx
+        .query_row("SELECT id FROM collections WHERE owner_id = ?1 AND description = ?2", params![owner, from], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let id = match found {
+        Some(id) => {
+            tx.execute("DELETE FROM collection_items WHERE collection_id = ?1", [id])?;
+            id
+        }
+        None => {
+            let name: String =
+                path.file_stem().map(|s| s.to_string_lossy().chars().take(200).collect()).unwrap_or_default();
+            tx.execute(
+                "INSERT INTO collections (owner_id, name, description, shared, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, ?4)",
+                params![owner, name, from, at],
+            )?;
+            tx.last_insert_rowid()
+        }
+    };
+    // A manual list keeps the order its titles were put in.
+    for item in songs {
+        tx.execute(
+            "INSERT OR IGNORE INTO collection_items (collection_id, item_id, added_at) VALUES (?1, ?2, ?3)",
+            params![id, item, at],
+        )?;
     }
     Ok(())
 }

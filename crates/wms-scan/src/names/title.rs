@@ -223,6 +223,8 @@ mod tests {
             ("The Paper Lantern (2011)", "The Paper Lantern", Some(2011)),
             ("SWAMPTALE_2", "Swamptale 2", None),
             ("1917.2019.mkv", "1917", Some(2019)),
+            ("Quiet_Pier_[1987]_WEB-DL_AAC", "Quiet Pier", Some(1987)),
+            ("Harbour Lights-2004-HEVC", "Harbour Lights", Some(2004)),
         ];
         for (input, title, year) in cases {
             assert_eq!(parse_name(input), (title.to_string(), year), "{input}");

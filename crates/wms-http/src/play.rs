@@ -15,12 +15,16 @@ use std::{
 };
 
 use wms_api::Problem;
-use wms_core::Playing;
-use wms_media::Tools;
+use wms_core::{Playing, QualityMode, QualityProfile, RemoteStreaming, SoundCodec};
+use wms_media::{
+    Tools,
+    hw::{check_expert_args, parse_rate, split_args},
+};
 use wms_play::{
     disc::{Runner, Running},
-    hls::{Config, Sessions},
+    hls::{Config, Quality, Sessions, Spec},
     hw::HardwareSelector,
+    plan::{Limits, StreamMode, smallest, split_total_kbps},
 };
 
 /// What the server needs to convert video: FFmpeg, and a folder to work in.
@@ -39,6 +43,8 @@ pub struct Playback {
     pub probe: wms_media::hw::ProbeOptions,
     /// Where canvases are kept, once made.
     pub canvas_dir: PathBuf,
+    /// The machine to convert on. None works it out from this one.
+    pub machine: Option<wms_media::hw::Machine>,
 }
 
 impl Playback {
@@ -52,7 +58,21 @@ impl Playback {
             hardware_encoders: Vec::new(),
             probe: wms_media::hw::ProbeOptions::default(),
             canvas_dir,
+            machine: None,
         }
+    }
+
+    /// Converts as on `machine`: a small one brings a large picture down.
+    #[must_use]
+    pub fn with_machine(self, machine: wms_media::hw::Machine) -> Playback {
+        Playback { machine: Some(machine), ..self }
+    }
+
+    /// Allows every hardware encoder the server knows. The owner's setting narrows the list at each start of a stream.
+    #[must_use]
+    pub fn with_all_hardware(self) -> Playback {
+        let all = wms_play::hls::HARDWARE_ENCODERS.map(String::from).to_vec();
+        self.with_hardware(all, wms_media::hw::ProbeOptions::default())
     }
 
     /// Keeps canvases in `dir`.
@@ -65,6 +85,133 @@ impl Playback {
     #[must_use]
     pub fn with_hardware(self, encoders: Vec<String>, probe: wms_media::hw::ProbeOptions) -> Playback {
         Playback { hardware_encoders: encoders, probe, ..self }
+    }
+}
+
+/// What the owner decided about playing, read from the settings at the start of every playback, so that a change counts
+/// from the next one and nothing is kept in step.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlayRules {
+    /// Whether a file may be sent as it is.
+    pub allow_direct: bool,
+    /// The server's streaming mode; a device's own choice wins, and robust applies only away from home.
+    pub stream_mode: StreamMode,
+    /// What anyone may be sent at most.
+    pub limits: Limits,
+    /// What a viewer away from home may be sent at most.
+    pub remote_limits: Limits,
+    /// Converted sound is MP3 where the device plays it.
+    pub mp3_sound: bool,
+    /// The rate of converted stereo sound, kbit/s. 0 is the usual one.
+    pub audio_kbps: u32,
+    /// The most a converted picture may use, kbit/s. 0 is no limit.
+    pub video_max_kbps: u32,
+    /// The encoder's preset.
+    pub preset: &'static str,
+    /// Constant quality.
+    pub crf: u32,
+    /// The owner's own encoder options, which replace the server's.
+    pub video_args: Vec<String>,
+    /// The owner's own output options.
+    pub output_args: Vec<String>,
+}
+
+impl PlayRules {
+    pub(crate) fn of(settings: &wms_core::Settings) -> PlayRules {
+        let p = &settings.playback;
+        let easy = p.quality_mode == QualityMode::Easy;
+        let (preset, crf, audio_kbps) = match p.quality_profile {
+            _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
+            QualityProfile::Speed => ("superfast", 23, 160),
+            QualityProfile::Balanced => ("veryfast", 21, 192),
+            QualityProfile::Quality => ("medium", 19, 256),
+        };
+        let expert = |setting: &str, text: &str| {
+            if p.quality_mode != QualityMode::Expert {
+                return Vec::new();
+            }
+            // Checked when it was saved, and again here: a database can come from elsewhere.
+            let args = split_args(text);
+            match check_expert_args(&args) {
+                Ok(()) => args,
+                Err(err) => {
+                    tracing::warn!(setting, %err, "ignoring the expert FFmpeg options");
+                    Vec::new()
+                }
+            }
+        };
+        PlayRules {
+            allow_direct: p.direct_play,
+            stream_mode: match settings.remote_streaming {
+                RemoteStreaming::Robust => StreamMode::Robust,
+                RemoteStreaming::Standard => StreamMode::Standard,
+            },
+            limits: Limits { max_height: p.max_height, max_kbps: p.max_kbps },
+            remote_limits: Limits { max_height: p.remote_max_height, max_kbps: p.remote_max_kbps },
+            mp3_sound: p.sound_codec == SoundCodec::Mp3,
+            audio_kbps,
+            video_max_kbps: if easy { 0 } else { p.video_max_kbps },
+            preset,
+            crf,
+            video_args: expert("videoArgs", &p.video_args),
+            output_args: expert("outputArgs", &p.output_args),
+        }
+    }
+
+    /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
+    pub(crate) fn apply(&self, spec: &mut Spec) {
+        spec.quality.preset = Some(self.preset.to_owned());
+        spec.quality.crf = self.crf;
+        spec.quality.video_args.clone_from(&self.video_args);
+        spec.quality.output_args.clone_from(&self.output_args);
+        if self.video_max_kbps > 0 {
+            spec.quality.max_rate = Some(format!("{}k", self.video_max_kbps));
+            if let Some(rate) = &spec.video_bitrate {
+                let kbps = u32::try_from(parse_rate(rate) / 1000).unwrap_or(0);
+                spec.video_bitrate = Some(self.video_rate(kbps));
+            }
+        }
+    }
+
+    /// A picture's rate of `kbps`, held to the owner's limit.
+    pub(crate) fn video_rate(&self, kbps: u32) -> String {
+        format!("{}k", smallest(kbps, self.video_max_kbps))
+    }
+
+    /// What anyone, or a viewer away from home, may be sent at most.
+    fn limits_for(&self, away: bool) -> Limits {
+        let remote = if away { self.remote_limits } else { Limits::default() };
+        Limits {
+            max_height: smallest(self.limits.max_height, remote.max_height),
+            max_kbps: smallest(self.limits.max_kbps, remote.max_kbps),
+        }
+    }
+
+    /// The height and the quality of a disc title, which is converted without a plan.
+    pub(crate) fn for_disc(&self, away: bool, asked_height: u32) -> (u32, Quality) {
+        let limits = self.limits_for(away);
+        let usual = if self.audio_kbps > 0 { self.audio_kbps } else { 192 };
+        let (mut video, mut audio) = (self.video_max_kbps, usual);
+        if limits.max_kbps > 0 {
+            let (v, a) = split_total_kbps(limits.max_kbps, 0, usual);
+            (video, audio) = (smallest(video, v), a);
+        }
+        let mut quality = Quality {
+            preset: Some(self.preset.to_owned()),
+            crf: self.crf,
+            max_rate: (video > 0).then(|| format!("{video}k")),
+            audio_rate: Some(format!("{audio}k")),
+            video_args: self.video_args.clone(),
+            output_args: self.output_args.clone(),
+            ..Quality::default()
+        };
+        if limits.max_kbps > 0 && !quality.video_args.is_empty() {
+            // The owner's options replace the encoder's, never the limit: it comes last and wins.
+            quality
+                .video_args
+                .extend(["-maxrate", &format!("{video}k"), "-bufsize", &format!("{}k", 2 * video)].map(String::from));
+        }
+        (smallest(asked_height, limits.max_height), quality)
     }
 }
 
@@ -90,12 +237,18 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
+    /// The hardware encoders that were tried and work.
+    pub(crate) fn working_encoders(&self) -> Vec<String> {
+        let (status, _) = self.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+    }
+
     /// Needs a runtime: the sessions keep their own watch, and the chip is tested in the background.
     pub(crate) fn start(p: Playback) -> Engine {
         let selector = HardwareSelector::from_tools(&p.tools);
         let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
         config.max_transcodes = p.max_transcodes.max(1);
-        let machine = wms_media::hw::Machine::current();
+        let machine = p.machine.unwrap_or_else(wms_media::hw::Machine::current);
         wms_play::hw::configure(&mut config, &selector, &machine);
         if !p.hardware_encoders.is_empty() {
             selector.start(p.tools.ffmpeg.clone(), p.probe);
@@ -257,6 +410,8 @@ impl Announce {
 pub(crate) struct Entry {
     /// The title it plays, for the ones that play a title.
     item: Option<i64>,
+    /// Whether a new conversion of the same title by the same sign-in ends it.
+    replaceable: bool,
     announce: Option<Arc<Announce>>,
     time_watch: Option<tokio::task::JoinHandle<()>>,
     /// Whose it is.
@@ -302,6 +457,7 @@ impl Entry {
     fn build(account: i64, login: i64, how: How, media: PathBuf, playing: Option<Playing>) -> Entry {
         Entry {
             item: None,
+            replaceable: false,
             announce: None,
             time_watch: None,
             account,
@@ -342,6 +498,13 @@ impl Entry {
     #[must_use]
     pub(crate) fn item(mut self, item: i64) -> Entry {
         self.item = Some(item);
+        self
+    }
+
+    /// Another conversion of the same title by the same sign-in ends this one.
+    #[must_use]
+    pub(crate) fn replaceable(mut self, yes: bool) -> Entry {
+        self.replaceable = yes;
         self
     }
 
@@ -455,8 +618,27 @@ impl Playbacks {
         self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Ends the conversions this sign-in had of this title. A viewer converts one stream of a title at a time: the one a
+    /// player changed from (another size, other tracks) would otherwise go on converting beside the new one (LIB2-034).
+    fn leave_others(&self, login: i64, item: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> = map
+                .iter()
+                .filter(|(_, e)| e.login == login && e.item == Some(item) && e.replaceable)
+                .map(|(id, _)| id.clone())
+                .collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        // Dropped outside the lock: that is what stops them.
+        drop(old);
+    }
+
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
     pub(crate) fn insert(&self, id: String, mut entry: Entry) {
+        if let (Some(item), How::Hls) = (entry.item, &entry.how) {
+            self.leave_others(entry.login, item);
+        }
         if let Some(item) = entry.item {
             let announce = Arc::new(Announce {
                 events: self.events.clone(),
@@ -549,6 +731,35 @@ pub(crate) fn redact(path: &str) -> std::borrow::Cow<'_, str> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// A disc is converted without a plan, so the limits are worked out for it: the lower of the two away from home, and
+    /// over the owner's own options too.
+    #[test]
+    fn a_disc_is_held_to_the_limits() {
+        let mut rules = PlayRules {
+            allow_direct: true,
+            stream_mode: StreamMode::Standard,
+            limits: Limits { max_height: 480, max_kbps: 0 },
+            remote_limits: Limits { max_height: 360, max_kbps: 1000 },
+            mp3_sound: false,
+            audio_kbps: 256,
+            video_max_kbps: 0,
+            preset: "fast",
+            crf: 20,
+            video_args: Vec::new(),
+            output_args: Vec::new(),
+        };
+        let (height, quality) = rules.for_disc(false, 0);
+        assert_eq!((height, quality.max_rate, quality.audio_rate.as_deref()), (480, None, Some("256k")));
+        let (height, quality) = rules.for_disc(true, 720);
+        assert_eq!(
+            (height, quality.max_rate.as_deref(), quality.audio_rate.as_deref()),
+            (360, Some("872k"), Some("128k"))
+        );
+        assert_eq!(rules.for_disc(true, 240).0, 240, "a module may ask for less");
+        rules.video_args = vec!["-crf".into(), "18".into()];
+        assert_eq!(rules.for_disc(true, 0).1.video_args, ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]);
+    }
 
     /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.
     #[cfg(unix)]
@@ -665,30 +876,5 @@ mod tests {
         assert_eq!(redact("/api/v2/playbacks/v-0123"), "/api/v2/playbacks/<redacted>");
         assert_eq!(redact("/api/v2/items/4/playbacks"), "/api/v2/items/4/playbacks");
         assert_eq!(redact("/api/v2/playbacks/"), "/api/v2/playbacks/");
-    }
-}
-
-/// What the owner decided about playing, which every plan is made with. Held while the server runs; a settings page
-/// changes it with [`crate::App::set_play_rules`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlayRules {
-    /// Whether a file may be sent as it is (the owner's Direct Play setting).
-    pub allow_direct: bool,
-    /// The server's streaming mode; a device's own choice wins, and robust applies only away from home.
-    pub stream_mode: Option<wms_play::plan::StreamMode>,
-    /// What a device may be sent at most. 0 is no limit.
-    pub limits: wms_play::plan::Limits,
-    /// What a viewer away from home may be sent at most.
-    pub remote_limits: wms_play::plan::Limits,
-}
-
-impl Default for PlayRules {
-    fn default() -> Self {
-        PlayRules {
-            allow_direct: true,
-            stream_mode: None,
-            limits: wms_play::plan::Limits::default(),
-            remote_limits: wms_play::plan::Limits::default(),
-        }
     }
 }

@@ -633,4 +633,11 @@ mod tests {
             }
         }
     }
+
+    /// LIB2-070: how long a test encode may take, and the rate the cap test asks for.
+    #[test]
+    fn the_test_limits_and_cap_rate() {
+        assert_eq!(TEST_LIMITS.map(|d| d.as_secs()), [20, 60, 180]);
+        assert_eq!(CAP_TEST_RATE, "2M");
+    }
 }

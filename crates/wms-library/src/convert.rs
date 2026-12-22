@@ -52,7 +52,7 @@ impl ConvertOptions {
 }
 
 /// What a conversion did.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConvertReport {
     /// Films and episodes looked at.
     pub titles: i64,

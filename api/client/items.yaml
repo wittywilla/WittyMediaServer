@@ -61,6 +61,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Item' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/lyrics:
+    get:
+      operationId: getItemLyrics
+      tags: [items]
+      summary: A song's words, timed when they can be.
+      description: >-
+        Looked for in this order: a .lrc or .txt file beside the song, then the words in the song's own tags, then,
+        only when the owner has turned online lyrics on, a free lyrics service. What the service answers is kept on
+        this server and never shared. 404 is a title the person may not see, one that isn't a song, or a song with no
+        words anywhere.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The words.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lyrics' }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/progress:
     get:
       operationId: getProgress
@@ -263,6 +283,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/file:
+    get:
+      operationId: getItemFile
+      tags: [items]
+      summary: The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+      description: >-
+        Its type goes by what the title is and the file's name, never by what its bytes look like. A video counts
+        against the account's screen time.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206) when the request has a Range.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     Reading:
@@ -278,6 +316,7 @@ components:
         words: { type: array, items: { type: integer, format: int64, minimum: 0 }, description: The words of each chapter. }
         author: { type: string }
         language: { type: string }
+        direction: { type: string, description: 'Which way it is read, when the book says: rtl, ltr or webtoon.' }
     ReaderEntry:
       type: object
       required: [title, href]
@@ -354,7 +393,7 @@ components:
         root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
     DiscKind:
       type: string
-      enum: [dvd, bluray]
+      enum: [dvd, bluray, cd]
     LinkKind:
       type: string
       enum: [extra, version]
@@ -389,6 +428,24 @@ components:
         mainId: { type: string, description: The title this is attached to. }
         extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
         label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
+    Lyrics:
+      type: object
+      required: [source]
+      properties:
+        synced:
+          type: array
+          description: Each line with the time it starts at. Left out when the words have no times.
+          items: { $ref: '#/components/schemas/LyricLine' }
+        plain: { type: string, description: 'The words without times. Left out when there are timed lines.' }
+        source:
+          type: string
+          description: 'Where the words came from: sidecar (a file beside the song), embedded (the song''s tags), or online (a lyrics service).'
+    LyricLine:
+      type: object
+      required: [startMs, text]
+      properties:
+        startMs: { type: integer, format: int64, minimum: 0 }
+        text: { type: string }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

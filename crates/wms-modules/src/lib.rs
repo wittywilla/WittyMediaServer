@@ -34,6 +34,8 @@ mod routes;
 mod server_calls;
 mod stats;
 mod system_libraries;
+mod scan;
+mod scan_files;
 mod transcode;
 mod wakes;
 
@@ -72,11 +74,13 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use library_calls::{Catalogue, ItemsAsked};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use server_calls::{Answer, Server};
+pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
+pub use scan_files::Folders;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
-pub use witty_api::module::{JobResult, JobRunWhy, Person};
+pub use witty_api::module::{Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
@@ -177,6 +181,8 @@ pub(crate) struct Inner {
     notes: wms_notify::Notifications,
     /// The job runs going on, by their id.
     runs: Mutex<HashMap<String, Run>>,
+    /// The files scans asked modules about, which those may read.
+    scan_files: scan_files::ScanFiles,
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
@@ -207,8 +213,6 @@ pub(crate) struct Inner {
     catalogue: OnceLock<Arc<dyn Catalogue>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
-    /// The files scans sent modules in the last minutes.
-    sent: Mutex<library_calls::SentFiles>,
     /// The server, once it gives itself.
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
@@ -316,6 +320,7 @@ impl Modules {
             native: folder.join("module-native"),
             events: folder.join("module-events"),
             runs: Mutex::default(),
+            scan_files: scan_files::ScanFiles::default(),
             version: version.into(),
             signer: signer.clone(),
             held: Default::default(),
@@ -332,7 +337,6 @@ impl Modules {
             library: OnceLock::new(),
             catalogue: OnceLock::new(),
             removing: Mutex::default(),
-            sent: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),

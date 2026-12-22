@@ -37,6 +37,53 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScanStatus' }
         default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: cancelScan
+      tags: [libraries]
+      summary: 'End a library''s scan.'
+      description: 'It ends at the next file or folder. What it did already is kept, and it does not carry on at the next start. 409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan, which may not have ended yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/scan/pause:
+    post:
+      operationId: pauseScan
+      tags: [libraries]
+      summary: 'Hold a library''s scan where it is.'
+      description: 'It waits at the next file or folder, and other libraries may be scanned meanwhile. 409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan, which may not have come to a stop yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/scan/resume:
+    post:
+      operationId: resumeScan
+      tags: [libraries]
+      summary: 'Carry on a paused scan.'
+      description: '409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}/nfo:
     put:
       operationId: setLibraryNfo
@@ -272,8 +319,65 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MatchRulesTried' }
         default: { $ref: '#/components/responses/Problem' }
+  /match/suggest-all:
+    post:
+      operationId: startSuggesting
+      tags: [libraries]
+      summary: 'Look for suggested matches for every title that needs a look.'
+      description: 'Runs in the background as a task. It keeps the best results of each title as suggestions and chooses nothing. One run at a time: 409 while one is under way. Without a library it covers them all.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuggestRequest' }
+      responses:
+        '202':
+          description: The run that was started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getSuggesting
+      tags: [libraries]
+      summary: 'How far the search for suggested matches is, or how the last one ended.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: stopSuggesting
+      tags: [libraries]
+      summary: 'Stop the search for suggested matches.'
+      description: 'It ends after the title it is on. What was found stays.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The run, which may not have ended yet. Also when none was under way.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    SuggestRequest:
+      type: object
+      properties:
+        library: { type: string, description: 'Only this library. Left out, every library.' }
+    SuggestRun:
+      type: object
+      required: [running, done, total, found]
+      properties:
+        running: { type: boolean }
+        library: { type: string, description: 'The library asked for. Left out when it is every library.' }
+        done: { type: integer, format: int64, minimum: 0, description: Titles looked at. }
+        total: { type: integer, format: int64, minimum: 0, description: Titles that needed a look when it began. 0 until they are counted. }
+        found: { type: integer, format: int64, minimum: 0, description: Titles that got suggestions. }
     ScanMode:
       type: string
       description: 'How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.'
@@ -284,14 +388,22 @@ components:
         mode: { $ref: '#/components/schemas/ScanMode' }
     ScanOutcome:
       type: string
-      enum: [started, alreadyRunning, nothingToScan]
-      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio.'
+      enum: [started, alreadyRunning, nothingToScan, moduleOff]
+      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.'
+    ScanModule:
+      type: object
+      description: The module that scans a kind of library.
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
     ScanStarted:
       type: object
       required: [outcome, mode]
       properties:
         outcome: { $ref: '#/components/schemas/ScanOutcome' }
         mode: { $ref: '#/components/schemas/ScanMode' }
+        module: { $ref: '#/components/schemas/ScanModule' }
     ScanState:
       type: string
       enum: [idle, queued, running, paused]

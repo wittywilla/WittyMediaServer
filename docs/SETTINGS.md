@@ -354,9 +354,9 @@ Converts the files in a library ahead of time, so they play without being conver
 - Each library has its own recipe: **What should the files become?** and **What happens to the old file?**. Keeping the original is the default.
 - **Convert new files by themselves** handles new arrivals. **This library is read-only** stops the server changing a library's files at all.
 - **Originals and copies** lists what's waiting for a decision.
-- **Connect your own Tdarr** links a Tdarr server you already run.
+- **Connect your own transcode manager** links a transcode manager server you already run.
 
-More: [Library transcoding](LIBRARY-TRANSCODING.md), [Tdarr](TDARR.md).
+More: [Library transcoding](LIBRARY-TRANSCODING.md), [the transcode manager](TRANSCODE-MANAGER.md).
 
 ### Network
 

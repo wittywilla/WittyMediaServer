@@ -11,6 +11,7 @@ use wms_api::Problem;
 use wms_library as lib;
 
 use super::*;
+use crate::scan::SuggestTurn;
 use crate::{App, Caller, Scan};
 
 /// How a scan is asked for, from the contract's words.
@@ -123,12 +124,17 @@ impl App {
         let scan = self.scan()?;
         let mode = mode(body.mode)?;
         let started = scan.scanner.start(number(library)?, mode).await.map_err(library_problem)?;
+        let mut module = None;
         let outcome = match started {
             lib::Started::Started => api::ScanOutcome::Started,
             lib::Started::AlreadyRunning => api::ScanOutcome::AlreadyRunning,
             lib::Started::NothingToScan => api::ScanOutcome::NothingToScan,
+            lib::Started::ModuleOff { id, name } => {
+                module = Some(api::ScanModule { id, name });
+                api::ScanOutcome::ModuleOff
+            }
         };
-        Ok(api::ScanStarted { outcome, mode: mode_word(mode) })
+        Ok(api::ScanStarted { outcome, mode: mode_word(mode), module })
     }
 
     /// A library was added or its folders were saved: scan it, as the old server did. A scan that cannot start is
@@ -147,6 +153,90 @@ impl App {
         // What a person may not see isn't there for them.
         self.core.library(viewer, id).await.map_err(problem)?;
         Ok(status(self.scan()?.scanner.status(id), viewer.is_admin()))
+    }
+
+    /// Pauses, resumes or cancels a library's scan (LIB-005). `how` says whether there was one.
+    pub(super) async fn steer_scan(
+        &self,
+        caller: &Caller,
+        library: &str,
+        how: fn(&lib::Scanner, i64) -> bool,
+    ) -> Result<api::ScanStatus, Problem> {
+        let viewer = caller.viewer()?;
+        let id = number(library)?;
+        self.core.library(viewer, id).await.map_err(problem)?;
+        let scanner = &self.scan()?.scanner;
+        if !how(scanner, id) {
+            return Err(library_problem(lib::Error::Conflict("That library isn't being scanned.".into())));
+        }
+        Ok(status(scanner.status(id), viewer.is_admin()))
+    }
+
+    /// The search for suggested matches, as it is or as the last one ended.
+    pub(super) fn suggest_run(&self) -> api::SuggestRun {
+        let run = self.scan.shared.work.suggesting();
+        api::SuggestRun {
+            running: run.stop.is_some(),
+            library: run.status.library.map(|id| id.to_string()),
+            done: count(run.status.done),
+            total: count(run.status.total),
+            found: count(run.status.found),
+        }
+    }
+
+    /// Starts looking for suggested matches in the background: one run at a time on the whole server (LIB-050).
+    pub(super) async fn start_suggest_run(
+        &self,
+        caller: &Caller,
+        body: api::SuggestRequest,
+    ) -> Result<api::SuggestRun, Problem> {
+        use std::sync::atomic::Ordering;
+        let viewer = caller.viewer()?;
+        let library = body.library.as_deref().map(number).transpose()?;
+        let named = match library {
+            Some(id) => Some(self.core.library(viewer, id).await.map_err(problem)?).map(|l| (l.id, l.name)),
+            None => None,
+        };
+        let sources = self.describing().await?;
+        let shared = Arc::clone(&self.scan.shared);
+        let Some((turn, stop)) = SuggestTurn::take(&shared, library) else {
+            return Err(library_problem(lib::Error::Conflict(
+                "Matches are already being looked for. Wait for that to finish, or stop it.".into(),
+            )));
+        };
+        let spec = wms_core::TaskSpec {
+            by: Some(viewer.account.id),
+            library: named,
+            ..wms_core::TaskSpec::new("suggestions", "Finding suggested matches")
+        };
+        let titles = self.library.clone();
+        let gate = self.scan.suggest_gate.lock().ok().and_then(|g| g.clone());
+        self.core
+            .start_task(spec, move |progress| async move {
+                if let Some(gate) = gate {
+                    gate.notified().await;
+                }
+                let told = progress.clone();
+                let asked = Arc::clone(&stop);
+                let each = move |status: lib::SuggestStatus| {
+                    turn.0.work.suggesting().status = status;
+                    told.report_count(count(status.done), count(status.total), "titles");
+                    if told.check().is_err() {
+                        asked.store(true, Ordering::SeqCst);
+                    }
+                };
+                match titles.suggest_matches(library, &sources, &stop, &each).await {
+                    Ok(report) if report.stopped => Err(wms_core::Unfinished::Cancelled),
+                    Ok(report) => Ok(format!("{} titles have suggestions", report.found)),
+                    Err(error) => {
+                        tracing::warn!(%error, "looking for suggested matches failed");
+                        Err(wms_core::Unfinished::Failed(error.to_string()))
+                    }
+                }
+            })
+            .await
+            .map_err(problem)?;
+        Ok(self.suggest_run())
     }
 
     pub(super) async fn choose_nfo(&self, library: &str, use_it: bool) -> Result<(), Problem> {
@@ -347,6 +437,7 @@ impl App {
             enabled: st.on,
             region: st.region,
             accepted: st.accepted,
+            accepted_at: st.accepted_at.map(super::when),
             statements: st.statements.into_iter().map(str::to_owned).collect(),
             services: services
                 .into_iter()

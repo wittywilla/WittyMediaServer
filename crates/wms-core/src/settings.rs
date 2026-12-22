@@ -9,6 +9,7 @@ use crate::{
     Core, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
+    play_settings::{PlaybackSettings, PlaybackSettingsChange},
 };
 
 const SERVER_NAME: &str = "server-name";
@@ -27,6 +28,8 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+/// The playback settings, as JSON.
+const PLAYBACK: &str = "playback";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -35,6 +38,8 @@ pub(crate) const PARENTS_PIN: &str = "parents-pin";
 const SAVE_METADATA: &str = "save-metadata";
 /// Whether a `.wittyinfo` file is written beside the media.
 const SAVE_WITTYINFO: &str = "save-wittyinfo";
+/// Whether lyrics a song has none of its own are looked up online.
+const LYRICS_ONLINE: &str = "lyrics-online";
 const NO_POSTER: &str = "no-poster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
@@ -103,6 +108,8 @@ pub struct Settings {
     pub save_metadata: bool,
     /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
     pub save_wittyinfo: bool,
+    /// Whether a song with no lyrics of its own is looked up on a free lyrics service (default off). Kept on this server.
+    pub lyrics_online: bool,
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
@@ -127,6 +134,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Direct play, the limits on streams, and how video is converted.
+    pub playback: PlaybackSettings,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -179,6 +188,8 @@ pub struct SettingsChange {
     pub save_metadata: Option<bool>,
     /// See [`Settings::save_wittyinfo`].
     pub save_wittyinfo: Option<bool>,
+    /// See [`Settings::lyrics_online`].
+    pub lyrics_online: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
@@ -201,6 +212,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::playback`].
+    pub playback: Option<PlaybackSettingsChange>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -241,6 +254,7 @@ impl Settings {
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
             save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
             save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
+            lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "true"),
             no_poster: match get(c, NO_POSTER)?.as_deref() {
                 Some("title") => "title",
                 Some("none") => "none",
@@ -266,6 +280,7 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
         })
     }
 
@@ -416,6 +431,9 @@ impl Core {
             if let Some(on) = change.save_wittyinfo {
                 set(tx, SAVE_WITTYINFO, yes(on))?;
             }
+            if let Some(on) = change.lyrics_online {
+                set(tx, LYRICS_ONLINE, yes(on))?;
+            }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {
                     return Err(Error::invalid(
@@ -468,6 +486,10 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(change) = change.playback {
+                let now = was.playback.changed(change)?;
+                set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

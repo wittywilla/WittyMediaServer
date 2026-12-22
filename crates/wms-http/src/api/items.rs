@@ -127,6 +127,10 @@ fn sort(s: Option<ItemSort>) -> lib::Sort {
 }
 
 impl ItemsApi for App {
+    async fn get_item_lyrics(&self, caller: Caller, item_id: String) -> Outcome<Lyrics> {
+        Ok(self.lyrics_of(&caller, &item_id).await?.into())
+    }
+
     async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
         let wanted_kind = wanted(query.kind);
         let query = lib::Query {
@@ -163,7 +167,11 @@ impl ItemsApi for App {
             _ => ItemSourceKind::File,
         });
         shown.disc = from.disc_kind.map(|k| ItemDisc {
-            kind: if k == "dvd" { DiscKind::Dvd } else { DiscKind::Bluray },
+            kind: match k.as_str() {
+                "dvd" => DiscKind::Dvd,
+                "cd" => DiscKind::Cd,
+                _ => DiscKind::Bluray,
+            },
             root: from.disc_root,
         });
         // A live photo's clip comes with an address that works for an hour, for this account.
@@ -272,6 +280,10 @@ impl ItemsApi for App {
 
     async fn search_reader(&self, caller: Caller, item_id: String, query: SearchReaderQuery) -> Outcome<ReaderHits> {
         Ok(self.reader_search(&caller, &item_id, &query.q).await?.into())
+    }
+
+    async fn get_item_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        Ok(self.title_file(caller, item_id).await?.into())
     }
 
     async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {

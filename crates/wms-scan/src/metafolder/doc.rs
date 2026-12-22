@@ -952,6 +952,13 @@ mod tests {
     }
 
     #[test]
+    fn an_nfo_over_a_megabyte_is_refused() {
+        assert_eq!((MAX_JSON, MAX_NFO, MAX_DEPTH, MAX_NODES), (256 << 10, 1 << 20, 8, 200_000));
+        let (_, ps) = parse_nfo("x.nfo", &vec![b' '; (MAX_NFO + 1) as usize]);
+        assert!(ps[0].msg.contains("too big"), "{ps:?}");
+    }
+
+    #[test]
     fn values_round_trip_through_the_file_form() {
         assert_eq!(value_for("year", "2001"), Some(Value::from(2001)));
         assert_eq!(value_for("year", ""), Some(Value::Null));

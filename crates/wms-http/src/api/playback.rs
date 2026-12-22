@@ -13,14 +13,14 @@ use wms_api::{Outcome, Problem, server::PlaybackApi};
 use wms_library as lib;
 use wms_media::{MediaInfo, StreamInfo};
 use wms_play::{
-    hls::{Burn, HdrRange, HlsError, Input, LadderEntry, Meaning, Rendition, Spec, Variant},
+    hls::{Burn, HdrRange, HlsError, Input, LadderEntry, Meaning, Quality, Rendition, Spec, Variant},
     plan::{self, Method, PlanRequest, ResumeKind, SavedProgress, StreamMode, SubtitleDelivery, SubtitleWish},
 };
 
 use super::{ranged, stream::sound_type, *};
 use crate::{
     App, Caller,
-    play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, Source, Stopper, Subtitle, new_id},
+    play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, PlayRules, Source, Stopper, Subtitle, new_id},
 };
 
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -31,7 +31,7 @@ pub(crate) fn address(id: &str, rest: &str) -> String {
 }
 
 /// What a video file's name says it is.
-fn video_type(path: &Path) -> &'static str {
+pub(super) fn video_type(path: &Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("mp4" | "m4v") => "video/mp4",
@@ -298,6 +298,7 @@ impl App {
         kind: PlaybackKind,
         playing: wms_core::Playing,
         id: String,
+        (max_height, quality): (u32, Quality),
     ) -> Outcome<Playback> {
         let engine = self.engine()?;
         let folder = if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS")) {
@@ -349,12 +350,13 @@ impl App {
             video: 0xE0,
             audio_first: true,
             duration_sec: seconds,
+            max_height: i64::from(max_height),
             ..wms_play::disc::Media::default()
         };
         let listed: Vec<wms_play::disc::ListedFile> =
             files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
-        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id).await?;
+        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id, quality).await?;
         Ok(Playback {
             id: id.clone(),
             kind,
@@ -397,10 +399,12 @@ impl App {
         from_seg: u32,
         shown: &Path,
         id: &str,
+        quality: Quality,
     ) -> Result<(), Problem> {
         let engine = self.engine()?;
         let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
-        let running = engine.disc.start(media, listed, &work, from_seg).await.map_err(disc_problem)?;
+        let running =
+            engine.disc.with_quality(quality).start(media, listed, &work, from_seg).await.map_err(disc_problem)?;
         let run = Arc::new(DiscRun::new(work, running));
         let stopper: Stopper = {
             let run = run.clone();
@@ -453,15 +457,30 @@ impl App {
         if meta.len() > wms_scan::subtitles::MAX_INPUT as u64 {
             return None;
         }
-        let format = path.extension()?.to_str()?.to_ascii_lowercase();
-        if !wms_scan::subtitles::reads_itself(&format) {
-            return None;
-        }
+        let format = match path.extension()?.to_str()?.to_ascii_lowercase() {
+            f if f == "webvtt" => "vtt".to_owned(),
+            f if f == "ttml2" => "ttml".to_owned(),
+            f => f,
+        };
         let bytes = tokio::fs::read(path).await.ok()?;
-        let converted =
-            tokio::task::spawn_blocking(move || wms_scan::subtitles::convert(&format, &bytes)).await.ok()?.ok()?;
+        let converted = if wms_scan::subtitles::reads_itself(&format) {
+            tokio::task::spawn_blocking(move || wms_scan::subtitles::convert(&format, &bytes)).await.ok()?.ok()?
+        } else {
+            self.other_vtt(path, &format, &bytes).await?
+        };
         let moved = if shift > 0.0 { wms_scan::subtitles::shift(&converted, shift) } else { converted };
         Some(self.subtitle_cache.put(&key, moved))
+    }
+
+    /// A file of a format the server doesn't read itself (ASS and the like) as WebVTT, by FFmpeg, which is given the
+    /// text as UTF-8. A Matroska file of subtitles is not text and is read as it is.
+    async fn other_vtt(&self, path: &std::path::Path, format: &str, bytes: &[u8]) -> Option<String> {
+        if format == "mks" {
+            return self.stream_vtt(path, 0).await;
+        }
+        let copy = tempfile::Builder::new().suffix(&format!(".{format}")).tempfile().ok()?;
+        tokio::fs::write(copy.path(), wms_scan::subtitles::normalize(bytes)).await.ok()?;
+        self.stream_vtt(copy.path(), 0).await
     }
 
     /// A subtitle track of the file itself as WebVTT, by FFmpeg.
@@ -502,6 +521,84 @@ impl App {
             Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That file can't be read")
                 .detail(e.to_string())
         })
+    }
+}
+
+/// The hardware encoders a stream may use: `have` narrowed by the owner's setting, which is `auto` or a list, best first.
+fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
+    if setting.trim() == "auto" {
+        return have.to_vec();
+    }
+    setting.split(',').filter_map(|name| have.iter().find(|h| *h == name.trim())).cloned().collect()
+}
+
+/// What is done to a converted picture before it is sized: deinterlacing, then one eye of a 3D picture when asked for.
+fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
+    let deinterlace = v.interlaced.then_some("bwdif=mode=send_frame:parity=auto:deint=interlaced");
+    let one_eye = v.stereo.filter(|_| flatten).and_then(|m| wms_media::flatten_filter(m, v.width, v.height));
+    let chain: Vec<&str> = deinterlace.into_iter().chain(one_eye).collect();
+    (!chain.is_empty()).then(|| chain.join(","))
+}
+
+/// The CODECS and VIDEO-RANGE the master playlist gives for a stream of `height` lines (LIB2-038). A codec is named only
+/// when it is certain: a wrong name makes a player refuse a stream that would have played.
+fn variant_names(info: &MediaInfo, chosen: &plan::Plan, height: u32) -> (String, String) {
+    let Some(video) = &chosen.video else { return (String::new(), String::new()) };
+    let sound = chosen.audio.as_ref().map(|a| match a.codec.as_str() {
+        "aac" => Some("mp4a.40.2"),
+        "ac3" => Some("ac-3"),
+        "eac3" => Some("ec-3"),
+        "mp3" => Some("mp4a.40.34"),
+        _ => None,
+    });
+    let (picture, range) = if let Some(to) = &video.target {
+        let range = match to.hdr {
+            None => "SDR",
+            Some(plan::HdrFormat::Hlg) => "HLG",
+            Some(_) => "PQ",
+        };
+        // H.264 High at a level that covers what is made. Claiming a little more than the encoder uses is safe.
+        let level = if height > 1080 { "avc1.640033" } else { "avc1.640028" };
+        ((to.codec == "h264").then(|| level.to_owned()), range)
+    } else {
+        let stream = info.video();
+        let range = match stream.map(wms_media::picture_range) {
+            Some(wms_media::PictureRange::Hdr10 | wms_media::PictureRange::Dv5) => "PQ",
+            Some(wms_media::PictureRange::Hlg) => "HLG",
+            _ => "SDR",
+        };
+        (stream.and_then(copied_picture_name), range)
+    };
+    let codecs = match (picture, sound) {
+        (Some(v), None) => v,
+        (Some(v), Some(Some(a))) => format!("{v},{a}"),
+        // Half a list would be wrong: name nothing.
+        _ => String::new(),
+    };
+    (codecs, range.to_owned())
+}
+
+/// The RFC 6381 name of a picture that is passed on as it is.
+fn copied_picture_name(s: &StreamInfo) -> Option<String> {
+    let level = s.level.filter(|l| *l > 0)?;
+    let profile = s.profile.as_deref()?;
+    match s.codec.as_str() {
+        "h264" => {
+            let (idc, constraint) = match profile {
+                "Constrained Baseline" => (0x42, 0x40),
+                "Baseline" => (0x42, 0),
+                "Main" => (0x4d, 0),
+                "High" => (0x64, 0),
+                _ => return None,
+            };
+            Some(format!("avc1.{idc:02x}{constraint:02x}{level:02x}"))
+        }
+        "hevc" => match profile {
+            "Main" => Some(format!("hvc1.1.6.L{level}.B0")),
+            "Main 10" => Some(format!("hvc1.2.4.L{level}.B0")),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -907,7 +1004,12 @@ impl App {
         let id = new_id()?;
         let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
         let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
-        self.launch_disc(viewer.account.id, viewer.session, playing, media, listed, from_seg, &shown, &id).await?;
+        // Where the viewer is isn't known here, so only the limits for everyone hold.
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
+        let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
+        let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
+        let (login, account) = (viewer.session, viewer.account.id);
+        self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
         let url = address(&id, "master.m3u8");
         Ok(StartedDisc { id, url })
     }
@@ -1005,10 +1107,13 @@ impl App {
             .into());
         }
 
+        let settings = self.core.settings().await.map_err(problem)?;
+        let rules = PlayRules::of(&settings);
         if file.path.is_dir() {
+            let disc = rules.for_disc(!caller.origin.home, 0);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
-                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id)
+                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id, disc)
                 .await;
         }
         let info = self.info_of(file).await?;
@@ -1017,7 +1122,6 @@ impl App {
         })?;
         // Whatever a client says is held to a sane range first (LIB2-013).
         let device = device.cleaned();
-        let rules = self.play_rules();
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
@@ -1063,7 +1167,9 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             allow_direct: rules.allow_direct,
-            server_stream_mode: rules.stream_mode,
+            server_stream_mode: Some(rules.stream_mode),
+            mp3_sound: rules.mp3_sound,
+            audio_kbps: rules.audio_kbps,
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),
         };
@@ -1194,7 +1300,9 @@ impl App {
                 HdrRange::Pq
             };
             let mut spec = Spec::from_plan(&id, input, duration_ms as f64 / 1000.0, &chosen, hdr);
-            spec.quality.hw.clone_from(&engine.hardware);
+            rules.apply(&mut spec);
+            engine.selector.set_paths_off(&settings.playback.gpu_paths_off);
+            spec.quality.hw = allowed_hardware(&settings.hw_encoders, &engine.hardware);
             spec.item_id = item.id;
             if let Some(v) = info.video() {
                 spec.video_codec = v.codec.clone();
@@ -1203,6 +1311,12 @@ impl App {
                     spec.pix_fmt = f.pixel_format.clone().unwrap_or_default();
                 }
             }
+            if !spec.copy_video {
+                let facts = info.video().and_then(|v| v.video.as_ref());
+                spec.video_filter = facts.and_then(|f| picture_filter(f, request.flatten_3d));
+            }
+            // A small machine converts a 4K picture to 720 lines (LIB2-051).
+            let capped = engine.sessions.cap_for_machine(&mut spec);
             if chosen.burns_subtitles() {
                 if let Some(t) = chosen.subtitle_track {
                     let text = embedded.get(t.ordinal as usize).is_some_and(|s| is_text_subtitle(&s.codec));
@@ -1261,31 +1375,46 @@ impl App {
                     let mut step = spec.clone();
                     step.id = format!("{id}-{k}");
                     step.group = Some(id.clone());
-                    step.max_height = Some(r.height);
-                    step.video_bitrate = Some(format!("{}k", r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
+                    step.max_height = Some(match spec.max_height {
+                        Some(most) if capped => r.height.min(most),
+                        _ => r.height,
+                    });
+                    step.video_bitrate = Some(rules.video_rate(r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
+                    // The sound keeps to the share left for it.
+                    let sound = step.quality.audio_rate.as_deref().map_or(0, wms_media::hw::parse_rate);
+                    if sound == 0 || sound > i64::from(LADDER_AUDIO_KBPS) * 1000 {
+                        step.quality.audio_rate = Some(format!("{LADDER_AUDIO_KBPS}k"));
+                    }
                     step.quality.capped = true;
-                    let height = if src_h > 0 { r.height.min(src_h) } else { r.height };
+                    let height = step.max_height.unwrap_or(r.height);
+                    let height = if src_h > 0 { height.min(src_h) } else { height };
+                    let (codecs, range) = variant_names(&info, &chosen, height);
                     step.variant = Some(Variant {
+                        codecs,
+                        range,
                         bandwidth_kbps: r.kbps,
                         width: width_for(height),
                         height,
                         subtitles: shown.clone(),
-                        ..Variant::default()
                     });
                     specs.push(step);
                 }
             } else {
                 let height = spec.out_height();
+                let (codecs, range) = variant_names(&info, &chosen, height);
                 spec.variant = Some(Variant {
+                    codecs,
+                    range,
                     bandwidth_kbps: chosen.max_total_kbps.unwrap_or(0),
                     width: width_for(height),
                     height,
                     subtitles: shown,
-                    ..Variant::default()
                 });
                 specs.push(spec);
             }
             let ids: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
+            // A stream that grows as the file is read is left alone when another is started.
+            let replaceable = !specs.iter().any(|s| s.growing);
             for step in specs {
                 if let Err(e) = engine.sessions.ensure(step).await {
                     for made in &ids {
@@ -1309,6 +1438,7 @@ impl App {
                 .item(item.id)
                 .subtitles(subtitles, renditions.iter().map(|(n, _)| *n).collect())
                 .rungs(ids, start)
+                .replaceable(replaceable)
                 .list(list)
                 .stopping(stopper);
             self.playbacks.insert(id.clone(), entry);
@@ -1483,6 +1613,46 @@ fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_copied_picture_is_named_only_when_certain() {
+        use wms_media::{StreamInfo, StreamKind};
+        let named = |codec: &str, profile: &str, level| {
+            let s: StreamInfo = serde_json::from_value(serde_json::json!({
+                "index": 0, "kind": StreamKind::Video, "codec": codec, "codecTag": "", "profile": profile, "level": level,
+                "default": false, "forced": false,
+            }))
+            .ok()?;
+            super::copied_picture_name(&s)
+        };
+        assert_eq!(named("h264", "High", 41).as_deref(), Some("avc1.640029"));
+        assert_eq!(named("h264", "Constrained Baseline", 30).as_deref(), Some("avc1.42401e"));
+        assert_eq!(named("hevc", "Main 10", 150).as_deref(), Some("hvc1.2.4.L150.B0"));
+        assert_eq!(named("h264", "High 10", 41), None);
+        assert_eq!(named("vp9", "Profile 0", 40), None);
+    }
+
+    #[test]
+    fn the_owners_setting_narrows_the_hardware_encoders() {
+        let have: Vec<String> = ["h264_nvenc", "h264_qsv", "h264_vaapi"].map(String::from).to_vec();
+        assert_eq!(super::allowed_hardware("auto", &have), have);
+        assert_eq!(super::allowed_hardware("h264_vaapi, h264_nvenc", &have), ["h264_vaapi", "h264_nvenc"]);
+        assert_eq!(super::allowed_hardware("h264_amf", &have), Vec::<String>::new());
+        assert!(super::allowed_hardware("", &have).is_empty());
+    }
+
+    #[test]
+    fn interlaced_and_3d_pictures_get_their_filters() {
+        use wms_media::{Stereo3d, VideoFacts};
+        let info =
+            |interlaced, stereo| VideoFacts { width: 1920, height: 1080, interlaced, stereo, ..VideoFacts::default() };
+        let bwdif = "bwdif=mode=send_frame:parity=auto:deint=interlaced";
+        assert_eq!(super::picture_filter(&info(false, None), true), None);
+        assert_eq!(super::picture_filter(&info(true, None), false).as_deref(), Some(bwdif));
+        let both = super::picture_filter(&info(true, Some(Stereo3d::TopBottom)), true).unwrap_or_default();
+        assert_eq!(both, format!("{bwdif},crop=iw:ih/2:0:0,scale=iw:ih*2,setsar=1"));
+        assert_eq!(super::picture_filter(&info(false, Some(Stereo3d::TopBottom)), false), None, "only when asked");
+    }
+
     use super::{FilePrefs, subtitle_by_mode};
 
     fn prefs(mode: &str, language: &str) -> FilePrefs {

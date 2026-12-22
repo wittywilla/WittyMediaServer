@@ -6,9 +6,12 @@
 use crate::{
     Inner, Running,
     data::{self, Failed, Schema},
-    events,
+    events, scan_files,
 };
-use axum::{http::HeaderMap, response::Response};
+use axum::{
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -316,6 +319,24 @@ impl HostApi for Api {
         self.inner()?.get_item_watched(&c, &id, q.detail == Some(true), q.watched_by.as_deref()).await
     }
 
+    async fn read_scan_file(
+        &self,
+        Call { claims: c, .. }: Call,
+        _: HeaderMap,
+        q: ReadScanFileParams,
+    ) -> Result<Response, Problem> {
+        let (from, to) = scan_files::range(&q.range)?;
+        let allowed = self.inner()?.scan_files.allowed(&c.module, &q.library, &q.path);
+        let allowed = allowed.ok_or_else(|| scan_files::missing(&q.path))?;
+        // A share that hangs keeps a thread waiting, never the server.
+        let part = tokio::task::spawn_blocking(move || allowed.read(from, to)).await;
+        let part = part.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))??;
+        let last = part.from + part.bytes.len() as u64 - 1;
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {}-{last}/{}", part.from, part.size));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part.bytes).into_response())
+    }
+
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         self.inner()?.transcode(&c, b).await
     }
@@ -514,9 +535,5 @@ impl HostApi for Api {
         q: ReadItemFileParams,
     ) -> Result<Response, Problem> {
         self.inner()?.read_item_file(&c, &headers, &id, index, q.path).await
-    }
-
-    async fn read_scan_file(&self, c: Call, _: HeaderMap, q: ReadScanFileParams) -> Result<Response, Problem> {
-        self.inner()?.read_scan_file(&c, q).await
     }
 }

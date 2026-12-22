@@ -141,11 +141,8 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 .mu-cover-in { inline-size: var(--size); block-size: var(--size); overflow: hidden; border-radius: var(--r-md); box-shadow: var(--shadow); position: relative; }
 .mu-cover .mu-art { inline-size: 100%; block-size: 100%; }
 .mu-reflect .mu-cover-in { -webkit-box-reflect: below 4px linear-gradient(transparent 75%, color-mix(in srgb, var(--picture-bg) 25%, transparent)); margin-block-end: var(--sp-4); }
-.mu-cover-circle .mu-cover-in, .mu-cover-vinyl .mu-cover-in, .mu-cover-cd .mu-cover-in { border-radius: var(--r-full); }
-.mu-cover-circle .mu-art, .mu-cover-vinyl .mu-art, .mu-cover-cd .mu-art { border-radius: var(--r-full); }
-.mu-cover-vinyl .mu-cover-in { background: repeating-radial-gradient(circle, var(--picture-bg) 0 3px, var(--bg-3) 3px 4px); }
-.mu-cover-vinyl .mu-art { position: absolute; inset: 22%; inline-size: 56%; block-size: 56%; }
-.mu-cover-cd .mu-cover-in::after { content: ''; position: absolute; inset: 43%; border-radius: var(--r-full); background: var(--bg-2); border: 2px solid var(--border); }
+.mu-cover-circle .mu-cover-in { border-radius: var(--r-full); }
+.mu-cover-circle .mu-art { border-radius: var(--r-full); }
 .mu-cover-polaroid { padding: var(--sp-3) var(--sp-3) var(--sp-4); background: var(--on-image); color: var(--picture-bg); border-radius: var(--r-sm); box-shadow: var(--shadow); }
 .mu-cover-polaroid .mu-cover-in { box-shadow: none; border-radius: 0; }
 .mu-caption { font-weight: 600; max-inline-size: var(--size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -154,12 +151,9 @@ img.mu-behind { object-fit: cover; opacity: .25; }
 @media (prefers-reduced-motion: no-preference) {
   .mu-fades { transition: opacity var(--dur-3) var(--ease-standard); }
   .mu-pulse .mu-cover-in { transition: scale var(--dur-2) linear; }
-  .mu-cover-vinyl .mu-art, .mu-cover-cd .mu-art { animation: mu-spin 8s linear infinite paused; }
-  .mu-cover-vinyl.mu-turning .mu-art, .mu-cover-cd.mu-turning .mu-art { animation-play-state: running; }
   .mu-cover-drift .mu-art { animation: mu-drift 30s ease-in-out infinite alternate paused; }
   .mu-cover-drift.mu-turning .mu-art { animation-play-state: running; }
 }
-@keyframes mu-spin { to { rotate: 1turn; } }
 @keyframes mu-drift { from { scale: 1.02; translate: -1% -1%; } to { scale: 1.15; translate: 3% 2%; } }
 
 /* Karaoke, over the whole player. */

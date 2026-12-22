@@ -117,5 +117,12 @@
 .ap .dp-stereo { position: absolute; pointer-events: none; }
 .ap .dp-stereo-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
 
+/* WittyRemote as a sheet along the bottom (player/disc/Remote.tsx puts remote-up and --remote-space, the sheet's
+   height, on the player, for the sheet only): the picture and the bar end where the sheet begins, so neither is under it. */
+.ap-full.remote-up :is(.ap-video, .pb, .ap-controls) { inset-block-end: var(--remote-space, 0); block-size: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-full :is(.ap-video, .ap-controls) { transition: inset-block-end var(--dur-2); }
+  .ap-full .pb { transition: opacity var(--dur-2), inset-block-end var(--dur-2); } /* with the bar's own fade (bar/bar.css) */
+}
 /* For the length of a double tap, controls that have just come up let the finger through to the picture. */
 .ap[data-guard] :is(button, [role="slider"], input) { pointer-events: none; }

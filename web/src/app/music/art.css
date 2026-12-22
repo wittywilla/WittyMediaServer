@@ -49,6 +49,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .ar-slide { transition: transform var(--dur-4) var(--ease-standard); }
+  /* While the record is in, the sleeve stands in the middle of the box (half the record's space along), the record
+     inside it; as the record comes out both move to the pair's places. With reduced motion they are there from the start. */
+  .ar-sleeve-face { transition: transform var(--dur-4) var(--ease-standard); }
+  .ar:not(.ar-out) .ar-sleeve-face { transform: translateX(calc(var(--ar-out) * var(--ar-size) * 50% * var(--ar-dir))); }
+  .ar:not(.ar-out):has(> .mu-cover-in > .ar-sleeve-face) .ar-slide { transform: translateX(calc(var(--ar-out) * -50% * var(--ar-dir))); }
   .ar-platter { animation: ar-spin var(--ar-turn) linear infinite paused; }
   .ar.mu-turning .ar-platter { animation-play-state: running; will-change: transform; }
 }

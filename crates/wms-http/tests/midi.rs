@@ -104,6 +104,29 @@ async fn midi_songs_are_scanned_and_streamed_as_sound() {
     assert_eq!(status, StatusCode::PARTIAL_CONTENT);
     assert_eq!(piece, wav[44..144]);
 
+    // Kept on a device: the sound, not the notes, and in no other size.
+    let api = |method: &'static str, path: String, body: &'static str| {
+        let (server, token) = (&server, &token);
+        async move {
+            let headers = [("content-type", "application/json")];
+            let path = format!("/api/v2{path}");
+            let (status, headers, answer) =
+                server.bytes(method, &path, Some(token), &headers, Bytes::from_static(body.as_bytes())).await;
+            let json = serde_json::from_slice::<serde_json::Value>(&answer).unwrap_or_default();
+            (status, headers, json, answer)
+        }
+    };
+    let id = tracks[1].0;
+    let (status, _, sizes, _) = api("GET", format!("/offline/items/{id}"), "").await;
+    assert_eq!(status, StatusCode::OK, "{sizes}");
+    assert_eq!(sizes["sizes"].as_array().unwrap().len(), 1, "{sizes}");
+    let (status, _, kept, _) = api("POST", format!("/offline/items/{id}"), r#"{"quality":"original"}"#).await;
+    assert!(status.is_success(), "{status} {kept}");
+    assert_eq!((kept["state"].as_str(), kept["bytes"].as_u64()), (Some("ready"), Some(wav.len() as u64)));
+    let (status, headers, _, copy) = api("GET", format!("/offline/items/{id}/copies/original"), "").await;
+    assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "audio/wav"));
+    assert_eq!(copy, wav);
+
     // Damaged since the scan: a clear answer.
     std::fs::write(album.join("03 third.rmi"), b"no longer a song").unwrap();
     let (status, _, problem) = audio(tracks[2].0, None).await;

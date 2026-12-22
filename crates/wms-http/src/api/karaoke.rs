@@ -407,7 +407,13 @@ impl KaraokeApi for App {
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
         let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None };
-        Ok(ranged::serve(&found.path, found.mime, caller.range(), Some(playing), Some(hold)).await?.into())
+        // The whole of a MIDI song is heard as the WAV file made of it.
+        let (path, mime) = if wms_midi::is_midi_name(&found.path) {
+            (self.midi_wav(&found.path).await?, "audio/wav")
+        } else {
+            (found.path, found.mime)
+        };
+        Ok(ranged::serve(&path, mime, caller.range(), Some(playing), Some(hold)).await?.into())
     }
 
     async fn upload_stem(&self, caller: Caller, item_id: String, stem: String, mut body: Upload) -> Outcome<Stem> {

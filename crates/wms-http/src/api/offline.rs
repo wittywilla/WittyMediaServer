@@ -91,18 +91,20 @@ impl OfflineApi for App {
         {
             file.info = Some(info);
         }
+        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
         let (width, height, kbps) = facts(&file);
         let mut sizes = vec![OfflineSize {
             quality: "original".into(),
             label: "Original".into(),
-            bytes: i64::try_from(file.size).unwrap_or(i64::MAX),
+            // A MIDI song is kept as sound: 16-bit stereo at 44.1 kHz.
+            bytes: if midi { bytes_of(1411, file.runtime_sec) } else { i64::try_from(file.size).unwrap_or(i64::MAX) },
             max_bitrate_kbps: None,
             ready: true,
         }];
         let offline = self.scan()?.offline();
         let id = number(&item_id)?;
         // Nothing to make copies with: only the file as it is.
-        if offline.can_make() && file.kind != wms_library::ItemKind::Photo {
+        if offline.can_make() && !midi && file.kind != wms_library::ItemKind::Photo {
             for preset in presets_for_source(width, height, kbps) {
                 let quality = quality_of(preset.name);
                 let ready = match offline.status(id, &quality) {
@@ -127,15 +129,25 @@ impl OfflineApi for App {
     async fn keep_offline(&self, caller: Caller, item_id: String, body: KeepOffline) -> Outcome<OfflineCopy> {
         let (id, mut file) = self.offline_file(&caller, &item_id).await?;
         let viewer = caller.viewer()?;
+        let midi = wms_midi::is_midi_name(std::path::Path::new(&file.path));
         if body.quality == "original" {
             let url = url_of(id, "original");
-            return Ok(copy(Where::Ready(file.size), url).into());
+            let size = if midi {
+                let wav = self.midi_wav(std::path::Path::new(&file.path)).await?;
+                std::fs::metadata(wav).map_err(|_| Problem::not_found())?.len()
+            } else {
+                file.size
+            };
+            return Ok(copy(Where::Ready(size), url).into());
         }
         let invalid = || {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't a size this title can be kept in")
                 .detail("Ask for one of the sizes getOfflineSizes gives.")
                 .field("/quality")
         };
+        if midi {
+            return Err(invalid());
+        }
         let offline = self.scan()?.offline();
         if !offline.can_make() {
             return Err(Problem::new(StatusCode::CONFLICT, "no_ffmpeg", "FFmpeg isn't installed")
@@ -173,7 +185,11 @@ impl OfflineApi for App {
 
     async fn get_offline_file(&self, caller: Caller, item_id: String, quality: String) -> Outcome<Response> {
         let (id, file) = self.offline_file(&caller, &item_id).await?;
-        let path = if quality == "original" {
+        let mut mime = "video/mp4";
+        let path = if quality == "original" && wms_midi::is_midi_name(std::path::Path::new(&file.path)) {
+            mime = "audio/wav";
+            self.midi_wav(std::path::Path::new(&file.path)).await?
+        } else if quality == "original" {
             PathBuf::from(&file.path)
         } else {
             let offline = self.scan()?.offline();
@@ -185,7 +201,7 @@ impl OfflineApi for App {
             offline.path(id, &quality)
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
-        send_range(path, size, caller.range.as_deref(), "video/mp4")
+        send_range(path, size, caller.range.as_deref(), mime)
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {

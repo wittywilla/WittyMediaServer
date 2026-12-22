@@ -205,7 +205,7 @@ pub struct State {
     pub separator: &'static str,
     /// Why it can't.
     pub separator_note: String,
-    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited,
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice, no-ffmpeg, busy, rate-limited,
     /// failed or not-made.
     pub reason: &'static str,
     /// The same for people.
@@ -237,6 +237,7 @@ impl Default for State {
 fn message(reason: &str) -> &'static str {
     match reason {
         "not-a-file" => "This isn't a file in a library, so there is nothing to make a karaoke version from.",
+        "no-voice" => "A MIDI song has nobody singing, so there is nothing to take out. Play it as it is.",
         "off" => "Making karaoke versions is turned off on this server.",
         "admin-only" => "On this server, an administrator makes karaoke versions. Ask them for this song.",
         "mono" => {
@@ -469,7 +470,8 @@ fn mix(stems: &[Stem], item_dir: &Path, media: &Path) -> (&'static str, &'static
         let copy = item_dir.join(stems::APPROX).join(approx::FULL);
         let approximate = i.source == Source::Approximate;
         let full = if approximate && stems::plain(&copy).is_some() { copy } else { media.to_path_buf() };
-        let mime = stem_mime(&full.to_string_lossy());
+        // A MIDI song is played as the WAV file the server makes of it.
+        let mime = if wms_midi::is_midi_name(&full) { "audio/wav" } else { stem_mime(&full.to_string_lossy()) };
         let out = vec![part("full", "full", mime, &full), stem(i, "music")];
         return (if approximate { "approximate" } else { "stems" }, "blend", out);
     }
@@ -750,6 +752,8 @@ impl Karaoke {
             Mode::Admin => ask.admin,
             Mode::Never => false,
         };
+        // A MIDI song has no singing to take out: nothing is made of it.
+        let midi = wms_midi::is_midi_name(&song.path);
         let is_file = tokio::fs::metadata(&song.path).await.is_ok_and(|m| m.is_file());
         let tools = self.0.config.tools.clone();
         let tiny = self.0.config.machine == MachineClass::Tiny;
@@ -759,11 +763,12 @@ impl Karaoke {
         let was_making = queue.holds(&quick_job) || queue.holds(&real_job);
         let (mut quality, mut how, mut parts) = self.current(song, queue.holds(&real_job)).await?;
         let mut want_real =
-            is_file && quality != "stems" && found.is_some() && !tiny && self.failure(&real_job).is_none();
+            is_file && !midi && quality != "stems" && found.is_some() && !tiny && self.failure(&real_job).is_none();
         let mut why = "";
         if let Some(quick) = prepare
             && may
             && is_file
+            && !midi
         {
             if quality.is_empty()
                 && quick
@@ -797,7 +802,7 @@ impl Karaoke {
             want_real &= quality != "stems";
         }
         out.can_improve = want_real && may && !real;
-        if quality != "stems" && found.is_none() {
+        if quality != "stems" && found.is_none() && !midi {
             match self.installable() {
                 Ok(()) => out.separator = "installable",
                 Err((_, why)) => (out.separator, out.separator_note) = ("unsupported", why),
@@ -826,6 +831,8 @@ impl Karaoke {
         let no_real = found.is_none() || tiny;
         let (reason, detail) = if !is_file {
             ("not-a-file", None)
+        } else if midi {
+            ("no-voice", None)
         } else if settings.auto == Mode::Never {
             ("off", None)
         } else if !may {
@@ -915,6 +922,9 @@ impl Karaoke {
             return Ok(LibraryStep::Waiting("the space for karaoke versions is nearly full"));
         }
         for song in songs {
+            if wms_midi::is_midi_name(&song.path) {
+                continue;
+            }
             let job = real_key(&stems::item_key(song.id, &song.path));
             if self.notes().skip.contains(&job) || self.failure(&job).is_some() {
                 continue;

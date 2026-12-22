@@ -5275,7 +5275,7 @@ pub struct KaraokeState {
     /// `separatorNote`
     #[serde(rename = "separatorNote")]
     pub separator_note: String,
-    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made.
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.
     pub reason: String,
     /// `message`
     pub message: String,

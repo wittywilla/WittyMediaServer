@@ -184,7 +184,7 @@ components:
         canImprove: { type: boolean, description: 'Asking to prepare would start a better version.' }
         separator: { type: string, description: 'installable, unsupported or empty.' }
         separatorNote: { type: string }
-        reason: { type: string, description: 'Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made.' }
+        reason: { type: string, description: 'Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made.' }
         message: { type: string }
         pollSeconds: { type: integer, format: int32, description: 'Ask again after this many seconds; 0 when nothing will change by itself.' }
     KaraokePrepare:

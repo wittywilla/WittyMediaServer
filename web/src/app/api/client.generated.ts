@@ -1479,7 +1479,7 @@ export interface KaraokeState {
   /** installable, unsupported or empty. */
   separator: string
   separatorNote: string
-  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited, failed or not-made. */
+  /** Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made. */
   reason: string
   message: string
   /** Ask again after this many seconds; 0 when nothing will change by itself. */

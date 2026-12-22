@@ -5541,6 +5541,7 @@ dependencies = [
  "tracing",
  "wms-config",
  "wms-media",
+ "wms-midi",
  "wms-net",
  "wms-scan",
  "zip",

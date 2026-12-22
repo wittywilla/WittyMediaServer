@@ -392,3 +392,51 @@ async fn uploads_outlive_their_library_and_go_with_a_forgotten_title() {
     assert!(status.is_success(), "{status} {answer}");
     assert_eq!(uploads(), 0);
 }
+
+/// A MIDI song has no singing to take out; it says so, and a stem someone uploads for it plays with the song's sound.
+#[tokio::test]
+async fn a_midi_song_says_why_it_has_no_karaoke() {
+    let rig = rig(|_| None).await;
+    rig.server.app.enable_midi(rig.server.data.join("midi-cache"));
+    // One note, a second long.
+    let midi = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk\0\0\0\x0d\0\x90\x3c\x64\x81\x40\x80\x3c\0\0\xff\x2f\0";
+    let file = rig.music.path().join("Paper Band/Harbour/03 Shoal.mid");
+    std::fs::write(&file, midi).unwrap();
+    let owner = rig.server.sign_in("owner").await;
+    let library = owner.list_libraries().await.unwrap().libraries.remove(0).id;
+    owner.start_scan(&library, &ScanRequest::default()).await.unwrap();
+    let mut song = String::new();
+    for _ in 0..600 {
+        let done = !owner.get_scan(&library).await.unwrap().scanning;
+        let found = rig
+            .server
+            .db
+            .read(|c| {
+                let mut q = c.prepare("SELECT id FROM items WHERE kind = 'track' AND title LIKE '%Shoal'")?;
+                let rows = q.query_map([], |r| r.get::<_, i64>(0))?;
+                Ok::<_, wms_db::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+            .unwrap();
+        if let (true, [id]) = (done, found.as_slice()) {
+            song = id.to_string();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let (status, state) = rig.get(&format!("/items/{song}/karaoke")).await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!((state["state"].as_str(), state["reason"].as_str()), (Some("unavailable"), Some("no-voice")), "{state}");
+    let (status, state) = rig.call("POST", &format!("/items/{song}/karaoke"), &rig.token, Some(json!({}))).await;
+    assert_eq!((status, state["reason"].as_str()), (StatusCode::OK, Some("no-voice")), "{state}");
+
+    let sound = std::fs::read(rig.music.path().join("Paper Band/Harbour/02 Reef.flac")).unwrap();
+    assert_eq!(rig.upload(&song, "instrumental", sound).await.0, StatusCode::OK);
+    let (_, state) = rig.get(&format!("/items/{song}/karaoke")).await;
+    assert_eq!((state["state"].as_str(), state["mix"].as_str()), (Some("ready"), Some("blend")), "{state}");
+    assert_eq!(state["stems"][0]["mime"], "audio/wav", "{state}");
+    let path = format!("/api/v2/items/{song}/stems/full");
+    let (status, headers, wav) = rig.server.bytes("GET", &path, Some(&rig.token), &[], Bytes::new()).await;
+    assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "audio/wav"));
+    assert_eq!(&wav[..4], b"RIFF");
+}

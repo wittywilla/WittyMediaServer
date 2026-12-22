@@ -51,7 +51,7 @@ impl App {
         .await
     }
 
-    async fn midi_wav(&self, song: &std::path::Path) -> Result<std::path::PathBuf, Problem> {
+    pub(super) async fn midi_wav(&self, song: &std::path::Path) -> Result<std::path::PathBuf, Problem> {
         let midi = self.midi.get().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "midi_not_ready", "MIDI songs can't be played yet")
         })?;

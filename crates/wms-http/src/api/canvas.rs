@@ -163,10 +163,12 @@ impl App {
     }
 
     pub(super) async fn canvas_delete(&self, _: Caller, item_id: String) -> Outcome<()> {
-        let path = self.canvas_file(number(&item_id)?)?;
-        tokio::fs::remove_file(&path).await.map_err(|_| {
-            Problem::not_found().detail("This title has no canvas cut here. One beside the media is removed there.")
-        })?;
+        let item = number(&item_id)?;
+        let none =
+            || Problem::not_found().detail("This title has no canvas cut here. One beside the media is removed there.");
+        // A server that can't convert video has cut none.
+        let path = self.canvas_file(item).map_err(|_| none())?;
+        tokio::fs::remove_file(&path).await.map_err(|_| none())?;
         Ok(().into())
     }
 

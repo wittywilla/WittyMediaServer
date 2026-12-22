@@ -202,6 +202,7 @@ enum Error {
     Usage,
     #[error("the limits can't be read: {0}")]
     Policy(#[from] serde_json::Error),
+    #[cfg(not(target_os = "macos"))]
     #[error("this system lacks a part of it: {0}")]
     Lacks(String),
     #[error("its files aren't as they were signed: {0}")]

@@ -1,0 +1,604 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /libraries/{libraryId}/scan:
+    post:
+      operationId: startScan
+      tags: [libraries]
+      summary: 'Look for new, changed and missing files.'
+      description: 'A scan runs in the background, one library at a time. Follow it with getScan or the live events.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScanRequest' }
+      responses:
+        '202':
+          description: What asking did.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStarted' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getScan
+      tags: [libraries]
+      summary: 'How a library''s scan is, or what the last one said.'
+      description: Anyone who may see the library may ask. The file being read and the paths of problems are for administrators.
+      x-witty-auth: user
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: cancelScan
+      tags: [libraries]
+      summary: 'End a library''s scan.'
+      description: 'It ends at the next file or folder. What it did already is kept, and it does not carry on at the next start. 409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan, which may not have ended yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/scan/pause:
+    post:
+      operationId: pauseScan
+      tags: [libraries]
+      summary: 'Hold a library''s scan where it is.'
+      description: 'It waits at the next file or folder, and other libraries may be scanned meanwhile. 409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan, which may not have come to a stop yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/scan/resume:
+    post:
+      operationId: resumeScan
+      tags: [libraries]
+      summary: 'Carry on a paused scan.'
+      description: '409 when the library is not being scanned.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The scan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/nfo:
+    put:
+      operationId: setLibraryNfo
+      tags: [libraries]
+      summary: Choose whether NFO files this server did not write are used.
+      description: 'The library is read again in full, so what such a file said is taken out or brought back.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NfoChoice' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/read-only:
+    put:
+      operationId: setLibraryReadOnly
+      tags: [libraries]
+      summary: Mark a library read-only or writable.
+      description: 'A read-only library is never written to: not by uploads, conversions, or the NFO files and pictures saved beside the media.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadOnlyChoice' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/watch:
+    get:
+      operationId: getLibraryWatch
+      tags: [libraries]
+      summary: Whether a library's folders are watched, and if not, why.
+      description: 'A watched library is scanned as its folders change: only the folders and titles that changed, once they have been still a moment. One on a network share, one with more folders than can be watched, and one with watching turned off are scanned every few hours instead.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: How it is watched.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setLibraryWatch
+      tags: [libraries]
+      summary: Turn watching a library's folders on or off.
+      description: 'On unless turned off. Off, the library is scanned every few hours, or when asked.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WatchChoice' }
+      responses:
+        '200':
+          description: How it is watched now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/purge-metadata:
+    post:
+      operationId: purgeLibraryMetadata
+      tags: [libraries]
+      summary: Delete the metadata files this server wrote beside the media.
+      description: 'Only what the server recorded as its own is deleted, and only if it is unchanged. Refused for a read-only library.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: What was deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurgeResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/forget-metadata:
+    post:
+      operationId: forgetLibraryMetadata
+      tags: [libraries]
+      summary: 'Forget what was downloaded about one library, to match it again from its file names.'
+      description: 'Refused while the library is being scanned. What a person typed or locked is kept, and so are play history and numbers.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgetRequest' }
+      responses:
+        '200':
+          description: What was forgotten.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForgetResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/forget-metadata:
+    post:
+      operationId: forgetAllMetadata
+      tags: [libraries]
+      summary: Forget what was downloaded about every library.
+      description: Refused while any library is being scanned.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgetRequest' }
+      responses:
+        '200':
+          description: What was forgotten.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForgetResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /health/library:
+    get:
+      operationId: getLibraryHealth
+      tags: [health]
+      summary: What in the libraries needs a look.
+      description: 'Read from what is stored, not from the media, except the NFO section, which shows the last check.'
+      x-witty-auth: admin
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: section, in: query, schema: { $ref: '#/components/schemas/HealthSectionId' }, description: Only this section. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 'Rows a section shows, at most. 25 when left out.' }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryHealth' }
+        default: { $ref: '#/components/responses/Problem' }
+  /health/library/check:
+    post:
+      operationId: startHealthCheck
+      tags: [health]
+      summary: 'Read the NFO and JSON files beside the titles, and list those that cannot be used.'
+      description: 'Runs in the background, within a number of files and a time. Asking while one runs says so.'
+      x-witty-auth: admin
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+      responses:
+        '202':
+          description: What asking did.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthCheckState' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: stopHealthCheck
+      tags: [health]
+      summary: Stop the check that is running.
+      x-witty-auth: admin
+      responses:
+        '204': { description: 'Stopped, or none was running.' }
+        default: { $ref: '#/components/responses/Problem' }
+  /health/library/fix:
+    post:
+      operationId: fixLibraryHealth
+      tags: [health]
+      summary: Apply one fix to one problem.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HealthFix' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+  /match/rules:
+    get:
+      operationId: getMatchRules
+      tags: [libraries]
+      summary: 'The naming rules of a library, in the order they run.'
+      description: 'For folders with a naming of their own, such as a pattern that says how to read a path.'
+      x-witty-auth: admin
+      parameters:
+        - { name: library, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRules' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMatchRules
+      tags: [libraries]
+      summary: 'Replace the naming rules of a library.'
+      description: 'The rules are checked first: every pattern must be readable, at most 100 rules. They apply from the next scan.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchRulesInput' }
+      responses:
+        '200':
+          description: The rules as kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRules' }
+        default: { $ref: '#/components/responses/Problem' }
+  /match/rules/try:
+    post:
+      operationId: tryMatchRules
+      tags: [libraries]
+      summary: 'What some rules would do to the files of a library, changing nothing.'
+      description: 'Tries the rules on up to 200 of the library''s files, so a pattern can be got right before it is saved.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchRulesInput' }
+      responses:
+        '200':
+          description: The files a rule fitted, and what it read from each.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchRulesTried' }
+        default: { $ref: '#/components/responses/Problem' }
+  /match/suggest-all:
+    post:
+      operationId: startSuggesting
+      tags: [libraries]
+      summary: 'Look for suggested matches for every title that needs a look.'
+      description: 'Runs in the background as a task. It keeps the best results of each title as suggestions and chooses nothing. One run at a time: 409 while one is under way. Without a library it covers them all.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuggestRequest' }
+      responses:
+        '202':
+          description: The run that was started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getSuggesting
+      tags: [libraries]
+      summary: 'How far the search for suggested matches is, or how the last one ended.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: stopSuggesting
+      tags: [libraries]
+      summary: 'Stop the search for suggested matches.'
+      description: 'It ends after the title it is on. What was found stays.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The run, which may not have ended yet. Also when none was under way.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestRun' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    SuggestRequest:
+      type: object
+      properties:
+        library: { type: string, description: 'Only this library. Left out, every library.' }
+    SuggestRun:
+      type: object
+      required: [running, done, total, found]
+      properties:
+        running: { type: boolean }
+        library: { type: string, description: 'The library asked for. Left out when it is every library.' }
+        done: { type: integer, format: int64, minimum: 0, description: Titles looked at. }
+        total: { type: integer, format: int64, minimum: 0, description: Titles that needed a look when it began. 0 until they are counted. }
+        found: { type: integer, format: int64, minimum: 0, description: Titles that got suggestions. }
+    ScanMode:
+      type: string
+      description: 'How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.'
+      enum: [changes, full]
+    ScanRequest:
+      type: object
+      properties:
+        mode: { $ref: '#/components/schemas/ScanMode' }
+    ScanOutcome:
+      type: string
+      enum: [started, alreadyRunning, nothingToScan, moduleOff]
+      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.'
+    ScanModule:
+      type: object
+      description: The module that scans a kind of library.
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    ScanStarted:
+      type: object
+      required: [outcome, mode]
+      properties:
+        outcome: { $ref: '#/components/schemas/ScanOutcome' }
+        mode: { $ref: '#/components/schemas/ScanMode' }
+        module: { $ref: '#/components/schemas/ScanModule' }
+    ScanState:
+      type: string
+      enum: [idle, queued, running, paused]
+    ScanPhase:
+      type: string
+      enum: [waiting, looking, tidying, sound, describing]
+    ScanProgress:
+      type: object
+      required: [phase, phaseWords, done, total, startedAt, mode, resumed]
+      properties:
+        phase: { $ref: '#/components/schemas/ScanPhase' }
+        phaseWords: { type: string, description: The phase in a person's words. }
+        current: { type: string, description: The file or folder it is on. Only for administrators. }
+        done: { type: integer, format: int64, minimum: 0 }
+        total: { type: integer, format: int64, minimum: 0, description: What the phase has to get through. 0 when not known. }
+        startedAt: { type: string, format: date-time }
+        mode: { $ref: '#/components/schemas/ScanMode' }
+        resumed: { type: boolean, description: A restart cut it short and it carried on. }
+    ScanProblem:
+      type: object
+      required: [message, count]
+      properties:
+        path: { type: string, description: The file or folder. Only for administrators. }
+        message: { type: string }
+        count: { type: integer, format: int64, minimum: 1 }
+    ScanStatus:
+      type: object
+      required: [scanning, state, problems]
+      properties:
+        scanning: { type: boolean }
+        state: { $ref: '#/components/schemas/ScanState' }
+        progress: { $ref: '#/components/schemas/ScanProgress' }
+        problems: { type: array, items: { $ref: '#/components/schemas/ScanProblem' } }
+        result: { type: string, description: 'How the last scan went, in a sentence.' }
+    MatchRule:
+      type: object
+      required: [pattern]
+      properties:
+        id: { type: integer, format: int64 }
+        position: { type: integer, format: int32 }
+        pattern: { type: string, description: 'Plain words with {title}, {year}, {edition}, {tmdb}, {imdb}, {tvdb}, {any}, and * for anything within a folder name.' }
+        lookup: { type: string, description: 'auto, none, tmdb, tvdb, tvmaze, wikidata or anilist.' }
+        tags: { type: array, items: { type: string } }
+        extra: { type: string, description: 'Empty, or the kind of bonus feature everything it fits is: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.' }
+        enabled: { type: boolean }
+    MatchRules:
+      type: object
+      required: [rules]
+      properties:
+        rules: { type: array, items: { $ref: '#/components/schemas/MatchRule' } }
+    MatchRulesInput:
+      type: object
+      required: [library, rules]
+      properties:
+        library: { type: string }
+        rules: { type: array, items: { $ref: '#/components/schemas/MatchRule' } }
+    MatchRuleResult:
+      type: object
+      required: [matched]
+      properties:
+        matched: { type: boolean }
+        rule: { type: integer, format: int64 }
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        edition: { type: array, items: { type: string } }
+        source: { type: string }
+        id: { type: string }
+        lookup: { type: string }
+        tags: { type: array, items: { type: string } }
+        extra: { type: string }
+    MatchRuleTry:
+      type: object
+      required: [file, result]
+      properties:
+        file: { type: string }
+        result: { $ref: '#/components/schemas/MatchRuleResult' }
+    MatchRulesTried:
+      type: object
+      required: [matches]
+      properties:
+        matches: { type: array, items: { $ref: '#/components/schemas/MatchRuleTry' } }
+    NfoChoice:
+      type: object
+      required: [use]
+      properties:
+        use: { type: boolean }
+    ReadOnlyChoice:
+      type: object
+      required: [readOnly]
+      properties:
+        readOnly: { type: boolean }
+    WatchState:
+      type: string
+      enum: [watching, periodic, 'off']
+      description: 'watching: its changes are scanned as they happen. periodic: it is scanned every few hours instead (reason says why). off: watching is turned off.'
+    WatchChoice:
+      type: object
+      required: [watch]
+      properties:
+        watch: { type: boolean }
+    WatchStatus:
+      type: object
+      required: [watch, state]
+      properties:
+        watch: { type: boolean, description: Whether watching is turned on for it. }
+        state: { $ref: '#/components/schemas/WatchState' }
+        folders: { type: integer, format: int64, minimum: 0, description: 'How many folders are watched.' }
+        reason: { type: string, description: 'Why it isn''t watched, in a person''s words.' }
+    PurgeResult:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: integer, format: int64, minimum: 0 }
+    ForgetRequest:
+      type: object
+      properties:
+        files: { type: boolean, description: Remove what the server saved beside the media. On when left out. }
+        details: { type: boolean, description: Put the details back to what the file names say. On when left out; both off is refused. }
+        rescan: { type: boolean, description: Scan again afterwards. Off when left out. }
+    ForgetResult:
+      type: object
+      required: [libraries, removed, restored, skipped, titles, shows, cached, logos, lockedKept, notReset]
+      properties:
+        libraries: { type: integer, format: int64, minimum: 0 }
+        removed: { type: integer, format: int64, minimum: 0, description: Files of the server's that were removed. }
+        restored: { type: integer, format: int64, minimum: 0, description: NFO files of a person's put back. }
+        skipped: { type: integer, format: int64, minimum: 0, description: Recorded files that changed since or could not be removed. }
+        titles: { type: integer, format: int64, minimum: 0 }
+        shows: { type: integer, format: int64, minimum: 0 }
+        cached: { type: integer, format: int64, minimum: 0, description: Pictures removed from the cache. }
+        logos: { type: integer, format: int64, minimum: 0, description: Downloaded logos dropped. }
+        lockedKept: { type: integer, format: int64, minimum: 0, description: Fields kept because a person locked or typed them. }
+        notReset: { type: array, items: { type: string }, description: Libraries whose kind of details are not looked up this way. }
+    HealthSectionId:
+      type: string
+      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly]
+    HealthFixKind:
+      type: string
+      description: The fixes a row offers.
+      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside]
+    HealthMember:
+      type: object
+      required: [id, title, path, height, size]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        path: { type: string }
+        height: { type: integer, format: int64 }
+        size: { type: integer, format: int64 }
+    HealthRow:
+      type: object
+      required: [key, target, id, libraryId, title, path, detail, members, fixes]
+      properties:
+        key: { type: string, description: 'Stable, to set it aside.' }
+        target: { type: string, description: 'item or show.' }
+        id: { type: string }
+        libraryId: { type: string }
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        path: { type: string }
+        detail: { type: string, description: 'What is wrong, in words.' }
+        members: { type: array, items: { $ref: '#/components/schemas/HealthMember' } }
+        fixes: { type: array, items: { $ref: '#/components/schemas/HealthFixKind' } }
+    HealthSection:
+      type: object
+      required: [id, count, rows]
+      properties:
+        id: { $ref: '#/components/schemas/HealthSectionId' }
+        count: { type: integer, format: int64, minimum: 0 }
+        rows: { type: array, items: { $ref: '#/components/schemas/HealthRow' } }
+        checked: { type: string, format: date-time, description: 'When the files were last read, for a section that reads them.' }
+    HealthCheckState:
+      type: object
+      required: [running]
+      properties:
+        running: { type: boolean }
+        started: { type: boolean, description: A check was started by this ask. }
+    LibraryHealth:
+      type: object
+      required: [sections, setAside, scanning, check]
+      properties:
+        sections: { type: array, items: { $ref: '#/components/schemas/HealthSection' } }
+        setAside: { type: integer, format: int64, minimum: 0, description: Rows hidden because someone said they are fine. }
+        scanning: { type: array, items: { type: string }, description: 'Libraries being scanned, whose numbers are moving.' }
+        check: { $ref: '#/components/schemas/HealthCheckState' }
+    HealthFixAction:
+      type: string
+      description: versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
+      enum: [versions, forget, probe, setaside, bringback]
+    HealthFix:
+      type: object
+      required: [action]
+      properties:
+        action: { $ref: '#/components/schemas/HealthFixAction' }
+        target: { type: string, description: 'For forget: item or show.' }
+        id: { type: string, description: For forget and probe. }
+        ids: { type: array, items: { type: string }, minItems: 2, maxItems: 20, description: 'For versions: the copies, the first being the main one.' }
+        key: { type: string, description: 'For setaside and bringback. Without one, bringback shows every problem again.' }

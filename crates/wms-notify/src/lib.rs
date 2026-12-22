@@ -38,7 +38,7 @@ pub enum Error {
     Db(#[from] wms_db::Error),
     /// SQLite refused something.
     #[error("the database: {0}")]
-    Sqlite(#[from] wms_db::rusqlite::Error),
+    Sqlite(wms_db::rusqlite::Error),
     /// A channel or mail server that can't be used as it's written. The words say what to change.
     #[error("{0}")]
     BadChannel(String),
@@ -56,5 +56,12 @@ pub enum Error {
 impl Error {
     pub(crate) fn bad(words: &str) -> Error {
         Error::BadChannel(words.into())
+    }
+}
+
+impl From<wms_db::rusqlite::Error> for Error {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        Error::Sqlite(error)
     }
 }

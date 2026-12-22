@@ -18,7 +18,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "io-util", "fs"] }
+tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "io-util", "fs", "process"] }
 tracing.workspace = true
 wms-guard.workspace = true
 wms-media.workspace = true

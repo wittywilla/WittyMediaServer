@@ -12,7 +12,7 @@ on:
       - "crates/**"
       - "web/**"
       - "scripts/e2e/**"
-      - "docs/plans/parity/**"
+      - ".github/actions/**"
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -41,34 +41,52 @@ jobs:
       modules: ${{ steps.plan.outputs.modules }}
       sdk: ${{ steps.plan.outputs.sdk }}
       client: ${{ steps.plan.outputs.client }}
+      variants: ${{ steps.plan.outputs.variants }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Every parity row a step names is on a parity page
         run: python3 scripts/e2e/e2e.py --server none --list > /dev/null
       - id: plan
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
-          import json
+          import json, os, subprocess
           pins = json.load(open("scripts/e2e/modules.json"))
           ids = [m["id"] for m in pins["modules"] if not m.get("pending")]
           print("modules=" + json.dumps(ids))
           print("sdk=" + pins["sdk"]["rev"])
           print("client=" + pins["client"]["rev"])
+          # The previews test other open branches, so a pull request runs them only when it changes the e2e test
+          # itself. Every merge runs them.
+          variants = ["base", "preview-library", "preview-screens"]
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              files = subprocess.check_output(["git", "diff", "--name-only", "HEAD^1", "HEAD"], text=True).split("\n")
+              if not any(f.startswith("scripts/e2e/") or f == ".github/workflows/e2e.yml" for f in files):
+                  variants = ["base"]
+          print("variants=" + json.dumps(variants))
           EOF
 
   # The SDK's witty CLI, once, at the commit the server's module host is built against.
   witty:
     needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: witty
-          key: witty-cli-${{ runner.os }}-${{ needs.plan.outputs.sdk }}
+          # Built against the C library of the machine it is for.
+          key: witty-cli-${{ runner.os }}-${{ runner.environment }}-${{ needs.plan.outputs.sdk }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: witty-cli
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           REV: ${{ needs.plan.outputs.sdk }}
@@ -85,8 +103,9 @@ jobs:
       fail-fast: false
       matrix:
         id: ${{ fromJson(needs.plan.outputs.modules) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The packages are static, so they run on GitHub's machines wherever they were built.
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 120  # a machine's first run also builds each SDK's CLI
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,24 +114,59 @@ jobs:
         with:
           name: witty-cli
           path: tools
-      - run: chmod +x tools/witty && sudo apt-get install -y --no-install-recommends musl-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      # The package itself, kept until the pins or the way it is built change: most runs build no module.
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pkg
+          key: e2e-package-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json', 'scripts/e2e/build-modules.py') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: chmod +x tools/witty
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
+        run: sudo apt-get install -y --no-install-recommends musl-tools
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # On our own machine the build folder and the tools stay there, and its cargo folder is shared with other builds,
+      # so nothing is restored into it.
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: mkdir -p out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/rust-setup
+        with:
+          name: e2e-${{ matrix.id }}
+          workspaces: out
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'self-hosted'
+        run: |
+          tools="$HOME/WittyDev/cache/ci/$RUNNER_NAME/e2e-tools"
+          mkdir -p "$tools" && ln -sfn "$tools" out/.tools
+      - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            out/.target
+            out/target
             out/.tools
           key: e2e-module-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json') }}
           restore-keys: e2e-module-${{ matrix.id }}-
       - name: Build and pack
+        if: steps.built.outputs.cache-hit != 'true'
         env:
           ID: ${{ matrix.id }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/out/target
         run: python3 scripts/e2e/build-modules.py --out out --witty tools/witty --only "$ID" --no-disc-maker
-      - run: mkdir -p pkg && cp out/*.wmod pkg/ 2>/dev/null || true; cp out/packages.json "pkg/packages-${{ matrix.id }}.json"
+      - if: steps.built.outputs.cache-hit != 'true'
+        env:
+          ID: ${{ matrix.id }}
+        run: mkdir -p pkg && cp out/*.wmod pkg/ 2>/dev/null || true; cp out/packages.json "pkg/packages-$ID.json"
+      # A module that didn't build is tried again next time.
+      - if: steps.built.outputs.cache-hit != 'true' && hashFiles('pkg/*.wmod') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pkg
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: module-${{ matrix.id }}
@@ -123,13 +177,16 @@ jobs:
   # same with a group of the open branches in scripts/e2e/preview.json merged at their pinned commits, so their
   # pieces are tested before they land.
   server:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, preview-library, preview-screens]
+        variant: ${{ fromJson(needs.plan.outputs.variants) }}
     # A preview whose branches don't merge or build is reported, not a failed check: only the base is gating.
     continue-on-error: ${{ matrix.variant != 'base' }}
-    runs-on: ubuntu-latest
+    # The base is built on linux-box, for this repository's own branches only (see rust.yml). The previews are debug
+    # builds against the system's C library, so they are built on the Linux that runs them.
+    runs-on: ${{ (matrix.variant == 'base' && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 60  # the release build links the whole program at once (lto = "fat")
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -141,16 +198,16 @@ jobs:
         env:
           VARIANT: ${{ matrix.variant }}
         run: mkdir -p bin && python3 scripts/e2e/preview.py "${VARIANT#preview-}" bin/preview.json
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/rust-setup
         with:
+          name: e2e-${{ matrix.variant }}
           workspaces: |
-            . -> target
-            scripts/e2e/disc-maker -> target
-          key: ${{ matrix.variant }}
+            .
+            scripts/e2e/disc-maker
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
       # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyModule.
       - uses: ./.github/actions/frame-wasm
@@ -165,14 +222,20 @@ jobs:
         run: |
           if [ "$VARIANT" = base ]; then
             # The Linux program ships as a musl build, as rust.yml's budgets measure it: its allocator matters here.
-            sudo apt-get install -y --no-install-recommends musl-tools && rustup target add x86_64-unknown-linux-musl
+            [ "$RUNNER_ENVIRONMENT" = self-hosted ] || sudo apt-get install -y --no-install-recommends musl-tools
+            rustup target add x86_64-unknown-linux-musl
             cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
             mkdir -p bin && cp target/x86_64-unknown-linux-musl/release/wittymediaserver bin/
           else
             cargo build -p wms-server && mkdir -p bin && cp target/debug/wittymediaserver bin/
           fi
-      - run: cd scripts/e2e/disc-maker && cargo build --release
-      - run: cp scripts/e2e/disc-maker/target/release/e2e-disc-maker scripts/e2e/disc-maker/target/release/e2e-bluray-maker bin/
+      # musl too, for the base: it runs on a different Linux from the one that built it.
+      - name: The disc makers
+        env:
+          TARGET: ${{ matrix.variant == 'base' && 'x86_64-unknown-linux-musl' || 'x86_64-unknown-linux-gnu' }}
+        run: |
+          cd scripts/e2e/disc-maker && cargo build --release --target "$TARGET"
+          cp "target/$TARGET/release/e2e-disc-maker" "target/$TARGET/release/e2e-bluray-maker" ../../../bin/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: server-${{ matrix.variant }}
@@ -187,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, preview-library, preview-screens]
+        variant: ${{ fromJson(needs.plan.outputs.variants) }}
     continue-on-error: ${{ matrix.variant != 'base' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

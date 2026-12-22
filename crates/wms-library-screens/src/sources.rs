@@ -1,0 +1,1170 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The data sources of the catalogue that the library answers, one function each. Every answer is read with the viewer's
+//! limits in the query, so what they may not see never reaches a page.
+
+use std::collections::BTreeSet;
+
+use witty_screens::{self as ws, Props, PropsExt};
+use wms_library::{Browse, BrowseSort, Found, ItemKind};
+use wms_screens::Ask;
+
+use crate::shown::{Shown, encode, kinds_for};
+use crate::{Answer, LibrarySources, failed};
+
+/// The source types this answers.
+pub(crate) const TYPES: &[&str] = &[
+    "matchQueue",
+    "watchOptions",
+    "continueWatching",
+    "nextUp",
+    "recommended",
+    "watchLater",
+    "liked",
+    "recentlyAdded",
+    "recentlyReleased",
+    "topRated",
+    "random",
+    "browse",
+    "genre",
+    "studio",
+    "tag",
+    "collection",
+    "collections",
+    "featured",
+    "libraries",
+    "genres",
+    "books",
+    "formats",
+    "albums",
+    "artists",
+    "continuePlaying",
+    "credits",
+    "filmography",
+    "episodes",
+    "tracks",
+    "similar",
+    "versions",
+    "listsFor",
+    "newList",
+    "year",
+    "creators",
+    "comments",
+    "markers",
+    "search",
+    "recentSearches",
+];
+
+/// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
+pub(crate) const GROUPS: &[(&str, &str, &[ItemKind], &[&str])] = &[
+    ("films", "Films", &[ItemKind::Movie], &[]),
+    ("videos", "Videos", &[ItemKind::Video], &[]),
+    ("shows", "Shows", &[ItemKind::Show], &[]),
+    ("episodes", "Episodes", &[ItemKind::Episode], &[]),
+    ("artists", "Artists", &[ItemKind::Artist], &[]),
+    ("albums", "Albums", &[ItemKind::Album], &["music"]),
+    ("songs", "Songs", &[ItemKind::Track], &["music"]),
+    ("audiobooks", "Audiobooks", &[ItemKind::Album], &["audiobooks"]),
+    ("podcasts", "Podcasts", &[ItemKind::Album], &["podcasts"]),
+    ("books", "Books", &[ItemKind::Book], &[]),
+    ("comics", "Comics", &[ItemKind::Comic], &[]),
+    ("photos", "Photos", &[ItemKind::Photo], &[]),
+];
+
+/// What a search group looks in: its kinds of title, and its libraries when they are only some. None for a group the
+/// library doesn't have, or has no library of.
+pub(crate) fn group_query(
+    group: &str,
+    libraries: &std::collections::HashMap<i64, wms_core::LibraryKind>,
+) -> Option<(Vec<ItemKind>, Vec<i64>)> {
+    let (_, _, kinds, only) = GROUPS.iter().find(|(key, ..)| *key == group)?;
+    if only.is_empty() {
+        return Some((kinds.to_vec(), Vec::new()));
+    }
+    let mut ids: Vec<i64> = libraries.iter().filter(|(_, k)| only.contains(&k.word())).map(|(id, _)| *id).collect();
+    ids.sort_unstable();
+    (!ids.is_empty()).then(|| (kinds.to_vec(), ids))
+}
+
+/// A list read whole, cut to the page asked for.
+pub(crate) fn cut(all: Vec<ws::Item>, req: &ws::SourceRequest) -> ws::SourceResult {
+    let total = all.len();
+    if req.offset >= total {
+        return ws::SourceResult { total, ..ws::SourceResult::default() };
+    }
+    let mut items: Vec<ws::Item> = all.into_iter().skip(req.offset).collect();
+    let more = items.len() > req.limit;
+    items.truncate(req.limit);
+    ws::SourceResult { items, more, total, ..ws::SourceResult::default() }
+}
+
+/// A page of a browse.
+fn paged(found: &Found, shown: Vec<ws::Item>, req: &ws::SourceRequest) -> ws::SourceResult {
+    ws::SourceResult {
+        more: req.offset + shown.len() < found.total,
+        total: found.total,
+        items: shown,
+        ..ws::SourceResult::default()
+    }
+}
+
+fn number(props: &Props, key: &str) -> Option<i64> {
+    Some(props.loose_int(key)).filter(|n| *n > 0)
+}
+
+/// A title's number as a page writes it: `3`, or `show-3` as the older pages did.
+fn title_id(props: &Props, key: &str) -> Option<i64> {
+    let text = props.id(key);
+    text.strip_prefix("show-").unwrap_or(&text).parse().ok().filter(|n| *n > 0)
+}
+
+/// The most that is asked of a query at once for a page of a list.
+fn want(req: &ws::SourceRequest) -> usize {
+    req.limit.clamp(1, wms_library::MAX_BROWSE)
+}
+
+fn sort_of(word: &str) -> BrowseSort {
+    match word {
+        "added" | "played" => BrowseSort::Added,
+        "newest" | "year" => BrowseSort::Newest,
+        "oldest" => BrowseSort::Oldest,
+        "rating" => BrowseSort::Rating,
+        "shuffle" => BrowseSort::Shuffle,
+        "author" | "artist" => BrowseSort::Artist,
+        "series" => BrowseSort::Series,
+        _ => BrowseSort::Title,
+    }
+}
+
+/// A shuffle that changes every hour, day or week, and differs for each profile.
+fn seed(reshuffle: &str, ask: &Ask) -> i64 {
+    let hours = jiff::Timestamp::now().as_second() / 3600;
+    let step = match reshuffle {
+        "hourly" => hours,
+        "weekly" => hours / 24 / 7,
+        _ => hours / 24,
+    };
+    step + ask.viewer.account.id
+}
+
+/// Words the filters of a page say, over the source's own: the page's filter bar wins.
+fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -> Props {
+    let mut all = source.clone();
+    for (k, v) in filter {
+        all.insert(k.clone(), serde_json::Value::String(v.clone()));
+    }
+    all
+}
+
+impl LibrarySources {
+    pub(crate) fn shown<'a>(&'a self, ask: &'a Ask) -> Shown<'a> {
+        Shown { library: &self.library, core: &self.core, ask }
+    }
+
+    /// The kind of a library the viewer may open, and its number, from what a source names.
+    async fn library_of(&self, ask: &Ask, props: &Props) -> Option<(i64, wms_core::LibraryKind)> {
+        let id = number(props, "library")?;
+        self.shown(ask).library_kinds().await.get(&id).map(|k| (id, *k))
+    }
+
+    pub(crate) fn dispatch<'a>(&'a self, ask: &'a Ask, req: ws::SourceRequest) -> Answer<'a> {
+        let kind = req.source.text("type").to_owned();
+        match kind.as_str() {
+            "continueWatching" => Box::pin(self.continue_watching(ask, req)),
+            "nextUp" => Box::pin(self.next_up(ask, req)),
+            "recommended" => Box::pin(self.recommended(ask, req)),
+            "watchLater" => Box::pin(self.watch_later(ask, req)),
+            "collection" => Box::pin(self.collection(ask, req)),
+            "collections" => Box::pin(self.collections(ask, req)),
+            "recentlyAdded" => Box::pin(self.recently_added(ask, req)),
+            "recentlyReleased" | "topRated" | "random" | "liked" | "featured" => {
+                Box::pin(self.discover(ask, req, kind.clone()))
+            }
+            "browse" | "genre" | "studio" | "tag" => Box::pin(self.browse(ask, req)),
+            "libraries" => Box::pin(self.libraries(ask, req)),
+            "genres" => Box::pin(self.genres(ask, req)),
+            "books" => Box::pin(self.books(ask, req)),
+            "formats" => Box::pin(self.formats(ask, req)),
+            "albums" | "artists" => Box::pin(self.music(ask, req, kind.clone())),
+            "tracks" => Box::pin(self.tracks(ask, req)),
+            "continuePlaying" => Box::pin(async { Ok(ws::SourceResult::default()) }),
+            "credits" => Box::pin(self.credits(ask, req)),
+            "filmography" => Box::pin(self.filmography(ask, req)),
+            "episodes" => Box::pin(self.episodes(ask, req)),
+            "similar" => Box::pin(self.similar(ask, req)),
+            "versions" => Box::pin(self.versions(ask, req)),
+            "listsFor" => Box::pin(self.lists_for(ask, req)),
+            "newList" => Box::pin(async {
+                Ok(cut(vec![field_row()], &ws::SourceRequest { limit: 1, ..ws::SourceRequest::default() }))
+            }),
+            "year" => Box::pin(self.year(ask, req)),
+            "creators" => Box::pin(self.creators(ask, req)),
+            "comments" => Box::pin(self.comments(ask, req)),
+            "markers" => Box::pin(self.markers(ask, req)),
+            "search" => Box::pin(self.search(ask, req)),
+            "recentSearches" => Box::pin(self.recent_searches(ask, req)),
+            "matchQueue" => Box::pin(self.match_queue(ask, req)),
+            "watchOptions" => Box::pin(self.watch_options(ask, req)),
+            "transcodeManagerSettings" => self.transcode_manager(ask, req, false),
+            "transcodeManagerActions" => self.transcode_manager(ask, req, true),
+            _ => Box::pin(async { Ok(ws::SourceResult::default()) }),
+        }
+    }
+
+    async fn continue_watching(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let want_media = req.source.text_or("media", "all");
+        let found = self.library.continue_watching(&ask.viewer, 60).await.map_err(failed)?;
+        let kept: Vec<_> = found
+            .into_iter()
+            .filter(|i| {
+                let media = match i.kind {
+                    ItemKind::Book | ItemKind::Comic => "read",
+                    ItemKind::Track => "listen",
+                    _ => "watch",
+                };
+                want_media == "all" || want_media == media
+            })
+            .collect();
+        let shown = self.shown(ask).items(kept).await.map_err(failed)?;
+        Ok(cut(shown, &req))
+    }
+
+    async fn next_up(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let asked = u32::try_from((req.offset + req.limit + 1).min(100)).unwrap_or(100);
+        let found = self.library.next_up(&ask.viewer, asked).await.map_err(failed)?;
+        Ok(cut(self.shown(ask).items(found).await.map_err(failed)?, &req))
+    }
+
+    async fn recommended(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let asked = u32::try_from((req.offset + req.limit).min(50)).unwrap_or(50);
+        let (found, because) = self.library.recommended(&ask.viewer, asked).await.map_err(failed)?;
+        let mut result = cut(self.shown(ask).items(found).await.map_err(failed)?, &req);
+        result.reason = because;
+        Ok(result)
+    }
+
+    async fn watch_later(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let mine = ask.viewer.account.id;
+        let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
+        let Some(list) = list.into_iter().find(|c| c.system.as_deref() == Some("watchlater") && c.owner_id == mine)
+        else {
+            return Ok(ws::SourceResult::default());
+        };
+        self.collection_page(ask, list.id, list.count, &req).await
+    }
+
+    async fn collection(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = number(&req.source, "collection") else { return Ok(ws::SourceResult::default()) };
+        let found = self.library.collection(&ask.viewer, id).await.map_err(failed)?;
+        self.collection_page(ask, id, found.count, &req).await
+    }
+
+    async fn collection_page(
+        &self,
+        ask: &Ask,
+        id: i64,
+        count: i64,
+        req: &ws::SourceRequest,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
+        let asked = u32::try_from((req.limit + 1).min(200)).unwrap_or(200);
+        let offset = u32::try_from(req.offset).unwrap_or(u32::MAX);
+        let mut found = self.library.collection_items(&ask.viewer, id, asked, offset).await.map_err(failed)?;
+        let more = found.len() > req.limit;
+        found.truncate(req.limit);
+        let shown = self.shown(ask).items(found).await.map_err(failed)?;
+        Ok(ws::SourceResult {
+            more,
+            total: usize::try_from(count).unwrap_or(0),
+            items: shown,
+            ..ws::SourceResult::default()
+        })
+    }
+
+    async fn collections(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
+        let all = list.iter().filter(|c| c.system.is_none()).map(collection_card).collect();
+        Ok(cut(all, &req))
+    }
+
+    async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
+        let kinds = self.shown(ask).library_kinds().await;
+        if let Some(id) = number(&req.source, "library") {
+            let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
+            query.library = Some(id);
+            query.kinds = kinds_for(*kind);
+        } else if let Some(word) = Some(req.source.text("kind")).filter(|w| !w.is_empty()) {
+            let of_kind: Vec<i64> = kinds.iter().filter(|(_, k)| k.word() == word).map(|(id, _)| *id).collect();
+            let Some(first) = of_kind.first().and_then(|id| kinds.get(id)) else {
+                return Ok(ws::SourceResult::default());
+            };
+            query.libraries = of_kind;
+            query.kinds = kinds_for(*first);
+        } else {
+            query.kinds = vec![
+                ItemKind::Movie,
+                ItemKind::Show,
+                ItemKind::Album,
+                ItemKind::Book,
+                ItemKind::Comic,
+                ItemKind::Video,
+            ];
+        }
+        if query.kinds.is_empty() {
+            return Ok(ws::SourceResult::default());
+        }
+        self.browsed(ask, query, &req).await
+    }
+
+    async fn browsed(
+        &self,
+        ask: &Ask,
+        query: Browse,
+        req: &ws::SourceRequest,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
+        let found = self.library.browse(&ask.viewer, query).await.map_err(failed)?;
+        let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+        Ok(paged(&found, shown, req))
+    }
+
+    /// The sources that are a browse with their own order: newest releases, best scored, a shuffle, what is liked, and
+    /// what is worth putting first.
+    async fn discover(
+        &self,
+        ask: &Ask,
+        req: ws::SourceRequest,
+        kind: String,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
+        let mut query = Browse {
+            library: number(&req.source, "library"),
+            kinds: vec![ItemKind::Movie, ItemKind::Show],
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        match kind.as_str() {
+            "recentlyReleased" => query.sort = BrowseSort::Newest,
+            "topRated" => {
+                query.sort = BrowseSort::Rating;
+                query.min_rating = Some(req.source.int("minRating", 0) as f64).filter(|r| *r > 0.0);
+            }
+            "random" => {
+                query.sort = BrowseSort::Shuffle;
+                query.seed = seed(req.source.text("reshuffle"), ask);
+                query.watched = match req.source.text("watched") {
+                    "yes" => Some(true),
+                    "no" => Some(false),
+                    _ => None,
+                };
+            }
+            "liked" => {
+                query.liked = true;
+                query.sort = BrowseSort::Added;
+                query.kinds = match req.source.text_or("media", "all") {
+                    "watch" => vec![ItemKind::Movie, ItemKind::Show, ItemKind::Episode, ItemKind::Video],
+                    "read" => vec![ItemKind::Book, ItemKind::Comic],
+                    "listen" => vec![ItemKind::Track, ItemKind::Album],
+                    "play" => return Ok(ws::SourceResult::default()),
+                    _ => vec![
+                        ItemKind::Movie,
+                        ItemKind::Show,
+                        ItemKind::Episode,
+                        ItemKind::Video,
+                        ItemKind::Track,
+                        ItemKind::Album,
+                        ItemKind::Book,
+                        ItemKind::Comic,
+                    ],
+                };
+            }
+            _ => {
+                // Featured: what has a backdrop to put in front, the newest first; anything newest when none has.
+                query.sort = BrowseSort::Added;
+                query.kinds = vec![ItemKind::Movie, ItemKind::Video];
+                query.limit = want(&req).min(40);
+                let mut with = query.clone();
+                with.with_backdrop = true;
+                let found = self.library.browse(&ask.viewer, with).await.map_err(failed)?;
+                let found = if found.items.is_empty() {
+                    self.library.browse(&ask.viewer, query).await.map_err(failed)?
+                } else {
+                    found
+                };
+                let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+                let mut result = paged(&found, shown, &req);
+                result.more = false;
+                return Ok(result);
+            }
+        }
+        let mut result = self.browsed(ask, query, &req).await?;
+        if kind == "random" {
+            result.more = false;
+        }
+        Ok(result)
+    }
+
+    /// What a filter bar chose, over what the source says: the library page's own engine.
+    async fn browse(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
+        let mut query = Browse {
+            genre: text("genre"),
+            studio: text("studio"),
+            network: text("network"),
+            tag: text("tag"),
+            film_series: text("series"),
+            service: text("service"),
+            content: text("content"),
+            resolution: text("resolution"),
+            year: number(&all, "year"),
+            decade: number(&all, "decade"),
+            min_rating: Some(all.int("minRating", 0) as f64).filter(|r| *r > 0.0),
+            watched: match all.text("watched") {
+                "yes" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            },
+            sort: sort_of(all.text("sort")),
+            descending: all.flag("desc", false) || all.text("desc") == "1",
+            seed: seed("daily", ask),
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        query.kinds = vec![ItemKind::Movie, ItemKind::Show];
+        if let Some(id) = number(&all, "library") {
+            let Some(kind) = self.shown(ask).library_kinds().await.get(&id).copied() else {
+                return Ok(ws::SourceResult::default());
+            };
+            query.library = Some(id);
+            query.kinds = kinds_for(kind);
+        }
+        match all.text("titles") {
+            "video" => query.kinds = vec![ItemKind::Movie, ItemKind::Video],
+            "show" => query.kinds = vec![ItemKind::Show],
+            "disc" => {
+                query.kinds = vec![ItemKind::Movie, ItemKind::Video];
+                query.on_disc = Some(wms_library::OnDisc::Any);
+            }
+            _ => {}
+        }
+        if query.kinds.is_empty() {
+            return Ok(ws::SourceResult::default());
+        }
+        self.browsed(ask, query, &req).await
+    }
+
+    async fn libraries(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let list = self.core.libraries(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        let want_kind = req.source.text("kind").to_owned();
+        let mut all = Vec::new();
+        for l in list.into_iter().filter(|l| want_kind.is_empty() || l.kind.word() == want_kind) {
+            // Commercials are kept off the menus; they can still be opened by number.
+            if l.kind == wms_core::LibraryKind::Commercials {
+                continue;
+            }
+            let query = Browse { library: Some(l.id), kinds: kinds_for(l.kind), limit: 1, ..Browse::default() };
+            let count = if query.kinds.is_empty() {
+                0
+            } else {
+                self.library.browse(&ask.viewer, query).await.map_or(0, |f| f.total)
+            };
+            all.push(ws::Item {
+                id: format!("lib{}", l.id),
+                kind: "library".into(),
+                title: l.name.clone(),
+                count: i64::try_from(count).unwrap_or(0),
+                icon: ws::library_icon(l.kind.word()).into(),
+                route: format!("/library/{}", l.id),
+                ..ws::Item::default()
+            });
+        }
+        Ok(cut(all, &req))
+    }
+
+    async fn genres(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
+        let categories = self.library.categories(&ask.viewer, library, false).await.map_err(failed)?;
+        let all = categories
+            .into_iter()
+            .map(|g| ws::Item {
+                id: format!("genre-{}", g.name),
+                kind: "genre".into(),
+                route: format!("/library/{library}?genre={}", encode(&g.name)),
+                count: g.count,
+                images: g
+                    .pictures
+                    .first()
+                    .map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")))
+                    .into_iter()
+                    .collect(),
+                title: g.name,
+                ..ws::Item::default()
+            })
+            .collect();
+        Ok(cut(all, &req))
+    }
+
+    async fn books(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty() && t != "all");
+        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
+        let query = Browse {
+            library: Some(library),
+            kinds: vec![ItemKind::Book, ItemKind::Comic],
+            series: text("series"),
+            artist: text("author"),
+            format: text("format"),
+            reading: text("reading"),
+            sort: sort_of(all.text("sort")),
+            descending: all.flag("desc", false),
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        self.browsed(ask, query, &req).await
+    }
+
+    async fn formats(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        let item = self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        if !matches!(item.kind, ItemKind::Book | ItemKind::Comic) {
+            return Ok(ws::SourceResult::default());
+        }
+        let files = self.library.formats_of(&ask.viewer, id).await.map_err(failed)?;
+        let mut seen = BTreeSet::new();
+        let mut all = Vec::new();
+        for (n, (format, size)) in files.into_iter().enumerate() {
+            if !seen.insert(format.clone()) {
+                continue;
+            }
+            let opens = Some("Opens in the reader").filter(|_| n == 0).map(str::to_owned);
+            let subtitle = [opens, size_words(size)].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
+            let mut row = ws::Item {
+                id: if n == 0 { "own".into() } else { format!("f-{format}") },
+                kind: "view".into(),
+                title: format.to_uppercase(),
+                icon: "book".into(),
+                subtitle,
+                ..ws::Item::default()
+            };
+            if n == 0 {
+                row.badges.push("Opens".into());
+            }
+            all.push(row);
+        }
+        Ok(cut(all, &req))
+    }
+
+    /// Albums and artists of a library.
+    async fn music(
+        &self,
+        ask: &Ask,
+        req: ws::SourceRequest,
+        kind: String,
+    ) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let artists = kind == "artists";
+        let text = |key: &str| Some(req.source.text(key).to_owned()).filter(|t| !t.is_empty());
+        let exclude = ask.params.get("item").and_then(|s| s.parse().ok());
+        let query = Browse {
+            library: Some(library),
+            kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
+            artist: text("artist"),
+            genre: text("genre"),
+            sort: if artists { BrowseSort::Title } else { sort_of(req.source.text_or("sort", "added")) },
+            exclude,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        self.browsed(ask, query, &req).await
+    }
+
+    async fn tracks(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let artist = Some(req.source.text("artist").to_owned()).filter(|a| !a.is_empty());
+        let mut query = Browse {
+            library: Some(library),
+            kinds: vec![ItemKind::Track],
+            offset: req.offset,
+            limit: want(&req),
+            sort: BrowseSort::Number,
+            ..Browse::default()
+        };
+        if req.source.contains_key("album") {
+            // One album's songs, in order.
+            let album = self
+                .library
+                .named(&ask.viewer, library, ItemKind::Album, req.source.text("album"), artist.as_deref())
+                .await;
+            let Ok(album) = album else { return Ok(ws::SourceResult::default()) };
+            query.parent = Some(album.id);
+        } else {
+            // An artist's page: every album's songs, by title.
+            query.artist = artist;
+            query.sort = BrowseSort::Title;
+        }
+        self.browsed(ask, query, &req).await
+    }
+
+    async fn credits(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item").or_else(|| title_id(&req.source, "show")) else {
+            return Ok(ws::SourceResult::default());
+        };
+        let part = req.source.text_or("part", "all");
+        let season = req.source.text("season");
+        let credits = match season.parse().ok().filter(|_| title_id(&req.source, "item").is_none()) {
+            Some(season) => self.library.season_credits(&ask.viewer, id, season).await,
+            None => self.library.credits(&ask.viewer, id).await,
+        }
+        .map_err(failed)?;
+        let mut seen = BTreeSet::new();
+        let mut all = Vec::new();
+        for c in credits.into_iter().filter(|c| wms_library::credit_in_part(c, part)) {
+            if !seen.insert((c.person, c.role.clone(), c.job.clone())) {
+                continue;
+            }
+            let group = wms_library::credit_group(&c).to_owned();
+            all.push(ws::Item {
+                id: format!("{}-{}-{}", c.person, c.role, all.len()),
+                kind: "person".into(),
+                subtitle: if c.character.is_empty() { c.job.clone() } else { c.character.clone() },
+                route: format!("/person/{}", c.person),
+                images: crate::shown::person_images(c.person, c.photo),
+                group,
+                title: c.name,
+                ..ws::Item::default()
+            });
+        }
+        Ok(cut(all, &req))
+    }
+
+    async fn filmography(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(person) = number(&req.source, "person") else { return Ok(ws::SourceResult::default()) };
+        let found = self
+            .library
+            .filmography(&ask.viewer, person, req.source.text_or("part", "all"), req.offset, want(&req))
+            .await
+            .map_err(failed)?;
+        let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+        Ok(paged(&found, shown, &req))
+    }
+
+    async fn episodes(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(show) = title_id(&req.source, "show") else { return Ok(ws::SourceResult::default()) };
+        let season = Some(req.source.text("season")).filter(|s| !s.is_empty()).and_then(|s| s.parse::<i64>().ok());
+        let (found, chosen) =
+            self.library.season_episodes(&ask.viewer, show, season, req.offset, want(&req)).await.map_err(failed)?;
+        let shown = self.shown(ask).items(found.items.clone()).await.map_err(failed)?;
+        let mut result = paged(&found, shown, &req);
+        if let Some(n) = chosen {
+            result.selected = n.to_string();
+        }
+        Ok(result)
+    }
+
+    /// Titles in the same library that share the title's first genre, best scored first.
+    async fn similar(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        let item = self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        // An episode's neighbours are its season.
+        let Some(genre) = item
+            .genres
+            .first()
+            .cloned()
+            .filter(|_| matches!(item.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Video))
+        else {
+            return Ok(ws::SourceResult::default());
+        };
+        let query = Browse {
+            library: Some(item.library_id),
+            kinds: vec![ItemKind::Movie, ItemKind::Show],
+            genre: Some(genre),
+            sort: BrowseSort::Rating,
+            exclude: Some(id),
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        self.browsed(ask, query, &req).await
+    }
+
+    /// The files a title plays from: its own, then the versions attached to it. One row for a title with one file.
+    async fn versions(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        let item = self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        let no_play = self.shown(ask).no_play().await;
+        let others =
+            self.library.attached_to(&ask.viewer, id, Some(wms_library::Link::Version)).await.map_err(failed)?;
+        let line = |parts: &[Option<String>]| {
+            parts.iter().flatten().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join(" \u{b7} ")
+        };
+        let mut all = Vec::new();
+        let mut row = |id: i64, title: String, subtitle: String, first: bool| {
+            let mut r = ws::Item {
+                id: id.to_string(),
+                kind: "video".into(),
+                title,
+                subtitle,
+                icon: "play".into(),
+                ..ws::Item::default()
+            };
+            if first {
+                r.badges.push("Default".into());
+            }
+            if !no_play {
+                r.action = Some(ws::Action::play(id.to_string()));
+            }
+            all.push(r);
+        };
+        let own = line(&[
+            item.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
+            item.format.clone().map(|f| f.to_uppercase()),
+        ]);
+        row(item.id, item.title.clone(), own, true);
+        for v in others {
+            let title = if v.label.is_empty() { item.title.clone() } else { v.label.clone() };
+            let quality = match (v.width, v.height) {
+                (Some(w), Some(h)) if w >= 3800 || h >= 2100 => Some("4K".to_owned()),
+                (Some(w), Some(h)) if w >= 1900 || h >= 1000 => Some("1080p".to_owned()),
+                (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
+                _ => None,
+            };
+            let sub = line(&[quality, v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)), size_words(v.size)]);
+            row(v.id, title, sub, false);
+        }
+        Ok(cut(all, &req))
+    }
+
+    /// The viewer's own lists a title can be in, each a switch: on when the title is in it.
+    async fn lists_for(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        self.library.item(&ask.viewer, id).await.map_err(failed)?;
+        let holding = self.library.collections_holding(&ask.viewer, &[id]).await.map_err(failed)?;
+        let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
+        let mut all = Vec::new();
+        for c in list
+            .into_iter()
+            .filter(|c| c.owner_id == ask.viewer.account.id && c.kind == wms_library::CollectionKind::Manual)
+        {
+            let on = holding.contains(&c.id);
+            let watch_later = c.system.as_deref() == Some("watchlater");
+            all.push(ws::Item {
+                id: c.id.to_string(),
+                kind: "collection".into(),
+                title: if watch_later { "Watch later".into() } else { c.name.clone() },
+                icon: if watch_later { "clock" } else { "collection" }.into(),
+                count: c.count,
+                action: Some(
+                    ws::Action::command(if on { "collection.remove" } else { "collection.add" }, id.to_string())
+                        .with("collection", c.id.to_string()),
+                ),
+                control: Some(ws::Control {
+                    kind: "switch".into(),
+                    value: Some(serde_json::Value::Bool(on)),
+                    ..ws::Control::default()
+                }),
+                ..ws::Item::default()
+            });
+        }
+        Ok(cut(all, &req))
+    }
+
+    /// The viewer's year: the headline numbers, or the top of one part of it.
+    async fn year(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let year =
+            Some(req.source.int("year", 0)).filter(|y| *y > 0).unwrap_or_else(|| i64::from(jiff::Zoned::now().year()));
+        let review = self.library.year_in_review(&ask.viewer, year).await.map_err(failed)?;
+        let hours = |sec: f64| {
+            if sec >= 36_000.0 {
+                format!("{:.0} hr", sec / 3600.0)
+            } else {
+                runtime_words(sec as i64).unwrap_or_default()
+            }
+        };
+        let top = |list: &[wms_library::ReviewEntry], icon: &str| -> Vec<ws::Item> {
+            list.iter()
+                .enumerate()
+                .map(|(n, e)| ws::Item {
+                    id: format!("{icon}-{}", n + 1),
+                    kind: "view".into(),
+                    title: e.name.clone(),
+                    subtitle: e.sub.clone().unwrap_or_default(),
+                    trailing: hours(e.seconds),
+                    icon: icon.into(),
+                    ..ws::Item::default()
+                })
+                .collect()
+        };
+        let all = match req.source.text_or("part", "totals") {
+            "titles" => top(&review.top_titles, "movie"),
+            "shows" => top(&review.top_shows, "show"),
+            "artists" => top(&review.top_artists, "artist"),
+            "genres" => top(&review.top_genres, "filter"),
+            "months" => review
+                .by_month
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| **s > 0.0)
+                .map(|(m, s)| ws::Item {
+                    id: format!("month-{}", m + 1),
+                    kind: "view".into(),
+                    title: MONTHS[m].into(),
+                    trailing: hours(*s),
+                    icon: "calendar".into(),
+                    ..ws::Item::default()
+                })
+                .collect(),
+            _ if review.items == 0 => Vec::new(),
+            _ => {
+                let mut rows = vec![
+                    row("watched", "Time spent", hours(review.seconds), format!("{} titles", review.items), "clock"),
+                    row("days", "Days you came by", review.days.to_string(), String::new(), "calendar"),
+                    row("streak", "Longest streak", format!("{} days", review.longest_run), String::new(), "fire"),
+                ];
+                if review.busiest_seconds > 0.0 {
+                    rows.push(row("busiest", "Biggest day", hours(review.busiest_seconds), String::new(), "star"));
+                }
+                rows
+            }
+        };
+        Ok(cut(all, &req))
+    }
+
+    async fn creators(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let query =
+            wms_library::CreatorQuery { library: None, search: None, subscribed: req.source.flag("subscribed", false) };
+        let list = self.library.creators(&ask.viewer, query).await.map_err(failed)?;
+        let all = list
+            .into_iter()
+            .map(|c| ws::Item {
+                id: c.id.to_string(),
+                kind: "person".into(),
+                subtitle: format!("{} videos", c.videos),
+                route: format!("/item/{}", c.id),
+                title: c.name,
+                ..ws::Item::default()
+            })
+            .collect();
+        Ok(cut(all, &req))
+    }
+
+    async fn comments(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        let asked = u32::try_from(want(&req)).unwrap_or(50);
+        let offset = u32::try_from(req.offset).unwrap_or(0);
+        let (found, total) = self.library.comments(&ask.viewer, id, asked, offset).await.map_err(failed)?;
+        let items: Vec<ws::Item> = found
+            .into_iter()
+            .map(|c| ws::Item {
+                id: c.id.to_string(),
+                kind: "view".into(),
+                title: c.author,
+                subtitle: c.body,
+                icon: "comment".into(),
+                ..ws::Item::default()
+            })
+            .collect();
+        let total = usize::try_from(total).unwrap_or(0);
+        Ok(ws::SourceResult { more: req.offset + items.len() < total, total, items, ..ws::SourceResult::default() })
+    }
+
+    async fn markers(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = title_id(&req.source, "item") else { return Ok(ws::SourceResult::default()) };
+        let found = self.library.markers_of(&ask.viewer, id).await.map_err(failed)?;
+        let all = found
+            .into_iter()
+            .enumerate()
+            .map(|(n, m)| ws::Item {
+                id: format!("marker-{n}"),
+                kind: "view".into(),
+                title: if m.label.is_empty() { m.kind.clone() } else { m.label.clone() },
+                subtitle: format!("{} \u{2013} {}", clock(m.start_ms), clock(m.end_ms)),
+                icon: "flag".into(),
+                ..ws::Item::default()
+            })
+            .collect();
+        Ok(cut(all, &req))
+    }
+
+    async fn search(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let term: String = req.source.text("query").trim().chars().take(100).collect();
+        if term.chars().count() < 2 {
+            return Ok(ws::SourceResult::default());
+        }
+        let all = merged(&req.source, &req.filter);
+        let group = req.source.text("group").to_owned();
+        let place = req.source.text("in").to_owned();
+        if place == "channels" {
+            return Ok(ws::SourceResult::default());
+        }
+        if place == "people" || group == "people" {
+            let found =
+                self.library.find_people(&ask.viewer, &term, req.offset, req.limit + 1).await.map_err(failed)?;
+            let more = found.len() > req.limit;
+            let items: Vec<ws::Item> = found
+                .into_iter()
+                .take(req.limit)
+                .map(|p| ws::Item {
+                    id: p.id.to_string(),
+                    kind: "person".into(),
+                    subtitle: p.known_for.clone(),
+                    route: format!("/person/{}", p.id),
+                    images: crate::shown::person_images(p.id, p.photo),
+                    title: p.name,
+                    ..ws::Item::default()
+                })
+                .collect();
+            return Ok(ws::SourceResult { more, items, ..ws::SourceResult::default() });
+        }
+        let kinds = self.shown(ask).library_kinds().await;
+        let mut query = Browse {
+            search: Some(term.clone()),
+            year: number(&all, "year"),
+            min_rating: Some(all.int("minRating", 0) as f64).filter(|r| *r > 0.0),
+            sort: BrowseSort::Title,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        if let Some(id) = number(&req.source, "library") {
+            let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
+            query.library = Some(id);
+            query.kinds = kinds_for(*kind);
+        } else if let Some(found) = group_query(&group, &kinds) {
+            (query.kinds, query.libraries) = found;
+        } else {
+            return Ok(ws::SourceResult::default());
+        }
+        if query.kinds.is_empty() {
+            return Ok(ws::SourceResult::default());
+        }
+        let result = self.browsed(ask, query, &req).await?;
+        // A search that found something is kept among the profile's recent ones, once, from the page's own search.
+        if req.offset == 0 && group.is_empty() && !result.items.is_empty() {
+            let _ = self.library.note_search(&ask.viewer, &term).await;
+        }
+        Ok(result)
+    }
+
+    async fn recent_searches(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let list = self.library.recent_searches(&ask.viewer).await.map_err(failed)?;
+        let all = list
+            .into_iter()
+            .enumerate()
+            .map(|(n, text)| ws::Item {
+                id: format!("search-{n}"),
+                kind: "view".into(),
+                icon: "search".into(),
+                route: format!("/search?q={}", encode(&text)),
+                title: text,
+                ..ws::Item::default()
+            })
+            .collect();
+        Ok(cut(all, &req))
+    }
+}
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+impl LibrarySources {
+    /// Where a film or show can be streamed, rented or bought in the server's region: a row for each service with its
+    /// logo, how it offers the title, and a link that opens the page of offers (none when there is no link).
+    async fn watch_options(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let (Some(lookup), Some(id)) =
+            (&self.watch, title_id(&req.source, "item").or_else(|| title_id(&req.source, "show")))
+        else {
+            return Ok(ws::SourceResult::default());
+        };
+        let Some(target) = self.library.listing_target(&ask.viewer, id).await.map_err(failed)? else {
+            return Ok(ws::SourceResult::default());
+        };
+        let Some((link, offers)) = lookup.offers(target).await else { return Ok(ws::SourceResult::default()) };
+        let items = offers
+            .into_iter()
+            .map(|o| {
+                let words = match o.how.as_str() {
+                    "Free" => "Free",
+                    "Ads" => "Free with adverts",
+                    other => other,
+                };
+                let action = (!link.is_empty()).then(|| ws::Action {
+                    kind: "external".into(),
+                    url: link.clone(),
+                    ..ws::Action::default()
+                });
+                ws::Item {
+                    id: format!("watch-{}-{}", o.name, o.how),
+                    kind: "view".into(),
+                    title: o.name,
+                    subtitle: words.into(),
+                    images: [("logo".to_owned(), o.logo.clone()), ("square".to_owned(), o.logo)]
+                        .into_iter()
+                        .filter(|(_, u)| !u.is_empty())
+                        .collect(),
+                    action,
+                    ..ws::Item::default()
+                }
+            })
+            .collect();
+        Ok(cut(items, &req))
+    }
+
+    /// Administrators: titles whose match is missing or doubtful (or in the state asked for), each opening its match page.
+    async fn match_queue(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        if !ask.viewer.is_admin() {
+            return Ok(ws::SourceResult::default());
+        }
+        let state = match req.source.text("state") {
+            "" | "attention" => None,
+            other => Some(other.to_owned()),
+        };
+        let found = self
+            .library
+            .match_queue(wms_library::QueueQuery {
+                library: number(&req.source, "library"),
+                state,
+                search: None,
+                limit: Some((req.offset + req.limit + 1).min(500)),
+                offset: 0,
+            })
+            .await
+            .map_err(failed)?;
+        let words = |state: &str| match state {
+            "unmatched" => "Unmatched",
+            "low" => "Doubtful",
+            "ok" => "Matched",
+            "manual" => "By hand",
+            "none" => "Left unmatched",
+            _ => "",
+        };
+        let items = found
+            .rows
+            .iter()
+            .map(|r| {
+                let reference = if r.kind == "show" { format!("show-{}", r.id) } else { r.id.to_string() };
+                let title = match r.year {
+                    Some(year) => format!("{} ({year})", r.title),
+                    None => r.title.clone(),
+                };
+                let mut subtitle = match (&r.provider, &r.source_label) {
+                    (Some(_), label) => format!("{} \u{b7} {}% sure", label.clone().unwrap_or_default(), r.confidence)
+                        .trim_start_matches(" \u{b7} ")
+                        .to_owned(),
+                    _ => r.file_name.clone(),
+                };
+                if let Some(why) = r.reasons.first() {
+                    subtitle = format!("{subtitle} \u{b7} {why}");
+                }
+                let route = format!("/manage/match/{reference}");
+                ws::Item {
+                    action: Some(ws::Action::navigate(route.clone())),
+                    route,
+                    ..row(&format!("m-{reference}"), &title, words(&r.state).to_owned(), subtitle, "search")
+                }
+            })
+            .collect();
+        let mut result = cut(items, &req);
+        result.total = found.total;
+        Ok(result)
+    }
+}
+
+fn row(id: &str, title: &str, trailing: String, subtitle: String, icon: &str) -> ws::Item {
+    ws::Item {
+        id: id.into(),
+        kind: "view".into(),
+        title: title.into(),
+        trailing,
+        subtitle,
+        icon: icon.into(),
+        ..ws::Item::default()
+    }
+}
+
+fn field_row() -> ws::Item {
+    ws::Item {
+        id: "name".into(),
+        kind: "view".into(),
+        title: "Name".into(),
+        icon: "plus".into(),
+        control: Some(ws::Control {
+            kind: "field".into(),
+            name: "name".into(),
+            placeholder: "A name for the list".into(),
+            max_length: 60,
+            input: "text".into(),
+            ..ws::Control::default()
+        }),
+        ..ws::Item::default()
+    }
+}
+
+/// A collection as a card.
+pub(crate) fn collection_card(c: &wms_library::Collection) -> ws::Item {
+    let mut images = std::collections::BTreeMap::new();
+    if let Some(cover) = c.cover_id {
+        images.insert("backdrop".to_owned(), format!("/api/v2/pictures/{cover}-backdrop"));
+    }
+    ws::Item {
+        id: format!("collection-{}", c.id),
+        kind: "collection".into(),
+        title: if c.system.as_deref() == Some("watchlater") { "Watch later".into() } else { c.name.clone() },
+        subtitle: c.description.clone(),
+        count: c.count,
+        icon: "collection".into(),
+        route: format!("/collections/{}", c.id),
+        images,
+        ..ws::Item::default()
+    }
+}
+
+/// A length as the pages write it: 1 h 38 min.
+pub(crate) fn runtime_words(seconds: i64) -> Option<String> {
+    if seconds <= 0 {
+        return None;
+    }
+    let minutes = (seconds + 30) / 60;
+    Some(match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    })
+}
+
+/// A size in bytes as the pages write it.
+fn size_words(bytes: i64) -> Option<String> {
+    match bytes {
+        b if b <= 0 => None,
+        b if b >= 1 << 30 => Some(format!("{:.0} GB", b as f64 / f64::from(1u32 << 30))),
+        b => Some(format!("{:.0} MB", (b as f64 / f64::from(1u32 << 20)).max(1.0))),
+    }
+}
+
+fn clock(ms: i64) -> String {
+    let s = ms / 1000;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}

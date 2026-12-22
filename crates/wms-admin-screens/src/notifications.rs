@@ -19,7 +19,7 @@ const ID: &str = "admin-notifications";
 const TITLE: &str = "Notifications";
 
 /// The kinds of notification, in the words the contract writes them, and what each is about.
-const KINDS: [(&str, &str, &str); 5] = [
+const KINDS: [(&str, &str, &str); 6] = [
     ("episodes", "New episodes", "When a show you follow has a new episode"),
     ("recordings", "Recordings", "When a recording finishes or fails"),
     ("scans", "Library scans", "When a scan finishes or finds a problem"),
@@ -29,6 +29,7 @@ const KINDS: [(&str, &str, &str); 5] = [
         "The server",
         "Updates, backups, drives that are filling up and other things only an administrator needs",
     ),
+    ("messages", "Messages from modules", "When a module has something to tell you"),
 ];
 
 /// How mail is secured with the mail server.

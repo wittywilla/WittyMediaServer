@@ -194,7 +194,7 @@ components:
       additionalProperties: false
       required: [choices]
       properties:
-        choices: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/NotificationChoice' } }
+        choices: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/NotificationChoice' } }
     MailSecurity:
       type: string
       description: starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.

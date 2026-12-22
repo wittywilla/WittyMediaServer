@@ -164,7 +164,10 @@ async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> 
                 .map(|v| format!("- **{}**: receives {}. When: {}. {}", v.name, v.gets, v.when, v.control))
                 .collect();
             s.push(heading("legal-services-title", "Outside services and what each one receives"));
-            s.push(markdown("legal-services", &rows.join("\n")));
+            for (i, part) in pieces(&rows).iter().enumerate() {
+                let id = if i == 0 { "legal-services".to_owned() } else { format!("legal-services-{}", i + 1) };
+                s.push(markdown(&id, part));
+            }
         }
     }
     s.push(text(
@@ -208,14 +211,28 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
         text("notices-ack", "body", &n.ack),
     ]);
     for (kind, note) in &n.notices {
-        s.push(notice(&format!("notice-{kind}"), "info", &format!("Beside {}", words_of(kind)), &note.text));
+        let id = kebab(kind);
+        s.push(heading(&format!("notice-{id}"), &format!("Beside {}", words_of(kind))));
+        s.push(text(&format!("notice-{id}-text"), "body", &note.text));
         s.push(text(
-            &format!("notice-{kind}-see"),
+            &format!("notice-{id}-see"),
             "caption",
             &format!("More under \"{}\" on the Legal tab.", note.section),
         ));
     }
     s
+}
+
+/// A name written likeThis as a section's ID is written: like-this.
+fn kebab(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && !out.is_empty() {
+            out.push('-');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
 }
 
 /// The most characters of one Text section.

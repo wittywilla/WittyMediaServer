@@ -311,7 +311,7 @@ fn one(ask: &Ask, a: &Account) -> Page {
         "profiles.remove",
         json!({"account": id}),
         &format!("Remove \"{}\"? Their watch history is deleted too. This can't be undone.", shown_name(a)),
-        "danger",
+        "secondary",
     ));
     s.extend(leaving);
     document("profile", &format!("Profile: {}", shown_name(a)), "user", s)

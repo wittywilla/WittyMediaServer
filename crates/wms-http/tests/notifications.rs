@@ -126,9 +126,9 @@ async fn kinds_for_administrators_are_theirs_alone() {
 
     let kinds = |list: &NotificationChoices| list.choices.iter().map(|c| c.kind).collect::<Vec<_>>();
     let mine = adult.get_notification_choices().await.unwrap();
-    assert_eq!(kinds(&mine), [NotificationKind::Episodes, NotificationKind::Recordings]);
+    assert_eq!(kinds(&mine), [NotificationKind::Episodes, NotificationKind::Recordings, NotificationKind::Messages]);
     assert!(mine.choices.iter().all(|c| c.on), "every kind is on until it is turned off");
-    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 5);
+    assert_eq!(owner.get_notification_choices().await.unwrap().choices.len(), 6);
 
     let scans = NotificationChoices { choices: vec![NotificationChoice { kind: NotificationKind::Scans, on: false }] };
     let refused = problem(adult.set_notification_choices(&scans).await);

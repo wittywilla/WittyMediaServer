@@ -28,12 +28,13 @@ pub(crate) const DEVICES: &str = "you/devices";
 pub(crate) const NOTIFICATIONS: &str = "you/notifications";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
-const KINDS: [(&str, &str, &str); 5] = [
+const KINDS: [(&str, &str, &str); 6] = [
     ("episodes", "New episodes", "When a scan finds new episodes of a show you can watch."),
     ("recordings", "Recordings", "When a recording you set up finishes, or fails."),
     ("scans", "Failed scans", "When a library scan stops on an error."),
     ("modules", "Module updates", "When modules you have get new versions."),
     ("server", "Server updates", "When a new version of WittyMediaServer is out."),
+    ("messages", "Messages from modules", "When a module has something to tell you."),
 ];
 
 /// One of the "you" pages, for whoever asks.
@@ -163,7 +164,7 @@ async fn two_step(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
                 "you.twoFactor.off",
                 json!({}),
                 "Turn off two-step sign-in? Signing in then takes only your password.",
-                "danger",
+                "secondary",
             ));
         }
         s.extend(asking);
@@ -328,7 +329,7 @@ async fn notifications(backend: &dyn Backend, ask: &Ask) -> Page {
                     "you.notifications.clear",
                     json!({}),
                     "Clear every notification? They stop being listed here, on every device you use.",
-                    "danger",
+                    "secondary",
                 ),
             ],
         ));

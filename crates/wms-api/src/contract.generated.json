@@ -11529,7 +11529,7 @@
         "properties": {
           "choices": {
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 6,
             "items": {
               "$ref": "#/components/schemas/NotificationChoice"
             }

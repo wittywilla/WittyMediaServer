@@ -5621,7 +5621,7 @@ pub struct NotificationChoices {
 impl Validate for NotificationChoices {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.choices;
-        check::count(v.len(), None, Some(5), &format!("{at}/choices"))?;
+        check::count(v.len(), None, Some(6), &format!("{at}/choices"))?;
         {
             let at = &format!("{at}/choices");
             for (i, v) in v.iter().enumerate() {

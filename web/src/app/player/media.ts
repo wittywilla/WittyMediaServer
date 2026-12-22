@@ -100,5 +100,5 @@ export function streamFromSearch(search: string): { title?: string; muted: boole
  */
 export function streamPlayback(url: string): Playback {
   const hls = /\.m3u8$/i.test(url.split('?')[0])
-  return { id: '', method: 'direct', reasons: [], url, mimeType: hls ? 'application/vnd.apple.mpegurl' : '', positionMs: 0, audioTracks: [], subtitleTracks: [] }
+  return { id: '', kind: 'other', hasVideo: true, method: 'direct', reasons: [], segments: [], chapters: [], url, mimeType: hls ? 'application/vnd.apple.mpegurl' : '', positionMs: 0, audioTracks: [], subtitleTracks: [] }
 }

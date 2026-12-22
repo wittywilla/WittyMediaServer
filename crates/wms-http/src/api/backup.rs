@@ -212,7 +212,7 @@ impl App {
         let take = slot_cell.clone();
         let started = self
             .core
-            .start_task("backup", title, move |progress| {
+            .start_task(core::TaskSpec::new("backup", title), move |progress| {
                 let observer: Arc<dyn Fn(&backup::Step) + Send + Sync> = {
                     let progress = progress.clone();
                     Arc::new(move |step| {

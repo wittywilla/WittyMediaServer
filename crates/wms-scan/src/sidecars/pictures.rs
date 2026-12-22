@@ -138,6 +138,11 @@ impl FolderPictures {
         FolderPictures { by_name }
     }
 
+    /// The picture with exactly this name (no extension, any case).
+    pub fn find_exact(&self, name: &str) -> Option<&Path> {
+        self.by_name.get(&name.to_lowercase()).map(PathBuf::as_path)
+    }
+
     /// The picture for a role beside a title whose file is called `base` (no extension).
     pub fn find(&self, role: Role, base: &str) -> Option<&Path> {
         names_for(role, base).iter().find_map(|n| self.by_name.get(n)).map(PathBuf::as_path)

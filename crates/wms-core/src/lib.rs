@@ -4,15 +4,20 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod address;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
 mod libraries;
 mod limits;
+mod metadata_settings;
 mod name;
 mod pairing;
 mod password;
+mod play_settings;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -28,16 +33,26 @@ use std::{
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
+pub use metadata_settings::{
+    AnimeTitles, MAX_AGENTS, MetadataAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange,
+};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Answer, Asking, Claim, Invite, Pairing};
+pub use play_settings::{
+    EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
+};
+pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
-pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
-pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use settings::{
+    MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
+};
+pub use tasks::{Job, Progress, Task, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
@@ -137,6 +152,8 @@ struct Inner {
     screen: screen_time::Tracker,
     setup_code: String,
     server_id: String,
+    /// What signs addresses that work for a while (`address.rs`).
+    address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
     /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
@@ -148,14 +165,23 @@ impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
         let fresh = token(16)?;
-        let server_id = db
+        let fresh_key = token(32)?;
+        let (server_id, address_key) = db
             .write(move |tx| {
                 tx.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('server-id', ?1)", [fresh])?;
+                // The key that signs short-lived addresses is made with the identity, once, and stays a secret.
+                tx.execute(
+                    "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                    [address::ADDRESS_KEY, fresh_key.as_str()],
+                )?;
                 let id = tx.query_row("SELECT value FROM settings WHERE key = 'server-id'", [], |r| r.get(0))?;
+                let key =
+                    tx.query_row("SELECT value FROM settings WHERE key = ?1", [address::ADDRESS_KEY], |r| r.get(0))?;
                 tasks::tidy(tx)?;
-                Ok::<String, Error>(id)
+                Ok::<(String, String), Error>((id, key))
             })
             .await?;
+        let address_key = address::decode_key(&address_key)?;
         let settings = db.read(settings::Settings::read).await?;
         Ok(Core {
             inner: Arc::new(Inner {
@@ -168,6 +194,7 @@ impl Core {
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 server_id,
+                address_key,
                 update_check: AtomicBool::new(settings.update_check),
                 pairing_pin: AtomicBool::new(settings.pairing_pin),
                 listeners: happened::Listeners::default(),

@@ -428,15 +428,8 @@ mod tests {
     /// A stand-in FFmpeg for the tests: a shell script.
     #[cfg(unix)]
     pub(crate) fn fake_ffmpeg(dir: &Path, script: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
-        // Written under another name and renamed, then a short wait: a test forking in another thread can hold the
-        // write handle for a moment, and running the script then fails with "text file busy" on Linux.
         let p = dir.join("ffmpeg");
-        let part = dir.join("ffmpeg.part");
-        std::fs::write(&part, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::rename(&part, &p).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        crate::proc::write_program(&p, &format!("#!/bin/sh\n{script}\n")).unwrap();
         p
     }
 
@@ -623,7 +616,8 @@ mod tests {
                     .map(String::from),
                 );
                 args.push(dir.path().join("seg%05d.m4s").to_string_lossy().into_owned());
-                args.push(dir.path().join("out.m3u8").to_string_lossy().into_owned());
+                // FFmpeg puts the init segment in the folder before the last `/`, on Windows too.
+                args.push(format!("{}/out.m3u8", dir.path().display()));
                 let opts =
                     RunOptions { timeout: Some(Duration::from_secs(60)), low_priority: true, ..RunOptions::default() };
                 let out = proc::run(ffmpeg, &proc::args(&args), &opts).await.unwrap();
@@ -639,5 +633,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// LIB2-070: how long a test encode may take, and the rate the cap test asks for.
+    #[test]
+    fn the_test_limits_and_cap_rate() {
+        assert_eq!(TEST_LIMITS.map(|d| d.as_secs()), [20, 60, 180]);
+        assert_eq!(CAP_TEST_RATE, "2M");
     }
 }

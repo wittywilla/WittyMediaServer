@@ -178,6 +178,16 @@ async fn accounts_come_and_go() {
 }
 
 #[tokio::test]
+async fn an_account_number_is_never_given_twice() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    owner.delete_account(&ada.id).await.unwrap();
+    let bob = add(&owner, "Bob", Role::Adult).await;
+    assert_ne!(ada.id, bob.id, "the number of a deleted account is not reused");
+}
+
+#[tokio::test]
 async fn libraries() {
     let server = Server::start().await;
     let owner = server.owner().await;
@@ -217,13 +227,83 @@ async fn libraries() {
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
     // Every kind 0.9 had, modules' included, can be made and reads back the same.
-    for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
+    for kind in [
+        LibraryKind::Movies,
+        LibraryKind::Discs,
+        LibraryKind::Shows,
+        LibraryKind::Anime,
+        LibraryKind::Videos,
+        LibraryKind::Commercials,
+        LibraryKind::Music,
+        LibraryKind::Audiobooks,
+        LibraryKind::Podcasts,
+        LibraryKind::Books,
+        LibraryKind::Photos,
+        LibraryKind::Shorts,
+        LibraryKind::Channels,
+        LibraryKind::Musicvideos,
+        LibraryKind::Radio,
+        LibraryKind::Games,
+    ] {
         let made =
             owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();
         assert_eq!(made.kind, kind);
         owner.delete_library(&made.id).await.unwrap();
     }
     assert_eq!(owner.get_limits(&kid_id).await.unwrap().library_ids, Some(vec![]), "a deleted library is in no list");
+}
+
+#[tokio::test]
+async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let places = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let path = places.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let (one, two, three, four) = (folder("one"), folder("two"), folder("three"), folder("four"));
+    let add = |folder: &str, name: Option<&str>, grouping| LibraryFoldersInput {
+        kind: LibraryKind::Movies,
+        folders: vec![folder.to_owned()],
+        name: name.map(Into::into),
+        grouping,
+    };
+    assert_eq!(owner.get_settings().await.unwrap().library_grouping, LibraryGrouping::Combine, "unless it is changed");
+
+    // The first of its kind has nothing to join, so it needs a name.
+    assert_eq!(code(owner.add_library_folders(&add(&one, None, None)).await), "invalid");
+    let films = owner.add_library_folders(&add(&one, Some("Films"), None)).await.unwrap();
+    assert_eq!((films.name.as_str(), films.folders.clone()), ("Films", Some(vec![one.clone()])));
+    // The next joins it, whatever it was going to be called. Another kind does not.
+    let joined = owner.add_library_folders(&add(&two, Some("More"), None)).await.unwrap();
+    assert_eq!((joined.id.clone(), joined.name.as_str()), (films.id.clone(), "Films"));
+    assert_eq!(joined.folders, Some(vec![one.clone(), two.clone()]));
+    let songs = LibraryFoldersInput { kind: LibraryKind::Music, ..add(&two, Some("Songs"), None) };
+    assert_ne!(owner.add_library_folders(&songs).await.unwrap().id, films.id);
+    assert_eq!(code(owner.add_library_folders(&add(&two, None, None)).await), "invalid", "it is in there already");
+    assert_eq!(code(owner.add_library_folders(&add("films", None, None)).await), "invalid", "not a full path");
+
+    // The setting changes what happens next, and one request may still choose for itself.
+    let apart = SettingsChange { library_grouping: Some(LibraryGrouping::Separate), ..Default::default() };
+    assert_eq!(owner.change_settings(&apart).await.unwrap().library_grouping, LibraryGrouping::Separate);
+    let kids = owner.add_library_folders(&add(&three, Some("Family films"), None)).await.unwrap();
+    assert_ne!(kids.id, films.id);
+    assert_eq!((kids.name.as_str(), kids.folders), ("Family films", Some(vec![three])));
+    let chosen = owner.add_library_folders(&add(&four, None, Some(LibraryGrouping::Combine))).await.unwrap();
+    assert_eq!((chosen.id, chosen.folders), (films.id, Some(vec![one, two, four])), "the oldest of its kind");
+    assert_eq!(owner.list_libraries().await.unwrap().libraries.len(), 3);
+
+    // Only podcasts, anime and radio may have no folder at all.
+    let none = |kind| LibraryInput { name: "No folder".into(), kind, folders: vec![] };
+    for kind in [LibraryKind::Podcasts, LibraryKind::Anime, LibraryKind::Radio] {
+        assert_eq!(owner.create_library(&none(kind)).await.unwrap().folders, None);
+    }
+    assert_eq!(code(owner.create_library(&none(LibraryKind::Movies)).await), "invalid");
+
+    let adult = adult(&server, &owner).await;
+    assert_eq!(code(adult.add_library_folders(&songs).await), "forbidden");
 }
 
 #[tokio::test]
@@ -370,6 +450,98 @@ async fn remote_streaming_is_standard_or_robust() {
     let standard = SettingsChange { remote_streaming: Some(RemoteStreaming::Standard), ..Default::default() };
     assert_eq!(code(other.change_settings(&standard).await), "forbidden");
     assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Robust);
+}
+
+/// The playback settings: what they are at first, that a change keeps the rest, what is refused and that nothing of a
+/// refused change is kept, and that only an administrator changes them (LIB2-072, SET-083, SET-095, SET-110 to SET-119).
+#[tokio::test]
+async fn playback_settings_are_checked_and_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let first = PlaybackSettings {
+        direct_play: true,
+        max_height: 0,
+        max_kbps: 0,
+        remote_max_height: 0,
+        remote_max_kbps: 0,
+        quality_mode: QualityMode::Easy,
+        quality_profile: QualityProfile::Balanced,
+        preset: EncoderPreset::Veryfast,
+        crf: 21,
+        video_max_kbps: 0,
+        audio_kbps: 0,
+        sound_codec: SoundCodec::Aac,
+        video_args: String::new(),
+        output_args: String::new(),
+        gpu_paths_off: Vec::new(),
+    };
+    assert_eq!(owner.get_settings().await.unwrap().playback, first);
+    let token = server.token("owner").await;
+    let send = async |change: &str| {
+        let body = format!("{{\"playback\":{change}}}");
+        let sent = Some(("application/json", body.as_str()));
+        let (status, _, text) = server.raw("PATCH", "/api/v2/settings", Some(token.expose()), sent).await;
+        (status.as_u16(), text)
+    };
+
+    // Every word, and the ends of every range.
+    for words in ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"] {
+        assert_eq!(send(&format!("{{\"preset\":\"{words}\"}}")).await.0, 200, "{words}");
+    }
+    for good in [
+        r#"{"qualityMode":"advanced"}"#,
+        r#"{"qualityMode":"expert"}"#,
+        r#"{"qualityProfile":"speed"}"#,
+        r#"{"qualityProfile":"quality"}"#,
+        r#"{"soundCodec":"mp3"}"#,
+        r#"{"crf":1}"#,
+        r#"{"crf":51}"#,
+        r#"{"maxHeight":4320,"remoteMaxHeight":4320}"#,
+        r#"{"maxKbps":250,"remoteMaxKbps":400000,"videoMaxKbps":400000,"audioKbps":640}"#,
+        r#"{"gpuPathsOff":["pipeline:cuda","pipeline:qsv","pipeline:vaapi","pipeline:videotoolbox","tonemap:libplacebo"]}"#,
+        r#"{"videoArgs":" -preset slow -x264-params 'keyint=48:bframes=2' ","outputArgs":"-b:a 128k"}"#,
+    ] {
+        let (status, text) = send(good).await;
+        assert_eq!(status, 200, "{good}: {text}");
+    }
+    let kept = owner.get_settings().await.unwrap().playback;
+    assert!(kept.direct_play, "what a change doesn't name stays");
+    assert_eq!((kept.crf, kept.preset, kept.max_kbps), (51, EncoderPreset::Veryslow, 250));
+    assert_eq!(kept.video_args, "-preset slow -x264-params 'keyint=48:bframes=2'");
+
+    for (bad, field) in [
+        (r#"{"directPlay":false,"videoArgs":"-i /etc/passwd"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-vf movie=x"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-preset"}"#, "/playback/videoArgs"),
+        (r#"{"videoArgs":"-x264-params stats=out"}"#, "/playback/videoArgs"),
+        (r#"{"directPlay":false,"outputArgs":"-b:a ../file"}"#, "/playback/outputArgs"),
+        (r#"{"outputArgs":"out.mp4 -y"}"#, "/playback/outputArgs"),
+        (r#"{"directPlay":false,"gpuPathsOff":["pipeline:other"]}"#, "/playback/gpuPathsOff"),
+        (r#"{"directPlay":false,"maxKbps":249}"#, "/playback/maxKbps"),
+        (r#"{"remoteMaxKbps":1}"#, "/playback/remoteMaxKbps"),
+        (r#"{"videoMaxKbps":400001}"#, "/playback/videoMaxKbps"),
+        (r#"{"audioKbps":31}"#, "/playback/audioKbps"),
+        (r#"{"maxHeight":4321}"#, "/playback/maxHeight"),
+        (r#"{"remoteMaxHeight":-1}"#, "/playback/remoteMaxHeight"),
+        (r#"{"crf":0}"#, "/playback/crf"),
+        (r#"{"crf":52}"#, "/playback/crf"),
+        (r#"{"qualityMode":"hard"}"#, "/playback/qualityMode"),
+        (r#"{"qualityProfile":"best"}"#, "/playback/qualityProfile"),
+        (r#"{"preset":"placebo"}"#, "/playback/preset"),
+        (r#"{"soundCodec":"opus"}"#, "/playback/soundCodec"),
+    ] {
+        let (status, text) = send(bad).await;
+        assert_eq!(status, 400, "{bad}: {text}");
+        assert!(text.contains(field), "{bad}: {text}");
+    }
+    assert_eq!(owner.get_settings().await.unwrap().playback, kept, "nothing of a refused change is kept");
+
+    let other = adult(&server, &owner).await;
+    let off = PlaybackSettingsChange { direct_play: Some(false), ..Default::default() };
+    let off = SettingsChange { playback: Some(off), ..Default::default() };
+    assert_eq!(code(other.change_settings(&off).await), "forbidden");
+    assert_eq!(code(other.get_settings().await), "forbidden");
+    assert!(owner.get_settings().await.unwrap().playback.direct_play);
 }
 
 #[tokio::test]
@@ -1041,6 +1213,23 @@ async fn screen_time_is_counted_and_runs_out() {
     assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);
 }
 
+#[tokio::test]
+async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_settings().await.unwrap();
+    assert!(now.save_metadata && now.save_wittyinfo);
+    let off = SettingsChange { save_metadata: Some(false), ..Default::default() };
+    let now = owner.change_settings(&off).await.unwrap();
+    assert!(!now.save_metadata && now.save_wittyinfo, "one at a time");
+    assert!(!server.core.settings().await.unwrap().writes_wittyinfo(), "the info file needs the metadata too");
+    let both = SettingsChange { save_metadata: Some(true), save_wittyinfo: Some(false), ..Default::default() };
+    let now = owner.change_settings(&both).await.unwrap();
+    assert!(now.save_metadata && !now.save_wittyinfo);
+    assert!(!owner.get_settings().await.unwrap().save_wittyinfo, "kept");
+    assert!(!server.core.settings().await.unwrap().writes_wittyinfo());
+}
+
 fn at(path: &std::path::Path) -> ListFolderQuery {
     ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()) }
 }
@@ -1145,4 +1334,15 @@ async fn http2_is_answered_on_one_connection() {
         assert_eq!(answer.status(), 200);
         answer.into_body().collect().await.unwrap();
     }
+}
+
+/// An account's number is never given to another, so nothing kept under it passes to someone new.
+#[tokio::test]
+async fn account_numbers_are_never_used_again() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let first = add(&owner, "gone", Role::Adult).await;
+    owner.delete_account(&first.id).await.unwrap();
+    let next = add(&owner, "new", Role::Adult).await;
+    assert!(next.id.parse::<i64>().unwrap() > first.id.parse::<i64>().unwrap(), "{} {}", first.id, next.id);
 }

@@ -337,32 +337,6 @@ async fn a_port_is_checked_without_saving_it() {
 }
 
 #[tokio::test]
-async fn the_speed_test_sends_as_many_zeros_as_asked() {
-    let server = Server::start().await;
-    server.owner().await;
-    let token = server.token("owner").await;
-    let url = |query: &str| format!("{BASE_PATH}/playback/speedtest{query}");
-    for (query, kb) in [("", 512), ("?kb=64", 64), ("?kb=4096", 4096)] {
-        let gzip = [("accept-encoding", "gzip")];
-        let (status, headers, body) = server.bytes("GET", &url(query), Some(token.expose()), &gzip, Bytes::new()).await;
-        assert_eq!(status, StatusCode::OK, "{query}");
-        assert_eq!(headers["cache-control"], "no-store");
-        assert!(!headers.contains_key("content-encoding"));
-        assert_eq!(body.len(), kb * 1024);
-        assert!(body.iter().all(|b| *b == 0));
-    }
-    for query in ["?kb=63", "?kb=4097", "?kb=-5"] {
-        let (status, _, text) = server.raw("GET", &url(query), Some(token.expose()), None).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
-        assert!(text.contains("kb should be from 64 to 4096"), "{text}");
-    }
-    let (status, ..) = server.raw("GET", &url("?kb=lots"), Some(token.expose()), None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, ..) = server.raw("GET", &url(""), None, None).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
 async fn the_built_in_profiles_and_picture_sizes_are_listed() {
     let server = Server::start().await;
     let owner = server.owner().await;

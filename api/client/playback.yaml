@@ -10,7 +10,6 @@ paths:
         To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the
         old one.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-max-body: 65536
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -26,17 +25,276 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Playback' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/canvas:
+    get:
+      operationId: getCanvas
+      tags: [playback]
+      summary: Whether a title has a canvas, the short looping clip behind its page, and what it is like.
+      description: >-
+        A short video beside the media, named like the title with canvas or .canvas, or one cut here. The one beside the
+        media wins. It is taken only from inside the library's folders, up to 64 MiB and one minute.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The canvas, or that there is none.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Canvas' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: makeCanvas
+      tags: [playback]
+      summary: Cut a canvas from a video, as a task that can be watched and cancelled.
+      description: >-
+        A few seconds cut from the title's own video, or from the video of fromId (a song's from its music video),
+        silent, small and joined end to start so it loops without a jump. It replaces one made before. Only songs,
+        videos and discs have one. The task is answered at once; its progress is the task's. 503 when this server's
+        FFmpeg has no H.264 encoder, 409 when the source isn't a video.
+      x-witty-auth: admin
+      x-witty-max-body: 4096
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CanvasRequest' }
+      responses:
+        '201':
+          description: The task that makes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteCanvas
+      tags: [playback]
+      summary: Remove the canvas cut here for a title. A file beside the media is never removed.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed. }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/canvas/file:
+    get:
+      operationId: getCanvasFile
+      tags: [playback]
+      summary: The canvas clip, in pieces when a Range header asks for them.
+      description: >-
+        An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day,
+        so a changed one is fetched again.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.
+          content:
+            video/mp4: {}
+            video/webm: {}
+        default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}:
     delete:
       operationId: stopPlayback
       tags: [playback]
       summary: Stop. Its addresses end at once, and so does any transcoding.
+      description: >-
+        Whoever started it, or an administrator, may stop it. With gone, the page that played it is going away and
+        another may be about to open the same title: it ends soon rather than now, unless nothing asks for it again.
       x-witty-auth: user
-      x-witty-status: planned
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+        - { name: gone, in: query, schema: { type: boolean } }
+      responses:
+        '204': { description: Stopped. }
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/file:
+    get:
+      operationId: getPlaybackFile
+      tags: [playback]
+      summary: The file of a direct playback, in pieces when a Range header asks for them.
+      description: >-
+        The playback's own address stands for the sign-in, so a system player needs no headers. It counts as playing
+        for the account's screen time and ends when that time is up.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
+      x-witty-auth: public
+      x-witty-raw: true
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: Stopped. }
+        '200':
+          description: The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/master.m3u8:
+    get:
+      operationId: getPlaybackMaster
+      tags: [playback]
+      summary: The master playlist of an HLS playback, with its subtitles listed.
+      description: >-
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The playlist. Every address in it is relative to it.
+          content:
+            application/vnd.apple.mpegurl: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/playlist.m3u8:
+    get:
+      operationId: getPlaybackPlaylist
+      tags: [playback]
+      summary: The media playlist of an HLS playback.
+      description: >-
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+        - { name: rung, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 20 }, description: 'Which step of a ladder, as the master playlist names it.' }
+      responses:
+        '200':
+          description: The playlist. Every address in it is relative to it.
+          content:
+            application/vnd.apple.mpegurl: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/segments/{segment}:
+    get:
+      operationId: getPlaybackSegment
+      tags: [playback]
+      summary: One piece of an HLS playback, made when it is asked for.
+      description: >-
+        The segment is a number with .m4s or .ts after it, or init.mp4 for the initialisation segment. A piece that
+        is still being made is answered 503 with Retry-After: ask again, nothing has failed.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+        - { name: segment, in: path, required: true, schema: { type: string } }
+        - { name: rung, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 20 }, description: 'Which step of a ladder, as its playlist names it.' }
+      responses:
+        '200':
+          description: The piece.
+          content:
+            video/mp4: {}
+            video/mp2t: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/subtitles/{file}:
+    get:
+      operationId: getPlaybackSubtitles
+      tags: [playback]
+      summary: The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
+      description: >-
+        N is the index of the subtitle track, as in the playback's subtitleTracks.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+        - { name: shiftMs, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 86400000 }, description: 'Moves every cue this much earlier, for a player whose clock starts that far into the film. WebVTT only.' }
+      responses:
+        '200':
+          description: The subtitles.
+          content:
+            text/vtt: {}
+            application/vnd.apple.mpegurl: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/rate:
+    put:
+      operationId: setPlaybackRate
+      tags: [playback]
+      summary: Tell the server how fast the player is playing, so the conversion keeps ahead of it.
+      description: >-
+        Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.
+      x-witty-auth: user
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaybackRate' }
+      responses:
+        '200':
+          description: How the conversion is keeping up.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybackPace' }
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}/work:
+    get:
+      operationId: getPlaybackWork
+      tags: [playback]
+      summary: What a playback's conversion is using, and how it is keeping up.
+      description: >-
+        Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.
+      x-witty-auth: user
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The work and the pace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybackWork' }
+        default: { $ref: '#/components/responses/Problem' }
+  /playback/profiles:
+    get:
+      operationId: listPlaybackProfiles
+      tags: [playback]
+      summary: The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The profiles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybackProfiles' }
+        default: { $ref: '#/components/responses/Problem' }
+  /playback/speedtest:
+    get:
+      operationId: getSpeedTest
+      tags: [playback]
+      summary: Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: kb, in: query, schema: { type: integer, format: int32, minimum: 64, maximum: 4096 }, description: 'How many kilobytes. 512 when left out.' }
+      responses:
+        '200':
+          description: Nothing but zeros.
+          content:
+            application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
@@ -49,7 +307,25 @@ components:
         positionMs: { type: integer, format: int64, minimum: 0, description: 'Where to start. Left out, where this account got to.' }
         maxBitrateKbps: { type: integer, format: int32, minimum: 64, description: The most the connection can carry. Left out means no limit. }
         audioTrack: { type: integer, format: int32, minimum: 0, description: The index of the sound track wanted. }
-        subtitleTrack: { type: integer, format: int32, minimum: 0, description: The index of the subtitles wanted. }
+        subtitleTrack: { type: integer, format: int32, minimum: -1, description: 'The index of the subtitles wanted. -1 means none. Left out, the language preferences decide.' }
+        audioLanguage: { type: string, maxLength: 20, description: 'The sound language to prefer when no track is named, such as en.' }
+        subtitleLanguage: { type: string, maxLength: 20, description: 'The subtitle language to prefer when no track is named.' }
+        forceTranscode: { type: boolean, description: Convert even where the file could be sent as it is. }
+        burnSubtitles: { type: boolean, description: Draw the subtitles into the picture. }
+        videoTrack: { type: integer, format: int32, minimum: 0, description: Which picture of a file that has several. }
+        collection: { type: string, description: 'The collection being played through, so that what plays next is its next title.' }
+        measuredKbps: { type: integer, format: int32, minimum: 0, description: What the connection carried in the app's own test. }
+        streaming: { $ref: '#/components/schemas/StreamingMode' }
+        quality: { type: string, maxLength: 80, description: 'The viewer''s choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer''s own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply.' }
+        flatten3d: { type: boolean, description: 'Show one eye of a 3D picture, for a screen that is not 3D.' }
+        keepStyling: { type: boolean, description: 'Keep styled subtitles as they are: drawn into the picture unless the device draws them styled.' }
+    StreamingMode:
+      type: string
+      description: >-
+        standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from
+        measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away
+        from home.
+      enum: [standard, robust]
     PlaybackDevice:
       type: object
       description: >-
@@ -63,6 +339,8 @@ components:
         audio: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/AudioSupport' } }
         subtitles: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/SubtitleSupport' }, description: Subtitles it draws itself. Others are burned in. }
         hls: { type: boolean, description: Whether it plays HLS with fragmented MP4. }
+        surround: { type: boolean, description: 'Whether converted sound stays 5.1 instead of becoming stereo. Left out means no.' }
+        switchAudio: { type: boolean, description: 'Whether the player can pick another sound track inside a file, so choosing one needs no new playback.' }
         display: { $ref: '#/components/schemas/DisplaySupport' }
     ContainerSupport:
       type: object
@@ -90,6 +368,7 @@ components:
           description: The largest pictures it decodes, each with its highest frame rate. A stream plays if one mode covers it. Left out means no limit.
         interlaced: { type: boolean, description: 'Whether it deinterlaces itself. Left out means no: interlaced video is deinterlaced by the server.' }
         hdr: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/HdrFormat' }, description: 'What it decodes and tone maps itself. Left out means SDR only.' }
+        codecTags: { type: array, maxItems: 10, items: { type: string, maxLength: 20 }, description: 'Tags it needs, such as hvc1 for HEVC. Left out means any.' }
         dolbyVisionProfiles:
           type: array
           maxItems: 10
@@ -129,6 +408,9 @@ components:
       properties:
         format: { type: string, minLength: 1, maxLength: 40, description: 'Such as subrip, ass, webvtt, ttml, hdmv_pgs_subtitle, dvd_subtitle or dvb_subtitle.' }
         styled: { type: boolean, description: 'For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are.' }
+        embedded: { type: boolean, description: 'Whether it draws this format from inside a file played as it is. Left out means yes.' }
+        sidecar: { type: boolean, description: 'Whether it draws a separate file of this format. Left out means yes.' }
+        hls: { type: boolean, description: 'Whether it draws this format as a subtitle track of an HLS playlist. Left out means no.' }
     DisplaySupport:
       type: object
       description: The screen it is showing on now, apart from what it decodes. Left out means the decoder's limits are the screen's.
@@ -142,12 +424,39 @@ components:
       type: string
       description: direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.
       enum: [direct, remux, transcode]
+    NextReason:
+      type: string
+      description: queue is the next in the play queue, episode the next episode, album the next song of the album, and collection the next of the collection being played through.
+      enum: [queue, episode, album, collection]
+    NextUp:
+      type: object
+      required: [itemId, title, kind, reason, autoplay, countdownSec]
+      properties:
+        entryId: { type: string, description: 'The queue entry, when it comes from the queue.' }
+        itemId: { type: string }
+        title: { type: string }
+        subtitle: { type: string, description: 'The artist, or the show and number.' }
+        picture: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        reason: { $ref: '#/components/schemas/NextReason' }
+        autoplay: { type: boolean, description: Whether to go on to it without being asked. }
+        countdownSec: { type: integer, format: int32, minimum: 0, description: How many seconds to count down first. }
+        showAtMs: { type: integer, format: int64, minimum: 0, description: 'When to offer it: the start of the credits, when the title has them. Left out, near the end.' }
     Playback:
       type: object
-      required: [id, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks]
+      required: [id, kind, hasVideo, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks, chapters, segments]
       properties:
         id: { type: string }
+        kind: { $ref: '#/components/schemas/PlaybackKind' }
+        hasVideo: { type: boolean, description: 'False for sound alone, such as a song: show a visualiser, or the cover.' }
         method: { $ref: '#/components/schemas/PlaybackMethod' }
+        next: { $ref: '#/components/schemas/NextUp' }
+        filters: { type: array, items: { $ref: '#/components/schemas/PlaybackFilter' }, description: 'Content filters from the title''s .wittyinfo. Empty when there are none.' }
+        aspectRatio: { type: string, description: 'The picture''s shape, for a file that says it wrong, from its .wittyinfo.' }
+        volumeMilliDb: { type: integer, format: int32, description: 'Louder or quieter by this much, in thousandths of a decibel, from the title''s .wittyinfo. Left out when it says nothing.' }
+        segments: { type: array, items: { $ref: '#/components/schemas/PlaybackSegment' }, description: 'Intro, recap, credits and preview, from the title''s stored markers. Empty when there are none.' }
+        stereo3d: { $ref: '#/components/schemas/Stereo3d' }
+        route: { type: string, description: 'Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.' }
         reasons: { type: array, items: { $ref: '#/components/schemas/PlaybackReason' }, description: Why it isn't direct. Empty when it is. }
         url:
           type: string
@@ -164,6 +473,121 @@ components:
         subtitleTrack: { type: integer, format: int32, description: The index of the subtitles chosen. }
         audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+        chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
+    PlaybackKind:
+      type: string
+      description: What is playing, so a player knows how to show it.
+      enum: [music, film, episode, clip, recording, live, other]
+    Canvas:
+      type: object
+      required: [available]
+      properties:
+        available: { type: boolean }
+        sizeBytes: { type: integer, format: int64 }
+        durationMs: { type: integer, format: int64 }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        url: { type: string, description: 'Where the clip is, for getCanvasFile.' }
+    CanvasRequest:
+      type: object
+      properties:
+        startMs: { type: integer, format: int64, minimum: 0, description: 'Where in the video the clip starts. Left out, a quarter of the way in: past the logos and titles, before any ending.' }
+        durationMs: { type: integer, format: int32, minimum: 2000, maximum: 15000, description: 'How long the clip is. Left out, what this machine makes.' }
+        crossfade: { type: boolean, description: 'Blend the end into the start. On when left out.' }
+        fromId: { type: string, description: 'Another title whose video to cut from.' }
+    PlaybackChapter:
+      type: object
+      required: [startMs, endMs]
+      properties:
+        startMs: { type: integer, format: int64 }
+        endMs: { type: integer, format: int64 }
+        title: { type: string }
+        thumbnailMs: { type: integer, format: int64, description: 'The moment to picture the chapter by: where a .wittyinfo says, else where it starts.' }
+        picture: { type: string, description: 'The picture id of a still of the chapter, for getPicture. Left out when the title has no picture to take it from.' }
+    SegmentKind:
+      type: string
+      description: 'commercial is an advert left in a recording, preview is a look at the next episode, postcredits a scene after the credits, and custom is anything else that was marked.'
+      enum: [intro, recap, credits, preview, commercial, postcredits, custom]
+    SegmentAction:
+      type: string
+      description: 'button shows a skip button while it plays, auto skips it by itself when the viewer allows that, and mark only shows where it is.'
+      enum: [button, auto, mark]
+    PlaybackSegment:
+      type: object
+      required: [kind, startMs, endMs]
+      properties:
+        kind: { $ref: '#/components/schemas/SegmentKind' }
+        startMs: { type: integer, format: int64 }
+        endMs: { type: integer, format: int64 }
+        action: { $ref: '#/components/schemas/SegmentAction' }
+        source: { type: string, description: 'Where it came from: wittyinfo, manual, skip.json, edl, wittyinfo-season, wittyinfo-show, chapters, detected or show.' }
+        label: { type: string }
+    PlaybackFilter:
+      type: object
+      description: 'Content a viewer may not want, from the title''s .wittyinfo. Their own settings decide what is done.'
+      required: [category, severity, startMs, endMs, action]
+      properties:
+        category: { type: string }
+        severity: { type: integer, format: int32, description: '1 mild, 2 moderate, 3 strong, 0 not said.' }
+        startMs: { type: integer, format: int64 }
+        endMs: { type: integer, format: int64 }
+        action: { type: string, description: 'skip, mute or warn.' }
+        label: { type: string }
+    Stereo3d:
+      type: string
+      description: How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view.
+      enum: [sbs, tab, mvc]
+    PlaybackRate:
+      type: object
+      additionalProperties: false
+      required: [ratePercent]
+      properties:
+        ratePercent: { type: integer, format: int32, minimum: 1, maximum: 10000, description: 'How fast it plays, 100 being normal speed.' }
+    PlaybackPace:
+      type: object
+      required: [speedPercent, ratePercent, leadSeconds, keepingUp, fastest]
+      properties:
+        speedPercent: { type: integer, format: int32, description: 'How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet.' }
+        ratePercent: { type: integer, format: int32, description: 'How fast the player plays, 100 being normal speed.' }
+        leadSeconds: { type: integer, format: int32, description: How many seconds ahead of the player the conversion is. }
+        keepingUp: { type: boolean }
+        fastest: { type: boolean, description: 'The fastest setting is already in use, so only a lower quality would help.' }
+    PlaybackEncoder:
+      type: object
+      required: [encoder, gpuEncode, gpuDecode, gpuToneMap, hdrLeft, running]
+      properties:
+        encoder: { type: string, description: 'FFmpeg''s encoder, or copy when the picture isn''t converted.' }
+        gpuEncode: { type: boolean }
+        gpuDecode: { type: boolean }
+        gpuToneMap: { type: boolean }
+        hdrLeft: { type: boolean }
+        running: { type: boolean, description: 'Converting now. Otherwise this is what the next conversion would use.' }
+    PlaybackWork:
+      type: object
+      required: [work, pace]
+      properties:
+        work: { $ref: '#/components/schemas/PlaybackEncoder' }
+        pace: { $ref: '#/components/schemas/PlaybackPace' }
+    PlaybackProfile:
+      type: object
+      required: [id, name, device]
+      properties:
+        id: { type: string, description: 'Such as web, appletv, appletv-hd or androidtv.' }
+        name: { type: string }
+        device: { $ref: '#/components/schemas/PlaybackDevice' }
+    PlaybackProfiles:
+      type: object
+      required: [profiles, qualities]
+      properties:
+        profiles: { type: array, items: { $ref: '#/components/schemas/PlaybackProfile' } }
+        qualities: { type: array, items: { $ref: '#/components/schemas/PictureQuality' }, description: 'The picture sizes a player''s quality menu offers, the largest first.' }
+    PictureQuality:
+      type: object
+      required: [name, height, kbps]
+      properties:
+        name: { type: string }
+        height: { type: integer, format: int32 }
+        kbps: { type: integer, format: int32, description: 'Picture and sound together, at most.' }
     PlaybackReason:
       type: object
       required: [code, detail]

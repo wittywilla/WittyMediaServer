@@ -269,6 +269,8 @@ mod tests {
             Case("Skyline/Specials/Episode 2 - Here's How It Was.mkv", "Skyline", 0, 2, None, "Here's How It Was"),
             Case("Breaking.Ground.S01E01E02.Pilot.mkv", "Breaking Ground", 1, 1, Some(2), "Pilot"),
             Case("Show/Season 01/Show.s01e03.mkv", "Show", 1, 3, None, ""),
+            Case("Show/Season 3/ep 12.mkv", "Show", 3, 12, None, ""),
+            Case("Show/s2/episode 7.mkv", "Show", 2, 7, None, ""),
             // A title that starts with a number isn't the end of a range.
             Case(
                 "Dinosaur Rail/Season 1/Dinosaur Rail - S01E05 - 80's Cats.mkv",

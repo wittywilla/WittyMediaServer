@@ -66,8 +66,10 @@ fn fits(contract: &Value, operation: &Operation, status: u16, kind: &str, text: 
                 // A stream says only what kind it is here.
                 let told = answer["content"].as_object().is_none_or(|kinds| kinds.contains_key(kind));
                 assert!(told, "{id} answered with {kind:?}, which isn't in the contract");
-                // A download is bytes; a stream that never ends isn't read here.
-                assert!(kind == "application/octet-stream" || text.is_empty(), "{id} answers with nothing");
+                // Bytes that are the point of the answer (the speed test's zeros) are checked by their own tests.
+                if kind != "application/octet-stream" {
+                    assert_eq!(text, "", "{id} answers with nothing");
+                }
                 return;
             }
         },
@@ -106,8 +108,8 @@ async fn token(server: &Server, name: &str) -> String {
 
 #[tokio::test]
 async fn every_operation_keeps_the_contract() {
-    let (server, contract) = (Server::start().await, contract());
-    let owner = server.owner().await;
+    let (server, contract) = (Server::start_scanning().await, contract());
+    let owner = server.sign_in("owner").await;
     for (name, role) in [("adult", Role::Adult), ("kid", Role::Kids)] {
         let password = support::IntoSecret::into_secret(PASSWORD);
         owner

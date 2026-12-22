@@ -91,6 +91,11 @@ pub struct Reply<T> {
 }
 
 impl<T> Reply<T> {
+    /// What it answers with, for a handler that builds its answer from another's.
+    pub fn into_value(self) -> T {
+        self.value
+    }
+
     /// Adds a header.
     pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
         self.headers.append(name, value);
@@ -121,9 +126,18 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            current: None,
             errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
+    }
+
+    /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
+    pub fn stale_queue(current: types::Queue) -> Self {
+        let mut problem =
+            Problem::new(StatusCode::PRECONDITION_FAILED, "stale_queue", "The queue was changed since you last looked");
+        problem.body.current = Some(current);
+        problem
     }
 
     /// Adds more about it, fit to show.
@@ -286,6 +300,12 @@ impl Call {
                 .detail("The Content-Type must be application/json.");
             return Err(refused(problem, &mut self.body).await);
         }
+        self.read().await
+    }
+
+    /// The whole body, within the operation's limit and time.
+    #[inline(never)]
+    async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
@@ -299,13 +319,15 @@ impl Call {
 }
 
 /// The most of a refused request's body that is read and dropped before the answer, and the longest that takes.
-const DRAIN_BYTES: usize = 1 << 20;
-const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
+/// Enough for an upload that is a little over its limit to be read to its end, which a sender on the same network
+/// does in well under the time; reading costs no memory, as each piece is dropped.
+const DRAIN_BYTES: usize = 64 << 20;
+const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// An answer to a request whose body wasn't wanted. It is answered while the sender may still be sending, and a
 /// connection that ends with unread data in it is reset by some systems (Windows), which throws the answer away
-/// before the sender has read it. So a little of the body is read first; if more is left than that, the answer says
-/// the connection ends with it, so the sender isn't left mid-send.
+/// before the sender has read it. So the body is read first, as far as the limits above; if more is left than that,
+/// the answer says the connection ends with it, so the sender isn't left mid-send.
 async fn refused(problem: Problem, body: &mut Body) -> Problem {
     let mut left = DRAIN_BYTES;
     let finished = tokio::time::timeout(DRAIN_TIME, async {
@@ -359,6 +381,15 @@ pub struct Upload {
 }
 
 impl Upload {
+    /// All of it at once, for the small files that are read whole (pictures, `.wittyinfo` files).
+    pub async fn all(mut self) -> Result<Bytes, Problem> {
+        let mut all = Vec::new();
+        while let Some(piece) = self.chunk().await? {
+            all.extend_from_slice(&piece);
+        }
+        Ok(all.into())
+    }
+
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
         loop {

@@ -1386,7 +1386,7 @@ Released 2026-11-16.
     there first and restore a backup with an account of their own.
   - A module from another store now obeys `WMS_NO_MODULE_FORKS` and the refusal on systems that can't box it in, and a store you turn off can't
     install anything or be fetched. It keeps at most 64 MB of pictures. The key you were shown is the key that's pinned.
-  - Looking at a store on your own network, and giving Tdarr a new address, ask for your password: what comes back says what's listening there.
+  - Looking at a store on your own network, and giving the transcode manager a new address, ask for your password: what comes back says what's listening there.
   - Passphrases, several kinds of API key and `password: x` as a program prints it are taken out of logs. One log file or crash report goes
     through the same check as a bundle, and only asking in so many words turns sanitizing off.
   - An administrator's uninstall doesn't follow links left in other people's folders, and the Windows and Mac installers won't set rules
@@ -1452,7 +1452,7 @@ This is an alpha, so here's what has and hasn't been tried.
 - **FreeBSD:** the amd64 package and service passed in virtual machines, and a helper's limits were tried from inside one. No real hardware and no arm64.
 - **Apps:** Android ran on emulators only, including Android TV. iOS and tvOS have never been built.
 - **Game delay figures** were measured with the server and browser on one machine, not from a real screen. Firefox, Safari, phones, TVs and real networks weren't run.
-- **Tdarr** itself has never been run against this, because downloading it binds you to its licence.
+- **The transcode manager** itself has never been run against this, because downloading it binds you to its licence.
 
 ### Modules
 
@@ -1508,7 +1508,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - **Pictures, all through the guides and on the project's pages,** taken from a real server full of openly licensed films, music, books and games, with a credit under each one that shows someone's work. Help shows small copies, loaded only as they come into view.
 - **First-time setup, step by step:** a new guide with a picture of every page.
 - **Help, built in.** Every guide is in the app under **Help**, in the account menu, at the top of each settings page and on the sign-in page, with search. It works with no internet connection, and anyone can read it. Nothing sends you to GitHub to find out how something works any more.
-- **Guides rewritten** against the code, with new ones for libraries, accounts, apps, playing, a tour of Settings, what each media type supports, lyrics and karaoke, books, games, the metadata folder, uninstalling, the module store and Tdarr.
+- **Guides rewritten** against the code, with new ones for libraries, accounts, apps, playing, a tour of Settings, what each media type supports, lyrics and karaoke, books, games, the metadata folder, uninstalling, the module store and the transcode manager.
 
 ### Installing and uninstalling
 
@@ -1641,7 +1641,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - Cover art at the front of a video no longer gets taken for the picture. Mono sound that FFmpeg's AAC encoder refused now
   converts. DVDs in `.img` files, which FFmpeg took for pictures, get their thumbnails and play.
 
-### Library transcoding and Tdarr
+### Library transcoding and the transcode manager
 
 - **Library transcoding.** Convert a library's files ahead of time, under **Settings, Library transcoding**. Three plain presets (play on any
   device, save space, keep the best quality), with every detail open to change: sound tracks and subtitles by language, commentary, audio description, a
@@ -1652,7 +1652,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
   [the guide](docs/LIBRARY-TRANSCODING.md).
 - **New files can convert by themselves.** Turn it on for a library and, after a scan finds new files, each is left until it stops changing, then converted within the same limits, showing in the activity panel. A file that fails isn't tried again until it changes.
 - **HDR that doesn't mark its own frames** no longer stops live playback with "no path between colorspaces". It's made an ordinary picture like any other.
-- **Connect your own Tdarr.** See its nodes and what they're working on in the activity panel, and hand it libraries, over its documented API. Tdarr is a separate program under its own
+- **Connect your own transcode manager.** See its nodes and what they're working on in the activity panel, and hand it libraries, over its documented API. The transcode manager is a separate program under its own
   licence, and isn't included.
 - **The Transcoding page** is now **Live transcoding**, to tell it apart. Its controls have been checked, its text made plain, and a claim that a resolution limit leaves direct play alone,
   which wasn't true, put right.
@@ -1747,7 +1747,7 @@ Rebuilt so someone who's never done this can finish it, with a keyboard, a remot
 - **Lyrics:** your own lyrics server stays the only place that connection goes: redirects stay on its host. A logo's preview waits until logo downloads are agreed to. Guide searches take turns. Bumper uploads leave room on the disk.
 - **Backups:** downloading a backup, deleting one, keeping fewer of them, and starting to replace a library's originals each ask for your password, so a stolen session can't take the way back. A backup with no password can't bring keys, this server's identity or a share on another machine when restored, and libraries that convert by themselves come back off. Backups can't turn on custom cores. Uploads and checks leave room on the disk.
 - **Removing a recording** only ever removes a file in the recordings folder.
-- **Conversions:** a split film's parts, and files being converted, are held to the same list of formats as anything else played from a library. Tdarr's key goes only to the address it was saved for, and changing the address asks for it again. Repair won't look at a share on another machine unless you allow those.
+- **Conversions:** a split film's parts, and files being converted, are held to the same list of formats as anything else played from a library. The transcode manager's key goes only to the address it was saved for, and changing the address asks for it again. Repair won't look at a share on another machine unless you allow those.
 - **Books and lyrics:** timed lyrics can't use up the processor or the memory, and book pages draw two at a time. Files inside an EPUB are never sent as scripts.
 - **Themes:** can no longer load anything from other sites. A stylesheet that names an outside address, even in a comment, is refused, and one already installed stops being served. Put images and fonts in the theme's ZIP. A theme's files opened on their own are sandboxed.
 - **Web:** the redirect to HTTPS only ever keeps the path and query. Files sent to a signed-in account are marked private for caches in front of the server. HTTPS stays on (HSTS) behind a trusted proxy that says the connection is encrypted. Links from metadata, stations and modules only ever go to web addresses.

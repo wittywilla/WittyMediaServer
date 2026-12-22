@@ -23,6 +23,7 @@ import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
+import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { firstOf } from '../../sdui/model'
@@ -140,6 +141,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // What is drawn: for an administrator, Home's libraries end in a tile that adds one.
   const adds = !place && page === 'home' && me?.role === 'admin'
   const drawn = useMemo(() => (doc && adds ? withAddLibrary(doc) : doc), [doc, adds])
+  useFramePage(place ? undefined : doc, said)
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {

@@ -4,7 +4,7 @@
 //! Shared features: one module calls what another offers (`getFeature`, `callFeature`), checked against the feature's
 //! contract on the way in and out, so neither has to trust the other.
 
-use crate::{Inner, Running, granted, host::Call};
+use crate::{Inner, Running, host::Call, registry::fits};
 use serde_json::Value;
 use std::{
     sync::{Arc, PoisonError},
@@ -22,9 +22,7 @@ fn missing(what: impl std::fmt::Display) -> Problem {
 
 /// The feature as a module offers it, if it does and was allowed to.
 fn offered<'a>(m: &'a Running, name: &str) -> Option<&'a Provide> {
-    let p = m.manifest.provides.iter().find(|p| p.name == name)?;
-    let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
-    granted(&m.manifest, process, &m.grants).iter().any(|c| c == "features.provide").then_some(p)
+    crate::registry::offered(&m.manifest, &m.grants, name)
 }
 
 /// The first place where a value and a schema disagree.
@@ -34,8 +32,8 @@ fn wrong(schema: &Value, v: &Value) -> Result<Option<String>, Problem> {
 }
 
 impl Inner {
-    /// The module that is on and offers a feature to the one that calls, in a version it can use; the first by id when
-    /// several do.
+    /// The module that is on and offers a feature to the one that calls, in a version it can use. Only one that runs
+    /// offers it (registry.rs).
     fn provider(&self, c: &Call, name: &str) -> Result<Arc<Running>, Problem> {
         let all = self.running.read().unwrap_or_else(PoisonError::into_inner);
         let caller = all.get(&c.module).ok_or_else(|| missing(format!("module {}", c.module)))?;
@@ -45,9 +43,8 @@ impl Inner {
                 .fix("Name it in the features of features.use in witty.json's permissions."));
         }
         let range = caller.manifest.uses.iter().find(|u| u.name == name).map(|u| u.range.as_str());
-        let fits =
-            |p: &Provide| range.is_none_or(|r| r.is_empty() || witty_manifest::fits(r, &p.version) == Some(true));
-        let found = all.values().find(|m| offered(m, name).is_some_and(fits)).cloned();
+        let usable = |p: &Provide| range.is_none_or(|r| fits(r, &p.version));
+        let found = all.values().find(|m| offered(m, name).is_some_and(usable)).cloned();
         found.ok_or_else(|| match range {
             Some(r) if all.values().any(|m| offered(m, name).is_some()) => {
                 missing(format!("shared feature {name:?} here in a version that fits {r}"))

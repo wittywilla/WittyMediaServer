@@ -24,6 +24,7 @@ mod events;
 mod features;
 mod host;
 mod native;
+mod registry;
 mod routes;
 mod server_calls;
 mod transcode;
@@ -166,6 +167,10 @@ pub(crate) struct Inner {
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
+    /// The modules that are on but held back, and why.
+    held: std::sync::Mutex<BTreeMap<String, String>>,
+    /// Held while modules are started and stopped.
+    settling: tokio::sync::Mutex<()>,
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
@@ -292,6 +297,8 @@ impl Modules {
             runs: Mutex::default(),
             version: version.into(),
             signer: signer.clone(),
+            held: Default::default(),
+            settling: Default::default(),
             host: host.clone(),
             running: RwLock::default(),
             serving: std::sync::Mutex::default(),
@@ -323,13 +330,7 @@ impl Modules {
             }
         });
         *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = vec![serving];
-        for row in m.0.db.read(|c| rows(c, None)).await? {
-            if row.enabled
-                && let Err(error) = m.start(&row)
-            {
-                tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
-            }
-        }
+        m.settle().await?;
         // Once the modules are on, so that wakes missed while the server was off find theirs.
         let timer = tokio::spawn(wakes::timer(Arc::downgrade(&m.0), m.0.bell.clone()));
         m.0.serving.lock().unwrap_or_else(PoisonError::into_inner).push(timer);
@@ -379,6 +380,7 @@ impl Modules {
         });
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
+        let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
         Some(Installed {
             id: r.id,
             version: r.version,
@@ -425,6 +427,7 @@ impl Modules {
         if let Some(r) = before {
             self.0.halt(&id, &r).await;
         }
+        self.settle().await?;
         self.get(&id).await
     }
 
@@ -436,6 +439,9 @@ impl Modules {
         }
         if enabled && let Some(a) = was.asks.iter().find(|a| !a.optional && !grants.contains(&a.capability)) {
             return Err(Error::Invalid(format!("{id} can't run without {}", a.capability)));
+        }
+        if enabled {
+            self.check_offers(&self.manifest(id, &was.version)?, &grants)?;
         }
         let (row, saved) = (id.to_owned(), serde_json::to_string(&grants).unwrap_or_else(|_| "[]".into()));
         self.0
@@ -454,8 +460,9 @@ impl Modules {
         }
         // Tokens it had are no good now: what it may do changed.
         self.0.signer.revoke(id);
-        if enabled {
-            self.start(&Row { id: id.into(), version: was.version, enabled, grants })?;
+        // This one, and those that were waiting for what it offers or can't do without it.
+        if let Some(e) = self.settle().await?.remove(id) {
+            return Err(e);
         }
         self.get(id).await
     }
@@ -619,6 +626,8 @@ impl Modules {
                 _ => {}
             }
         }
+        // Those that needed what it offered are held back now.
+        self.settle().await?;
         Ok(())
     }
 

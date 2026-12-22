@@ -2037,6 +2037,14 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation {
+        id: "tryMetadataAgent",
+        method: "POST",
+        path: "/settings/metadata/agents/try",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::User, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
@@ -3552,6 +3560,12 @@ pub trait SettingsApi: Host {
     fn get_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Settings>> + Send;
     /// Change the settings that are given, all or none of them, and leave the others.
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
+    /// Ask one custom metadata agent about a title, as it is given here, and change nothing.
+    fn try_metadata_agent(
+        &self,
+        ctx: Self::Ctx,
+        body: MetadataAgentTry,
+    ) -> impl Future<Output = Outcome<MetadataAgentAnswer>> + Send;
 }
 
 /// The `tasks` operations.
@@ -5773,20 +5787,27 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[271], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.try_metadata_agent(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[272], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[272], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[273], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[273], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[274], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -5794,7 +5815,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[274], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[275], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -5802,63 +5823,63 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[275], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[276], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_transcode_manager(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[276], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[277], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.set_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[277], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[278], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.test_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[278], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[279], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.send_to_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[279], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[280], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[280], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[281], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[281], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[282], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[282], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[283], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[283], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[284], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

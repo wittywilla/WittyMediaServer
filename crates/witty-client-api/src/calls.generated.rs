@@ -1630,6 +1630,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// Ask one custom metadata agent about a title, as it is given here, and change nothing.
+    pub async fn try_metadata_agent(&self, body: &MetadataAgentTry) -> Result<MetadataAgentAnswer, Error> {
+        self.send(Method::POST, path(&["settings", "metadata", "agents", "try"])?, Some(body)).await
+    }
+
     /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await

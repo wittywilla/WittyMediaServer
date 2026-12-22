@@ -20,7 +20,7 @@ Not built. Not tested. No attempt was made to reproduce the failure for this doc
 
 1. **One feature can take the whole server down,** or make it stop answering, and nothing contains it.
 2. **When that happens, the server can't say what it was doing.** Default log levels hide normal activity; a hang leaves no trace; a fatal runtime error on a tray-started server loses its message.
-3. **0.6.0-alpha grew fast:** in two days, dozens of parallel chats added the module separation, a store, stats, Tdarr-style transcoding, WittyTV themes, lyrics and karaoke, game streaming changes, backups, installers and more. Each chat tested its own piece. Nobody has looked at the server as one running system, for a whole day of ordinary use, on the owner's kind of machine.
+3. **0.6.0-alpha grew fast:** in two days, dozens of parallel chats added the module separation, a store, stats, transcode-manager-style transcoding, WittyTV themes, lyrics and karaoke, game streaming changes, backups, installers and more. Each chat tested its own piece. Nobody has looked at the server as one running system, for a whole day of ordinary use, on the owner's kind of machine.
 4. **The test record admits it:** flaky tests under load (`TestRealSubtitles/embedding_files`, `TestRealDolbyVision`, `TestRealHEVCInMP4IsTaggedForApple`, a format row that timed out, a lyrics test and a stream token test that failed in CI on 2026-11-02), the optimise pass stopped early, Windows `go test` unchecked since Application Control started blocking test binaries, and the final screen reader, keyboard and controller pass skipped.
 
 **The owner's bar** for 0.6.0 was "an audit by the top developers and designers: no half-baked things". The reliability side of that hasn't been done.

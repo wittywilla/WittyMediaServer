@@ -8,7 +8,10 @@
 //! this crate has to know about locks.
 
 mod areas;
+mod logged;
 mod migrate;
+
+pub use logged::{failure_level, report};
 
 use std::{
     path::{Path, PathBuf},
@@ -35,7 +38,7 @@ const READERS: usize = 4;
 pub enum Error {
     /// SQLite refused something.
     #[error("the database: {0}")]
-    Sqlite(#[from] rusqlite::Error),
+    Sqlite(rusqlite::Error),
     /// A file or folder couldn't be used.
     #[error("{path}: {source}")]
     Io {
@@ -175,6 +178,32 @@ impl Db {
         T: Send + 'static,
         E: From<Error> + Send + 'static,
     {
+        let erased: Box<dyn FnOnce(&Connection) -> Erased + Send> = Box::new(move |c| erase(work(c)));
+        match self.read_erased(erased).await {
+            Ok(done) => unerase(done),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Writes, in a transaction that's kept only if `work` succeeds. Writes happen in the order they're asked for.
+    pub async fn write<T, E>(
+        &self,
+        work: impl FnOnce(&Transaction<'_>) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, E>
+    where
+        T: Send + 'static,
+        E: From<Error> + Send + 'static,
+    {
+        let erased: Box<dyn FnOnce(&Transaction<'_>) -> Erased + Send> = Box::new(move |tx| erase(work(tx)));
+        match self.write_erased(erased).await {
+            Ok(done) => unerase(done),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    // What `read` and `write` do, once for every kind of work: the code isn't repeated for each caller.
+    #[inline(never)]
+    async fn read_erased(&self, work: Box<dyn FnOnce(&Connection) -> Erased + Send>) -> Result<Erased, Error> {
         let _turn = self.inner.turns.acquire().await.map_err(|_| Error::Stopped)?;
         let inner = Arc::clone(&self.inner);
         blocking(move || {
@@ -187,28 +216,47 @@ impl Db {
             };
             let result = work(&connection);
             idle().push(connection);
-            result
+            Ok(result)
         })
         .await
     }
 
-    /// Writes, in a transaction that's kept only if `work` succeeds. Writes happen in the order they're asked for.
-    pub async fn write<T, E>(
-        &self,
-        work: impl FnOnce(&Transaction<'_>) -> Result<T, E> + Send + 'static,
-    ) -> Result<T, E>
-    where
-        T: Send + 'static,
-        E: From<Error> + Send + 'static,
-    {
+    #[inline(never)]
+    async fn write_erased(&self, work: Box<dyn FnOnce(&Transaction<'_>) -> Erased + Send>) -> Result<Erased, Error> {
         let mut writer = Arc::clone(&self.inner.writer).lock_owned().await;
         blocking(move || {
             let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate).map_err(Error::from)?;
-            let value = work(&tx)?;
-            tx.commit().map_err(Error::from)?;
+            let value = work(&tx);
+            if value.is_ok() {
+                tx.commit().map_err(Error::from)?;
+            }
             Ok(value)
         })
         .await
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(error: rusqlite::Error) -> Self {
+        logged::report(&error);
+        Error::Sqlite(error)
+    }
+}
+
+/// What work answered, without its types: its value, or its error.
+type Erased = Result<Box<dyn std::any::Any + Send>, Box<dyn std::any::Any + Send>>;
+
+fn erase<T: Send + 'static, E: Send + 'static>(done: Result<T, E>) -> Erased {
+    match done {
+        Ok(value) => Ok(Box::new(value)),
+        Err(error) => Err(Box::new(error)),
+    }
+}
+
+fn unerase<T: 'static, E: From<Error> + 'static>(done: Erased) -> Result<T, E> {
+    match done {
+        Ok(value) => value.downcast::<T>().map(|v| *v).map_err(|_| Error::Stopped.into()),
+        Err(error) => Err(error.downcast::<E>().map_or_else(|_| Error::Stopped.into(), |e| *e)),
     }
 }
 
@@ -324,6 +372,22 @@ mod tests {
             done.expect("no panic");
         }
         assert_eq!(count(&db).await, 200);
+    }
+
+    #[tokio::test]
+    async fn every_connection_keeps_to_the_same_settings() {
+        fn settings(c: &Connection) -> Result<(String, i64, i64, i64), Error> {
+            let number = |name: &str| c.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).map_err(Error::from);
+            let journal = c.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+            Ok((journal, number("busy_timeout")?, number("foreign_keys")?, number("synchronous")?))
+        }
+        let folder = tempfile::tempdir().expect("folder");
+        let db = Db::open(folder.path()).expect("database");
+        // A write-ahead log, five seconds of patience, foreign keys on, and NORMAL (1) syncing.
+        let expected = ("wal".to_owned(), 5000, 1, 1);
+        assert_eq!(db.write(|tx| settings(tx)).await.expect("the writer"), expected);
+        assert_eq!(db.read(settings).await.expect("a reader"), expected);
+        assert!(folder.path().join(FILE).is_file());
     }
 
     #[tokio::test]

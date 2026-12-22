@@ -87,6 +87,8 @@ mod tests {
         assert!(!d.banner.is_empty());
         assert_eq!(d.posters, vec!["https://ok.example/p.jpg"]);
         assert!(d.genres.is_empty());
+        let long = clean_details(Details { title: "t".repeat(400), ..Default::default() });
+        assert_eq!(long.title.chars().count(), 300);
         let d = clean_details(Details { rating: Some(99.0), year: Some(12), ..Default::default() });
         assert_eq!((d.rating, d.year), (None, None));
         let d = clean_details(Details { rating: Some(0.0), year: Some(3000), ..Default::default() });

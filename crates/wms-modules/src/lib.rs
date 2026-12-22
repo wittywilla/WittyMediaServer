@@ -20,6 +20,8 @@
 mod data;
 mod events;
 mod host;
+mod scan;
+mod scan_files;
 mod server_calls;
 mod transcode;
 
@@ -51,11 +53,13 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
+pub use scan_files::Folders;
 pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
-pub use witty_api::module::{JobResult, JobRunWhy, Person};
+pub use witty_api::module::{Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
@@ -148,6 +152,8 @@ pub(crate) struct Inner {
     notes: wms_notify::Notifications,
     /// The job runs going on, by their id.
     runs: Mutex<HashMap<String, Run>>,
+    /// The files scans asked modules about, which those may read.
+    scan_files: scan_files::ScanFiles,
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
@@ -265,6 +271,7 @@ impl Modules {
             data,
             events: folder.join("module-events"),
             runs: Mutex::default(),
+            scan_files: scan_files::ScanFiles::default(),
             version: version.into(),
             signer: signer.clone(),
             host: host.clone(),

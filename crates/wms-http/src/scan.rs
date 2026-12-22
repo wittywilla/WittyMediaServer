@@ -1,0 +1,714 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
+//! files that runs on its own.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use wms_core::{AnimeTitles, Core};
+use wms_library::{
+    DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources, SuggestStatus,
+};
+use wms_media::{Locate, Tools};
+use wms_metadata::{Config, Fetch, HttpFetch, Secret, TitleLang, agents::parse_agents};
+use wms_pictures::ImageCache;
+
+use crate::internet::LogoService;
+
+/// What runs in the background after a scan, and what is being run now.
+#[derive(Default)]
+pub(crate) struct Work {
+    /// Libraries waiting to be listened to for credits.
+    credits: Mutex<Vec<i64>>,
+    /// Whether the credits search has a task.
+    credits_running: AtomicBool,
+    /// The one run of listening to episodes there can be.
+    pub(crate) listening: AtomicBool,
+    /// Libraries being watched for new files to convert, one watch each.
+    converting: Mutex<std::collections::HashSet<i64>>,
+    /// The search for suggested matches: the one under way, or the last one.
+    suggesting: Mutex<Suggesting>,
+    /// Whether the services are being asked which titles they list.
+    pub(crate) listing: AtomicBool,
+    /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
+    music_queued: AtomicBool,
+    /// One round of matching at a time.
+    music_round: tokio::sync::Mutex<()>,
+    /// The server is stopping.
+    pub(crate) stop: Arc<AtomicBool>,
+}
+
+/// How the search for suggested matches is.
+#[derive(Default)]
+pub(crate) struct Suggesting {
+    /// What ends the run early; there while a run is under way.
+    pub(crate) stop: Option<Arc<AtomicBool>>,
+    pub(crate) status: SuggestStatus,
+}
+
+impl Work {
+    pub(crate) fn suggesting(&self) -> std::sync::MutexGuard<'_, Suggesting> {
+        self.suggesting.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn stop_suggesting(&self) {
+        if let Some(stop) = &self.suggesting().stop {
+            stop.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+/// The one turn of looking for suggested matches. Dropping it says the run is over, however it ended.
+pub(crate) struct SuggestTurn(pub(crate) Arc<Shared>);
+
+impl SuggestTurn {
+    /// The turn and what stops the run; `None` while another run has it.
+    pub(crate) fn take(shared: &Arc<Shared>, library: Option<i64>) -> Option<(SuggestTurn, Arc<AtomicBool>)> {
+        let mut run = shared.work.suggesting();
+        if run.stop.is_some() {
+            return None;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        run.stop = Some(Arc::clone(&stop));
+        run.status = SuggestStatus { running: true, library, ..SuggestStatus::default() };
+        drop(run);
+        Some((SuggestTurn(Arc::clone(shared)), stop))
+    }
+}
+
+impl Drop for SuggestTurn {
+    fn drop(&mut self) {
+        self.0.work.suggesting().stop = None;
+    }
+}
+
+/// What a scan's hooks and the routes both need.
+pub(crate) struct Shared {
+    core: Core,
+    library: Library,
+    fetch: Arc<dyn Fetch>,
+    images: ImageCache,
+    base: Config,
+    /// What the metadata sources remember from one use to the next.
+    kept: Arc<wms_metadata::Kept>,
+    ffmpeg: Option<Ffmpeg>,
+    pub(crate) tools: Option<Tools>,
+    /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
+    logos: OnceLock<Arc<LogoService>>,
+    /// The pictures served; a scan ending trims what they made to its limits.
+    pictures: Arc<PictureStore>,
+    /// Copies for devices: a scan ending takes away those of titles that are gone.
+    offline: Arc<crate::offline::Offline>,
+    /// Whether people are being served; set by the server once it knows (LIB-009).
+    busy: Arc<OnceLock<Busy>>,
+    /// The installed modules, once the server gives them: some scan kinds of library.
+    modules: Arc<OnceLock<wms_modules::Modules>>,
+    /// What runs after a scan, one at a time.
+    pub(crate) work: Work,
+    /// The metadata folder, and what is running in it.
+    pub(crate) meta: crate::api::Meta,
+    pub(crate) meta_dir: std::path::PathBuf,
+    /// What converts while something plays, once there is one: it has tried this machine's hardware encoders.
+    pub(crate) playing: OnceLock<Arc<OnceLock<Arc<crate::play::Engine>>>>,
+    /// What converts files by itself after a scan, made when the first run needs it.
+    pub(crate) convert: tokio::sync::OnceCell<(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)>,
+}
+
+impl Shared {
+    /// What a listening run is told: stop when the server does, and wait for people being served.
+    pub(crate) fn listening(&self) -> wms_library::Listening {
+        let asked = Arc::clone(&self.busy);
+        wms_library::Listening {
+            stop: Arc::clone(&self.work.stop),
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+        }
+    }
+
+    /// Takes the one turn of listening, waiting while another run has it. `false` when the server is stopping.
+    pub(crate) async fn take_listening(&self) -> bool {
+        loop {
+            if self.work.stop.load(Ordering::SeqCst) {
+                return false;
+            }
+            if self.work.listening.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+    }
+
+    /// The engine that converts files, and the hooks it talks to the server through; made on first use, and runs the
+    /// scan cut short by a restart are marked interrupted then.
+    pub(crate) async fn convert_engine(
+        self: &Arc<Self>,
+    ) -> Option<&(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)> {
+        let tools = self.tools.clone()?;
+        self.convert
+            .get_or_init(|| async {
+                if let Err(error) = self.library.transcode_runs_interrupted().await {
+                    tracing::warn!(%error, "conversion runs cut short couldn't be marked");
+                }
+                let asked = Arc::clone(&self.busy);
+                let hooks = Arc::new(wms_library::ConvertHooks::new(move || asked.get().is_some_and(|busy| busy())));
+                let settings = self.library.convert_settings().await.unwrap_or_default();
+                let engine = Arc::new(wms_play::convert::engine::Engine::new(tools, None, hooks.clone(), settings));
+                (engine, hooks)
+            })
+            .await
+            .into()
+    }
+
+    /// The engine, told which hardware encoders the owner chose and work here.
+    pub(crate) async fn convert_ready(
+        self: &Arc<Self>,
+    ) -> Option<&(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)> {
+        let ready = self.convert_engine().await?;
+        let chosen = self.core.settings().await.map(|s| s.hw_encoders).unwrap_or_default();
+        let works = self.playing.get().and_then(|p| p.get()).map(|p| p.working_encoders()).unwrap_or_default();
+        let chosen = chosen.split(',').map(str::trim).filter(|e| works.iter().any(|w| w == e));
+        ready.0.set_hardware(chosen.map(str::to_owned).collect());
+        Some(ready)
+    }
+
+    /// After a scan: watches the library's new files and converts them once they have stopped changing, when its rule
+    /// says to (LIB2-108). One watch for each library at a time; it ends when nothing is left to wait for.
+    pub(crate) fn convert_after_scan(self: &Arc<Self>, library: i64) {
+        if self.tools.is_none() {
+            return;
+        }
+        if !self.work.converting.lock().is_ok_and(|mut l| l.insert(library)) {
+            return; // the watch that's there looks at the whole library again on every tick
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let run = async {
+                let save = this.core.settings().await.map(|s| s.save_metadata).unwrap_or(false);
+                let Some((engine, hooks)) = this.convert_ready().await else { return };
+                match this.library.auto_convert(engine, hooks, library, save, &this.work.stop).await {
+                    Ok(Some(run)) => tracing::info!(library, run = run.id, "{}", run.summary.words(false)),
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(library, %error, "automatic conversion couldn't run"),
+                }
+            };
+            run.await;
+            if let Ok(mut l) = this.work.converting.lock() {
+                l.remove(&library);
+            }
+        });
+    }
+
+    /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
+    pub(crate) fn match_music_after_scan(self: &Arc<Self>, library: i64) {
+        if self.work.music_queued.swap(true, Ordering::SeqCst) {
+            return; // the round already waiting will see this scan too
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let _turn = this.work.music_round.lock().await;
+            this.work.music_queued.store(false, Ordering::SeqCst);
+            match this.library.is_music_library(library).await {
+                Ok(true) => match this.library.rematch_music().await {
+                    Ok(m) => tracing::info!(tied = m.tied, suggested = m.suggested, "songs and music videos matched"),
+                    Err(error) => tracing::warn!(%error, "couldn't match songs with music videos"),
+                },
+                Ok(false) => {}
+                Err(error) => tracing::warn!(library, %error, "couldn't tell whether to match music"),
+            }
+        });
+    }
+
+    /// Queues a scanned library's new episodes to be listened to, in the background, one show at a time, so that
+    /// "coming up next" can show over the end credits (LIB-123). Episodes whose credits a person or a file gave are
+    /// left alone, and every episode is listened to once.
+    pub(crate) fn find_credits_after_scan(self: &Arc<Self>, library: i64) {
+        let Some(tools) = &self.tools else { return };
+        let ffmpeg = tools.ffmpeg.clone();
+        if let Ok(mut queue) = self.work.credits.lock() {
+            if queue.contains(&library) {
+                return;
+            }
+            queue.push(library);
+        }
+        if self.work.credits_running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let runner = Arc::clone(&this);
+            let spec = wms_core::TaskSpec {
+                quiet: true,
+                ..wms_core::TaskSpec::new("credits", "Finding credits after a scan")
+            };
+            let started = this
+                .core
+                .start_task(spec, move |progress| async move {
+                    let mut heard = 0usize;
+                    loop {
+                        let next =
+                            runner.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+                        let Some(library) = next else { break };
+                        if progress.check().is_err() {
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Cancelled);
+                        }
+                        if let Err(error) = runner.listen_to(library, &ffmpeg, &progress).await {
+                            tracing::warn!(library, %error, "finding credits stopped");
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Failed(error.to_string()));
+                        }
+                        heard += 1;
+                    }
+                    runner.work.credits_running.store(false, Ordering::SeqCst);
+                    Ok(format!("{heard} libraries listened to"))
+                })
+                .await;
+            if let Err(error) = started {
+                // Another task of this kind is running, or the task couldn't be kept: nothing is waiting on this one.
+                tracing::debug!(%error, "credits aren't being looked for as a task");
+                if let Ok(mut q) = this.work.credits.lock() {
+                    q.clear();
+                }
+                this.work.credits_running.store(false, Ordering::SeqCst);
+            }
+        });
+    }
+
+    async fn listen_to(
+        &self,
+        library: i64,
+        ffmpeg: &Path,
+        progress: &wms_core::Progress,
+    ) -> Result<(), wms_library::Error> {
+        let run = self.listening();
+        let shows = self.library.shows_to_listen(library).await?;
+        let total = i64::try_from(shows.len()).unwrap_or(i64::MAX);
+        for (n, show) in shows.into_iter().enumerate() {
+            // Told only when there is something to listen to, so a task that finds nothing leaves no history.
+            progress.report_count(i64::try_from(n).unwrap_or(i64::MAX), total, "shows");
+            if !self.take_listening().await {
+                return Ok(());
+            }
+            let done = self.library.find_intros(show, None, ffmpeg.to_path_buf(), &run, &|| {}).await;
+            self.work.listening.store(false, Ordering::SeqCst);
+            done?;
+        }
+        Ok(())
+    }
+
+    /// Describing's way to the outside, with the keys and switches as the settings have them now.
+    async fn sources(&self) -> Result<Sources, wms_core::Error> {
+        let settings = self.core.settings().await?;
+        let keys = self.core.metadata_keys().await?;
+        let mut config = self.base.clone();
+        config.rating_country = settings.rating_country.to_owned();
+        config.tvmaze_on &= settings.metadata.tvmaze;
+        config.wikidata_on &= settings.metadata.wikidata;
+        config.anime_titles = match settings.metadata.anime_titles {
+            AnimeTitles::English => TitleLang::English,
+            AnimeTitles::Romaji => TitleLang::Romaji,
+            AnimeTitles::Native => TitleLang::Native,
+        };
+        config.agents = keys.agents.as_deref().map(parse_agents).unwrap_or_default();
+        config.tmdb_key = keys.tmdb.map(Secret::new);
+        config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
+        let meta = wms_metadata::Sources::new(config, Arc::clone(&self.fetch))
+            .with_kept(Arc::clone(&self.kept))
+            .with_watch_store(self.library.watch_store());
+        let meta = Arc::new(meta);
+        let switches = DescribeSettings {
+            save_metadata: settings.save_metadata,
+            save_wittyinfo: settings.save_wittyinfo,
+            no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
+        };
+        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
+    }
+}
+
+/// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.
+/// Whatever is written beside the media follows the settings and the library being read-only, inside the library.
+#[derive(Clone)]
+struct Describing(Arc<Shared>);
+
+impl ScanHooks for Describing {
+    async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        let Ok(sources) =
+            self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
+        else {
+            return;
+        };
+        match self.0.library.describe_items(library, &items, full, &sources).await {
+            Ok(report) => tracing::debug!(library, ?report, "described what a scan found"),
+            Err(error) => tracing::warn!(library, %error, "what a scan found couldn't be described"),
+        }
+    }
+
+    async fn pictures(&self, library: i64, _items: Vec<i64>) {
+        let Ok(sources) =
+            self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
+        else {
+            return;
+        };
+        if let Err(error) = self.0.library.make_posters(library, &sources, self.0.ffmpeg.clone()).await {
+            tracing::warn!(library, %error, "posters couldn't be made");
+        }
+    }
+
+    async fn finished(&self, library: i64) {
+        self.0.find_credits_after_scan(library);
+        self.0.match_music_after_scan(library);
+        self.0.convert_after_scan(library);
+        if let Ok(sources) = self.0.sources().await {
+            // Titles matched before credits were kept: a bounded batch each scan.
+            let (shared, library_id) = (Arc::clone(&self.0), library);
+            let spec =
+                wms_core::TaskSpec { quiet: true, ..wms_core::TaskSpec::new("credits-fill", "Filling in credits") };
+            let started = self
+                .0
+                .core
+                .start_task(spec, move |progress| async move {
+                    match shared.library.backfill_credits(library_id, &sources).await {
+                        Ok(n) => {
+                            if n > 0 {
+                                let n = i64::try_from(n).unwrap_or(i64::MAX);
+                                progress.report_count(n, n, "titles");
+                            }
+                            Ok(format!("{n} titles had their credits filled in"))
+                        }
+                        Err(error) => {
+                            tracing::warn!(library = library_id, %error, "credits couldn't be filled in");
+                            Err(wms_core::Unfinished::Failed(error.to_string()))
+                        }
+                    }
+                })
+                .await;
+            if let Err(error) = started {
+                tracing::debug!(library, %error, "credits aren't being filled in as a task");
+            }
+        }
+        if let Err(error) = self.0.library.fix_stale_art(library).await {
+            tracing::warn!(library, %error, "stale pictures couldn't be put right");
+        }
+        // What can be made again (small copies, stills, lists) is kept to its limits; artwork never is.
+        let pictures = Arc::clone(&self.0.pictures);
+        if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
+            tracing::debug!(library, ?report, "the picture caches were trimmed");
+        }
+        self.0.offline.forget_gone().await;
+        if let Some(logos) = self.0.logos.get() {
+            logos.after_scan();
+        }
+    }
+}
+
+/// FFmpeg run with some arguments, as describing wants it.
+fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
+    let program = tools.ffmpeg.clone();
+    Arc::new(move |args: &[String]| {
+        let out = std::process::Command::new(&program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let said = String::from_utf8_lossy(&out.stderr);
+            Err(said.lines().last().unwrap_or("FFmpeg failed").to_owned())
+        }
+    })
+}
+
+/// Tells whether anyone is being served right now.
+pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// What looks after the libraries' files.
+pub struct Scan {
+    /// Scans, one library at a time.
+    pub scanner: Scanner,
+    /// Watches the libraries' folders, and scans what changes (LIB-008).
+    pub watch: wms_library::Watch,
+    pub(crate) shared: Arc<Shared>,
+    /// What the lyrics service answered, kept here and never shared.
+    lyrics_dir: PathBuf,
+    /// The pictures served, and the small copies and video stills made for them.
+    pictures: Arc<PictureStore>,
+    pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// For tests: a check waits on this before it reads anything, so a test can hold one open.
+    pub(crate) check_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// For tests: a search for suggested matches waits on this before it begins, so a test can hold one open.
+    pub(crate) suggest_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// Copies for keeping on devices.
+    offline: Arc<crate::offline::Offline>,
+}
+
+impl Scan {
+    /// A scan job that describes what it finds, asking the metadata services through `fetch`, with pictures kept
+    /// under `metadata_dir`. `base` is what the services' settings start from, before the keys in the settings.
+    pub fn build(
+        core: Core,
+        library: Library,
+        metadata_dir: &Path,
+        fetch: Arc<dyn Fetch>,
+        tools: Option<Tools>,
+        base: Config,
+    ) -> Scan {
+        let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let offline = Arc::new(crate::offline::Offline::new(
+            core.clone(),
+            library.clone(),
+            tools.clone(),
+            metadata_dir.join("offline"),
+        ));
+        let images = ImageCache::new(metadata_dir.join("images"));
+        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
+        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
+        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
+        let modules = Arc::new(OnceLock::new());
+        let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
+        let shared = Arc::new(Shared {
+            core,
+            library: library.clone(),
+            fetch,
+            images,
+            base,
+            kept: Arc::default(),
+            ffmpeg,
+            tools: tools.clone(),
+            logos: OnceLock::new(),
+            pictures: Arc::clone(&pictures),
+            offline: Arc::clone(&offline),
+            busy: Arc::clone(&busy),
+            modules,
+            work: Work::default(),
+            meta: crate::api::Meta::default(),
+            meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
+            playing: OnceLock::new(),
+            convert: tokio::sync::OnceCell::new(),
+        });
+        let asked = Arc::clone(&busy);
+        let config = ScanConfig {
+            tools,
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+            modules: Some(Arc::new(scanners)),
+            ..ScanConfig::default()
+        };
+        let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
+        let watch = wms_library::Watch::new(scanner.clone(), wms_library::WatchConfig::default());
+        Scan {
+            scanner,
+            watch,
+            shared,
+            lyrics_dir: metadata_dir.join("lyrics"),
+            pictures,
+            check: Mutex::new(None),
+            check_gate: Mutex::new(None),
+            suggest_gate: Mutex::new(None),
+            offline,
+        }
+    }
+
+    /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
+    pub fn give_busy(&self, busy: Busy) {
+        let _ = self.shared.busy.set(busy);
+    }
+
+    /// Lets the installed modules scan the kinds of library they say they do. The first ones given stay.
+    pub(crate) fn give_modules(&self, modules: wms_modules::Modules) {
+        let _ = self.shared.modules.set(modules);
+    }
+
+    /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
+    /// through the guarded fetch.
+    pub async fn for_server(core: Core, library: Library, metadata_dir: &Path) -> Scan {
+        let tools = Tools::locate(Locate::from_env()).await.ok();
+        let fetch: Arc<dyn Fetch> = match HttpFetch::new("WittyMediaServer") {
+            Ok(fetch) => Arc::new(fetch),
+            // Without a way out, describing finds nothing; scanning still works.
+            Err(error) => {
+                tracing::warn!(%error, "no way to reach the metadata services");
+                Arc::new(wms_metadata::FixtureFetch::default())
+            }
+        };
+        Scan::build(core, library, metadata_dir, fetch, tools, Config::default())
+    }
+
+    /// Reads a file's details again with ffprobe. `None` when there is no ffprobe here.
+    pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
+        let tools = self.shared.tools.as_ref()?;
+        Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// Where a song's online lyrics are kept.
+    pub(crate) fn lyrics_dir(&self) -> &Path {
+        &self.lyrics_dir
+    }
+
+    /// One look-up on a web service for its JSON, through the guarded transport. The status, and the body when it was 200.
+    pub(crate) async fn fetch_json(&self, url: &str, max: usize) -> Option<(u16, Vec<u8>)> {
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(12))
+            .max_bytes(max)
+            .header("User-Agent", "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)")
+            .header("Accept", "application/json");
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        Some((res.status, res.body))
+    }
+
+    /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).
+    pub(crate) async fn fetch_picture(&self, url: &str) -> Option<String> {
+        use wms_pictures::{MAX_PICTURE_BYTES, store_fetched, web_address};
+        let url = web_address(url).ok()?;
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(20))
+            .max_bytes(MAX_PICTURE_BYTES + 1);
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        if res.status != 200 {
+            return None;
+        }
+        let (cache, body) = (self.shared.images.clone(), res.body);
+        tokio::task::spawn_blocking(move || store_fetched(&cache, &body, true).ok().map(|p| p.reference))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// The pictures served: the image cache, small copies and video stills.
+    pub(crate) fn pictures(&self) -> &PictureStore {
+        &self.pictures
+    }
+
+    /// The same, to take onto a blocking thread.
+    pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
+        Arc::clone(&self.pictures)
+    }
+
+    /// Looks at copies being made this often, to see that somebody may still keep them; for tests.
+    #[doc(hidden)]
+    pub fn offline_looks_every(self, every: std::time::Duration) -> Scan {
+        self.offline.look_every(every);
+        self
+    }
+
+    /// What makes copies for devices.
+    pub(crate) fn offline(&self) -> Arc<crate::offline::Offline> {
+        Arc::clone(&self.offline)
+    }
+
+    /// Runs FFmpeg, when there is one here.
+    pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
+        self.shared.ffmpeg.clone()
+    }
+
+    pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {
+        // The first one stays: a test that swaps the internet makes a second.
+        let _ = self.shared.logos.set(logos);
+    }
+
+    /// Describing's way to the outside, as the settings have it now.
+    pub(crate) async fn sources(&self) -> Result<Sources, wms_core::Error> {
+        self.shared.sources().await
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
+    /// returned task is aborted.
+    pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
+        self.start_watching();
+        // Conversions a restart cut short are marked as such before anything new starts.
+        let shared = Arc::clone(&self.shared);
+        tokio::spawn(async move {
+            shared.convert_engine().await;
+        });
+        self.scanner.keep_going(wms_library::RESCAN_EVERY)
+    }
+
+    /// Starts watching the libraries' folders, on its own task: counting a big library's folders takes a moment.
+    pub fn start_watching(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.start().await {
+                tracing::warn!(%error, "the libraries' folders couldn't be watched; they are scanned every few hours");
+            }
+        });
+    }
+
+    /// Sets up the watches again after a library changed, on its own task.
+    pub(crate) fn rewatch(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.refresh().await {
+                tracing::warn!(%error, "the libraries' watches couldn't be set up again");
+            }
+        });
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stopping(&self) {
+        self.shared.work.stop.store(true, Ordering::SeqCst);
+        self.shared.work.stop_suggesting();
+        self.watch.stop();
+        self.scanner.stopping();
+    }
+}
+
+impl std::fmt::Debug for Scan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scan")
+    }
+}
+
+/// Where a title can be watched, asked of the metadata services through the scan's way out.
+pub struct WatchOffers(pub Arc<Scan>);
+
+impl std::fmt::Debug for WatchOffers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WatchOffers")
+    }
+}
+
+impl wms_library_screens::WatchLookup for WatchOffers {
+    fn offers<'a>(
+        &'a self,
+        target: wms_library::ListingTarget,
+    ) -> wms_screens::BoxFuture<'a, Option<(String, Vec<wms_library_screens::WatchOffer>)>> {
+        Box::pin(async move {
+            use wms_metadata::listings::OfferKind;
+            use wms_metadata::merge::TitleKind;
+            let meta = self.0.sources().await.ok()?.meta;
+            let kind = if target.show { TitleKind::Show } else { TitleKind::Film };
+            let (tv, id, _) = meta
+                .check_listing(kind, &target.title, target.year, target.provider, target.no_match, &target.region)
+                .await
+                .ok()?;
+            if id.is_empty() {
+                return None;
+            }
+            let all = meta.watch_offers(tv == "tv", &id, &target.region).await.ok()?;
+            let offers = all
+                .offers
+                .into_iter()
+                .map(|o| wms_library_screens::WatchOffer {
+                    name: o.name,
+                    logo: o.logo,
+                    how: match o.kind {
+                        OfferKind::Stream => "Stream",
+                        OfferKind::Free => "Free",
+                        OfferKind::Ads => "Ads",
+                        OfferKind::Rent => "Rent",
+                        OfferKind::Buy => "Buy",
+                    }
+                    .into(),
+                })
+                .collect();
+            Some((all.link, offers))
+        })
+    }
+}

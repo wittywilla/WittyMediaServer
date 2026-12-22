@@ -40,7 +40,7 @@ impl EncoderChoice {
                 "-preset",
                 &preset,
                 "-crf",
-                &(crf + 2).to_string(),
+                &(crf + 2).min(51).to_string(),
                 "-pix_fmt",
                 pix,
                 "-tag:v",

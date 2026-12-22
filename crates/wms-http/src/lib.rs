@@ -146,6 +146,8 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// The signed addresses of outside streams and books' files.
+    signed: std::sync::Arc<api::Signed>,
     /// Where the data is. Without it the operations that move it answer 503.
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
@@ -343,6 +345,7 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            signed: Arc::default(),
             place: None,
             allow_network_paths: false,
             picker: None,

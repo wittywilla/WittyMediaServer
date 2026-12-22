@@ -403,6 +403,8 @@ fn merge(tx: &Transaction<'_>, keep: i64, gone: i64) -> Sql<()> {
         [keep, gone],
     )?;
 
+    tx.execute("UPDATE bookmarks SET item_id = ?1 WHERE item_id = ?2", [keep, gone])?;
+
     // A part only the second entry has is kept.
     let paths = |id: i64| -> Sql<Vec<(i64, String)>> {
         tx.prepare("SELECT id, path FROM media_files WHERE item_id = ?1 ORDER BY part")?

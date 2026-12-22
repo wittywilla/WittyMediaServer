@@ -322,6 +322,7 @@ async fn start(
         commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
     let remote = commands::areas::remote(&db, &config, address).await?;
+    hide_stored_secrets(&db).await;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
     let sending = tokio::spawn({
         let notify = notify.clone();
@@ -664,5 +665,23 @@ fn open_browser(port: u16) {
     });
     if let Err(error) = spawned {
         tracing::debug!(%error, "no browser could be opened");
+    }
+}
+
+/// Keeps the secrets stored outside the settings out of the log: channels' signing secrets, two-factor seeds and a
+/// transcode manager's key.
+async fn hide_stored_secrets(db: &Db) {
+    let read = db.read(|c| {
+        let sql = "SELECT webhook_secret FROM notify_channels
+                   UNION ALL SELECT totp_secret FROM accounts WHERE totp_secret IS NOT NULL
+                   UNION ALL SELECT api_key FROM convert_manager";
+        let mut q = c.prepare(sql)?;
+        for secret in q.query_map([], |r| r.get::<_, String>(0))? {
+            wms_log::redact::hold_secret(&secret?);
+        }
+        Ok::<_, wms_db::Error>(())
+    });
+    if let Err(error) = read.await {
+        tracing::warn!(%error, "the stored secrets can't be read, to keep them out of the log");
     }
 }

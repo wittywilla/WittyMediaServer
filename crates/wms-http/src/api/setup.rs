@@ -98,7 +98,17 @@ impl SetupApi for App {
                 Some((core::StepOutcome::Later, v)) if *v >= s.version => ModuleStepState::Later,
                 _ => ModuleStepState::Waiting,
             };
+            let action = |kind, to| Some(ModuleStepAction { kind, to });
+            let run = match &s.run {
+                modules::StepRun::Page(page) => action(ModuleStepKind::Page, Some(format!("/page/{page}"))),
+                modules::StepRun::View(view) => {
+                    action(ModuleStepKind::View, Some(format!("/views/{}/{view}", s.module)))
+                }
+                modules::StepRun::Call(_) => action(ModuleStepKind::Call, None),
+                modules::StepRun::Nothing => None,
+            };
             ModuleStep {
+                run,
                 module: s.module,
                 module_name: s.module_name,
                 step: s.step,

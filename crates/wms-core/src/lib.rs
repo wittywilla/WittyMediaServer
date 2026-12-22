@@ -229,6 +229,7 @@ impl Core {
             })
             .await?;
         let address_key = address::decode_key(&address_key)?;
+        db.read(settings::hide_kept).await?;
         let settings = db.read(settings::Settings::read).await?;
         follow_time_zone(&db).await?;
         Ok(Core {

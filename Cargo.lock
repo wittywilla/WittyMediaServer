@@ -7458,6 +7458,7 @@ dependencies = [
  "unicode-general-category",
  "wms-db",
  "wms-instance",
+ "wms-log",
  "wms-settings",
  "wms-update",
  "wms-words",

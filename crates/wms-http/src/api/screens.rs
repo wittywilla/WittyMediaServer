@@ -55,7 +55,15 @@ pub(super) fn sized_copy(
 
 impl ScreensApi for App {
     async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
-        let page = self.screens.page(ask(&caller, body)?, &screen_id).await.map_err(screen_problem)?;
+        let ask = ask(&caller, body)?;
+        let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
+        let mut page = self.screens.page(ask, &screen_id).await.map_err(screen_problem)?;
+        if self.sign_outside(session, &mut page.json, &asked) {
+            // Signed addresses end with the server's run, so the tag does too.
+            let tag = page.etag.trim_end_matches('"');
+            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
+            page.etag = format!("{tag}.{}{quote}", self.signed.run());
+        }
         Ok(answer(&caller, page).into())
     }
 
@@ -159,6 +167,8 @@ impl ScreensApi for App {
         });
         let params =
             params(ScreenParams { item, show, library, collection, person, album, artist, name, q, tab: None, query });
+        let asked = params.values().cloned().collect::<Vec<_>>();
+        let session = viewer.session;
         // A device that doesn't say what it is gets a web browser's items.
         let ask = Ask {
             viewer,
@@ -174,8 +184,9 @@ impl ScreensApi for App {
         };
         let offset = usize::try_from(cursor.unwrap_or(0)).unwrap_or(0);
         let season = season.unwrap_or_default();
-        let items =
+        let mut items =
             self.screens.section(ask, &screen_id, &section_id, offset, &season).await.map_err(screen_problem)?;
+        self.sign_outside(session, &mut items, &asked);
         let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         let json = (header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(([private, json], items).into_response().into())
@@ -233,11 +244,15 @@ impl ScreensApi for App {
                 })?,
             ),
         };
+        let session = viewer.session;
+        let asked: Vec<String> =
+            body.params.iter().flat_map(|p| p.values()).filter_map(Value::as_str).map(str::to_owned).collect();
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(&caller, module, &op, body).await?,
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
         };
-        let (json, language) = self.said(&caller, answer)?;
+        let (mut json, language) = self.said(&caller, answer)?;
+        self.sign_outside(session, &mut json, &asked);
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("application/json")),
             (header::CONTENT_LANGUAGE, HeaderValue::from_static(language)),
@@ -460,6 +475,25 @@ impl ScreensApi for App {
 }
 
 impl App {
+    /// Gives every `play` action of a document that names an outside address a signed one of this server's, for this
+    /// sign-in. Whether anything changed.
+    fn sign_outside(&self, session: i64, json: &mut Vec<u8>, asked: &[String]) -> bool {
+        if !json.windows(6).any(|w| w == b"\"play\"") {
+            return false;
+        }
+        let Ok(mut document) = serde_json::from_slice::<Value>(json) else { return false };
+        let before = document.clone();
+        let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
+        self.signed.sign_plays(session, &mut document, &asked);
+        match serde_json::to_vec(&document) {
+            Ok(after) if document != before => {
+                *json = after;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// What a command answered, its words in the language of whoever ran it, and that language.
     fn said(&self, caller: &Caller, answer: Value) -> Result<(Vec<u8>, &'static str), Problem> {
         let mut answer: witty_screens::Answer = serde_json::from_value(answer).map_err(|e| Problem::internal(&e))?;

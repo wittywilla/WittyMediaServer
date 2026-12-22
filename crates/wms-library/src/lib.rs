@@ -10,6 +10,7 @@ mod album_extras;
 mod among;
 mod artist_facts;
 mod beside;
+mod bookmarks;
 mod browse;
 mod browse_music;
 mod categories;
@@ -62,6 +63,7 @@ pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal,
 pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
+pub use bookmarks::Bookmark;
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
@@ -272,6 +274,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
+    include_str!("../migrations/0021_bookmarks.sql"),
 ];
 
 /// Seconds since 1970.

@@ -168,7 +168,7 @@ fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> V
 
 /// A module's screens files, with each command that names one of its operations given that operation's address, and the
 /// commands by the operation they call.
-fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
+pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
     let mut files = m.manifest.ui.documents.clone();
     if files.is_empty() && m.dir.join(ws::MODULE_FILE).is_file() {
         files.push(ws::MODULE_FILE.into());
@@ -241,7 +241,7 @@ impl Modules {
             .collect()
     }
 
-    fn on(&self, id: &str) -> Result<Arc<Running>, Problem> {
+    pub(crate) fn on(&self, id: &str) -> Result<Arc<Running>, Problem> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
         running.get(id).cloned().ok_or_else(|| off(id))
     }

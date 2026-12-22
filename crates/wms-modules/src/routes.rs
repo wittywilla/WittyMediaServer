@@ -25,10 +25,34 @@ const TICKET: &str = "ticket:";
 /// The longest a ticket lasts, in seconds: 6 hours.
 const LONGEST_TICKET: i64 = 21_600;
 
-/// Whether a path has a step up in it, plain or escaped, which could lead out of a prefix once the module reads it.
-fn climbs(path: &str) -> bool {
-    let plain = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
+/// Whether a path has a step up in it, plain or escaped however often, which could lead out of a prefix once the module
+/// reads it.
+pub(crate) fn climbs(path: &str) -> bool {
+    let plain = once_escaped(path).replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
     plain.split(['/', '\\']).any(|p| matches!(p, "." | ".."))
+}
+
+/// Whether a path would have other parts once its escapes are read: it [`climbs`], or a slash of either kind is
+/// escaped in it, however often.
+pub(crate) fn hides_parts(path: &str) -> bool {
+    let plain = once_escaped(path);
+    climbs(path) || plain.contains("%2f") || plain.contains("%5c")
+}
+
+/// A path in lower case, with what was escaped more than once escaped only once.
+fn once_escaped(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let lower = path.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some((before, after)) = rest.split_once('%') {
+        out.push_str(before);
+        out.push('%');
+        rest = after;
+        while let Some(more) = rest.strip_prefix("25") {
+            rest = more;
+        }
+    }
+    out + rest
 }
 
 impl Inner {
@@ -130,15 +154,36 @@ impl Inner {
 
 #[cfg(test)]
 mod tests {
-    use super::climbs;
+    use super::{climbs, hides_parts};
 
     #[test]
     fn a_step_up_is_seen_however_it_is_written() {
-        for bad in ["/a/../b", "/a/%2e%2E/b", "/a/.%2e", "/..", "/a/./b", "/%2e", "/a%2F..%2fb", "/a%5c.."] {
-            assert!(climbs(bad), "{bad}");
+        for bad in [
+            "/a/../b",
+            "/a/%2e%2E/b",
+            "/a/.%2e",
+            "/..",
+            "/a/./b",
+            "/%2e",
+            "/a%2F..%2fb",
+            "/a%5c..",
+            "/a/%252e%252E/b",
+            "/%25252e./b",
+        ] {
+            assert!(climbs(bad) && hides_parts(bad), "{bad}");
         }
         for fine in ["/a/b", "/a..b/c", "/...", "/", "/a/b.m3u8"] {
-            assert!(!climbs(fine), "{fine}");
+            assert!(!climbs(fine) && !hides_parts(fine), "{fine}");
+        }
+    }
+
+    #[test]
+    fn an_escaped_slash_is_seen_however_often_it_is_escaped() {
+        for bad in ["/a%2Fb", "/a%2fb", "/a%5Cb", "/a%252fb", "/a%25255cb"] {
+            assert!(hides_parts(bad) && !climbs(bad), "{bad}");
+        }
+        for fine in ["/a%20b", "/100%25", "/100%25/b", "/a%252b", "/caf%C3%A9", "/a%"] {
+            assert!(!hides_parts(fine), "{fine}");
         }
     }
 }

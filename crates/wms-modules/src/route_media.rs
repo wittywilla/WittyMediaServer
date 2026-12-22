@@ -57,7 +57,8 @@ pub(crate) fn check_path(path: &str) -> Result<(), Problem> {
         || path.contains("://")
         || path.contains(['\\', '#'])
         || path.chars().any(|c| c.is_control() || c.is_whitespace())
-        || ["%2e", "%2f", "%5c"].iter().any(|e| lower.contains(e));
+        || ["%2e", "%2f", "%5c"].iter().any(|e| lower.contains(e))
+        || crate::routes::climbs(path);
     if bad { Err(mismatch("media.route is a path of the module's own, starting with /, without ..")) } else { Ok(()) }
 }
 

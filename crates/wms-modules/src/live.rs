@@ -351,7 +351,7 @@ impl Inner {
             || route.len() > 512
             || route.contains(['?', '#', '\\'])
             || route.chars().any(|c| c.is_control() || c.is_whitespace())
-            || route.split('/').any(|s| s.to_ascii_lowercase().replace("%2e", ".") == "..");
+            || crate::routes::climbs(route);
         if bad {
             return Err(mismatch(
                 "feature.route starts with / and is at most 512 characters, with no query and no .. segment",

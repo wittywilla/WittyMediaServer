@@ -45,8 +45,8 @@ struct Outside {
     sources: Vec<Arc<dyn wms_screens::Source>>,
     /// What pages' titles are read from.
     titles: Option<Arc<dyn wms_screens::Titles>>,
-    /// What every module's process runs, in place of its package's program.
-    program: Option<Vec<String>>,
+    /// What every module process runs in place of its own program.
+    command: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -147,11 +147,6 @@ impl Server {
         Server::start_app(false, None, false, Outside { sources, titles: Some(titles), ..Outside::default() }).await
     }
 
-    /// With every module's process running this program, in place of its package's.
-    pub async fn start_with_module_program(program: Vec<String>) -> Server {
-        Server::start_app(false, None, false, Outside { program: Some(program), ..Outside::default() }).await
-    }
-
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_app(false, Some(updater), false, Outside::default()).await
@@ -161,6 +156,11 @@ impl Server {
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
         Server::start_app(false, None, true, Outside::default()).await
+    }
+
+    /// With every module's processes running this in place of their own programs.
+    pub async fn start_running(command: Vec<String>) -> Server {
+        Server::start_app(false, None, false, Outside { command: Some(command), ..Outside::default() }).await
     }
 
     /// Looking for FFmpeg there.
@@ -181,8 +181,8 @@ impl Server {
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules =
-            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", outside.program).await.unwrap();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", outside.command);
+        let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();

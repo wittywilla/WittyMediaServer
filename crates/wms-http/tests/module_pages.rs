@@ -159,7 +159,7 @@ impl<'a> App<'a> {
 async fn started() -> (Server, tempfile::TempDir) {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let server = Server::start_with_module_program(command).await;
+    let server = Server::start_running(command).await;
     let owner = server.owner().await;
     let sam =
         NewAccount { name: "sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };

@@ -3474,7 +3474,7 @@ export const LIMITS = {
     ids: { maxItems: 200 },
   },
   NotificationChoices: {
-    choices: { maxItems: 5 },
+    choices: { maxItems: 6 },
   },
   MailServerSave: {
     host: { maxLength: 253 },

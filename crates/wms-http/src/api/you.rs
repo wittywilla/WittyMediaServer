@@ -306,7 +306,7 @@ impl App {
                 Ok(done("Cleared."))
             }
             "you.notifications.choices" => {
-                let kinds = ["episodes", "recordings", "scans", "modules", "server"];
+                let kinds = ["episodes", "recordings", "scans", "modules", "server", "messages"];
                 let choices: Vec<Value> =
                     kinds.iter().filter_map(|k| form.flag(k).map(|on| json!({"kind": k, "on": on}))).collect();
                 let set: NotificationChoices = body(json!({"choices": choices}))?;

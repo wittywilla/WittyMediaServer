@@ -97,9 +97,9 @@ pub struct PlaybackSettings {
     pub max_height: u32,
     /// The most kbit/s anyone is sent, picture and sound together. 0 is no limit.
     pub max_kbps: u32,
-    /// The most lines a viewer away from home is sent. 0 is no limit.
+    /// The most lines a viewer away from home is sent. 0 is no limit. Kept with the remote access choices.
     pub remote_max_height: u32,
-    /// The most kbit/s a viewer away from home is sent, picture and sound together. 0 is no limit.
+    /// The most kbit/s a viewer away from home is sent, picture and sound together. 0 is no limit. Kept there too.
     pub remote_max_kbps: u32,
     /// Which of the settings below count.
     pub quality_mode: QualityMode,
@@ -169,6 +169,16 @@ pub struct PlaybackSettingsChange {
 }
 
 impl PlaybackSettings {
+    /// What is kept as the playback setting: everything but the limits away from home, which have their own place.
+    pub(crate) fn to_keep(&self) -> Result<String, Error> {
+        let mut kept = serde_json::to_value(self).map_err(|e| Error::Kept(e.to_string()))?;
+        if let Some(kept) = kept.as_object_mut() {
+            kept.remove("remoteMaxHeight");
+            kept.remove("remoteMaxKbps");
+        }
+        Ok(kept.to_string())
+    }
+
     /// These settings with the change made, or what is wrong with it.
     pub(crate) fn changed(mut self, change: PlaybackSettingsChange) -> Result<PlaybackSettings, Error> {
         fn put<T>(to: &mut T, value: Option<T>) {

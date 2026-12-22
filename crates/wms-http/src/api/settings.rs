@@ -7,6 +7,7 @@ use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
+use wms_metadata::agents::Agent;
 
 use super::{name::*, *};
 use crate::{App, Caller};
@@ -18,6 +19,7 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
     };
     Ok(Settings {
         playback: same(&s.playback).ok_or_else(|| Problem::internal(&"the playback settings can't be shown"))?,
+        metadata: metadata(s.metadata).ok_or_else(|| Problem::internal(&"the metadata settings can't be shown"))?,
         name_colouring: s.name_colouring,
         name_spans: s.name_spans.into_iter().map(span).collect(),
         name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
@@ -50,6 +52,10 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
             core::RemoteStreaming::Standard => RemoteStreaming::Standard,
             core::RemoteStreaming::Robust => RemoteStreaming::Robust,
         },
+        library_grouping: match s.library_grouping {
+            core::LibraryGrouping::Combine => LibraryGrouping::Combine,
+            core::LibraryGrouping::Separate => LibraryGrouping::Separate,
+        },
         syncplay_create: match s.syncplay_create {
             core::SyncplayCreate::Everyone => SyncplayCreate::Everyone,
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
@@ -59,6 +65,62 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
         lyrics_lrclib: s.lyrics_lrclib,
         lyrics_mirror: s.lyrics_mirror,
         lyrics_musixmatch_key_set: s.lyrics_musixmatch_key_set,
+    })
+}
+
+fn metadata(m: core::MetadataSettings) -> Option<MetadataSettings> {
+    let agents = m.agents.into_iter().map(|a| {
+        let kinds = same(&a.kinds)?;
+        Some(MetadataAgent {
+            id: a.id,
+            name: a.name,
+            url: a.url,
+            header_name: a.header_name,
+            kinds,
+            enabled: a.enabled,
+        })
+    });
+    Some(MetadataSettings {
+        tvmaze: m.tvmaze,
+        wikidata: m.wikidata,
+        anime_titles: same(&m.anime_titles)?,
+        agents: agents.collect::<Option<_>>()?,
+    })
+}
+
+/// An agent someone sent, checked and tidied by the code that asks agents. `at` is where it is in the request.
+fn agent_change(sent: MetadataAgentInput, at: &str) -> Result<core::MetadataAgentChange, Problem> {
+    let refuse = |message: String| problem(core::Error::Invalid { field: at.to_owned(), message });
+    let header = sent.header.map(text);
+    let mut agent = Agent {
+        id: sent.id,
+        name: sent.name,
+        url: sent.url,
+        header: header.clone().unwrap_or_default(),
+        kinds: same(&sent.kinds).ok_or_else(|| refuse("Choose which libraries it is for.".into()))?,
+        enabled: sent.enabled,
+    };
+    agent.validate().map_err(|e| refuse(format!("{e}.")))?;
+    Ok(core::MetadataAgentChange {
+        header: header.map(|_| agent.header),
+        id: agent.id,
+        name: agent.name,
+        url: agent.url,
+        kinds: agent.kinds,
+        enabled: agent.enabled,
+    })
+}
+
+fn metadata_change(body: MetadataSettingsChange) -> Result<core::MetadataSettingsChange, Problem> {
+    let agents = body.agents.map(|list| {
+        let each = list.into_iter().enumerate();
+        each.map(|(i, a)| agent_change(a, &format!("/metadata/agents/{i}"))).collect::<Result<_, _>>()
+    });
+    Ok(core::MetadataSettingsChange {
+        tvmaze: body.tvmaze,
+        wikidata: body.wikidata,
+        anime_titles: body.anime_titles.as_ref().and_then(same),
+        agents: agents.transpose()?,
     })
 }
 
@@ -89,6 +151,14 @@ fn from_word<T: serde::de::DeserializeOwned>(word: &str, otherwise: T) -> T {
 /// The word the rules keep for a contract's value.
 fn to_word<T: serde::Serialize>(value: T) -> String {
     serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
+/// What happens to a folder of a kind there is a library of already.
+pub(super) fn grouping(g: LibraryGrouping) -> core::LibraryGrouping {
+    match g {
+        LibraryGrouping::Separate => core::LibraryGrouping::Separate,
+        LibraryGrouping::Combine | LibraryGrouping::Unknown => core::LibraryGrouping::Combine,
+    }
 }
 
 impl SettingsApi for App {
@@ -148,6 +218,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            library_grouping: body.library_grouping.map(grouping),
             playback: body.playback.as_ref().map(playback_change).transpose()?,
             lyrics_online: body.lyrics_online,
             lyrics_lrclib: body.lyrics_lrclib,
@@ -157,9 +228,47 @@ impl SettingsApi for App {
             karaoke_cache_mb: body.karaoke_cache_mb.and_then(|mb| u32::try_from(mb).ok()),
             karaoke_library: body.karaoke_library.map(to_word),
             karaoke_device: body.karaoke_device.map(to_word),
+            metadata: body.metadata.map(metadata_change).transpose()?,
         };
         let changed = self.core.change_settings(change).await.map_err(problem)?;
         self.karaoke_settings_changed();
         Ok(settings(changed)?.into())
+    }
+
+    async fn try_metadata_agent(&self, _: Caller, body: MetadataAgentTry) -> Outcome<MetadataAgentAnswer> {
+        let change = agent_change(body.agent, "/agent")?;
+        let header = self.core.agent_header(change.clone()).await.map_err(problem)?;
+        let kind = change.kinds.first().cloned().unwrap_or_default();
+        let agent =
+            Agent { id: change.id, name: change.name, url: change.url, header, kinds: change.kinds, enabled: true };
+        let title = body.title.trim();
+        if title.is_empty() {
+            let message = "Type a title to look up.".into();
+            return Err(problem(core::Error::Invalid { field: "/title".into(), message }));
+        }
+        let failed = |words: String| library_problem(wms_library::Error::Source(words));
+        let sources = self.scan.sources().await.map_err(problem)?;
+        let found = match sources.meta.ask_agent(&agent, title, body.year, &kind).await {
+            Ok(found) => found,
+            Err(wms_metadata::Error::NotFound) => {
+                return Err(failed("The agent found nothing for that title.".into()));
+            }
+            Err(e) => return Err(failed(e.to_string())),
+        };
+        Ok(MetadataAgentAnswer {
+            id: found.id,
+            title: found.title,
+            year: (found.year != 0).then_some(found.year),
+            overview: found.overview,
+            tagline: found.tagline,
+            genres: found.genres,
+            rating: (found.rating != 0.0).then_some(found.rating),
+            content_rating: found.content_rating,
+            studio: found.studio,
+            runtime_minutes: (found.runtime_minutes != 0).then_some(found.runtime_minutes),
+            poster: found.poster,
+            backdrop: found.backdrop,
+        }
+        .into())
     }
 }

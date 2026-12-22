@@ -11,6 +11,7 @@ use wms_core as core;
 
 pub(crate) use metafolder::Meta;
 
+mod about;
 mod accounts;
 mod activity;
 pub(crate) mod backup;
@@ -31,6 +32,7 @@ pub use karaoke::KaraokeSetup;
 mod libraries;
 mod logos;
 mod lyrics;
+mod me;
 mod meta;
 mod metafolder;
 mod modules;
@@ -38,6 +40,7 @@ mod music;
 mod name;
 mod offline;
 mod playback;
+mod providers;
 mod queue;
 pub use playback::StartedDisc;
 pub(crate) use playback::{address, protected};

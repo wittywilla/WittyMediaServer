@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -39,6 +39,36 @@ pub struct Server {
     /// The server's database.
     pub db: Db,
     _folder: TempDir,
+    /// Its turn among the servers that run FFmpeg, kept until the test ends.
+    _turn: Option<Turn>,
+}
+
+/// How many test servers may run FFmpeg at once. Windows starts each FFmpeg slowly, and a machine that is busy with
+/// other work then runs past the waits of tests that all convert at the same time.
+const TURNS: usize = if cfg!(windows) { 1 } else { 8 };
+
+static TURN: (std::sync::Mutex<usize>, std::sync::Condvar) = (std::sync::Mutex::new(0), std::sync::Condvar::new());
+
+/// One server's turn to run FFmpeg: given back when it is dropped.
+struct Turn;
+
+impl Turn {
+    /// Waits for a turn. Each test has a thread of its own, so waiting here holds up nothing else.
+    fn take() -> Turn {
+        let mut busy = TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *busy >= TURNS {
+            busy = TURN.1.wait(busy).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *busy += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *TURN.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) -= 1;
+        TURN.1.notify_one();
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -167,12 +197,18 @@ impl Server {
 
     /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
     pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tvmaze: true, ..Opts::default() }).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch.into()), tvmaze: true, ..Opts::default() }).await
+    }
+
+    /// The same, with every service that needs no key answering from fixtures the test keeps, to see who was asked.
+    pub async fn start_asking(fetch: std::sync::Arc<wms_metadata::FixtureFetch>) -> Server {
+        let opts = Opts { scanning: true, fetch: Some(fetch), tvmaze: true, wikidata: true, ..Opts::default() };
+        Server::start_opts(opts).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch.into()), tools, ..Opts::default() }).await
     }
 
     /// With the programs to make copies for devices, which look again at who may keep one this often while it is made.
@@ -206,6 +242,16 @@ impl Server {
         Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
+    /// Looking for FFmpeg there, to say what it plays.
+    pub async fn start_looking(locate: wms_media::Locate) -> Server {
+        Server::start_opts(Opts { locate: Some(locate), ..Opts::default() }).await
+    }
+
+    /// Checking the keys of metadata providers through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_opts(Opts { providers: Some((fetch, urls)), ..Opts::default() }).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         let Opts {
             setup_from_home,
@@ -214,6 +260,7 @@ impl Server {
             fetch,
             tools,
             tvmaze,
+            wikidata,
             idle,
             updater,
             diag: with_diag,
@@ -223,7 +270,10 @@ impl Server {
             roomy,
             module_command,
             lyrics_sources,
+            locate,
+            providers,
         } = opts;
+        let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
@@ -238,10 +288,10 @@ impl Server {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
         }
         // Nothing here asks the internet: the services answer from fixtures.
-        let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
+        let fetch = fetch.unwrap_or_default();
         let base = wms_metadata::Config {
             tvmaze_on: tvmaze,
-            wikidata_on: false,
+            wikidata_on: wikidata,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
@@ -274,6 +324,13 @@ impl Server {
             lyrics.use_tools(tools.clone());
         }
         app = app.lyrics(lyrics);
+        // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+        let (fetch, urls) =
+            providers.unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        app = app.metadata(fetch, urls);
+        if let Some(locate) = locate {
+            app = app.ffmpeg(locate);
+        }
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -309,7 +366,18 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, modules, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server {
+            address,
+            app,
+            core,
+            modules,
+            library,
+            network,
+            data: folder.path().to_path_buf(),
+            db,
+            _folder: folder,
+            _turn: turn,
+        }
     }
 
     /// The image cache the server keeps pictures in.
@@ -585,9 +653,10 @@ struct Opts {
     setup_from_home: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,
-    fetch: Option<wms_metadata::FixtureFetch>,
+    fetch: Option<std::sync::Arc<wms_metadata::FixtureFetch>>,
     tools: Option<wms_media::Tools>,
     tvmaze: bool,
+    wikidata: bool,
     idle: Option<std::time::Duration>,
     updater: Option<wms_update::Updater>,
     diag: bool,
@@ -596,4 +665,8 @@ struct Opts {
     offline_look: Option<std::time::Duration>,
     manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,
+    /// Where FFmpeg is looked for when the server says what it plays.
+    locate: Option<wms_media::Locate>,
+    /// What checks the keys of metadata providers, and where they are.
+    providers: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
 }

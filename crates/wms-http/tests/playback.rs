@@ -2044,6 +2044,32 @@ async fn the_owners_limits_hold_viewers_away_from_home() {
     assert!(command.contains("-maxrate 472k"), "{command}");
 }
 
+/// What the account saved as its streaming choice counts where the device asks for nothing, apart for home and away
+/// (RT2-100, SET-225).
+#[tokio::test]
+async fn a_saved_streaming_choice_counts_when_the_device_asks_for_nothing() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let low = json!({ "home": { "mode": "limits", "maxHeight": 240 } });
+    let low: StreamingPrefs = serde_json::from_value(low).unwrap();
+    owner.set_my_streaming(&low).await.unwrap();
+
+    let played = post(&server, &path, token, &body).await.1;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(command_of(&server, &played).await.contains("min(ih,240)"));
+    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "away has its own choice");
+    let original = json!({ "device": device, "quality": "original" });
+    assert_eq!(post(&server, &path, token, &original).await.1["method"], "direct", "the device's own choice wins");
+}
+
 /// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
 /// changes nothing (SET-160).
 #[tokio::test]

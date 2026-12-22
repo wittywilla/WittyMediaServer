@@ -21,12 +21,14 @@ fn library(l: core::Library) -> Library {
     Library { id: l.id.to_string(), name: l.name, kind, folders, created_at: when(l.created_at) }
 }
 
-fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
-    let word = serde_json::to_value(l.kind).ok();
+fn kind(kind: LibraryKind) -> Result<core::LibraryKind, Problem> {
+    let word = serde_json::to_value(kind).ok();
     // The contract's checks have refused a word it doesn't know already.
-    let kind =
-        word.as_ref().and_then(|w| w.as_str()).and_then(core::LibraryKind::from_word).ok_or_else(Problem::not_found)?;
-    Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
+    word.as_ref().and_then(|w| w.as_str()).and_then(core::LibraryKind::from_word).ok_or_else(Problem::not_found)
+}
+
+fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
+    Ok(core::LibraryDraft { name: l.name, kind: kind(l.kind)?, folders: l.folders })
 }
 
 impl LibrariesApi for App {
@@ -39,6 +41,18 @@ impl LibrariesApi for App {
         let made = self.core.create_library(draft(body)?).await.map_err(problem)?;
         self.scan_after_change(made.id).await;
         Ok(library(made).into())
+    }
+
+    async fn add_library_folders(&self, _: Caller, body: LibraryFoldersInput) -> Outcome<Library> {
+        let add = core::FoldersDraft {
+            kind: kind(body.kind)?,
+            folders: body.folders,
+            name: body.name,
+            grouping: body.grouping.map(super::settings::grouping),
+        };
+        let library_now = self.core.add_library_folders(add).await.map_err(problem)?;
+        self.scan_after_change(library_now.id).await;
+        Ok(library(library_now).into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {

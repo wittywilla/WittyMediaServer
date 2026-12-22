@@ -179,7 +179,7 @@ impl PlayRules {
     }
 
     /// What anyone, or a viewer away from home, may be sent at most.
-    fn limits_for(&self, away: bool) -> Limits {
+    pub(crate) fn limits_for(&self, away: bool) -> Limits {
         let remote = if away { self.remote_limits } else { Limits::default() };
         Limits {
             max_height: smallest(self.limits.max_height, remote.max_height),

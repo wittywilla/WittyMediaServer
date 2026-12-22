@@ -9,17 +9,18 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use wms_metadata::merge::TitleState;
-use wms_metadata::{Details, Request};
+use wms_metadata::{Details, Source};
 use wms_pictures::{MAX_PICTURE_BYTES, store_fetched, web_address};
 
 use super::Sources;
 use super::store::ART_FIELDS;
 
 /// Fetches a picture from the web into the image cache and gives its reference (`cache:NAME`). None when the address
-/// isn't a plain web address, the fetch fails, or what came back isn't a picture.
-pub(crate) async fn fetch_ref(s: &Sources, url: &str) -> Option<String> {
+/// isn't a plain web address, the fetch fails, or what came back isn't a picture. `from` is the source that named it:
+/// a custom agent's own pictures may be on the home network.
+pub(crate) async fn fetch_ref(s: &Sources, url: &str, from: Option<&Source>) -> Option<String> {
     let url = web_address(url).ok()?;
-    let req = Request::get(url).timeout(Duration::from_secs(20)).max_bytes(MAX_PICTURE_BYTES + 1);
+    let req = s.meta.picture_request(from, url).timeout(Duration::from_secs(20)).max_bytes(MAX_PICTURE_BYTES + 1);
     let res = s.fetch.fetch(req).await.ok()?;
     if res.status != 200 {
         return None;
@@ -52,6 +53,7 @@ pub(crate) async fn localize(
     wanted: &BTreeSet<String>,
 ) -> BTreeMap<String, Value> {
     let mut credits = BTreeMap::new();
+    let from = d.source.clone();
     for f in ART_FIELDS {
         if !wanted.contains(f) {
             continue;
@@ -62,7 +64,7 @@ pub(crate) async fn localize(
             continue;
         }
         let credit = s.meta.commons_credits(std::slice::from_ref(&url)).await;
-        match fetch_ref(s, &url).await {
+        match fetch_ref(s, &url, from.as_ref()).await {
             Some(r) => {
                 *slot = r;
                 if let Some(p) = credit.get(&url) {

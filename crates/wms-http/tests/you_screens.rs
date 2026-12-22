@@ -14,7 +14,7 @@ use std::sync::Arc;
 use http::StatusCode;
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{NewAccount, Role};
+use witty_client_api::types::{CollectionInput, NewAccount, Role};
 use witty_screens::{Issue, ModuleSet, Page, has_errors, validate_page};
 use wms_admin_screens::PeoplePages;
 use wms_http::App;
@@ -694,4 +694,101 @@ async fn each_person_chooses_what_the_player_does_for_them() {
     assert_eq!((now.content.language.as_str(), now.content.at_least.as_str()), ("mute", "moderate"));
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "shown").await;
     assert!(body.contains("Names of games"), "{body}");
+}
+
+/// Genres, titles and collections chosen one by one, and the last two weeks, for a kids' profile.
+#[tokio::test]
+async fn a_profiles_titles_genres_and_last_two_weeks() {
+    let (server, _, [owner, adult, kid, _]) = household().await;
+    let id = id_of(&server, "kid").await;
+    let film = server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            for (title, age, genres) in [("Paper Boats", 0, r#"["Family"]"#), ("Night Harbour", 18, r#"["Drama"]"#)] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, genres, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, ?1, ?2, ?3, 0, 0)",
+                    wms_db::rusqlite::params![title, age, genres],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                    wms_db::rusqlite::params![id, title],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(tx.last_insert_rowid().to_string())
+        })
+        .await
+        .unwrap();
+    let screen = format!("profiles/{id}");
+    let limits = async || server.sign_in("owner").await.get_limits(&id).await.unwrap();
+
+    // The genres of the libraries are there to pick from.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "genres").await;
+    assert!(body.contains("Family") && body.contains("Drama"), "{body}");
+    let choose = |rule: &str| json!({"account": id, "genre": "Drama", "rule": rule});
+    let (status, answer) = command(&server, &adult, "profiles.genre", &screen, None, choose("hide")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.blocked_genres, Some(vec!["Drama".to_owned()]));
+    let (_, body) = page_on_tab(&server, &adult, &screen, "genres").await;
+    assert!(body.contains("Hidden"), "{body}");
+    let (status, answer) = command(&server, &adult, "profiles.genre", &screen, None, choose("clear")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.blocked_genres, None);
+
+    // The kid asks for a film over their age, and it's in the report, where it can be let through.
+    let film_url = format!("/api/v2/items/{film}");
+    let kid = kid.trim_start_matches("Bearer ").to_owned();
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::NOT_FOUND);
+    let mut body = String::new();
+    for _ in 0..100 {
+        body = page_on_tab(&server, &adult, &screen, "report").await.1;
+        if body.contains("Night Harbour") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(body.contains("Night Harbour") && body.contains("Always allow"), "{body}");
+    let allow = json!({"account": id, "kind": "refused", "id": film, "rule": "always"});
+    let (status, answer) = command(&server, &adult, "profiles.title", &screen, None, allow).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::OK);
+    page_on_tab(&server, &adult, &screen, "report").await;
+    let (status, answer) = command(&server, &adult, "profiles.forget", &screen, None, json!({"account": id})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (_, body) = page_on_tab(&server, &adult, &screen, "report").await;
+    assert!(!body.contains("Night Harbour"), "{body}");
+
+    // It is found by its name too, and shown never instead.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "titles").await;
+    assert!(body.contains("Night Harbour") && body.contains("Always"), "{body}");
+    let (status, answer) =
+        command(&server, &adult, "profiles.find", &screen, Some(&id), json!({"words": "harbour"})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let found = answer["go"]["to"].as_str().unwrap().trim_start_matches("/page/").replace("%2F", "/");
+    let (status, body) = page(&server, &adult, &found).await;
+    assert!(status == StatusCode::OK && body.contains("Night Harbour") && !body.contains("Paper Boats"), "{body}");
+    let never = json!({"account": id, "kind": "item", "id": film, "rule": "never"});
+    let (status, answer) = command(&server, &adult, "profiles.title", &found, None, never).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let l = limits().await;
+    assert!(l.allowed.is_none() && l.blocked.unwrap().item_ids == Some(vec![film.clone()]));
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::NOT_FOUND);
+
+    // A collection goes the same way.
+    let shelf =
+        CollectionInput { name: "Rainy days".into(), description: None, kind: None, shared: Some(true), rule: None };
+    let shelf = server.sign_in("owner").await.create_collection(&shelf).await.unwrap().id;
+    let (_, body) = page_on_tab(&server, &owner, &screen, "titles").await;
+    assert!(body.contains("Rainy days") && body.contains("By their rating"), "{body}");
+    let always = json!({"account": id, "kind": "collection", "id": shelf, "rule": "always"});
+    let (status, answer) = command(&server, &owner, "profiles.title", &screen, None, always).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.allowed.unwrap().collection_ids, Some(vec![shelf]));
+
+    // None of it is for the kid.
+    let kid = format!("Bearer {kid}");
+    assert_eq!(page(&server, &kid, &screen).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(page(&server, &kid, &found).await.0, StatusCode::NOT_FOUND);
 }

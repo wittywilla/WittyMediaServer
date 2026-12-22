@@ -21,8 +21,8 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi,
-    RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
+    NotificationsApi, P2pApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -242,6 +242,29 @@ impl App {
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
+            Read::Genres => {
+                let mut genres = std::collections::BTreeSet::new();
+                for l in self.core.libraries(viewer).await.map_err(problem)? {
+                    genres.extend(self.library.genres(viewer, l.id).await.map_err(library_problem)?);
+                }
+                Ok(json!(genres))
+            }
+            Read::Collections => value(self.list_collections(c).await),
+            Read::Titles(ids) => {
+                let mut found = Vec::with_capacity(ids.len());
+                for id in ids {
+                    // One that is gone, or that this person may not see, is left out.
+                    if let Ok(title) = self.get_item(c.clone(), id).await {
+                        found.push(title.into_value());
+                    }
+                }
+                Ok(json!(found))
+            }
+            Read::Find(q) => {
+                let query = SearchItemsQuery { q, library: None, kind: None, limit: Some(50), cursor: None };
+                value(self.search_items(c, query).await)
+            }
             Read::Libraries => value(self.list_libraries(c).await),
             Read::P2pInfo => value(self.get_p2p(c, GetP2pQuery::default()).await),
             Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),

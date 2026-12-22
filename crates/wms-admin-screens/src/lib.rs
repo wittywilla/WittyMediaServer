@@ -24,6 +24,7 @@ mod data;
 mod declare;
 mod health;
 mod logs;
+mod looking_after;
 mod notifications;
 mod parts;
 mod people;
@@ -43,6 +44,7 @@ use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
 pub use logs::{module_level, module_topic};
+pub use looking_after::found_at;
 pub use people::People;
 pub use values::settings_form;
 

@@ -192,6 +192,10 @@ pub const COMMANDS: &[Command] = &[
         "Save what they see",
         "Saves a profile's ages, libraries, genres and tags (item: the profile).",
     ),
+    cmd("profiles.genre", "Choose a genre", "Hides a genre, shows only the chosen ones, or lets it go."),
+    cmd("profiles.title", "Choose a title", "Shows a title or a collection always, never, or by its rating."),
+    cmd("profiles.find", "Find a title", "Looks titles up by their names (item: the profile)."),
+    cmd("profiles.forget", "Forget the report", "Forgets what a profile watched and was refused (params.account)."),
     cmd("profiles.do", "Save what they can do", "Saves what a profile may do (item: the profile)."),
     cmd("profiles.time", "Save screen time", "Saves a profile's daily allowance and hours (item: the profile)."),
     cmd("profiles.extra", "Give more time", "Gives a profile more time today (params.account, params.minutes)."),
@@ -285,6 +289,14 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.profileDo", "What a profile can do", &["account"]),
     ("server.profileTime", "A profile's screen time", &["account"]),
     ("server.profileToday", "A profile's screen time today", &["account"]),
+    ("server.profileGenres", "A profile's genres", &["account"]),
+    ("server.profilePicked", "Titles chosen for a profile", &["account"]),
+    ("server.profileCollections", "Collections chosen for a profile", &["account"]),
+    ("server.profileFind", "Looking a title up for a profile", &["account"]),
+    ("server.profileFound", "Titles found for a profile", &["account", "words"]),
+    ("server.profileDays", "A profile's screen time lately", &["account"]),
+    ("server.profileWatched", "What a profile watched lately", &["account"]),
+    ("server.profileRefused", "What a profile was refused lately", &["account"]),
 ];
 
 /// Whether a source is one of the pages about people (`you` and `profiles`), which answer for everyone.

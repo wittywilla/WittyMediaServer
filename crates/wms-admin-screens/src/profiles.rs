@@ -19,7 +19,7 @@ use wms_words::{counted, isolate};
 use crate::{
     Fault, Listing,
     backend::{Backend, Read, get},
-    fault_page,
+    fault_page, looking_after,
     parts::*,
     people::{looked_after, new_password_rows, picture_rows, role_name, shown_name},
     you::today_rows,
@@ -142,8 +142,14 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     if rest == "all" {
         return Some(all(ask));
     }
+    // The page itself, or what was found to choose for it.
+    let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));
     Some(match looked_after(backend, ask, rest).await {
-        Ok(account) => one(ask, &account),
+        Ok(account) => match find {
+            Some(_) if word(&account.role) == "admin" => return None,
+            Some(words) => return looking_after::found_page(&account, words),
+            None => one(ask, &account),
+        },
         Err(Fault::Unavailable(_)) => return None,
         Err(fault) => fault_page("profile", "Profile", "user", &fault, ""),
     })
@@ -258,6 +264,8 @@ fn one(ask: &Ask, a: &Account) -> Page {
                 text("see-ratings", "caption", "Age limits go by the ratings country an administrator chooses. A title with no rating is shown only when that is allowed."),
             ],
         ));
+        parts.push(("genres", "Genres", looking_after::genres(id)));
+        parts.push(("titles", "Titles and collections", looking_after::titles(id)));
         parts.push((
             "do",
             "What they can do",
@@ -297,6 +305,9 @@ fn one(ask: &Ask, a: &Account) -> Page {
                 ),
             ],
         ));
+    }
+    if limited {
+        parts.push(("report", "Last two weeks", looking_after::report(a)));
     }
     s.push(tabs("parts", parts));
     let mut leaving = Vec::new();
@@ -374,11 +385,6 @@ fn kind_choices(kind: &str, current: Option<i32>, country: &str) -> Vec<(String,
     out
 }
 
-/// How many titles, shows and collections were picked one by one.
-fn picked(n: usize) -> String {
-    counted("{count} title or collection", "{count} titles and collections", n as u64)
-}
-
 /// Pairs as the select control takes them.
 fn pairs(v: &[(String, String)]) -> Vec<(&str, &str)> {
     v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect()
@@ -396,7 +402,13 @@ fn time_field(name: &str, value: Option<&str>) -> witty_screens::Control {
 
 /// The rows of one of the profiles pages' lists. `account` is the profile a page is about; it has to be one this person
 /// looks after.
-pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account: &str) -> Result<Listing, Fault> {
+pub(crate) async fn items(
+    backend: &dyn Backend,
+    ask: &Ask,
+    kind: &str,
+    account: &str,
+    words: &str,
+) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     let admin = v.is_admin();
     match kind {
@@ -597,15 +609,6 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 ),
                 tags,
             ));
-            let count = |t: &Option<witty_client_api::types::LimitTitles>| {
-                t.as_ref().map_or(0, |t| {
-                    t.item_ids.as_ref().map_or(0, Vec::len)
-                        + t.show_ids.as_ref().map_or(0, Vec::len)
-                        + t.collection_ids.as_ref().map_or(0, Vec::len)
-                })
-            };
-            rows.push(fact("allowed", "Always allowed", &picked(count(&l.allowed))));
-            rows.push(fact("blocked", "Never allowed", &picked(count(&l.blocked))));
             rows.into()
         }
         "server.profileDo" if role != "admin" => {
@@ -684,6 +687,6 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
             ]
             .into()
         }
-        _ => Vec::<Item>::new().into(),
+        _ => looking_after::items(backend, v, kind, &a, words).await?,
     })
 }

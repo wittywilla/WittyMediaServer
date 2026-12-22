@@ -150,7 +150,10 @@ impl Source for People {
                     return Err(SourceError::NotFound);
                 }
                 let account = req.source.get("account").and_then(Value::as_str).unwrap_or_default();
-                profiles::items(backend, ask, &kind, account).await
+                {
+                    let words = req.source.get("words").and_then(Value::as_str).unwrap_or_default();
+                    profiles::items(backend, ask, &kind, account, words).await
+                }
             } else {
                 return Err(SourceError::NotFound);
             };

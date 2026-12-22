@@ -85,6 +85,16 @@ pub enum Read {
     Limits(String),
     /// An account's screen time today, by its id.
     ScreenTime(String),
+    /// What a profile watched and was refused in the last two weeks, by its id.
+    Activity(String),
+    /// The genres of every library this person may see.
+    Genres,
+    /// The collections this person may see.
+    Collections,
+    /// The titles with these ids that this person may see.
+    Titles(Vec<String>),
+    /// The titles with these words in their names.
+    Find(String),
     /// The libraries this person may see.
     Libraries,
     /// Whether private connections are on.

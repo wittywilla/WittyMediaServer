@@ -15,7 +15,7 @@ use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer, Node};
 use wms_api::Problem;
-use wms_api::server::{AccountsApi, NotificationsApi, P2pApi, SettingsApi};
+use wms_api::server::{AccountsApi, ItemsApi, NotificationsApi, P2pApi, SettingsApi};
 use wms_words::{counted, isolate};
 
 use super::admin::{Form, answer_or_problem, body, done, id_of, noted, put, said};
@@ -434,6 +434,36 @@ impl App {
                 Ok(Answer::go(Action::navigate(PROFILES))
                     .with_message(format!("Profile \"{name}\" removed."), "success"))
             }
+            "profiles.find" => {
+                let words = form.typed("words").ok_or_else(|| {
+                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                        .wrong("/words", "Type part of its name.")
+                })?;
+                Ok(Answer::go(Action::navigate(wms_admin_screens::found_at(&id, &words))))
+            }
+            "profiles.forget" => {
+                self.clear_activity(c, id).await?;
+                Ok(done("Forgotten."))
+            }
+            "profiles.genre" | "profiles.title" => {
+                let mut l = self.get_limits(c.clone(), id.clone()).await?.into_value();
+                let rule = form.text("rule").unwrap_or_default();
+                if op == "profiles.genre" {
+                    choose_genre(&mut l, &form.text("genre").unwrap_or_default(), &rule);
+                } else {
+                    let title = form.text("id").unwrap_or_default();
+                    let mut kind = form.text("kind").unwrap_or_default();
+                    if kind == "refused" {
+                        // The report names a title and not its kind.
+                        let found = self.get_item(c.clone(), title.clone()).await?.into_value();
+                        kind = if found.kind == ItemKind::Show { "show" } else { "item" }.into();
+                    }
+                    choose_title(&mut l, &kind, &title, &rule);
+                }
+                l.validate("")?;
+                self.set_limits(c, id, l).await?;
+                Ok(done("Limits saved."))
+            }
             "profiles.see" | "profiles.do" | "profiles.time" => {
                 let mut l = self.get_limits(c.clone(), id.clone()).await?.into_value();
                 match op {
@@ -447,6 +477,38 @@ impl App {
             }
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
+    }
+}
+
+/// Hides a genre, shows only the ones chosen so, or lets it go.
+fn choose_genre(l: &mut Limits, genre: &str, rule: &str) {
+    for (list, rules) in [(&mut l.blocked_genres, "hide"), (&mut l.only_genres, "only")] {
+        let mut named = list.take().unwrap_or_default();
+        named.retain(|g| g.to_lowercase() != genre.to_lowercase());
+        if rule == rules {
+            named.push(genre.to_owned());
+        }
+        *list = (!named.is_empty()).then_some(named);
+    }
+}
+
+/// Names a title, a show or a collection as always or never allowed, or lets it go by its rating.
+fn choose_title(l: &mut Limits, kind: &str, id: &str, rule: &str) {
+    for (titles, rules) in [(&mut l.blocked, "never"), (&mut l.allowed, "always")] {
+        let mut all = titles.take().unwrap_or_default();
+        let list = match kind {
+            "collection" => &mut all.collection_ids,
+            "show" => &mut all.show_ids,
+            _ => &mut all.item_ids,
+        };
+        let mut ids = list.take().unwrap_or_default();
+        ids.retain(|i| i != id);
+        if rule == rules {
+            ids.push(id.to_owned());
+        }
+        *list = (!ids.is_empty()).then_some(ids);
+        let any = all.item_ids.is_some() || all.show_ids.is_some() || all.collection_ids.is_some();
+        *titles = any.then_some(all);
     }
 }
 

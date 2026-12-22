@@ -337,7 +337,7 @@ impl Server {
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
         let mut settings = wms_diag::doctor::Settings::new(folder.path(), "0.10.0-alpha");
-        settings.areas = vec![wms_db::core_area(), wms_library::area(), wms_modules::area()];
+        settings.areas = vec![wms_db::core_area(), wms_core::activity_area(), wms_library::area(), wms_modules::area()];
         let repair = wms_diag::doctor::Service::new(settings);
         let reset = wms_backup::reset::Folders { data: folder.path().to_path_buf(), ..Default::default() };
         let mut app =

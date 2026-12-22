@@ -665,8 +665,15 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     let Served::File(seg) = m.transcode_file(&id, "seg0.m4s", Watcher::Host).await.unwrap() else {
         panic!("a segment")
     };
-    assert!(std::fs::metadata(seg).unwrap().len() > 0);
-    assert!(matches!(m.transcode_file(&id, "init.mp4", Watcher::Host).await, Ok(Served::File(_))));
+    assert!(std::fs::metadata(&seg).unwrap().len() > 0);
+    let start = m.transcode_file(&id, "init.mp4", Watcher::Host).await;
+    let made: Vec<_> = std::fs::read_dir(seg.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .map(|e| (e.file_name(), e.metadata().map(|m| m.len()).ok()))
+        .collect();
+    let said = start.as_ref().map(|_| ()).map_err(ToString::to_string);
+    assert!(matches!(start, Ok(Served::File(_))), "the start of the stream: {said:?}, beside {made:?}");
     assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
 
     // A start and a length straight from the request, on the disc's main title.

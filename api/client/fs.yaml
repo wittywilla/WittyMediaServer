@@ -7,13 +7,14 @@ paths:
       tags: [fs]
       summary: The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.
       description: >-
-        Without a path, only the places to start from are answered. Names that start with a dot are left out, and
-        no file is ever read. With discs, only folders and disc images are listed, and each disc is marked: a folder
+        Without a path, only the places to start from are answered. Names that start with a dot are left out unless
+        hidden is asked for, and no file is ever read. With discs, only folders and disc images are listed, and each disc is marked: a folder
         that is or holds VIDEO_TS or BDMV (only whether that name is there is looked at), and a disc image by its
         extension, with its size.
       x-witty-auth: admin
       parameters:
         - { name: path, in: query, schema: { type: string, maxLength: 4096 }, description: 'An absolute path on the server''s computer. Left out, it lists only the places to start from.' }
+        - { name: hidden, in: query, schema: { type: boolean }, description: Also list names that start with a dot. }
         - { name: discs, in: query, schema: { type: boolean }, description: 'List only folders and disc images, and mark the discs, to pick one for checkDisc.' }
       responses:
         '200':

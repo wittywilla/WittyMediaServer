@@ -83,10 +83,11 @@ impl Refused {
     }
 }
 
-/// The folder at `path`, with its folders first and then its files, each by name. Names that start with a dot and names
-/// that aren't text are left out. In [`Mode::Discs`] only folders and disc images are listed, and each disc is marked:
-/// a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its extension.
-pub(crate) fn list(path: &str, mode: Mode) -> Result<Listing, Refused> {
+/// The folder at `path`, with its folders first and then its files, each by name. Names that aren't text are left
+/// out, and so are names that start with a dot unless `hidden` asks for them. In [`Mode::Discs`] only folders and disc
+/// images are listed, and each disc is marked: a folder by whether it is or holds `VIDEO_TS` or `BDMV`, an image by its
+/// extension.
+pub(crate) fn list(path: &str, mode: Mode, hidden: bool) -> Result<Listing, Refused> {
     if !Path::new(path).is_absolute() {
         return Err(Refused::NotAbsolute);
     }
@@ -105,7 +106,7 @@ pub(crate) fn list(path: &str, mode: Mode) -> Result<Listing, Refused> {
     let mut entries = Vec::new();
     for entry in read.flatten() {
         let Ok(name) = entry.file_name().into_string() else { continue };
-        if name.starts_with('.') {
+        if !hidden && name.starts_with('.') {
             continue;
         }
         let Ok(kind) = entry.file_type() else { continue };
@@ -359,7 +360,7 @@ mod tests {
         for file in ["zed.txt", "Apple.txt", ".secret"] {
             fs::write(root.path().join(file), "x").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap(), Mode::All).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
         let names: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir)).collect();
         assert_eq!(names, [("Alpha", true), ("beta", true), ("Apple.txt", false), ("zed.txt", false)]);
         assert!(!listing.more);
@@ -371,10 +372,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("a.txt");
         fs::write(&file, "x").unwrap();
-        assert_eq!(list("relative/folder", Mode::All).unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list("", Mode::All).unwrap_err(), Refused::NotAbsolute);
-        assert_eq!(list(root.path().join("nope").to_str().unwrap(), Mode::All).unwrap_err(), Refused::Missing);
-        assert_eq!(list(file.to_str().unwrap(), Mode::All).unwrap_err(), Refused::NotFolder);
+        assert_eq!(list("relative/folder", Mode::All, false).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list("", Mode::All, false).unwrap_err(), Refused::NotAbsolute);
+        assert_eq!(list(root.path().join("nope").to_str().unwrap(), Mode::All, false).unwrap_err(), Refused::Missing);
+        assert_eq!(list(file.to_str().unwrap(), Mode::All, false).unwrap_err(), Refused::NotFolder);
     }
 
     #[test]
@@ -383,7 +384,7 @@ mod tests {
         for i in 0..LIMIT + 3 {
             fs::write(root.path().join(format!("f{i:05}")), "").unwrap();
         }
-        let listing = list(root.path().to_str().unwrap(), Mode::All).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
         assert_eq!(listing.entries.len(), LIMIT);
         assert!(listing.more);
     }
@@ -404,7 +405,7 @@ mod tests {
         // A name that isn't text is left out, not a failure. (macOS refuses to make one.)
         #[cfg(target_os = "linux")]
         fs::write(canonical.join(std::ffi::OsStr::from_bytes(b"bad-\xff")), "x").unwrap();
-        let listing = list(canonical.to_str().unwrap(), Mode::All).unwrap();
+        let listing = list(canonical.to_str().unwrap(), Mode::All, false).unwrap();
         let find = |name: &str| listing.entries.iter().find(|e| e.name == name).unwrap();
         assert!(find("to-folder").dir);
         assert_eq!(find("to-folder").path, canonical.join("to-folder").to_str().unwrap());
@@ -424,7 +425,7 @@ mod tests {
         fs::write(root.path().join("tracks.CUE"), "x").unwrap();
         fs::write(root.path().join("notes.txt"), "x").unwrap();
         fs::write(root.path().join(".hidden.iso"), "x").unwrap();
-        let listing = list(root.path().to_str().unwrap(), Mode::Discs).unwrap();
+        let listing = list(root.path().to_str().unwrap(), Mode::Discs, false).unwrap();
         let found: Vec<_> = listing.entries.iter().map(|e| (e.name.as_str(), e.dir, e.disc, e.size)).collect();
         assert_eq!(
             found,
@@ -438,7 +439,7 @@ mod tests {
             ]
         );
         // Without it, nothing is marked and every file is there.
-        let all = list(root.path().to_str().unwrap(), Mode::All).unwrap();
+        let all = list(root.path().to_str().unwrap(), Mode::All, false).unwrap();
         assert!(all.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
         assert_eq!(all.entries.len(), 7);
     }

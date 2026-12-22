@@ -659,7 +659,8 @@ Rules:
 - **The contract:** each session edits only its own YAML files. The generated files are never merged by hand: whoever
   merges second runs `cargo run -p wms-contract` again.
 - **Parity:** a session edits only the status and test cells of its own rows. Owner changes are agreed with the core
-  first.
+  first. To bring a branch up to date, run `python3 scripts/rust/merge-base.py` instead of `git merge`: it joins parity
+  rows and Go-map entries one by one, so only real clashes are left.
 - **Errors:** an area crate has its own error type, and wms-http turns it into a problem, as `api/mod.rs` does for
   wms-core's.
 - **Rows decided on 2026-12-16:**

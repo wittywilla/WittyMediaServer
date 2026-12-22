@@ -2,7 +2,7 @@
 name: parity-counts
 on:
   pull_request:
-    paths: ["docs/plans/PARITY.md", "docs/plans/parity/**", "scripts/rust/parity-counts.py"]
+    paths: ["docs/plans/PARITY.md", "docs/plans/parity/**", "scripts/rust/parity-counts.py", "scripts/rust/merge*"]
   workflow_dispatch:
 
 permissions:
@@ -16,4 +16,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - run: python3 scripts/rust/merge_base_test.py
       - run: python3 scripts/rust/parity-counts.py --check

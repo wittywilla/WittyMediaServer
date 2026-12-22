@@ -16,6 +16,7 @@ mod screen_time;
 mod sessions;
 mod settings;
 mod setup;
+mod stream;
 mod tasks;
 mod together;
 mod two_factor;
@@ -25,15 +26,21 @@ use std::{
     time::SystemTime,
 };
 
-pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use accounts::{
+    Account, COLOURS, Recoverable, Role, SHAPES, is_weak_password, minimum_password, recover_password,
+    recoverable_accounts,
+};
+pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use events::{Change, Events, ServerWatch};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
-pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
+pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
+pub use setup::temporary_password;
+pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
@@ -133,6 +140,12 @@ struct Inner {
     tasks: tasks::Tasks,
     screen: screen_time::Tracker,
     setup_code: String,
+    /// Tells whoever waits that the first account was made.
+    set_up: tokio::sync::Notify,
+    /// What is known of each sign-in's use, in memory: writing it on every request would keep a disk awake.
+    activity: sessions::Activity,
+    /// Signs stream tokens. Made fresh at every start: they don't outlive the run, and neither do the streams.
+    stream_key: [u8; 32],
     /// The server's one identity: its ID and its key, kept in the settings so that a backup carries them.
     identity: wms_instance::identity::Identity,
     /// Whether automatic update checks are on; kept by the settings.
@@ -161,6 +174,9 @@ impl Core {
                 tasks: tasks::Tasks::default(),
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
+                set_up: tokio::sync::Notify::new(),
+                activity: sessions::Activity::default(),
+                stream_key: stream::new_key()?,
                 identity,
                 update_check: AtomicBool::new(update_check),
             }),
@@ -229,6 +245,11 @@ fn token(bytes: usize) -> Result<String, Error> {
 
 /// A name with no spaces around it and nothing in it that can't be seen.
 fn clean_name(name: &str, field: &str) -> Result<String, Error> {
+    clean_name_within(name, field, usize::MAX)
+}
+
+/// Like [`clean_name`], and no longer than `most` characters.
+fn clean_name_within(name: &str, field: &str, most: usize) -> Result<String, Error> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::invalid(field, "The name can't be empty."));
@@ -240,6 +261,9 @@ fn clean_name(name: &str, field: &str) -> Result<String, Error> {
     };
     if name.chars().any(hidden) {
         return Err(Error::invalid(field, "The name has a character in it that can't be seen."));
+    }
+    if name.chars().count() > most {
+        return Err(Error::invalid(field, format!("The name can have at most {most} characters.")));
     }
     Ok(name.into())
 }

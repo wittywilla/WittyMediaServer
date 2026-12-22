@@ -132,6 +132,7 @@ fn account(a: core::Account) -> Account {
         role: role(a.role),
         has_password: a.has_password,
         two_factor: a.two_factor,
+        show_username: a.show_username,
         created_at: when(a.created_at),
     }
 }

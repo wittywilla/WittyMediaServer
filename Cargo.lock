@@ -5734,6 +5734,8 @@ version = "0.10.0-alpha"
 dependencies = [
  "clap",
  "mimalloc",
+ "rpassword",
+ "rustix 1.1.6",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

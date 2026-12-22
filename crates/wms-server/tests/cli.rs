@@ -48,8 +48,17 @@ fn help_lists_the_commands() {
         let out = run(args);
         assert!(out.status.success(), "{args:?}");
         let shown = text(&out.stdout);
-        for word in ["serve", "version", "config", "reset-2fa", "--listen", "--data", "--watch-stdin", "--memory-limit"]
-        {
+        for word in [
+            "serve",
+            "version",
+            "config",
+            "reset-2fa",
+            "reset-password",
+            "--listen",
+            "--data",
+            "--watch-stdin",
+            "--memory-limit",
+        ] {
             assert!(shown.contains(word), "{args:?} lacks {word}:\n{shown}");
         }
     }

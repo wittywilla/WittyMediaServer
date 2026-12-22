@@ -309,8 +309,10 @@ impl P2pApi for App {
         let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         let removed = service.remove_device(&device_id, viewer.account.id, viewer.is_admin()).await.map_err(failed)?;
+        // Every sign-in that was used from this device ends with it.
+        let ended = self.core.end_p2p_device(&removed.id).await.map_err(super::problem)?;
         tracing::info!(
-            target: "p2p", audit = true, by = viewer.account.id, owner = removed.account_id, device = %removed.id,
+            target: "p2p", audit = true, by = viewer.account.id, owner = removed.account_id, device = %removed.id, ended,
             "a device was taken off the list"
         );
         Ok(().into())

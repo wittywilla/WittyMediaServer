@@ -57,7 +57,8 @@
         "tags": [
           "accounts"
         ],
-        "summary": "The devices this account is signed in on.",
+        "summary": "The devices this account is signed in on. An administrator sees everyone's.",
+        "description": "Each shows where it was last used from (place: machine, home, vpn or internet), how it connected (via: http, https or proxy), whether it is streaming, when it ends, and whether it came across the internet without encryption (plainAway), which ends it within a day. Tokens are never shown.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -100,6 +101,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteOtherSessions",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Sign this account out everywhere except on the device asking.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "How many devices were signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndedCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/sessions/stream-token": {
+      "post": {
+        "operationId": "createStreamToken",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "A token for a player or a picture, in place of this sign-in's own.",
+        "description": "It opens only reading, only addresses inside its scope (such as /items/12/stream), for six hours, and only while this sign-in lasts. It goes in the address as token.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamToken"
                 }
               }
             }
@@ -198,7 +258,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Sign a device out. \"current\" means this one.",
+        "summary": "Sign a device out. \"current\" means this one. An administrator may sign out anyone's.",
         "description": "A child's account that's kept on its device can't sign out (parents_pin). A parent switches it to another account with the PIN.",
         "x-witty-auth": "user",
         "parameters": [
@@ -271,6 +331,126 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/corner": {
+      "put": {
+        "operationId": "setMyCorner",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Choose what the corner of the screen shows, for this account.",
+        "description": "The display name (the default), or the name the account signs in with. Anyone may choose for themselves.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CornerChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/ui": {
+      "get": {
+        "operationId": "getMyUi",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "What the apps kept of this account's interface choices, as one JSON object.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The object the apps stored, empty until they store something.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiDocument"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMyUi",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Keep the apps' interface choices for this account, replacing what was kept.",
+        "description": "The document is any JSON object up to 16 KB; the server doesn't read it. The keys sdui, modules and themePersonal are the server's own, written through their own operations, so they are left as they are whatever is sent here: an app that read the object a moment ago and writes it back can't undo what another device just saved, or set them unchecked.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UiDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What is kept now, the server's own keys included.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiDocument"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/security": {
+      "get": {
+        "operationId": "getSecurity",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityReport"
                 }
               }
             }
@@ -563,7 +743,8 @@
           "accounts"
         ],
         "summary": "Change an account's names and picture. Kids and guests keep the names they were given.",
-        "x-witty-auth": "adult",
+        "description": "Whoever looks after the account may change anything. Anyone else may change their own display name, picture and corner when their limits allow it (editProfile), and the name they sign in with only when they are grown up.",
+        "x-witty-auth": "user",
         "parameters": [
           {
             "name": "accountId",
@@ -5454,6 +5635,7 @@
           "role",
           "hasPassword",
           "twoFactor",
+          "showUsername",
           "createdAt"
         ],
         "properties": {
@@ -5481,6 +5663,10 @@
           "twoFactor": {
             "type": "boolean",
             "description": "Whether it signs in with a code from an authenticator app as well as its password."
+          },
+          "showUsername": {
+            "type": "boolean",
+            "description": "Whether the corner of the screen shows the name it signs in with, and not its display name."
           },
           "createdAt": {
             "type": "string",
@@ -5660,7 +5846,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 40
           },
           "password": {
             "type": "string",
@@ -5741,14 +5927,14 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 40
           },
           "password": {
             "type": "string",
             "format": "password",
-            "minLength": 8,
+            "minLength": 4,
             "maxLength": 256,
-            "description": "Left out only for kids and guests, who then sign in with a tap at home."
+            "description": "At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -5775,8 +5961,9 @@
           "new": {
             "type": "string",
             "format": "password",
-            "minLength": 8,
-            "maxLength": 256
+            "minLength": 4,
+            "maxLength": 256,
+            "description": "At least 8 characters for an adult or administrator, 4 for kids and guests."
           }
         }
       },
@@ -5784,13 +5971,27 @@
         "type": "object",
         "required": [
           "id",
+          "accountId",
+          "accountName",
           "device",
           "createdAt",
           "lastSeenAt",
+          "expiresAt",
+          "address",
+          "place",
+          "via",
+          "streaming",
+          "plainAway",
           "current"
         ],
         "properties": {
           "id": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "accountName": {
             "type": "string"
           },
           "device": {
@@ -5803,6 +6004,31 @@
           "lastSeenAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it ends unless it is used again."
+          },
+          "address": {
+            "type": "string",
+            "description": "Where it was last used from; empty when not known."
+          },
+          "place": {
+            "type": "string",
+            "description": "machine, home, vpn or internet; empty when not known."
+          },
+          "via": {
+            "type": "string",
+            "description": "http, https or proxy; empty when not known."
+          },
+          "streaming": {
+            "type": "boolean",
+            "description": "Whether it asked for video or sound in the last 30 seconds."
+          },
+          "plainAway": {
+            "type": "boolean",
+            "description": "Whether its token crossed the internet without encryption, so it ends within a day."
           },
           "current": {
             "type": "boolean",
@@ -5821,6 +6047,126 @@
             "items": {
               "$ref": "#/components/schemas/Session"
             }
+          }
+        }
+      },
+      "EndedCount": {
+        "type": "object",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "StreamTokenRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The start of the addresses it opens, under the API, such as /items/12/stream."
+          }
+        }
+      },
+      "StreamToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "format": "password"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CornerChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "showUsername"
+        ],
+        "properties": {
+          "showUsername": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UiDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "object",
+            "description": "The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write."
+          }
+        }
+      },
+      "WeakAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "admin",
+          "unknown"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "unknown": {
+            "type": "boolean",
+            "description": "Nobody has set its password since passwords were judged, so it is not known whether it is weak."
+          }
+        }
+      },
+      "SecurityReport": {
+        "type": "object",
+        "required": [
+          "weakAccounts",
+          "adminsWithoutTwoFactor",
+          "plainSessions"
+        ],
+        "properties": {
+          "weakAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeakAccount"
+            }
+          },
+          "adminsWithoutTwoFactor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "plainSessions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -5977,12 +6323,16 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 40
           },
           "displayName": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 60,
             "description": "Left out means there is none."
+          },
+          "showUsername": {
+            "type": "boolean",
+            "description": "Left out keeps what it is."
           },
           "picture": {
             "$ref": "#/components/schemas/Picture",
@@ -6000,8 +6350,9 @@
           "password": {
             "type": "string",
             "format": "password",
-            "minLength": 8,
-            "maxLength": 256
+            "minLength": 4,
+            "maxLength": 256,
+            "description": "At least 8 characters for an adult or administrator, 4 for kids and guests."
           }
         }
       },

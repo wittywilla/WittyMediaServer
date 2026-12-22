@@ -75,6 +75,8 @@ export interface Account {
   hasPassword: boolean
   /** Whether it signs in with a code from an authenticator app as well as its password. */
   twoFactor: boolean
+  /** Whether the corner of the screen shows the name it signs in with, and not its display name. */
+  showUsername: boolean
   createdAt: string
 }
 
@@ -148,7 +150,7 @@ export interface SignedIn {
 
 export interface NewAccount {
   name: string
-  /** Left out only for kids and guests, who then sign in with a tap at home. */
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home. */
   password?: string
   role: Role
   picture?: Picture
@@ -156,20 +158,72 @@ export interface NewAccount {
 
 export interface PasswordChange {
   current: string
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. */
   new: string
 }
 
 export interface Session {
   id: string
+  accountId: string
+  accountName: string
   device: string
   createdAt: string
   lastSeenAt: string
+  /** When it ends unless it is used again. */
+  expiresAt: string
+  /** Where it was last used from; empty when not known. */
+  address: string
+  /** machine, home, vpn or internet; empty when not known. */
+  place: string
+  /** http, https or proxy; empty when not known. */
+  via: string
+  /** Whether it asked for video or sound in the last 30 seconds. */
+  streaming: boolean
+  /** Whether its token crossed the internet without encryption, so it ends within a day. */
+  plainAway: boolean
   /** Whether this is the session asking. */
   current: boolean
 }
 
 export interface SessionList {
   sessions: Session[]
+}
+
+export interface EndedCount {
+  ended: number
+}
+
+export interface StreamTokenRequest {
+  /** The start of the addresses it opens, under the API, such as /items/12/stream. */
+  scope: string
+}
+
+export interface StreamToken {
+  token: string
+  expiresAt: string
+}
+
+export interface CornerChoice {
+  showUsername: boolean
+}
+
+export interface UiDocument {
+  /** The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write. */
+  document: Record<string, unknown>
+}
+
+export interface WeakAccount {
+  id: string
+  name: string
+  admin: boolean
+  /** Nobody has set its password since passwords were judged, so it is not known whether it is weak. */
+  unknown: boolean
+}
+
+export interface SecurityReport {
+  weakAccounts: WeakAccount[]
+  adminsWithoutTwoFactor: number
+  plainSessions: number
 }
 
 export interface NewPairing {
@@ -221,11 +275,14 @@ export interface AccountInput {
   name: string
   /** Left out means there is none. */
   displayName?: string
+  /** Left out keeps what it is. */
+  showUsername?: boolean
   /** Left out shows the first letter. */
   picture?: Picture
 }
 
 export interface PasswordReset {
+  /** At least 8 characters for an adult or administrator, 4 for kids and guests. */
   password: string
 }
 
@@ -2530,7 +2587,7 @@ export const LIMITS = {
     code: { maxLength: 32 },
   },
   FirstAccount: {
-    name: { minLength: 1, maxLength: 64 },
+    name: { minLength: 1, maxLength: 40 },
     password: { minLength: 8, maxLength: 256 },
     device: { minLength: 1, maxLength: 100 },
     setupCode: { maxLength: 64 },
@@ -2542,12 +2599,22 @@ export const LIMITS = {
     device: { minLength: 1, maxLength: 100 },
   },
   NewAccount: {
-    name: { minLength: 1, maxLength: 64 },
-    password: { minLength: 8, maxLength: 256 },
+    name: { minLength: 1, maxLength: 40 },
+    password: { minLength: 4, maxLength: 256 },
   },
   PasswordChange: {
     current: { minLength: 1, maxLength: 256 },
-    new: { minLength: 8, maxLength: 256 },
+    new: { minLength: 4, maxLength: 256 },
+  },
+  EndedCount: {
+    ended: { minimum: 0 },
+  },
+  StreamTokenRequest: {
+    scope: { minLength: 1, maxLength: 512 },
+  },
+  SecurityReport: {
+    adminsWithoutTwoFactor: { minimum: 0 },
+    plainSessions: { minimum: 0 },
   },
   NewPairing: {
     device: { minLength: 1, maxLength: 100 },
@@ -2563,11 +2630,11 @@ export const LIMITS = {
     code: { minLength: 1, maxLength: 20 },
   },
   AccountInput: {
-    name: { minLength: 1, maxLength: 64 },
-    displayName: { maxLength: 64 },
+    name: { minLength: 1, maxLength: 40 },
+    displayName: { maxLength: 60 },
   },
   PasswordReset: {
-    password: { minLength: 8, maxLength: 256 },
+    password: { minLength: 4, maxLength: 256 },
   },
   Limits: {
     libraryIds: { maxItems: 1000 },
@@ -3011,11 +3078,17 @@ const segment = (value: string): string => {
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
 
-/** The devices this account is signed in on. */
+/** The devices this account is signed in on. An administrator sees everyone's. */
 export const listSessions = (http: Http, options?: Options): Promise<SessionList> => http.json('GET', '/sessions', undefined, options)
 
 /** Sign in with a name and password, or with a tap. */
 export const createSession = (http: Http, body: Credentials, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions', body, options)
+
+/** Sign this account out everywhere except on the device asking. */
+export const deleteOtherSessions = (http: Http, options?: Options): Promise<EndedCount> => http.json('DELETE', '/sessions', undefined, options)
+
+/** A token for a player or a picture, in place of this sign-in's own. */
+export const createStreamToken = (http: Http, body: StreamTokenRequest, options?: Options): Promise<StreamToken> => http.json('POST', '/sessions/stream-token', body, options)
 
 /** Sign this device in to another account, and out of this one. */
 export const switchProfile = (http: Http, body: ProfileSwitch, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions/switch', body, options)
@@ -3026,7 +3099,7 @@ export const listProfiles = (http: Http, options?: Options): Promise<ProfileList
 /** Move this sign-in into a cookie the page's scripts can't read. */
 export const keepInBrowser = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/sessions/cookie', undefined, options)
 
-/** Sign a device out. "current" means this one. */
+/** Sign a device out. "current" means this one. An administrator may sign out anyone's. */
 export const deleteSession = (http: Http, sessionId: string, options?: Options): Promise<void> => http.none('DELETE', `/sessions/${segment(sessionId)}`, undefined, options)
 
 /** The signed-in account. */
@@ -3034,6 +3107,18 @@ export const getMe = (http: Http, options?: Options): Promise<Account> => http.j
 
 /** Choose this account's picture. Without one it shows its first letter. */
 export const setMyPicture = (http: Http, body: PictureChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/picture', body, options)
+
+/** Choose what the corner of the screen shows, for this account. */
+export const setMyCorner = (http: Http, body: CornerChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/corner', body, options)
+
+/** What the apps kept of this account's interface choices, as one JSON object. */
+export const getMyUi = (http: Http, options?: Options): Promise<UiDocument> => http.json('GET', '/me/ui', undefined, options)
+
+/** Keep the apps' interface choices for this account, replacing what was kept. */
+export const setMyUi = (http: Http, body: UiDocument, options?: Options): Promise<UiDocument> => http.json('PUT', '/me/ui', body, options)
+
+/** What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins. */
+export const getSecurity = (http: Http, options?: Options): Promise<SecurityReport> => http.json('GET', '/security', undefined, options)
 
 /** Confirm it's really you, with your password (and code), before something that can't be undone. */
 export const confirmMe = (http: Http, body: Confirmation, options?: Options): Promise<void> => http.none('POST', '/me/confirm', body, options)

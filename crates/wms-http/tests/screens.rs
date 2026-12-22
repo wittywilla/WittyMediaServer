@@ -153,6 +153,21 @@ async fn the_owners_menu_is_the_menu_of_whoever_has_not_arranged_their_own() {
     assert_eq!(status, 204, "{said}");
     let after = shown().await;
     assert!(!after.contains(&gone), "{gone} is off everyone's menu: {after:?}");
+    // A guest gets it too, and has nothing to change it with.
+    let guest = NewAccount {
+        name: "guest".into(),
+        password: Some(support::IntoSecret::into_secret(support::PASSWORD)),
+        role: Role::Guest,
+        picture: None,
+    };
+    owner.create_account(&guest).await.unwrap();
+    let guests = format!("Bearer {}", server.token("guest").await.expose());
+    let (_, _, menu) = server.json("/api/v2/menu", &[("authorization", guests.as_str())], WEB).await;
+    let menu: Value = serde_json::from_str(&menu).unwrap();
+    let items = menu["items"].as_array().unwrap();
+    assert!(!items.iter().any(|i| i["id"] == gone.as_str()), "{menu}");
+    assert_eq!(items.iter().filter(|i| i["screen"] == "settings").count(), 1, "one entry for settings: {menu}");
+    assert!(menu["personal"].is_null(), "{menu}");
     // Their own arrangement comes before it.
     let own = "/api/v2/menu/personal?for=me";
     assert_eq!(call(&server, "PUT", own, &theirs, r#"{"personal":{"hidden":[]}}"#).await.0, 204);

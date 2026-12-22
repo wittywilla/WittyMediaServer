@@ -9,6 +9,10 @@
 //! it by its file id, or by its size and time). A part that is gone has its titles kept as missing, unless the library
 //! folder itself can't be reached, which keeps everything as it was (LIB-010).
 //!
+//! A change to what is in a file that is already known is looked at before it is scanned: when the file has the size
+//! and the time the library holds for it, nothing changed. Windows tells of a file's size and time again when the
+//! file is next opened, which the scan itself does, so without this every scan would start another.
+//!
 //! Nothing runs while nothing changes: the operating system's watch, and one task asleep until it is told of a change.
 //! A library that would take more folders than the server's share of watches, one on a network share (whose changes
 //! made elsewhere are never told), and one whose watch can't be set up are scanned every few hours instead, as before.
@@ -123,6 +127,8 @@ impl WatchState {
 #[derive(Debug, Default)]
 struct Pending {
     scopes: BTreeSet<Scope>,
+    /// Files and folders that were only told of as changed inside, not made, moved or removed.
+    touched: BTreeSet<PathBuf>,
     /// Scan the whole library for changes: the system lost track, or too much changed to keep apart.
     whole: bool,
     /// When it was last told of a change.
@@ -330,16 +336,22 @@ impl Watch {
                 let started = if p.whole {
                     self.inner.scanner.start(library, crate::ScanMode::Changes).await
                 } else {
-                    self.inner.scanner.start_in(library, p.scopes.iter().cloned().collect()).await
+                    let scopes = self.changed(library, &p).await;
+                    if scopes.is_empty() {
+                        tracing::debug!(library, "what was told of is as the library has it: nothing to scan");
+                        continue;
+                    }
+                    self.inner.scanner.start_in(library, scopes).await
                 };
                 match started {
                     Ok(Started::AlreadyRunning) => {
                         // Tried again once the folders have been still a while longer: the running scan may not have
-                        // seen it.
+                        // seen it. What was only touched is looked at again then, when that scan may have read it.
                         let mut pending = lock(&self.inner.pending);
                         let again = pending.entry(library).or_default();
                         again.whole |= p.whole;
                         again.scopes.extend(p.scopes);
+                        again.touched.extend(p.touched);
                         again.last = Some(Instant::now());
                     }
                     Ok(_) => tracing::debug!(library, whole = p.whole, "a watched change is being scanned"),
@@ -347,6 +359,33 @@ impl Watch {
                 }
             }
         }
+    }
+}
+
+impl Watch {
+    /// The places to scan for what was told: every place something was made, moved or removed, and the places of
+    /// touched files that aren't as the library has them.
+    async fn changed(&self, library: i64, p: &Pending) -> Vec<Scope> {
+        let mut scopes = p.scopes.clone();
+        let Ok(lib) = self.inner.library.core.library_for_server(library).await else {
+            return scopes.into_iter().collect();
+        };
+        let roots: Vec<PathBuf> = lib.folders.iter().map(PathBuf::from).collect();
+        // Not yet in a place that is scanned anyway.
+        let touched: Vec<(PathBuf, Scope)> = p
+            .touched
+            .iter()
+            .filter_map(|path| Some((path.clone(), scope_of(&roots, path)??)))
+            .filter(|(_, scope)| !scopes.iter().any(|s| s.covers(scope)))
+            .collect();
+        if touched.is_empty() {
+            return scopes.into_iter().collect();
+        }
+        let look = touched.iter().map(|(path, _)| path.clone()).collect();
+        let same = self.inner.scanner.as_known(look).await.unwrap_or_default();
+        scopes.extend(touched.into_iter().filter(|(path, _)| !same.contains(path)).map(|(_, scope)| scope));
+        tidy_scopes(&mut scopes);
+        scopes.into_iter().collect()
     }
 }
 
@@ -361,6 +400,7 @@ fn told(inner: &Inner, library: i64, held: &[(PathBuf, PathBuf)], event: notify:
     };
     let mut whole = false;
     let mut scopes = Vec::new();
+    let mut touched = Vec::new();
     match event {
         Err(error) => {
             tracing::debug!(%error, library, "a watch lost track: the library is scanned for changes");
@@ -376,16 +416,24 @@ fn told(inner: &Inner, library: i64, held: &[(PathBuf, PathBuf)], event: notify:
             if event.need_rescan() {
                 whole = true;
             }
+            // A change inside a file: what it holds, or its size and time. Not a new name, which is a move.
+            let inside = matches!(
+                event.kind,
+                EventKind::Modify(ModifyKind::Any | ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Other)
+            );
             for path in &event.paths {
-                match scope_of(&roots, &as_written(path)) {
+                let path = as_written(path);
+                match scope_of(&roots, &path) {
+                    Some(Some(_)) if inside => touched.push(path),
                     Some(Some(scope)) => scopes.push(scope),
+                    Some(None) if inside => {}
                     Some(None) => whole = true,
                     None => {}
                 }
             }
         }
     }
-    if !whole && scopes.is_empty() {
+    if !whole && scopes.is_empty() && touched.is_empty() {
         return;
     }
     {
@@ -394,12 +442,14 @@ fn told(inner: &Inner, library: i64, held: &[(PathBuf, PathBuf)], event: notify:
         p.whole |= whole;
         if !p.whole {
             p.scopes.extend(scopes);
-            if p.scopes.len() > MAX_SCOPES {
+            p.touched.extend(touched);
+            if p.scopes.len() > MAX_SCOPES || p.touched.len() > MAX_SCOPES {
                 p.whole = true;
             }
         }
         if p.whole {
             p.scopes.clear();
+            p.touched.clear();
         } else {
             tidy_scopes(&mut p.scopes);
         }

@@ -190,7 +190,10 @@ async fn a_burst_of_changes_settles_into_one_scan() {
     big(&at(&root, "First Light (1990)/First Light (1990).mkv"), MB6);
     let lib = w.add("Films", &root).await;
     w.scan(lib).await;
-    let watch = w.watch(10_000);
+    // A longer settle time than the other tests: on a machine that is very busy, making thirty folders can pause for
+    // longer than theirs, and what came after the pause would rightly be a second scan.
+    let settle = SETTLE * 5;
+    let watch = Watch::new(w.scanner.clone(), WatchConfig { settle, max_folders: 10_000 });
     watch.start().await.unwrap();
     let before = w.scans.load(Ordering::SeqCst);
     let mut made = Vec::new();
@@ -202,8 +205,37 @@ async fn a_burst_of_changes_settles_into_one_scan() {
     for path in &made {
         w.until(path, "added in the burst", |f| f.is_some()).await;
     }
-    w.quiet(lib).await;
+    tokio::time::sleep(settle * 3).await;
+    w.idle(lib).await;
     assert_eq!(w.scans.load(Ordering::SeqCst) - before, 1, "thirty titles, one scan");
+    watch.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_told_of_that_is_as_the_library_has_it_starts_no_scan() {
+    let w = world().await;
+    let root = w.folder("films");
+    let film = at(&root, "Slow River (2001)/Slow River (2001).mkv");
+    big(&film, MB6);
+    let lib = w.add("Films", &root).await;
+    w.scan(lib).await;
+    let watch = w.watch(10_000);
+    watch.start().await.unwrap();
+    let before = w.scans.load(Ordering::SeqCst);
+    // Told of, with its size and time as they were: who may write it changes, and changes back.
+    let mut may = std::fs::metadata(&film).unwrap().permissions();
+    may.set_readonly(true);
+    std::fs::set_permissions(&film, may.clone()).unwrap();
+    #[allow(clippy::permissions_set_readonly_false, reason = "the file is this test's own, in its own folder")]
+    may.set_readonly(false);
+    std::fs::set_permissions(&film, may).unwrap();
+    w.quiet(lib).await;
+    assert_eq!(w.scans.load(Ordering::SeqCst), before, "nothing changed, so nothing is scanned");
+    // What it holds changes: that is scanned.
+    std::fs::File::options().write(true).open(&film).unwrap().set_len(MB6 + 4096).unwrap();
+    w.until(&film, "grown", |f| f.is_some_and(|(_, _, size)| size == (MB6 + 4096) as i64)).await;
+    w.quiet(lib).await;
+    assert_eq!(w.scans.load(Ordering::SeqCst) - before, 1);
     watch.stop();
 }
 

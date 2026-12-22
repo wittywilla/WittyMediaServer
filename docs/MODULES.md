@@ -654,10 +654,6 @@ The same modules run inside apps built for one job. Each app has its own reposit
 - **WittyMediaPlayer** is a Qt 6 window that decodes with FFmpeg's libraries, and runs the WittyDVD and WittyBluray engines in a small helper program beside it, reached over a pipe with the same helper protocol. WittyVisualizer's effect files run there too.
 - **WittyMediaClient** is the apps that connect to a server. It uses the server's [Client API](CLIENT-API.md).
 
----
-
-<sub>WittyMediaServer documentation</sub>
-
 ## Host media: live streams as an extension point
 
 A module that makes live television or radio asks the host for a stream (`App::start_live`) and the host converts it, cuts
@@ -678,3 +674,7 @@ The defaults are those of the Go server.
 | `preset` | veryfast | The encoder's preset on a machine that is not small |
 | `audio` | AAC 160k stereo 48 kHz | The sound, the same throughout |
 | `tone_map` | `Auto` | `Auto` maps HDR on a machine that is not small and leaves it on a small one; `Map` and `Leave` decide for it |
+
+---
+
+<sub>WittyMediaServer documentation</sub>

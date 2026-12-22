@@ -95,7 +95,7 @@ const Actions = ({ close, busy, submit }: { close: () => void; busy: boolean; su
   </div>
 )
 
-function AddDialog({ close, done }: Close & { done: () => void }) {
+export function AddDialog({ close, done }: Close & { done: () => void }) {
   const { http } = useSession()
   const me = useMe()
   // An adult adds kids' accounts; an administrator any kind.

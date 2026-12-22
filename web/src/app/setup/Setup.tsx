@@ -17,15 +17,21 @@ import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Bar, Brand, BrandMark, LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { keepStep, setupLeft, type Later } from './left'
+import { NetworkStep, PeopleStep, ReadyStep } from './more'
 
-// First-time setup, in the old app's layout (oobe): welcome, the first account, and the libraries. It carries on after the
-// account exists: from then on the person is signed in, and what they add is theirs to remove again.
+// First-time setup, in the old app's layout (oobe): welcome, the first account, the libraries, the people, the home network
+// and what was made. It carries on after the account exists: from then on the person is signed in, and what they add is
+// theirs to remove again. Where they were is kept in this browser, so loading the page again carries on from there.
 
-type Step = 'welcome' | 'account' | 'libraries'
+type Step = 'welcome' | 'account' | Later
 const STEPS: { id: Step; label: string }[] = [
   { id: 'welcome', label: tk('Welcome') },
   { id: 'account', label: tk('Account') },
   { id: 'libraries', label: tk('Libraries') },
+  { id: 'people', label: tk('People') },
+  { id: 'network', label: tk('Network') },
+  { id: 'ready', label: tk('Ready') },
 ]
 
 function StepHead({ title, lead }: { title: string; lead?: ReactNode }) {
@@ -151,7 +157,7 @@ function Account({ back, next }: { back: () => void; next: () => void }) {
   )
 }
 
-function Libraries({ finish }: { finish: () => void }) {
+function Libraries({ next }: { next: () => void }) {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   const [adding, setAdding] = useState(false)
@@ -185,15 +191,17 @@ function Libraries({ finish }: { finish: () => void }) {
           </>
         )}
       <StepActions>
-        <Button variant={libraries?.length ? 'primary' : 'ghost'} size="big" onClick={finish}>{libraries?.length ? t('Finish') : t('Skip for now')}</Button>
+        <Button variant={libraries?.length ? 'primary' : 'ghost'} size="big" onClick={next}>{libraries?.length ? t('Continue') : t('Skip for now')}</Button>
       </StepActions>
     </section>
   )
 }
 
-export default function Setup({ onFinish }: { onFinish: () => void }) {
+export default function Setup({ onFinish }: { onFinish: (to?: string) => void }) {
   const { server } = useSession()
-  const [step, setStep] = useState<Step>('welcome')
+  const [step, show] = useState<Step>(() => (server.setupRequired ? 'welcome' : setupLeft() ?? 'welcome'))
+  const setStep = (to: Step) => { if (to !== 'welcome' && to !== 'account') keepStep(to); show(to); window.scrollTo({ top: 0 }) }
+  const finish = (to?: string) => { keepStep(null); onFinish(to) }
   const at = STEPS.findIndex((s) => s.id === step)
   useHeadingFocus(step)
   return (
@@ -215,9 +223,13 @@ export default function Setup({ onFinish }: { onFinish: () => void }) {
             <ol>
               {STEPS.map((s, i) => {
                 const state = i < at ? 'done' : i === at ? 'now' : 'todo'
+                // Back to a step that was done: not the first two, whose account exists now.
+                const again = i > 1 && i < at
                 return (
                   <li key={s.id} className={'oobe-step ' + state} aria-current={state === 'now' ? 'step' : undefined}>
-                    <span><i aria-hidden="true">{state === 'done' ? '✓' : i + 1}</i><span className="oobe-step-label">{tx(s.label)}</span>{state === 'done' && <span className="sr-only"> {t('(done)')}</span>}</span>
+                    {again
+                      ? <button type="button" onClick={() => setStep(s.id)}><i aria-hidden="true">✓</i><span className="oobe-step-label">{tx(s.label)}</span><span className="sr-only"> {t('(done)')}</span></button>
+                      : <span><i aria-hidden="true">{state === 'done' ? '✓' : i + 1}</i><span className="oobe-step-label">{tx(s.label)}</span>{state === 'done' && <span className="sr-only"> {t('(done)')}</span>}</span>}
                   </li>
                 )
               })}
@@ -227,7 +239,19 @@ export default function Setup({ onFinish }: { onFinish: () => void }) {
             <main id="main" tabIndex={-1} className="oobe-card su-card-main" key={step} aria-describedby="su-where">
               {step === 'welcome' && <Welcome next={() => setStep('account')} />}
               {step === 'account' && <Account back={() => setStep('welcome')} next={() => setStep('libraries')} />}
-              {step === 'libraries' && <Libraries finish={onFinish} />}
+              {step === 'libraries' && <Libraries next={() => setStep('people')} />}
+              {step === 'people' && (
+                <PeopleStep head={<StepHead title={t('Who will use it?')} lead={t('Give everyone their own account, so what they watch and what they may see is theirs. You can add people later in Settings.')} />}
+                  actions={<StepActions back={() => setStep('libraries')}><Button variant="primary" size="big" onClick={() => setStep('network')}>{t('Continue')}</Button></StepActions>} />
+              )}
+              {step === 'network' && (
+                <NetworkStep head={<StepHead title={t('Your home network')} lead={t('How the other devices at home reach this server. It works as it is; change the port only if something else uses it.')} />}
+                  actions={<StepActions back={() => setStep('people')}><Button variant="primary" size="big" onClick={() => setStep('ready')}>{t('Continue')}</Button></StepActions>} />
+              )}
+              {step === 'ready' && (
+                <ReadyStep head={<StepHead title={t('You’re all set')} />}
+                  actions={<StepActions back={() => setStep('network')}><Button size="big" onClick={() => finish('/away')}>{t('Connect a device')}</Button><Button variant="primary" size="big" onClick={() => finish()}>{t('Finish')}</Button></StepActions>} />
+              )}
             </main>
           </div>
         </div>

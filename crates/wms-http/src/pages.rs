@@ -49,10 +49,20 @@ pub(crate) async fn answer(request: Request) -> Response {
     }
 }
 
-/// `/api/kit/{file}`: a script every view may load, such as hls.js. They come with the web app.
-pub(crate) async fn kit(Named(name): Named<String>, request: Request) -> Response {
-    let Some(file) = wms_web::file(&format!("kit/{name}")) else { return Problem::not_found().into_response() };
-    let mut answer = send(file, request.headers());
+/// `/api/kit/{file}`: a script every view may load, such as hls.js. They come with the web app, or from the folder
+/// it is being worked on in.
+pub(crate) async fn kit(folder: Option<Arc<PathBuf>>, Named(name): Named<String>, request: Request) -> Response {
+    let name = format!("kit/{name}");
+    let mut answer = match folder {
+        Some(folder) => match built(&folder, &name).await {
+            Some((bytes, gzip)) => fresh(&name, bytes, gzip, request.headers()),
+            None => return Problem::not_found().into_response(),
+        },
+        None => match wms_web::file(&name) {
+            Some(file) => send(file, request.headers()),
+            None => return Problem::not_found().into_response(),
+        },
+    };
     // A view's frame has an origin of its own.
     answer.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     answer
@@ -65,19 +75,30 @@ pub(crate) async fn answer_from(folder: Arc<PathBuf>, request: Request) -> Respo
     if !read || path == "api" || path.starts_with("api/") {
         return Problem::not_found().into_response();
     }
-    if let Some(bytes) = on_disk(&folder, path).await {
-        return fresh(path, bytes);
+    if let Some((bytes, gzip)) = built(&folder, path).await {
+        return fresh(path, bytes, gzip, request.headers());
     }
     if path.rsplit('/').next().unwrap_or_default().contains('.') {
         return Problem::not_found().into_response();
     }
-    match on_disk(&folder, "index.html").await {
-        Some(page) => fresh("index.html", page),
+    match built(&folder, "index.html").await {
+        Some((page, gzip)) => fresh("index.html", page, gzip, request.headers()),
         None => {
             let words = format!("There's no web app in {}. Build it first: npm run build, in web.\n", folder.display());
             (StatusCode::NOT_FOUND, words).into_response()
         }
     }
+}
+
+/// A file of the folder, or the compressed copy the build keeps in its place; the flag says which was found.
+async fn built(folder: &Path, name: &str) -> Option<(Vec<u8>, bool)> {
+    if let Some(bytes) = on_disk(folder, name).await {
+        return Some((bytes, false));
+    }
+    if name.is_empty() || name.ends_with('/') {
+        return None;
+    }
+    on_disk(folder, &format!("{name}.gz")).await.map(|bytes| (bytes, true))
 }
 
 /// A file of the folder by its plain name; nothing that leads out of it, through a link either.
@@ -94,13 +115,29 @@ async fn on_disk(folder: &Path, name: &str) -> Option<Vec<u8>> {
     tokio::fs::read(file).await.ok()
 }
 
-fn fresh(name: &str, bytes: Vec<u8>) -> Response {
-    let headers = [
-        (header::CACHE_CONTROL, "no-store"),
-        (header::CONTENT_SECURITY_POLICY, POLICY),
-        (header::CONTENT_TYPE, kind(name)),
-    ];
+fn fresh(name: &str, bytes: Vec<u8>, gzip: bool, asked: &HeaderMap) -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind(name)));
+    if gzip {
+        headers.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+        return unpacked_unless_taken(headers, &bytes, asked);
+    }
     (headers, bytes).into_response()
+}
+
+/// A compressed file as it is for whoever takes it, and unpacked for whoever doesn't.
+fn unpacked_unless_taken(mut headers: HeaderMap, bytes: &[u8], asked: &HeaderMap) -> Response {
+    if takes_gzip(asked) {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        return (headers, bytes.to_vec()).into_response();
+    }
+    let mut plain = Vec::new();
+    match GzDecoder::new(bytes).read_to_end(&mut plain) {
+        Ok(_) => (headers, plain).into_response(),
+        Err(e) => Problem::internal(&e).into_response(),
+    }
 }
 
 fn send(file: &'static File, asked: &HeaderMap) -> Response {
@@ -122,15 +159,7 @@ fn send(file: &'static File, asked: &HeaderMap) -> Response {
     if !file.gzip {
         return (headers, file.bytes).into_response();
     }
-    if takes_gzip(asked) {
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
-        return (headers, file.bytes).into_response();
-    }
-    let mut plain = Vec::new();
-    match GzDecoder::new(file.bytes).read_to_end(&mut plain) {
-        Ok(_) => (headers, plain).into_response(),
-        Err(e) => Problem::internal(&e).into_response(),
-    }
+    unpacked_unless_taken(headers, file.bytes, asked)
 }
 
 fn takes_gzip(asked: &HeaderMap) -> bool {
@@ -214,6 +243,36 @@ mod tests {
         {
             assert_eq!(get(path).await.status(), StatusCode::NOT_FOUND, "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_keeps_only_compressed_copies_is_served() {
+        let web = tempfile::tempdir().expect("a folder");
+        for name in ["assets", "kit"] {
+            std::fs::create_dir(web.path().join(name)).expect("makes");
+            std::fs::write(web.path().join(name).join("a.js.gz"), SCRIPT.bytes).expect("writes");
+        }
+        let folder = Arc::new(web.path().to_path_buf());
+        for (accept, gzip) in [("gzip", true), ("identity", false)] {
+            let request = || {
+                let request = Request::builder().uri("/assets/a.js").header(header::ACCEPT_ENCODING, accept);
+                request.body(axum::body::Body::empty()).expect("a request")
+            };
+            let answers = [
+                answer_from(folder.clone(), request()).await,
+                kit(Some(folder.clone()), Named("a.js".to_owned()), request()).await,
+            ];
+            for answer in answers {
+                assert_eq!(answer.status(), StatusCode::OK);
+                assert_eq!(answer.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+                assert_eq!(answer.headers()[header::VARY], "accept-encoding");
+                assert_eq!(answer.headers().contains_key(header::CONTENT_ENCODING), gzip, "{accept}");
+                assert_eq!(body(answer).await == b"hello", !gzip, "{accept}");
+            }
+        }
+        let request = Request::builder().uri("/").body(axum::body::Body::empty()).expect("a request");
+        let outside = kit(Some(folder), Named("../../a.js".to_owned()), request).await;
+        assert_eq!(outside.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

@@ -700,9 +700,15 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
+        let kit_folder = web_folder.clone();
         let router = Router::new()
             .nest(BASE_PATH, api)
-            .route("/api/kit/{file}", routing::get(pages::kit))
+            .route(
+                "/api/kit/{file}",
+                routing::get(move |name: axum::extract::Path<String>, request: Request| {
+                    pages::kit(kit_folder.clone(), name, request)
+                }),
+            )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
                 async move {

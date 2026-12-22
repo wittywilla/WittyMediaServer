@@ -11,8 +11,11 @@ export function useLockout() {
   const [until, setUntil] = useState(0)
   const left = useCountdown(until)
   const refused = useCallback((e: unknown) => {
-    if (!(e instanceof Failed) || e.status !== 429 || !e.wait) return false
-    setUntil(Date.now() + e.wait * 1000)
+    if (!(e instanceof Failed) || e.status !== 429) return false
+    // The seconds to wait, which this device's clock can't get wrong; else the moment the server names.
+    const at = e.wait ? Date.now() + e.wait * 1000 : Date.parse(e.retryAt ?? '')
+    if (!Number.isFinite(at)) return false
+    setUntil(at)
     return true
   }, [])
   const clear = useCallback(() => setUntil(0), [])

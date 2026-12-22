@@ -43,7 +43,7 @@ export async function playFor(http: Http, item: string, resume: boolean, kind?: 
     // A chapter, album or clip says which it is only together with its library.
     const got = !known || (special && ['album', 'track', 'video'].includes(known)) ? await getItem(http, item) : undefined
     known ||= got?.kind
-    const page = ownPage(item, known, got && libraries.find((l) => String(l.id) === got.libraryId)?.type, got?.runtimeMs)
+    const page = ownPage(item, known, got && (got.libraryKind ?? libraries.find((l) => String(l.id) === got.libraryId)?.type), got?.runtimeMs)
     if (page) return page
     if (isRead(known)) return await openBook(http, item, resume)
     const target = playTarget(list, known)

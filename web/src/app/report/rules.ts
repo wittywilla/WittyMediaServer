@@ -13,8 +13,8 @@ export const BURST = 5
 const MESSAGE_MOST = 1000
 const STACK_MOST = 4000
 
-export type Raw = { kind: 'js' | 'render'; message: string; stack?: string }
-export type Event = { level: 'error' | 'warn'; kind: string; message: string; stack?: string; page: string; time: string; count: number }
+export type Raw = { kind: 'js' | 'render' | 'request'; message: string; stack?: string; request?: string }
+export type Event = { level: 'error' | 'warn'; kind: string; message: string; stack?: string; page: string; time: string; count: number; request?: string }
 
 /** A part of an address that may be kept: one of the app's own page names. */
 const WORD = /^[a-z]+(-[a-z]+)*$/
@@ -59,7 +59,7 @@ const frames = (stack: string) => stack.split('\n').filter((l) => /^\s*at |@|:\d
 export function eventOf(raw: Raw, pathname: string, now: number): Event {
   const message = unquote(scrub(raw.message || 'unknown error')).slice(0, MESSAGE_MOST)
   const stack = raw.stack ? scrub(frames(raw.stack)).slice(0, STACK_MOST) : ''
-  return { level: 'error', kind: raw.kind, message, ...(stack ? { stack } : {}), page: pageOf(pathname), time: new Date(now).toISOString(), count: 1 }
+  return { level: 'error', kind: raw.kind, message, ...(stack ? { stack } : {}), page: pageOf(pathname), time: new Date(now).toISOString(), count: 1, ...(raw.request && /^[\w.:-]{1,64}$/.test(raw.request) ? { request: raw.request } : {}) }
 }
 
 export type Queue = {

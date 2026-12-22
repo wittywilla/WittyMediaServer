@@ -9,7 +9,7 @@ import { Notice } from '../../ui/Notice'
 import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { cancelRestore, LIMITS, startRestore, undoRestore, type BackupInspection, type BackupView } from '../api/client.generated'
-import { BASE, Failed } from '../api/http'
+import { BASE, Failed, noteRefusal } from '../api/http'
 import { useFormState } from '../forms'
 import { Restarting, useInstance } from '../restart'
 import { pickFile } from '../screens/files'
@@ -38,7 +38,7 @@ function upload(file: File, signal: AbortSignal, sent: (bytes: number) => void):
       let said: { file?: string; code?: string; detail?: string; title?: string } = {}
       try { said = JSON.parse(x.responseText) } catch { /* not the server's own answer */ }
       if (x.status === 201 && said.file) done(said.file)
-      else fail(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? ''))
+      else noteRefusal(x.status, said.code), fail(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? ''))
     }
     signal.addEventListener('abort', () => x.abort())
     x.send(file)

@@ -16,6 +16,7 @@ import { useSession } from '../session'
 import { why } from '../words'
 import { AdminOnly, Tokens, undoBatches, useTitleTarget, Waiting, type Title, type TitleProps } from './common'
 import { ArtworkPicker } from './ArtworkPicker'
+import { CastEditor } from './CastEditor'
 import { MatchPanel } from './MatchPanel'
 import { clock, isArtField, isListField, isNumberField, isTimeField, joinOf, listOf, lockedAfter, nothingIn, problemOf, secondsOf, titleEdit } from './rules.ts'
 
@@ -50,6 +51,7 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
   const [busy, setBusy] = useState(false)
   const [undo, setUndo] = useState('')
   const [art, setArt] = useState('')
+  const [cast, setCast] = useState(false)
 
   const edit = titleEdit(ed.fields, draft, locks)
   const badTime = Object.values(times).some((s) => Number.isNaN(secondsOf(s)))
@@ -167,6 +169,10 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
             </div>
           ))}
         </section>
+        <section className="te-section" aria-label={t('Cast and crew')}>
+          <h3>{t('Cast and crew')}</h3>
+          <div><Button size="sm" aria-haspopup="dialog" onClick={() => setCast(true)}>{t('Edit cast and crew')}</Button></div>
+        </section>
         {pictures.length > 0 && (
           <section className="te-section" aria-label={t('Artwork')}>
             <h3>{t('Artwork')}</h3>
@@ -199,6 +205,7 @@ function Form({ title, ed, setEd, close, onChanged }: { title: Title; ed: TitleE
           <Button size="sm" onClick={() => void undoBatches(http, undo, () => { setUndo(''); onChanged?.(); void getTitleEditor(http, title.target, title.id).then((e) => { setEd(e); setDraft({}); setLocks({}); setTimes({}) }) })}>{t('Undo')}</Button></p>}
         {err && <p className="error" role="alert">{err}</p>}
       </div>
+      {cast && <CastEditor id={title.id} close={() => setCast(false)} onChanged={onChanged} />}
       {art && <ArtworkPicker itemId={title.target === 'show' ? 'show-' + title.id : title.id} start={art} close={() => setArt('')}
         onChanged={() => { void getTitleEditor(http, title.target, title.id).then((e) => applied(e)) }} />}
     </Dialog>

@@ -2320,7 +2320,7 @@
           "fs"
         ],
         "summary": "Open the system's own folder chooser on the server's screen.",
-        "description": "Only from the server's own computer. 501 from anywhere else. 503 when the server has no screen to show it on. The answer comes once the chooser is closed. 409 while one is already open.",
+        "description": "Only from the server's own computer: 501 from anywhere else. 503 when the server has no screen to show it on. The answer comes once the chooser is closed. 409 while one is already open.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {

@@ -2372,7 +2372,8 @@ async fn a_canvas_beside_the_media_is_offered_and_wins_over_a_cut_one() {
     let film = seed_film(&server, 12_000, &[&film_file]).await;
     keep_in(&server, folder.path()).await;
     let url = format!("/api/v2/items/{film}/canvas/file");
-    let fetch = |range: &'static str| server.bytes("GET", &url, Some(token), &[("range", range)], bytes::Bytes::new());
+    let fetch =
+        async |range: &str| server.bytes("GET", &url, Some(token), &[("range", range)], bytes::Bytes::new()).await;
     assert_eq!(canvas_of(&server, token, film).await["available"], false);
 
     // The folder's own, then the title's own, which is wanted more.

@@ -4,7 +4,7 @@
 
 use rusqlite::{OptionalExtension, params};
 
-use crate::{Error, Library};
+use crate::{Error, Library, Marker};
 
 /// The module side of one item.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -15,30 +15,23 @@ pub struct ItemModules {
     pub play_route: Option<String>,
 }
 
-/// A stretch of an item that has a meaning, such as its intro.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Marker {
-    /// `intro`, `recap`, `credits` or `preview` (others are kept but not named).
-    pub kind: String,
-    /// Where it starts, milliseconds.
-    pub start_ms: i64,
-    /// Where it ends.
-    pub end_ms: i64,
-    /// Where it came from: `file`, `chapters`, `detected` or `manual`.
-    pub source: String,
-}
-
 impl Library {
     /// The stored markers of an item, in order of time.
     pub async fn markers(&self, item: i64) -> Result<Vec<Marker>, Error> {
         self.db
             .read(move |c| {
                 let mut q = c.prepare(
-                    "SELECT kind, start_ms, end_ms, source FROM markers WHERE item_id = ? AND end_ms > start_ms
+                    "SELECT kind, source, start_ms, end_ms, label FROM markers WHERE item_id = ? AND end_ms > start_ms
                      ORDER BY start_ms, kind",
                 )?;
                 let rows = q.query_map([item], |r| {
-                    Ok(Marker { kind: r.get(0)?, start_ms: r.get(1)?, end_ms: r.get(2)?, source: r.get(3)? })
+                    Ok(Marker {
+                        kind: r.get(0)?,
+                        source: r.get(1)?,
+                        start_ms: r.get(2)?,
+                        end_ms: r.get(3)?,
+                        label: r.get(4)?,
+                    })
                 })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)
             })

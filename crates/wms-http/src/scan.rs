@@ -86,7 +86,6 @@ impl Shared {
         }
     }
 
-    /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
     /// The engine that converts files, and the hooks it talks to the server through; made on first use, and runs the
     /// scan cut short by a restart are marked interrupted then.
     pub(crate) async fn convert_engine(
@@ -135,6 +134,7 @@ impl Shared {
         });
     }
 
+    /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
     pub(crate) fn match_music_after_scan(self: &Arc<Self>, library: i64) {
         if self.work.music_queued.swap(true, Ordering::SeqCst) {
             return; // the round already waiting will see this scan too

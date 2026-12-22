@@ -75,7 +75,7 @@ pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
-pub use modules::{ItemModules, Marker};
+pub use modules::ItemModules;
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
 pub use playing::{MediaFile, SideFile};

@@ -4955,6 +4955,30 @@ export interface MatchQueue {
   counts: QueueCount[]
 }
 
+export interface ModuleBox {
+  parts: ModuleBoxPart[]
+  /** Whether this system has a box at all. */
+  any: boolean
+  /** Whether modules start: no part is missing that wasn't let go. */
+  starts: boolean
+}
+
+export interface ModuleBoxPart {
+  /** What the waiver calls it, such as files. */
+  name: string
+  /** Whether this system has it. */
+  there: boolean
+  /** What a module could do without it, in plain words. */
+  without: string
+  /** Whether modules may run without it. */
+  waived: boolean
+}
+
+export interface ModuleBoxWaiver {
+  /** The names of the parts. */
+  without: string[]
+}
+
 /** What picking an entry does. Exactly one of the three is given. */
 export interface ModuleEntryRun {
   /** Open this view of the module. */
@@ -5065,6 +5089,8 @@ export interface ModuleList {
   modules: Module[]
   /** What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it. */
   unprotected: string[]
+  /** Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts. */
+  waived: string[]
 }
 
 export interface ModuleChange {
@@ -7914,8 +7940,8 @@ export interface StationStart {
   limit?: number
 }
 
-/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
-export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | 'publisher' | (string & {})
 
 /** Why a version can't be installed here at all. */
 export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
@@ -8006,6 +8032,8 @@ export interface ManagedModule {
   withdrawn?: string
   /** Versions that kept failing here. */
   failed: FailedVersion[]
+  /** What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again. */
+  damaged?: string
 }
 
 export interface ModuleStore {
@@ -8019,7 +8047,7 @@ export interface ModuleStore {
   enabled: boolean
   fingerprint: string
   checkedAt?: string
-  /** Why the last look failed. What it said before is still used. */
+  /** Why the last look failed, such as a catalogue older than the last one. What it said before is still used. */
   problem?: string
 }
 
@@ -9336,6 +9364,9 @@ export const LIMITS = {
   },
   EpisodeRemap: {
     episodes: { minItems: 1, maxItems: 5000 },
+  },
+  ModuleBoxWaiver: {
+    without: { maxItems: 16 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -12359,6 +12390,12 @@ export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?:
 
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
+
+/** Which parts of the box this system has, and which modules may run without. */
+export const getModuleBox = (http: Http, options?: Options): Promise<ModuleBox> => http.json('GET', '/store/box', undefined, options)
+
+/** Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop. */
+export const setModuleBoxWaiver = (http: Http, body: ModuleBoxWaiver, options?: Options): Promise<ModuleBox> => http.json('PUT', '/store/box', body, options)
 
 /**
  * Everything a module keeps, as the ZIP the module makes of it.

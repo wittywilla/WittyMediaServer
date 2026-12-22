@@ -18,7 +18,7 @@ paths:
         - { name: decade, in: query, schema: { type: integer, format: int32, minimum: 1 }, description: 'Its first year, such as 1990.' }
         - { name: content, in: query, schema: { type: string, maxLength: 20 }, description: 'A certificate, such as PG.' }
         - { name: minRating, in: query, schema: { type: number }, description: A score out of 10 }
-        - { name: resolution, in: query, schema: { $ref: '#/components/schemas/BrowseResolution' } }
+        - { name: resolution, in: query, schema: { type: string, maxLength: 8 }, description: 'The size of the picture: 4k, 1080p, 720p or sd.' }
         - { name: audio, in: query, schema: { type: string, maxLength: 12 }, description: 'A language spoken, by its code.' }
         - { name: subtitles, in: query, schema: { type: string, maxLength: 12 }, description: 'A language of subtitles, in the file or beside it.' }
         - { name: audioFormat, in: query, schema: { type: string, maxLength: 40 }, description: 'Such as AC-3 5.1.' }
@@ -126,9 +126,6 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
-    BrowseResolution:
-      type: string
-      enum: [4k, 1080p, 720p, sd]
     BrowseTitles:
       type: string
       description: 'video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.'

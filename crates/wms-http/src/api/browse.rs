@@ -121,7 +121,7 @@ impl BrowseApi for App {
             decade: q.decade.map(i64::from),
             content: some(q.content),
             min_rating: q.min_rating.filter(|r| *r > 0.0),
-            resolution: q.resolution.as_ref().and_then(same),
+            resolution: some(q.resolution),
             audio: some(q.audio),
             subtitles: some(q.subtitles),
             audio_format: some(q.audio_format),

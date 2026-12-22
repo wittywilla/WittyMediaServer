@@ -149,12 +149,12 @@ pub(crate) struct Owned {
     pub(crate) lists: Option<PathBuf>,
     pub(crate) kind: Kind,
     /// The kind of channel it is, for a parental limit on channels.
-    pub(crate) channel: Option<Channel>,
+    pub(crate) channel: Option<ChannelKind>,
 }
 
 /// A channel, as the limits of an account tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Channel {
+pub enum ChannelKind {
     /// One of the server's own, made from its libraries.
     Library,
     /// One from a tuner or internet TV.

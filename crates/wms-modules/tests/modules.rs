@@ -897,10 +897,10 @@ async fn a_channel_the_limits_leave_out_is_neither_watched_nor_recorded() {
         ..entry("film-1", None, Some(1.0), Some(3.0))
     };
     let made = ben.transcode(&own).await.unwrap().session.unwrap();
-    assert_eq!(m.channel_of(&made), Some(wms_modules::Channel::Library));
+    assert_eq!(m.channel_of(&made), Some(wms_modules::ChannelKind::Library));
     let ada = m.host_client_in("tv", person("1", "Ada"), 7).unwrap();
     let made = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
-    assert_eq!(m.channel_of(&made), Some(wms_modules::Channel::Tuner));
+    assert_eq!(m.channel_of(&made), Some(wms_modules::ChannelKind::Tuner));
     m.stop().await;
 }
 

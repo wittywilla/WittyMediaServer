@@ -11,7 +11,7 @@ use wms_config::Config;
 use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
-    Answer, Channel, ModuleProblem, Modules, Person, Play, Server,
+    Answer, ChannelKind, ModuleProblem, Modules, Person, Play, Server,
     host_api::{
         ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
         StatsHistory, StatsNow, StatsReport, StatsReportLibrary, User,
@@ -189,10 +189,10 @@ impl Server for ForModules {
         })
     }
 
-    fn channel_allowed(&self, person: i64, channel: Channel) -> Answer<'_, bool> {
+    fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
         Box::pin(async move {
             let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
-            Ok(limits.allows_channels(channel == Channel::Tuner))
+            Ok(limits.allows_channels(channel == ChannelKind::Tuner))
         })
     }
 

@@ -61,7 +61,8 @@ fn time_of(seconds: i64) -> String {
 }
 
 impl LibrarySources {
-    pub(crate) async fn about(&self, ask: &Ask, req: SourceRequest) -> Result<SourceResult, SourceError> {
+    /// What one of these sources answers.
+    pub async fn about(&self, ask: &Ask, req: SourceRequest) -> Result<SourceResult, SourceError> {
         let id =
             title_id(&req.source, "item").or_else(|| title_id(&req.source, "show")).ok_or(SourceError::NotFound)?;
         // Within their limits, or nothing at all.

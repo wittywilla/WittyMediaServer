@@ -73,14 +73,14 @@ Keep to these when changing one of these areas. Don't edit a notice's words for 
 1. `go test ./internal/legal ./internal/server`. It fails when:
    - a screen in the table in `internal/legal/legal_test.go` lost its notice (add new screens there);
    - the code names a host that isn't on the privacy list (add it to `services` in
-     `internal/legal/legal.json`, or to `notContacted` if it's only a link for people to click);
+     `crates/wms-diag/data/legal.json`, or to `notContacted` if it's only a link for people to click);
    - anything tells people to decrypt a disc;
    - the wording names another media server.
 2. A new migration wasn't needed for this work: it stores everything in existing settings.
 
 ## Still to fill in
 
-The owner replaces these marked gaps in `internal/legal/legal.json`. The Legal page shows them as marked until then.
+The owner replaces these marked gaps in `crates/wms-diag/data/legal.json`. The Legal page shows them as marked until then.
 
 - [[FILL IN: a contact for legal questions about the project, such as an email address set up for this]]
 

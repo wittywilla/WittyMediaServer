@@ -1245,13 +1245,15 @@ function invented() {
   // More than a page is sent with.
   for (let n = 1; n <= REELS; n++) { const reel = `Reel ${String(n).padStart(3, '0')} (2001)`; put(`Reels/${reel}/${reel}.mkv`, ''); truncateSync(join(root, `Reels/${reel}/${reel}.mkv`), 6 << 20) }
   film('ספר הסרטים (2021)', 'ספר הסרטים', 2021, 88)
+  // A show of three episodes, to renumber.
+  for (const n of [1, 2, 3]) { put(`Shows/Harbour Lights/Season 01/Harbour Lights - S01E0${n}.mkv`, ''); truncateSync(join(root, `Shows/Harbour Lights/Season 01/Harbour Lights - S01E0${n}.mkv`), 6 << 20) }
   return root
 }
 
 test('scanned titles are listed, put in another order from the address, opened and found', async () => {
   const root = invented()
   await a.go('/settings/libraries')
-  for (const [name, kind, folder] of [['Films', 'movies', 'Films'], ['Albums', 'music', 'Music'], ['Reels', 'movies', 'Reels']]) {
+  for (const [name, kind, folder] of [['Films', 'movies', 'Films'], ['Albums', 'music', 'Music'], ['Shows', 'shows', 'Shows'], ['Reels', 'movies', 'Reels']]) {
     await a.press('Add a library')
     await a.type('Name', name)
     await a.choose('Kind', kind)
@@ -1311,10 +1313,122 @@ test('a long library goes on in the order its address asks for', async () => {
   same(all.at(-1), 1, 'the last one')
 })
 
+const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await a.page.send('Input.dispatchKeyEvent', { type, key: k, ...(type === 'keyDown' ? { text: k } : {}) }) }
+const listed = () => a.page.eval(`[...document.querySelectorAll('.mx-item .mx-title bdi')].map((x) => x.textContent)`)
+
+test('titles with no match are found, left as they are, and brought back with undo', async () => {
+  const review = await asked('GET', '/match/queue?limit=1')
+  ok(review.total > 50, 'the invented titles are not waiting for a look: ' + JSON.stringify(review.counts))
+  await a.go('/settings/matches')
+  await a.see('Fix matches')
+  const pages = Math.ceil(review.total / 50)
+  await a.see(`Page 1 of ${pages}`)
+  same((await listed()).length, 50, 'a page of titles')
+  same(await a.page.eval(`document.querySelector('[role=tab][aria-selected=true] .mx-count')?.textContent`), String(review.total), 'the count on the tab')
+  await a.press('Next')
+  await a.see(`Page 2 of ${pages}`)
+  ok((await a.page.eval('location.search')).includes('page=2'), 'the page is not in the address')
+  // Typing in the search is typing: the keys of the list (L leaves a title) do nothing meanwhile.
+  await a.type('Find a title', 'Reel 007')
+  await a.page.until(`location.search.includes('search=Reel') && document.querySelectorAll('.mx-item').length === 1`, 40000, 'the one title searched for')
+  same(await listed(), ['Reel 007 (2001)'], 'found')
+  same((await asked('GET', '/meta/history')).history.length, 0, 'typing changed something')
+  // Chosen with others, it is changed as one of a group, and that is undone as one.
+  await a.press('Choose Reel 007')
+  await a.see('1 title chosen')
+  await a.press('Edit together')
+  await a.type('Add tags', 'attic, to sort')
+  await a.press('Change them')
+  await a.see('1 title changed')
+  ok(!await a.has('1 title chosen'), 'the titles stayed chosen')
+  await a.press('Undo')
+  await a.told('put back')
+  await a.press('Reel 007 (2001)')
+  await a.see('None yet. Look for some, or search with your own words.')
+  await a.press('Leave with no match')
+  await a.see('Reel 007 left with no match')
+  await a.page.until(`document.querySelectorAll('.mx-item').length === 0`, 40000, 'the title to leave the list')
+  same((await asked('GET', '/match/queue?state=none')).rows.map((r) => r.title), ['Reel 007'], 'left alone')
+  // U takes it back.
+  await a.page.eval('document.activeElement?.blur()')
+  await key('u')
+  await a.told('1 change put back')
+  await a.page.until(`document.querySelectorAll('.mx-item').length === 1`, 40000, 'the title to come back')
+  // And L leaves the highlighted title.
+  if (!await a.has('None yet.')) await a.press('Reel 007 (2001)')
+  await a.page.eval('document.activeElement?.blur()')
+  await key('l')
+  await a.see('Reel 007 left with no match')
+  await a.press('Left alone')
+  await a.page.until(`location.search.includes('tab=none')`, 40000, 'the tab in the address')
+  await a.see('Reel 007 (2001)')
+  await a.press('History')
+  const undo = (await a.buttons()).find((b) => b.startsWith('Undo ') && b.includes('Reel 007'))
+  ok(undo, 'the change is not in the history: ' + JSON.stringify(await a.buttons()))
+  await a.press(undo)
+  await a.told('1 change put back')
+  await a.see('Undone')
+  same((await asked('GET', '/match/queue?state=none')).total, 0, 'still left alone')
+  await a.press('Removed')
+  await a.see('Nothing has been taken out')
+  // A title taken out of its library is listed, and put back.
+  const reel = (await asked('GET', '/match/queue?state=all&search=Reel%20008')).rows[0]
+  await asked('DELETE', `/meta/${reel.target}/${reel.id}`)
+  await a.go('/settings/matches?tab=removed')
+  await a.press('Put Reel 008 back')
+  await a.told('Reel 008 is back in its library')
+  await a.see('Nothing has been taken out')
+})
+
+test('a library’s naming rules are tried on its files, saved and removed', async () => {
+  const { libraries } = await asked('GET', '/libraries')
+  const films = libraries.find((l) => l.name === 'Films').id
+  await a.go('/settings/matches?tab=rules')
+  await a.see('Choose a library first')
+  await a.page.until(`[...(window.see?.field('Library')?.options || [])].some((o) => o.value === ${JSON.stringify(String(films))})`, 40000, 'the libraries to choose from')
+  await a.choose('Library', String(films))
+  await a.see('This library has no naming rules')
+  await a.press('Add a rule')
+  same(await a.page.eval(`window.see.button('Save the rules').disabled`), true, 'a rule with no pattern can be saved')
+  await a.type('How the path reads', '{title} ({year})/{any}')
+  await a.type('Add tags', 'attic, to sort')
+  await a.choose('These are bonus features', 'trailer')
+  await a.choose('Where to look', 'none')
+  await a.press('Try them')
+  await a.see('Nothing is changed by trying.')
+  await a.see('Zebra Crossing (2020).mkv')
+  same((await asked('GET', `/match/rules?library=${films}`)).rules.length, 0, 'trying saved them')
+  await a.press('Save the rules')
+  await a.told('Naming rules saved')
+  await a.go(`/settings/matches?tab=rules&library=${films}`)
+  await a.page.until(`window.see?.field('How the path reads')?.value === '{title} ({year})/{any}'`, 40000, 'the saved rule')
+  const [rule] = (await asked('GET', `/match/rules?library=${films}`)).rules
+  same([rule.lookup, rule.tags, rule.extra, rule.enabled], ['none', ['attic', 'to sort'], 'trailer', true], 'the rule as saved')
+  await a.press('Remove rule 1')
+  await a.press('Save the rules')
+  await a.told('Naming rules saved')
+  same((await asked('GET', `/match/rules?library=${films}`)).rules.length, 0, 'removed')
+})
+
+test('a show’s episodes are renumbered', async () => {
+  const show = (await asked('GET', '/match/queue?state=all&search=Harbour')).rows.find((r) => r.target === 'show')
+  ok(show, 'the show is not among the titles')
+  await a.go('/settings/matches?tab=all&search=Harbour')
+  await a.press(show.year ? `${show.title} (${show.year})` : show.title)
+  await a.press('Renumber episodes')
+  await a.see('Renumber ' + show.title)
+  await a.type('Move its episodes by', '2')
+  await a.press('Move')
+  await a.press('Save the numbers')
+  await a.told('3 episodes renumbered')
+  same((await asked('GET', `/meta/show/${show.id}/episodes`)).rows.map((r) => r.episode).sort(), [3, 4, 5], 'the numbers kept')
+})
+
 test('in Arabic and Hebrew, scanned titles keep their order and show their start', async () => {
   ok(made.length === 5, 'the titles were never made')
   await lookedAt(['/', '/libraries', ...made])
   same(texts, shots ? 84 : 56, 'the pages looked at')
+  await lookedAt(['/', '/libraries', '/settings/matches?tab=all', ...made])
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

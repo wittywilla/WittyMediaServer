@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button'
 import { Select } from '../../ui/Field'
 import { getReaderPagePath, type Reading } from '../api/client.generated'
 import { BASE } from '../api/http'
+import { Bookmarks } from './Bookmarks'
 import { rtlLanguage, spread, turned } from './model'
 import { usePrefs, type ReadPrefs } from './prefs'
 import { Shell, useLeave, usePlace, useReadingKeys, useSwipe } from './shell'
@@ -26,6 +27,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
   const [page, setPage] = useState(Math.max(0, Math.floor(start)))
   const [zoom, setZoom] = useState(100)
   const [thumbs, setThumbs] = useState(false)
+  const [marks, setMarks] = useState(false)
   const [broken, setBroken] = useState<Record<number, number>>({})
   const rtl = prefs.rtl[item] ?? rtlLanguage(reading.language)
   const strip = prefs.comic === 'strip'
@@ -46,7 +48,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
   const next = () => (strip ? go(page + 1) : go(turned(page, count, double, 1)))
   const previous = () => (strip ? go(page - 1) : go(turned(page, count, double, -1)))
   usePageTarget('book', item, { next, previous, stop: leave })
-  useReadingKeys({ next, previous, first: () => go(0), last: () => go(count - 1), leave }, rtl, strip)
+  useReadingKeys({ next, previous, first: () => go(0), last: () => go(count - 1), leave: () => (marks ? setMarks(false) : leave()) }, rtl, strip)
   const swipe = useSwipe(() => { if (zoom === 100) next() }, () => { if (zoom === 100) previous() }, rtl)
 
   const last = shown[shown.length - 1] ?? 0
@@ -95,6 +97,7 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
       <Select inputSize="sm" aria-label={t('Zoom')} value={String(zoom)} onChange={(e) => setZoom(Number(e.target.value))}
         options={ZOOM.map((z) => ({ value: String(z), label: `${z}%` }))} />
       <Button variant="ghost" size="sm" aria-pressed={rtl} onClick={() => setPrefs({ rtl: { ...prefs.rtl, [item]: !rtl } })}>{t('Right to left')}</Button>
+      <Button variant="ghost" size="sm" disabled={!count} onClick={() => setMarks(true)}>{t('Bookmarks')}</Button>
       <Button variant="ghost" size="sm" aria-pressed={thumbs} onClick={() => setThumbs((x) => !x)}>{t('Pages')}</Button>
     </>} foot={<>
       {thumbs && (
@@ -113,6 +116,8 @@ export function PageBook({ item, reading, start }: { item: string; reading: Read
         <Button variant="ghost" size="sm" onClick={next}>{t('Next')}</Button>
       </div>
     </>}>
+      {marks && <Bookmarks item={item} close={() => setMarks(false)} here={() => Math.min(page, count - 1)}
+        describe={(p) => t('Page {n}', { n: Math.floor(p) + 1 })} go={(p) => go(Math.floor(p))} />}
       {!count ? <Spinner /> : (
         <div ref={box} className={'rd-pages ' + (strip ? 'rd-strip' : 'rd-fit-' + prefs.fit)} tabIndex={0} aria-label={t('Pages')} data-pans={zoom > 100 || undefined} {...swipe}>
           <div className="rd-sheet" dir={rtl && !strip ? 'rtl' : 'ltr'} style={{ ['--rd-zoom' as string]: zoom / 100 }}>

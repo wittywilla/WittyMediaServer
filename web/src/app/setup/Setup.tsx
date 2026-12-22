@@ -5,7 +5,7 @@ import { t, tn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, getFirstRun, LIMITS, listModuleSteps, saveFirstRun } from '../api/client.generated'
+import { changeSettings, createFirstAccount, finishFirstRun, getDataLocation, getFirstRun, LIMITS, listModuleSteps, saveFirstRun, type ModuleStep } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
@@ -206,7 +206,7 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
     return () => { live = false }
   }, [http, signedIn])
   // What the steps depend on, which can only be asked with an account. A question the server can't answer adds no step.
-  const facts = useReload(async () => {
+  const facts = useReload(async (): Promise<{ askData: boolean; moduleSteps: ModuleStep[] }> => {
     if (!signedIn) return { askData: false, moduleSteps: [] }
     const [data, steps] = await Promise.all([getDataLocation(http).catch(() => undefined), listModuleSteps(http).catch(() => undefined)])
     return { askData: !!data?.ask, moduleSteps: steps?.steps ?? [] }
@@ -244,7 +244,8 @@ export default function Setup({ onFinish }: { onFinish: (to?: string) => void })
   )
   const head = (title: string, lead?: ReactNode) => <StepHead title={title} lead={lead} />
   const page = () => {
-    if (step.module) return <ModuleStepPage key={step.id} module={step.module.module} step={step.module.step} label={step.label} back={before && (() => go(before))} next={next} />
+    if (step.module) return <ModuleStepPage key={step.id} module={step.module.module} step={step.module.step} label={step.label} run={facts.value?.moduleSteps.find((m) => m.module === step.module!.module && m.step === step.module!.step)?.run}
+      open={(to) => void finish(to)} back={before && (() => go(before))} next={next} />
     switch (step.id) {
       case 'welcome': return <Welcome start={start} />
       case 'locale': return <LocaleStep head={head(t('Language and time'))} actions={<StepActions back={() => show('welcome')}><Button variant="primary" size="big" onClick={() => show('account')}>{t('Continue')}</Button></StepActions>} />

@@ -101,10 +101,16 @@ export function streamFromSearch(search: string): { title?: string; muted: boole
 }
 
 /**
+ * The ticket of a stream from outside: the signed address the server puts in a play action in place of the outside one.
+ * It has no file ending, so what it is has to be asked (the answer's Content-Type).
+ */
+export const outsideTicket = (url: string): string | null => /^\/api\/v2\/streams\/outside\/([\w-]+)$/.exec(url.split('?')[0])?.[1] ?? null
+
+/**
  * A stream played as it is, in the shape the player plays an answer from the server: no session to tell, no place to
  * keep, no tracks to choose. HLS when its address says .m3u8 (hls.js where the browser doesn't play HLS itself).
  */
-export function streamPlayback(url: string): Playback {
-  const hls = /\.m3u8$/i.test(url.split('?')[0])
+export function streamPlayback(url: string, sent = ''): Playback {
+  const hls = /mpegurl/i.test(sent) || /\.m3u8$/i.test(url.split('?')[0])
   return { id: '', kind: 'other', hasVideo: true, method: 'direct', reasons: [], segments: [], chapters: [], url, mimeType: hls ? 'application/vnd.apple.mpegurl' : '', positionMs: 0, audioTracks: [], subtitleTracks: [] }
 }

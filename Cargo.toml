@@ -58,6 +58,7 @@ wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
 wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
+wms-sandbox = { path = "crates/wms-sandbox" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
 witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "6c0b488b0e27f821c3440f852d6221dae663cf36" }

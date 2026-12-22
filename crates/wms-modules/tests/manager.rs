@@ -209,10 +209,15 @@ fn by() -> Actor {
     Actor(Some("Ada".into()))
 }
 
+/// Every module of these tests runs in its box, as it would on the server.
+fn launcher() -> Option<wms_modules::Launcher> {
+    cfg!(unix).then(|| wms_modules::Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()))
+}
+
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    Modules::open_running(db.clone(), data, version, Some(command)).await.unwrap()
+    Modules::open_running(db.clone(), data, version, Some(command), launcher()).await.unwrap()
 }
 
 impl Server {

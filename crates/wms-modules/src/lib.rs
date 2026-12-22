@@ -18,6 +18,7 @@
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
 
+mod boxed;
 mod data;
 mod events;
 mod fetch;
@@ -57,12 +58,14 @@ use witty_hostkit::{
 };
 use witty_manifest::Manifest;
 use wms_db::Db;
+use wms_sandbox::Layers;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
+pub use wms_sandbox::{Launcher, run_if_asked};
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
@@ -185,6 +188,12 @@ pub(crate) struct Inner {
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
     command: Option<Vec<String>>,
+    /// Puts every process in its box. `None` starts them as they are: on a system with no box, and in tests.
+    launcher: Option<Launcher>,
+    /// Which parts of the box this system has, once somebody asked.
+    layers: tokio::sync::OnceCell<Layers>,
+    /// Where each process keeps temporary files: `<id>-<process>`. Emptied when the server starts.
+    temporary: PathBuf,
     /// FFmpeg and the HLS engine, once the server gives them.
     transcoding: OnceLock<Transcoding>,
     /// The library, once the server gives it.
@@ -276,7 +285,17 @@ impl Modules {
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_running(db, folder, version, None).await
+        Self::open_running(db, folder, version, None, None).await
+    }
+
+    /// The same, with every program of a module started in its box by `launcher`.
+    pub async fn open_boxed(
+        db: Db,
+        folder: &Path,
+        version: &str,
+        launcher: Option<Launcher>,
+    ) -> Result<Modules, Error> {
+        Self::open_running(db, folder, version, None, launcher).await
     }
 
     /// The same, with every process running `command` in place of its package's program: for tests, which run
@@ -287,12 +306,17 @@ impl Modules {
         folder: &Path,
         version: &str,
         command: Option<Vec<String>>,
+        launcher: Option<Launcher>,
     ) -> Result<Modules, Error> {
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
         std::fs::create_dir_all(&root)?;
         std::fs::create_dir_all(&data)?;
+        let temporary = folder.join("module-tmp");
+        if temporary.exists() {
+            stores::gone(&temporary)?;
+        }
         // What an install that was cut off left behind.
         for entry in std::fs::read_dir(&root)?.flatten() {
             if entry.file_name().to_string_lossy().starts_with(".in-") {
@@ -319,6 +343,9 @@ impl Modules {
             run,
             eager: command.is_some(),
             command,
+            launcher,
+            layers: tokio::sync::OnceCell::new(),
+            temporary,
             stores: folder.join("module-stores"),
             before: folder.join("module-data-before"),
             fetcher: fetch::Fetcher::new(version)?,
@@ -549,6 +576,25 @@ impl Modules {
             if cfg!(windows) {
                 program.set_extension("exe");
             }
+            // Each has a folder of its own for its socket, so it can't take the place of another's.
+            let sockets = if cfg!(unix) { self.0.run.path().join(&row.id) } else { self.0.run.path().to_owned() };
+            std::fs::create_dir_all(&sockets)?;
+            let temporary = boxed::own(self.0.temporary.join(format!("{}-{name}", row.id)))?;
+            for variable in ["TMPDIR", "TEMP", "TMP"] {
+                env.push((variable.to_owned(), temporary.to_string_lossy().into_owned()));
+            }
+            let mut command = self.0.command.clone().unwrap_or_else(|| vec![program.to_string_lossy().into_owned()]);
+            if let Some(l) = &self.0.launcher {
+                let given = boxed::Given {
+                    package: &dir,
+                    data: capabilities.iter().any(|c| c == "data").then_some(data.as_path()),
+                    temporary: &temporary,
+                    sockets: &sockets,
+                    host: &self.0.host,
+                    way_out: egress.as_ref().and_then(|e| boxed::port(&e.env())),
+                };
+                command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
+            }
             let claims = Claims { module: row.id.clone(), process: name.clone(), person: None, capabilities };
             let signer = self.0.signer.clone();
             let (module, process) = (row.id.clone(), name.clone());
@@ -558,10 +604,14 @@ impl Modules {
             let c = Config {
                 module: row.id.clone(),
                 name: name.clone(),
-                command: self.0.command.clone().unwrap_or_else(|| vec![program.to_string_lossy().into_owned()]),
+                command,
                 dir: dir.clone(),
                 env,
-                socket: socket::address(self.0.run.path(), &format!("{}-{name}", row.id)),
+                socket: if cfg!(unix) {
+                    socket::address(&sockets, name)
+                } else {
+                    socket::address(&sockets, &format!("{}-{name}", row.id))
+                },
                 host: self.0.host.clone(),
                 always: p.run == "always",
                 // A process that runs only with an optional permission never starts while it isn't granted.
@@ -598,6 +648,10 @@ impl Modules {
     /// Starts what was built, and lets others reach it.
     fn go(&self, row: &Row, mut now: Running) {
         now.processes.values().for_each(Process::start);
+        if self.0.launcher.is_some() && !self.0.layers.initialized() {
+            let m = self.clone();
+            tokio::spawn(async move { m.unprotected().await });
+        }
         let deliver = |(name, o): (&String, &Outbox)| {
             tokio::spawn(events::deliver(Arc::downgrade(&self.0), row.id.clone(), name.clone(), o.clone()))
         };
@@ -614,6 +668,23 @@ impl Modules {
             data::Failed::Db(e) => e,
             data::Failed::Said(p) => Error::Invalid(p.detail),
         })
+    }
+
+    /// What a module could still do on this system that it shouldn't, in plain words. Empty when the box around them
+    /// is whole. It is tried out once, when somebody first asks.
+    pub async fn unprotected(&self) -> Vec<&'static str> {
+        let layers = self.0.layers.get_or_init(|| async {
+            let layers = match &self.0.launcher {
+                Some(l) => l.check().await,
+                None => Layers::default(),
+            };
+            let missing = layers.missing();
+            if !missing.is_empty() {
+                tracing::warn!(could = missing.join("; "), "modules aren't fully boxed in on this system");
+            }
+            layers
+        });
+        layers.await.missing()
     }
 
     /// Runs one of a module's jobs and waits for it. `report` hears how far the run has got, from 0 to 1, and what it

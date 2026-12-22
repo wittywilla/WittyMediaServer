@@ -36,6 +36,14 @@ wms-guard.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
 wms-play.workspace = true
+wms-sandbox.workspace = true
+
+# Puts the tests' modules in the box, as the server does for real ones. It isn't part of the server.
+[[bin]]
+name = "wms-modules-launcher"
+path = "src/bin/launcher.rs"
+test = false
+doc = false
 
 [dev-dependencies]
 wms-core.workspace = true

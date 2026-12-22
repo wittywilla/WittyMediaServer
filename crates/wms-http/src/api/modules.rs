@@ -25,7 +25,8 @@ const MAX_PACKAGE: usize = 512 << 20;
 impl ModulesApi for App {
     async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
         let list = self.running_modules()?.list().await.map_err(trouble)?;
-        Ok(ModuleList { modules: list.into_iter().map(module).collect() }.into())
+        let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
+        Ok(ModuleList { modules: list.into_iter().map(module).collect(), unprotected }.into())
     }
 
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {

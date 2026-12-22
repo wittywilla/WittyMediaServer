@@ -159,13 +159,18 @@ fn manifest(id: &str, asks: &[(&str, bool)], more: Value) -> Value {
     m
 }
 
+/// Every module of these tests runs in its box, as it would on the server.
+fn launcher() -> Option<wms_modules::Launcher> {
+    cfg!(unix).then(|| wms_modules::Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()))
+}
+
 /// Modules that run this test program.
 async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let data = dir.join("data");
     let db = wms_db::Db::open(&data).unwrap();
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
+    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command), launcher()).await.unwrap();
     (db, m)
 }
 

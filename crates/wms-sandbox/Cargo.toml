@@ -1,0 +1,38 @@
+[package]
+name = "wms-sandbox"
+description = "The box the programs of modules run in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Which files, ports and other programs a module reaches (Landlock), and which system calls it may make (seccomp).
+landlock = "0.4"
+libc = "0.2"
+seccompiler = { version = "0.5", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+# Tries to get out of the box, for the tests. It isn't part of the server.
+[[bin]]
+name = "wms-sandbox-probe"
+path = "src/bin/probe.rs"
+test = false
+doc = false

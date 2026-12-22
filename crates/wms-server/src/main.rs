@@ -55,6 +55,8 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    // First: this program may have been started to put a module's in its box.
+    wms_modules::run_if_asked();
     wms_media::child_shim::run_if_asked();
     // Removing the program, and securing the service's folder, are done before anything else is read or opened.
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -181,7 +183,10 @@ async fn start(
     });
     let diag = commands::diag::start(&config, &db, kept).await;
     // Without them the server still runs: Settings says why modules aren't.
-    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+    let launcher = wms_modules::Launcher::here()?;
+    let opened =
+        wms_modules::Modules::open_boxed(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), launcher).await;
+    let modules = match opened {
         Ok(m) => Some(m),
         Err(error) => {
             tracing::error!(%error, "modules can't run");

@@ -635,6 +635,14 @@ mod tests {
     }
 
     #[test]
+    fn hour_and_minute_offsets_and_the_last_lyric() {
+        check("ttml", r#"<tt><body><p begin="1m" end="1h">Long</p></body></tt>"#, &["00:01:00.000 --> 01:00:00.000"]);
+        check("lrc", "[00:20.00]Last\n", &["00:00:20.000 --> 00:00:26.000"]);
+        assert!(["vtt", "sbv", "ttml", "dfxp", "lrc", "srt"].into_iter().all(reads_itself));
+        assert!(!["ass", "ssa", "sub", "smi"].into_iter().any(reads_itself));
+    }
+
+    #[test]
     fn legacy_bytes_are_decoded() {
         let got = convert("srt", b"1\n00:00:01,000 --> 00:00:02,000\nCaf\xE9\n").expect("converts");
         assert!(got.contains("Café"));

@@ -412,11 +412,7 @@ mod tests {
     async fn a_path_that_cant_be_tested_says_why() {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ffmpeg");
-        std::fs::write(&fake, "#!/bin/sh\nexit 0\n").unwrap();
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        wms_media::proc::write_program(&fake, "#!/bin/sh\nexit 0\n").unwrap();
         let filters = wms_media::hw::parse_filters(" ... scale_cuda V->V x\n");
         let paths =
             probe_paths(&fake, &working(&["h264_nvenc", "h264_qsv"]), &filters, true, &[Duration::from_secs(20)]).await;

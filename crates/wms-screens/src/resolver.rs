@@ -47,7 +47,10 @@ impl ws::Resolver for Bridge<'_> {
                     id: String::new(),
                 })
                 .collect()),
-            other => Err(not_served(other)),
+            other => {
+                let titles = self.titles.ok_or_else(|| not_served(other))?;
+                self.handle.block_on(titles.each(self.ask, other.to_owned(), kinds.to_vec(), limit))
+            }
         }
     }
 

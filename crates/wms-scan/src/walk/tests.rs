@@ -257,3 +257,32 @@ mod links {
         }
     }
 }
+
+#[test]
+fn a_walk_for_endings_reports_those_files_whatever_the_library_wants() {
+    let d = tempfile::tempdir().unwrap();
+    let r = d.path();
+    write(&r.join("Film.mkv"), BIG);
+    write(&r.join("Film.ISO"), 10);
+    write(&r.join("deep/er/Other.disc"), 10);
+    write(&r.join("sample.iso"), 10);
+    write(&r.join("._Film.iso"), 10);
+    write(&r.join(".iso"), 10);
+    write(&r.join("noiso"), 10);
+    write(&r.join("Extras/x.iso"), 10);
+    write(&r.join("Disc/VIDEO_TS/VIDEO_TS.IFO"), 12);
+    write(&r.join("Disc/inside.iso"), 10);
+    let endings = vec!["iso".to_owned(), "disc".to_owned()];
+    let mut walker = Walker::new(WalkOptions { endings, ..WalkOptions::new(LibraryKind::Movies, r) });
+    let (mut folders, mut names) = (0, Vec::new());
+    while let Some(found) = walker.next_folder() {
+        folders += 1;
+        names.extend(found.into_iter().filter_map(|i| match i {
+            WalkItem::File(f) => Some(f.path.strip_prefix(r).unwrap().to_string_lossy().replace('\\', "/")),
+            _ => None,
+        }));
+    }
+    names.sort();
+    assert_eq!(names, ["Film.ISO", "deep/er/Other.disc"]);
+    assert_eq!(folders, 4, "each folder read is told, with something in it or not");
+}

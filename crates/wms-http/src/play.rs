@@ -305,6 +305,9 @@ impl Drop for DiscRun {
     }
 }
 
+/// The numbers of the pieces of a live stream that come after a break.
+pub(crate) type Breaks = Arc<std::sync::Mutex<Vec<u32>>>;
+
 /// A live stream that is running: FFmpeg writing a short window of pieces, and what feeds it.
 #[derive(Debug)]
 pub(crate) struct LiveRun {
@@ -312,12 +315,18 @@ pub(crate) struct LiveRun {
     pub playlist: PathBuf,
     /// How far from the end a player is told to start, seconds.
     pub hold_back_sec: u32,
+    /// The first pieces of the runs of FFmpeg that followed another one.
+    pub breaks: Breaks,
     /// The tallest picture wanted; changing it starts FFmpeg again where it was.
     pub height: tokio::sync::watch::Sender<Option<u32>>,
     pub task: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl LiveRun {
+    pub(crate) fn breaks(&self) -> Vec<u32> {
+        self.breaks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
     pub(crate) async fn stop(&self) {
         if let Some(task) = self.task.lock().await.take() {
             // The task owns FFmpeg (killed when dropped) and the read of the source (released when dropped).

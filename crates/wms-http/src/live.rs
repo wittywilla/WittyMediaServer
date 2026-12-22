@@ -330,8 +330,8 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
         flags.push_str("+delete_segments");
     }
     if restart {
-        // The list goes on from where it was, and counts the break (LIB2-091).
-        flags.push_str("+append_list+discont_start");
+        // The list goes on from where it was, with the break marked (LIB2-091).
+        flags.push_str("+append_list");
     }
     put(
         &mut a,
@@ -389,8 +389,9 @@ pub fn burst(options: &LiveOptions, made: f64, playing: f64) -> u32 {
 }
 
 /// What a player reads: the pieces under their own folder, and where to start, three target durations from the end
-/// (LIB2-085).
-pub fn player_playlist(text: &str, hold_back_sec: u32) -> String {
+/// (LIB2-085). `breaks` are the first pieces of the runs that followed another: a break that has left the list is counted,
+/// or a player that reads the list again would take the breaks after it for others.
+pub fn player_playlist(text: &str, hold_back_sec: u32, breaks: &[u32]) -> String {
     let mut out = Vec::new();
     for line in text.lines() {
         if line.ends_with(".ts") && !line.starts_with('#') {
@@ -400,6 +401,10 @@ pub fn player_playlist(text: &str, hold_back_sec: u32) -> String {
         }
         if line.starts_with("#EXT-X-VERSION") {
             out.push(format!("#EXT-X-START:TIME-OFFSET=-{hold_back_sec},PRECISE=NO"));
+        }
+        if let Some(first) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:").and_then(|n| n.parse::<u32>().ok()) {
+            let gone = breaks.iter().filter(|n| **n < first).count();
+            out.push(format!("#EXT-X-DISCONTINUITY-SEQUENCE:{gone}"));
         }
     }
     out.join("\n") + "\n"
@@ -460,6 +465,17 @@ mod tests {
     }
 
     #[test]
+    fn lib2_091_breaks_that_have_left_the_list_are_counted() {
+        let text =
+            "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-DISCONTINUITY\n#EXTINF:4.0,\nseg00007.ts\n";
+        let counted = |breaks: &[u32]| {
+            let list = player_playlist(text, 12, breaks);
+            list.lines().find_map(|l| l.strip_prefix("#EXT-X-DISCONTINUITY-SEQUENCE:")?.parse::<u32>().ok())
+        };
+        assert_eq!((counted(&[]), counted(&[7]), counted(&[3, 5, 7, 9])), (Some(0), Some(0), Some(2)));
+    }
+
+    #[test]
     fn what_was_made_counts_pieces_that_have_left_the_list() {
         let list = "#EXTM3U\n#EXT-X-VERSION:6\n";
         assert_eq!(made_since(list, 0, 4), (0, 0.0));
@@ -474,7 +490,7 @@ mod tests {
         let o = LiveOptions::default();
         assert_eq!((o.hold_back_pieces, o.idle_stop), (3, Duration::from_secs(45)));
         let text = "#EXTM3U\n#EXT-X-VERSION:6\n#EXTINF:4.0,\nseg00001.ts\n";
-        let got = player_playlist(text, spec().hold_back_sec());
+        let got = player_playlist(text, spec().hold_back_sec(), &[]);
         assert!(got.contains("#EXT-X-START:TIME-OFFSET=-12,PRECISE=NO"), "{got}");
         assert!(got.contains("segments/seg00001.ts"));
         assert_eq!(with(|o| o.hold_back_pieces = 2).hold_back_sec(), 8);
@@ -560,7 +576,8 @@ mod tests {
     #[test]
     fn lib2_091_a_run_after_a_break_goes_on_with_the_list_and_the_sound_keeps_in_step() {
         let args = run(&spec(), true);
-        assert!(args.contains("append_list+discont_start"), "{args}");
+        assert!(args.contains("+append_list "), "{args}");
+        assert!(!args.contains("discont_start"), "it marks the start of the list, where no break is: {args}");
         assert!(args.contains("aresample=async=1:min_hard_comp=0.01:first_pts=0"));
         // A tuner's sound keeps its own times.
         let mut feed = spec();
@@ -585,6 +602,6 @@ mod tests {
         assert!(args.contains("-loop 1 -framerate 25"), "{args}");
         assert!(args.contains("anullsrc=r=48000"), "{args}");
         assert!(args.contains("-map 1:a:0"), "{args}");
-        assert!(args.contains("append_list+discont_start"));
+        assert!(args.contains("+append_list "));
     }
 }

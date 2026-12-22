@@ -28,7 +28,7 @@ use crate::live::{self, LiveOptions, LiveSpec, ToneMap};
 use crate::{
     App,
     api::{address, problem, protected},
-    play::{Engine, Entry, How, LiveRun, Stopper, new_id},
+    play::{Breaks, Engine, Entry, How, LiveRun, Stopper, new_id},
 };
 
 /// What a module's route answers, read as a stream.
@@ -312,12 +312,27 @@ struct Conversion {
     spec: LiveSpec,
     /// The tallest picture wanted, as it changes.
     height: tokio::sync::watch::Receiver<Option<u32>>,
+    breaks: Breaks,
 }
 
 impl Conversion {
     /// The spec of the next run, with the height wanted now.
     fn next(&mut self) -> LiveSpec {
         LiveSpec { max_height: *self.height.borrow_and_update(), ..self.spec.clone() }
+    }
+
+    /// The number of the next piece, and how many seconds there are from piece `from` on.
+    async fn made(&self, from: u32) -> (u32, f64) {
+        let text = tokio::fs::read_to_string(live::playlist_path(&self.dir)).await.unwrap_or_default();
+        live::made_since(&text, from, self.spec.segment())
+    }
+
+    /// Notes that a run which begins with this piece follows another. One that made nothing is no break.
+    fn mark(&self, piece: u32) {
+        let mut breaks = self.breaks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if piece > 0 && breaks.last() != Some(&piece) {
+            breaks.push(piece);
+        }
     }
 
     fn spawn(&self, args: &[std::ffi::OsString], stdin: Stdio) -> Option<Child> {
@@ -346,7 +361,6 @@ impl Conversion {
     /// follow each other, and the playlist marks each join. It is over when the last one has run through.
     async fn play_out(mut self, titles: Vec<Title>) {
         let began = std::time::Instant::now();
-        let playlist = live::playlist_path(&self.dir);
         let (mut made, mut pieces) = (0.0, 0);
         for title in titles {
             let info = self.engine.tools.probe(title.input.path()).await.ok();
@@ -358,10 +372,10 @@ impl Conversion {
                 input.extend(title.input.args());
                 let burst = live::burst(&spec.options, made, began.elapsed().as_secs_f64());
                 let args = live::live_args(&spec, input, &self.dir, pieces > 0, burst);
+                self.mark(pieces);
                 let Some(child) = self.spawn(&args, Stdio::null()) else { return };
                 let changed = self.changed(child, async {}).await;
-                let text = tokio::fs::read_to_string(&playlist).await.unwrap_or_default();
-                let (next, secs) = live::made_since(&text, pieces, spec.segment());
+                let (next, secs) = self.made(pieces).await;
                 (pieces, made, at) = (next, made + secs, at + secs);
                 if !changed {
                     break;
@@ -377,6 +391,7 @@ impl Conversion {
         let options = self.spec.options.clone();
         loop {
             let spec = self.next();
+            self.mark(self.made(0).await.0);
             let args = live::live_args(&spec, input.args(), &self.dir, restart, 0);
             let Some(mut child) = self.spawn(&args, Stdio::piped()) else { return };
             let stdin = child.inner_mut().stdin.take();
@@ -399,6 +414,9 @@ impl Conversion {
                 }
             }
             // While the source is away a stand-in picture is shown, if there is one.
+            if options.slate.is_some() {
+                self.mark(self.made(0).await.0);
+            }
             let stand_in = options
                 .slate
                 .as_ref()
@@ -502,14 +520,22 @@ impl App {
         let playlist = live::playlist_path(&dir);
         let (height, wanted) = tokio::sync::watch::channel(options.max_height);
         let (hold_back_sec, idle_stop) = (spec.hold_back_sec(), options.idle_stop);
-        let conversion = Conversion { engine, dir: dir.clone(), spec, height: wanted };
+        let breaks = Breaks::default();
+        let conversion = Conversion { engine, dir: dir.clone(), spec, height: wanted, breaks: breaks.clone() };
         let task = tokio::spawn(async move {
             match from {
                 Opened::Titles(titles) => conversion.play_out(titles).await,
                 Opened::Module(input, feed, again) => conversion.follow(input, feed, again).await,
             }
         });
-        let run = Arc::new(LiveRun { dir, playlist, hold_back_sec, height, task: tokio::sync::Mutex::new(Some(task)) });
+        let run = Arc::new(LiveRun {
+            dir,
+            playlist,
+            hold_back_sec,
+            breaks,
+            height,
+            task: tokio::sync::Mutex::new(Some(task)),
+        });
         let stopper: Stopper = {
             let run = run.clone();
             Arc::new(move || {
@@ -668,6 +694,7 @@ impl App {
             dir: PathBuf::new(),
             playlist: PathBuf::new(),
             hold_back_sec: 0,
+            breaks: Breaks::default(),
             height: tokio::sync::watch::channel(None).0,
             task: tokio::sync::Mutex::new(Some(task)),
         });

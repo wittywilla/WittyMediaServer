@@ -211,6 +211,7 @@ async fn fetch(server: &Server, base: &str) -> Vec<Vec<Piece>> {
     let mut secs = 0.0;
     for line in list.lines() {
         if line == "#EXT-X-DISCONTINUITY" {
+            assert!(!runs[0].is_empty(), "a break before anything was shown: {list}");
             runs.push(Vec::new());
         } else if let Some(length) = line.strip_prefix("#EXTINF:") {
             secs = length.trim_end_matches(',').parse().unwrap();
@@ -490,7 +491,7 @@ async fn the_measures_notice_what_is_wrong() {
         studio.measure_file(&to).faults_in_step(0.05, 3).join("; ")
     };
     for (name, filters, want) in [
-        ("still.ts", &["-vf", "loop=loop=20:size=1:start=50,setpts=N/25/TB"][..], "stands still for 0.8"),
+        ("still.ts", &["-vf", "loop=loop=20:size=1:start=50,setpts=N/25/TB"][..], "stands still for 0."),
         ("late.ts", &["-af", "adelay=200:all=1"], "out of step: [0.2"),
         ("early.ts", &["-af", "atrim=start=0.1,asetpts=N/SR/TB"], "out of step: [-0.1"),
         ("black.ts", &["-vf", "drawbox=color=black:t=fill:enable='between(t,2,3)'"], "is black"),

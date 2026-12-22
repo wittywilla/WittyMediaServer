@@ -198,7 +198,6 @@ async fn start(
             m.publish(kind, data);
         });
     }
-    db.area(wms_notify::area()).await?;
     let notes = wms_notify::Notifications::new(db.clone());
     let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };

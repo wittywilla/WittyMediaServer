@@ -894,6 +894,8 @@ impl Validate for NewDeviceInvite {
 /// `DeviceInvite`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceInvite {
+    /// To see whether it was used, and to take it back.
+    pub id: String,
     /// The code to type on the device.
     pub code: String,
     /// `expiresAt`
@@ -903,6 +905,107 @@ pub struct DeviceInvite {
 
 impl Validate for DeviceInvite {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DeviceInviteState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInviteState {
+    /// The device that signed in with it, once one did.
+    #[serde(rename = "usedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_by: Option<String>,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for DeviceInviteState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteQuestion`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteQuestion {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// 32 random bytes of the device's, in hex.
+    pub nonce: String,
+}
+
+impl Validate for InviteQuestion {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        Ok(())
+    }
+}
+
+/// `InviteChallenge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InviteChallenge {
+    /// The id that is in the proof.
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    /// The server's 32 random bytes, in hex.
+    pub nonce: String,
+    /// The server's proof, in hex.
+    pub proof: String,
+}
+
+impl Validate for InviteChallenge {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteProof`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteProof {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// What the device sent to challengeInvite.
+    pub nonce: String,
+    /// What the server answered.
+    #[serde(rename = "serverNonce")]
+    pub server_nonce: String,
+    /// The device's proof, in hex.
+    pub proof: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+}
+
+impl Validate for InviteProof {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        let v = &self.server_nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/serverNonce"))?;
+
+        let v = &self.proof;
+        check::length(v, Some(64), Some(64), &format!("{at}/proof"))?;
+
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+
         Ok(())
     }
 }

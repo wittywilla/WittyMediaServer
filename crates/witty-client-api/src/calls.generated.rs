@@ -161,6 +161,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["pairings", "invites"])?, Some(body)).await
     }
 
+    /// Whether a code you made was used, and by which device. Ask every 3 seconds while you show it.
+    pub async fn get_device_invite(&self, invite_id: &str) -> Result<DeviceInviteState, Error> {
+        self.send(Method::GET, path(&["pairings", "invites", invite_id])?, None::<&()>).await
+    }
+
+    /// Take back a code you made. A device that used it stays signed in.
+    pub async fn cancel_device_invite(&self, invite_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["pairings", "invites", invite_id])?, None::<&()>).await
+    }
+
+    /// Ask a server to prove that it made the code typed on this device, without telling it the code.
+    pub async fn challenge_invite(&self, body: &InviteQuestion) -> Result<InviteChallenge, Error> {
+        self.send(Method::POST, path(&["pairings", "challenge"])?, Some(body)).await
+    }
+
+    /// Sign this device in by proving that it knows a code, after challengeInvite.
+    pub async fn answer_invite(&self, body: &InviteProof) -> Result<SignedIn, Error> {
+        self.send(Method::POST, path(&["pairings", "prove"])?, Some(body)).await
+    }
+
     /// Sign this device in with a code someone made for it.
     pub async fn redeem_invite(&self, body: &InviteCode) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["pairings", "redeem"])?, Some(body)).await

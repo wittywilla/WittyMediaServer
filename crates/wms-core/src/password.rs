@@ -32,6 +32,12 @@ impl Passwords {
         on_thread(&self.turns, move || hash(&password)).await?
     }
 
+    /// The two keys a code that signs a device in becomes: one to look it up by, and one to prove knowing it. See
+    /// `pairing.rs`.
+    pub(crate) async fn code_keys(&self, code: String) -> Result<crate::pairing::Keys, Error> {
+        on_thread(&self.turns, move || crate::pairing::code_keys(&code)).await?
+    }
+
     /// Whether `password` is the one `stored` was made from. With none stored it takes as long, and is never right.
     pub(crate) async fn check(&self, password: String, stored: Option<String>) -> Result<bool, Error> {
         let exists = stored.is_some();

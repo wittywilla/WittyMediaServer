@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, changeMyPassword, deleteSession, findPairing, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
+  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
   type Session,
 } from '../api/client.generated'
 import { QrCode } from '../../components/QrCode'
@@ -211,17 +211,39 @@ function Invite() {
   useChanges(['accounts'], accounts.reload)
   const [as, setAs] = useState('')
   const [made, setMade] = useState<DeviceInvite | null>(null)
+  const [ended, setEnded] = useState('')
   const [busy, setBusy] = useState(false)
   const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
-  // A code that has run out isn't shown any longer.
+  // Asks whether it was used while it is shown. One that ran out, was replaced or ended with a restart isn't there.
   useEffect(() => {
     if (!made) return
-    const timer = window.setTimeout(() => setMade(null), Math.max(0, new Date(made.expiresAt).getTime() - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [made])
+    let timer = 0
+    let left = false
+    const look = async () => {
+      let end = ''
+      try {
+        const { usedBy } = await getDeviceInvite(http, made.id)
+        if (usedBy) end = t('{device} is signed in.', { device: usedBy })
+      } catch (e) {
+        // Out of reach for a moment is no news of the code.
+        if (e instanceof Failed && e.status === 404) end = t('That code doesn’t work any longer.')
+      }
+      if (left) return
+      if (end) { setMade(null); setEnded(end) } else timer = window.setTimeout(() => void look(), 3000)
+    }
+    timer = window.setTimeout(() => void look(), 3000)
+    return () => { left = true; window.clearTimeout(timer) }
+  }, [made, http])
+  const cancel = async () => {
+    if (!made) return
+    try { await cancelDeviceInvite(http, made.id) } catch (e) { if (!(e instanceof Failed && e.status === 404)) { toast(why(e), { tone: 'danger' }); return } }
+    setMade(null)
+    setEnded(t('The code was cancelled.'))
+  }
   const make = async () => {
     if (busy) return
     setBusy(true)
+    setEnded('')
     // Asks for an administrator's password again first, by itself.
     try { setMade(await inviteDevice(http, as ? { accountId: as } : {})) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
   }
@@ -231,7 +253,7 @@ function Invite() {
       <div className="app-pad ui-dialog-form">
         {others.length > 0 && (
           <Field label={t('Sign it in as')}>
-            <Select value={as} onChange={(e) => { setAs(e.target.value); setMade(null) }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
+            <Select value={as} onChange={(e) => { setAs(e.target.value); setMade(null); setEnded('') }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
           </Field>
         )}
         <div role="status">
@@ -243,8 +265,12 @@ function Invite() {
               <p className="muted">{t('It works once, until {time}.', { time: date(made.expiresAt, { timeStyle: 'short' }) })}</p>
             </>
           )}
+          {!made && ended && <p>{ended}</p>}
         </div>
-        <div><Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button></div>
+        <div className="app-actions">
+          <Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button>
+          {made && <Button onClick={() => void cancel()}>{t('Cancel the code')}</Button>}
+        </div>
       </div>
     </Section>
   )

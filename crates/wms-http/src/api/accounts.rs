@@ -387,9 +387,35 @@ impl AccountsApi for App {
 
     async fn invite_device(&self, caller: Caller, body: NewDeviceInvite) -> Outcome<DeviceInvite> {
         let account = body.account_id.as_deref().map(number).transpose()?;
-        let core::Invite { code, expires_at } =
+        let core::Invite { id, code, expires_at } =
             self.core.invite_device(caller.viewer()?, account).await.map_err(problem)?;
-        Ok(DeviceInvite { code, expires_at: when(expires_at) }.into())
+        Ok(DeviceInvite { id, code, expires_at: when(expires_at) }.into())
+    }
+
+    async fn get_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<DeviceInviteState> {
+        let core::InviteState { used_by, expires_at } =
+            self.core.invite_state(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(DeviceInviteState { used_by, expires_at: when(expires_at) }.into())
+    }
+
+    async fn cancel_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<()> {
+        self.core.cancel_invite(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn challenge_invite(&self, _: Caller, body: InviteQuestion) -> Outcome<InviteChallenge> {
+        let (find, nonce) = (key(&body.find, "/find")?, key(&body.nonce, "/nonce")?);
+        let made = self.core.challenge_invite(&find, &nonce).map_err(problem)?;
+        let server_id = self.core.server_id().to_owned();
+        Ok(InviteChallenge { server_id, nonce: in_hex(&made.nonce), proof: in_hex(&made.proof) }.into())
+    }
+
+    async fn answer_invite(&self, caller: Caller, body: InviteProof) -> Outcome<SignedIn> {
+        let InviteProof { find, nonce, server_nonce, proof, device, platform } = body;
+        let (find, proof) = (key(&find, "/find")?, key(&proof, "/proof")?);
+        let nonces = (&key(&nonce, "/nonce")?, &key(&server_nonce, "/serverNonce")?);
+        let made = self.core.answer_invite(&find, nonces, &proof, (&device, &platform), caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
     }
 
     async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
@@ -397,4 +423,21 @@ impl AccountsApi for App {
         let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
+}
+
+/// 32 bytes in hex, as a field has them.
+fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
+    let wrong = || problem(core::Error::invalid(field, "That isn't 32 bytes in hex."));
+    let mut out = [0; 32];
+    if text.len() != 64 || !text.is_ascii() {
+        return Err(wrong());
+    }
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| wrong())?;
+    }
+    Ok(out)
+}
+
+fn in_hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

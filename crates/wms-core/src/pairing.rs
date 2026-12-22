@@ -8,6 +8,11 @@
 //! device also shows a PIN that changes every 30 seconds, unless the settings turn that off. Only somebody who can see
 //! the device now knows it.
 //!
+//! A code that is typed on an app doesn't say which server made it, and the app may know of several. So the app doesn't
+//! send it. Both ends turn it into two keys with Argon2id: one says which code is meant, and the other proves knowing
+//! it, the server first. A server that didn't make the code learns only the first, and guessing the code from that takes
+//! longer than the code lasts. The web app was sent by the server it talks to, so it sends the code itself.
+//!
 //! Nothing here is kept in the database. A code lasts ten minutes, and after a restart the device asks for another.
 
 use std::{
@@ -17,6 +22,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use argon2::{Algorithm, Argon2, Params, Version};
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use wms_db::rusqlite::OptionalExtension;
 
@@ -30,6 +38,15 @@ const LIFETIME: Duration = Duration::from_secs(10 * 60);
 /// The most codes waiting at once, for one address and altogether.
 const ONE_ADDRESS: usize = 10;
 const ALTOGETHER: usize = 500;
+
+/// How long an app has to answer a challenge, how many a code has at once, and how many wrong answers end it.
+const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+const CHALLENGES: usize = 8;
+const WRONG: u8 = 3;
+
+/// Changing any of these changes every app's sums as well.
+const KEYS_SALT: &[u8] = b"wittymediaserver invite 1";
+const PROOF_LABEL: &[u8] = b"wittymediaserver invite proof 1";
 
 /// A code to show on a device that wants to sign in.
 pub struct Pairing {
@@ -66,8 +83,79 @@ pub struct Answer<'a> {
     pub account: Option<i64>,
 }
 
+/// What a code becomes: the key it is looked up by, and the one that proves knowing it, which is never sent.
+#[derive(Clone)]
+pub struct Keys {
+    /// Says which code is meant.
+    pub find: [u8; 32],
+    /// Proves knowing it.
+    pub proof: [u8; 32],
+}
+
+impl std::fmt::Debug for Keys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Keys")
+    }
+}
+
+/// Turns a code into its keys. It takes 32 MiB and some tens of milliseconds, and so does every guess.
+pub fn code_keys(code: &str) -> Result<Keys, Error> {
+    let bad = |e: argon2::Error| Error::Crypto(e.to_string());
+    let params = Params::new(32 * 1024, 2, 1, Some(64)).map_err(bad)?;
+    let mut out = [0; 64];
+    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    argon.hash_password_into(tidy(code).as_bytes(), KEYS_SALT, &mut out).map_err(bad)?;
+    let (mut find, mut proof) = ([0; 32], [0; 32]);
+    find.copy_from_slice(&out[..32]);
+    proof.copy_from_slice(&out[32..]);
+    Ok(Keys { find, proof })
+}
+
+/// Who proves knowing a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proof {
+    /// The server that made it, first.
+    Server,
+    /// The device it's typed on.
+    Device,
+}
+
+/// The proof of knowing a code, for this one conversation with this one server: another server can't pass it on.
+pub fn prove(key: &[u8; 32], who: Proof, device_nonce: &[u8; 32], server_nonce: &[u8; 32], server: &str) -> [u8; 32] {
+    let who: &[u8] = match who {
+        Proof::Server => b"server",
+        Proof::Device => b"device",
+    };
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any length");
+    for part in [PROOF_LABEL, who, device_nonce, server_nonce, server.as_bytes()] {
+        mac.update(&(part.len() as u32).to_be_bytes());
+        mac.update(part);
+    }
+    mac.finalize().into_bytes().into()
+}
+
+/// The server's half: it knows the code.
+#[derive(Debug, Clone)]
+pub struct Challenge {
+    /// The server's random bytes, to answer with.
+    pub nonce: [u8; 32],
+    /// Its proof.
+    pub proof: [u8; 32],
+}
+
+/// Where a code that was made for a device stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InviteState {
+    /// The device that used it, once one did.
+    pub used_by: Option<String>,
+    /// When it stops working.
+    pub expires_at: i64,
+}
+
 /// A code that signs a device in once, to type on it.
 pub struct Invite {
+    /// Which one it is, to ask about it.
+    pub id: String,
     /// What to type.
     pub code: String,
     /// When it stops working.
@@ -104,7 +192,7 @@ pub struct Asking {
 #[derive(Default)]
 pub(crate) struct Pairings {
     waiting: Mutex<HashMap<String, Waiting>>,
-    /// By code, without the dash.
+    /// By id.
     invites: Mutex<HashMap<String, Invited>>,
 }
 
@@ -118,7 +206,28 @@ struct Approval {
 
 struct Invited {
     approval: Approval,
+    /// Without the dash.
+    code: String,
+    keys: Keys,
     ends: Instant,
+    expires_at: i64,
+    /// The random bytes devices were asked to answer, and until when.
+    asked: Vec<([u8; 32], Instant)>,
+    wrong: u8,
+    /// Kept until it would have run out, so that whoever made it sees that it was used.
+    used_by: Option<String>,
+}
+
+impl Invited {
+    fn open(&self) -> bool {
+        self.used_by.is_none()
+    }
+
+    fn use_up(&mut self, device: &str) -> Approval {
+        self.used_by = Some(device.to_owned());
+        self.asked.clear();
+        self.approval
+    }
 }
 
 struct Waiting {
@@ -313,17 +422,39 @@ impl Core {
     pub async fn invite_device(&self, viewer: &Viewer, account: Option<i64>) -> Result<Invite, Error> {
         let approval = self.let_in(viewer, account).await?;
         // Whoever types it is signed in, with nobody asked again, so it's longer than one that is approved.
-        let code = letters(10)?;
+        let (id, code) = (token(12)?, letters(10)?);
+        let keys = self.inner.passwords.code_keys(code.clone()).await?;
+        let expires_at = now() + LIFETIME.as_secs() as i64;
         self.inner.pairings.invites(|invites| {
             invites.retain(|_, i| (i.approval.session, i.approval.account) != (approval.session, approval.account));
             if invites.len() >= ALTOGETHER {
                 return Err(Error::TooManyTries { wait: Duration::from_secs(60) });
             }
-            invites.insert(code.clone(), Invited { approval, ends: Instant::now() + LIFETIME });
+            let ends = Instant::now() + LIFETIME;
+            let code = code.clone();
+            let made = Invited { approval, code, keys, ends, expires_at, asked: Vec::new(), wrong: 0, used_by: None };
+            invites.insert(id.clone(), made);
             Ok(())
         })?;
         tracing::info!(by = viewer.account.id, account = approval.account, "made a code that signs a device in");
-        Ok(Invite { code: halves(&code), expires_at: now() + LIFETIME.as_secs() as i64 })
+        Ok(Invite { id, code: halves(&code), expires_at })
+    }
+
+    /// Where a code this session made stands. One that ran out, was taken back or ended with a restart isn't there.
+    pub fn invite_state(&self, viewer: &Viewer, id: &str) -> Result<InviteState, Error> {
+        self.inner.pairings.invites(|invites| {
+            let made = invites.get(id).filter(|i| i.approval.session == viewer.session).ok_or(Error::NotFound)?;
+            Ok(InviteState { used_by: made.used_by.clone(), expires_at: made.expires_at })
+        })
+    }
+
+    /// Takes back a code this session made. A device that used it stays signed in.
+    pub fn cancel_invite(&self, viewer: &Viewer, id: &str) -> Result<(), Error> {
+        self.inner.pairings.invites(|invites| {
+            invites.get(id).filter(|i| i.approval.session == viewer.session).ok_or(Error::NotFound)?;
+            invites.remove(id);
+            Ok(())
+        })
     }
 
     /// Signs a device in with a code that was made for it, once.
@@ -337,10 +468,65 @@ impl Core {
         let (device, platform) = (clean_name(device, "/device")?, clean_name(platform, "/platform")?);
         self.inner.guessing.begin(address, None)?;
         let code = tidy(code);
-        let invited = self.inner.pairings.invites(|invites| invites.remove(&code)).ok_or(Error::NotFound)?;
+        let approval = self.inner.pairings.invites(|invites| {
+            let made = invites.values_mut().find(|i| i.open() && i.code == code);
+            made.map(|i| i.use_up(&device)).ok_or(Error::NotFound)
+        })?;
         self.inner.guessing.right(address, None);
         tracing::info!(platform, %address, "a device used a code that was made for it");
-        self.sign_device_in(invited.approval, device).await
+        self.sign_device_in(approval, device).await
+    }
+
+    /// Proves to a device that this server made the code it means, without either end sending it. Not having made it is
+    /// no wrong guess: a device asks every server it finds.
+    pub fn challenge_invite(&self, find: &[u8; 32], device_nonce: &[u8; 32]) -> Result<Challenge, Error> {
+        let mut nonce = [0; 32];
+        getrandom::fill(&mut nonce).map_err(|e| Error::Crypto(e.to_string()))?;
+        let key = self.inner.pairings.invites(|invites| {
+            let made = invites.values_mut().find(|i| i.open() && i.keys.find == *find).ok_or(Error::NotFound)?;
+            let now = Instant::now();
+            made.asked.retain(|(_, until)| *until > now);
+            if made.asked.len() >= CHALLENGES {
+                return Err(Error::TooManyTries { wait: ANSWER_WITHIN });
+            }
+            made.asked.push((nonce, now + ANSWER_WITHIN));
+            Ok(made.keys.proof)
+        })?;
+        let proof = prove(&key, Proof::Server, device_nonce, &nonce, self.server_id());
+        Ok(Challenge { nonce, proof })
+    }
+
+    /// Signs a device in that proved knowing a code that was made for it, once. Three wrong proofs end the code.
+    pub async fn answer_invite(
+        &self,
+        find: &[u8; 32],
+        nonces: (&[u8; 32], &[u8; 32]),
+        proof: &[u8; 32],
+        (device, platform): (&str, &str),
+        address: IpAddr,
+    ) -> Result<SignedIn, Error> {
+        let (device, platform) = (clean_name(device, "/device")?, clean_name(platform, "/platform")?);
+        self.inner.guessing.begin(address, None)?;
+        let (device_nonce, server_nonce) = nonces;
+        let approval = self.inner.pairings.invites(|invites| {
+            let made = invites.values_mut().find(|i| i.open() && i.keys.find == *find).ok_or(Error::NotFound)?;
+            let now = Instant::now();
+            // Each challenge is answered once, right or wrong.
+            let asked = made.asked.iter().position(|(n, until)| n == server_nonce && *until > now);
+            made.asked.swap_remove(asked.ok_or(Error::NotFound)?);
+            let want = prove(&made.keys.proof, Proof::Device, device_nonce, server_nonce, self.server_id());
+            if bool::from(want.ct_eq(proof)) {
+                return Ok(made.use_up(&device));
+            }
+            made.wrong += 1;
+            if made.wrong >= WRONG {
+                invites.retain(|_, i| i.keys.find != *find);
+            }
+            Err(Error::NotFound)
+        })?;
+        self.inner.guessing.right(address, None);
+        tracing::info!(platform, %address, "a device proved knowing a code that was made for it");
+        self.sign_device_in(approval, device).await
     }
 
     async fn sign_device_in(&self, approval: Approval, device: String) -> Result<SignedIn, Error> {

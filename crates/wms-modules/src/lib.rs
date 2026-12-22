@@ -29,6 +29,7 @@ mod events;
 mod features;
 mod fetch;
 mod folders;
+mod gathered;
 mod host;
 mod jobs;
 mod library_calls;
@@ -45,7 +46,6 @@ mod server_calls;
 mod setup_steps;
 mod stats;
 mod stores;
-mod system_libraries;
 mod transcode;
 mod ui;
 mod uploads;
@@ -64,9 +64,7 @@ pub use views::{Address, Changed, Pass, Sheet, Use, Views};
 
 use axum::{
     body::Body,
-    http::{Method, Request, Response, request::Parts},
-    middleware::Next,
-    response::IntoResponse,
+    http::{Request, Response, request::Parts},
 };
 use jiff::Timestamp;
 use serde_json::Value;
@@ -80,11 +78,15 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{sync::Notify, task::JoinHandle};
-use witty_api::{Operation, Problem, host as api, module::RequestContext, socket};
+use witty_api::{
+    Operation, Problem, host as api,
+    module::{RequestContext, RequestContextKind},
+    socket,
+};
 use witty_hostkit::{
     egress::{Allowed, Egress},
     outbox::{Limits, Outbox},
-    process::{Asked, Config, Policy, Process},
+    process::{self, Asked, Config, Helper, Policy, Process},
     routes::{self as calls, Routes},
     socket::{Limits as SocketLimits, Sockets},
     token::{self, Claims, Signer},
@@ -98,9 +100,10 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use setup_steps::DeclaredStep;
+pub use gathered::ItemChange;
 pub use library_calls::{Catalogue, ItemsAsked};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
-pub use server_calls::{Answer, Server};
+pub use server_calls::{Answer, Server, account};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use ui::{Asker, Brought, Found as SourceFound};
 pub use uploads::{UploadMeta, UploadReader};
@@ -108,8 +111,8 @@ pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
-pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
-pub use witty_hostkit::process::State;
+pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff};
+pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
 
 /// The area of the database this crate keeps its tables in.
@@ -287,6 +290,8 @@ pub(crate) struct Inner {
     root: PathBuf,
     /// Where each module keeps its own data: `<id>`.
     data: PathBuf,
+    /// Where each module keeps what it can make again: `<id>`. Never in a backup.
+    cache: PathBuf,
     /// Where the native files each module may run are kept: `<id>`.
     native: PathBuf,
     /// Where the events waiting for each module's processes are kept: `<id>/<process>.jsonl`.
@@ -311,6 +316,10 @@ pub(crate) struct Inner {
     generation: AtomicU64,
     /// What answers the Host API, and what fires wakes.
     serving: std::sync::Mutex<Vec<JoinHandle<()>>>,
+    /// The changes of items that wait to be told together.
+    gathered: Mutex<gathered::Gathered>,
+    /// Where the server's tasks run: events are published from any thread.
+    tasks: tokio::runtime::Handle,
     /// Rings when a wake is set, or a module starts whose wakes may be due.
     bell: Arc<Notify>,
     /// What modules show on the Tasks page.
@@ -424,13 +433,6 @@ impl std::fmt::Debug for Modules {
     }
 }
 
-/// The platform packages name this computer by, as `linux-x64`.
-pub fn platform() -> String {
-    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-    let os = if cfg!(windows) { "windows" } else { std::env::consts::OS };
-    format!("{os}-{arch}")
-}
-
 /// The row of a module.
 struct Row {
     id: String,
@@ -532,6 +534,7 @@ impl Modules {
             db,
             root,
             data,
+            cache: folder.join("module-cache"),
             native: folder.join("module-native"),
             events: folder.join("module-events"),
             runs: Mutex::default(),
@@ -544,6 +547,8 @@ impl Modules {
             running: RwLock::default(),
             generation: AtomicU64::new(1),
             serving: std::sync::Mutex::default(),
+            gathered: Mutex::default(),
+            tasks: tokio::runtime::Handle::current(),
             bell: Arc::default(),
             activities: Mutex::default(),
             plays: Mutex::default(),
@@ -591,10 +596,9 @@ impl Modules {
             let token = p.headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
             let token = token.and_then(|v| v.strip_prefix("Bearer "));
             let session = token.zip(weak.upgrade()).and_then(|(t, i)| i.session_of(t));
-            Ok(host::Call { claims, session, length: p.extensions.get::<Length>().map(|l| l.0) })
+            Ok(host::Call { claims, session })
         };
-        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard)
-            .layer(axum::middleware::from_fn(transcode_length));
+        let router = api::router(Arc::new(host::Api(Arc::downgrade(&m.0))), guard);
         let serving = tokio::spawn(async move {
             if let Err(error) = axum::serve(l, router).await {
                 tracing::error!(%error, "the Host API stopped");
@@ -626,6 +630,8 @@ impl Modules {
 
     /// Stops every module and the Host API.
     pub async fn stop(&self) {
+        // What waits to be told together is kept with the other events, for the next start.
+        self.send_gathered();
         let all = std::mem::take(&mut *self.0.running.write().unwrap_or_else(PoisonError::into_inner));
         for (id, r) in all {
             self.0.halt(&id, &r).await;
@@ -761,10 +767,16 @@ impl Modules {
             }
         };
         let settings = schema(&dir, &manifest)?.map(Arc::new);
-        let data = self.0.data.join(&row.id);
-        let egress = match manifest.permission("network").filter(|_| row.grants.iter().any(|g| g == "network")) {
-            Some(p) => {
-                let allowed = if p.any { Allowed::Any } else { Allowed::Hosts(p.hosts.clone()) };
+        let (data, cache) = (self.0.data.join(&row.id), self.0.cache.join(&row.id));
+        let may = |c: &str| manifest.permission(c).filter(|_| row.grants.iter().any(|g| g == c));
+        let (network, internet) = (may("network"), may("network.internet").is_some());
+        // The addresses an administrator types in a setting (`x-witty-egress`) don't open anything here yet.
+        let allowed = (network.is_some() || internet).then(|| {
+            let (hosts, any) = network.map_or((&[][..], false), |p| (&p.hosts[..], p.any));
+            Allowed::for_module(hosts, any, may("network.listen.lan").is_some(), internet, &[])
+        });
+        let egress = match allowed {
+            Some(allowed) => {
                 let id = row.id.clone();
                 let told = move |a: witty_hostkit::egress::Asked| {
                     if let Some(why) = a.refused {
@@ -807,16 +819,26 @@ impl Modules {
             if capabilities.iter().any(|c| c == "data") {
                 std::fs::create_dir_all(&data)?;
                 env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
+                std::fs::create_dir_all(&cache)?;
+                env.push((witty_api::wire::env::CACHE.to_owned(), cache.to_string_lossy().into_owned()));
             }
-            if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
+            if let Some(e) =
+                egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network" || c == "network.internet"))
+            {
                 env.extend(e.env());
             }
             if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
                 env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
-            let mut program = dir.join("bin").join(&platform).join(p.program(name));
-            if cfg!(windows) {
-                program.set_extension("exe");
+            // No administrator can give a module a library of their own here yet, so a helper gets none.
+            let helper = p.helper.then(|| Helper { dir: process::bundled_dir(&dir), user_library: None });
+            let folder = helper.as_ref().map_or_else(|| dir.join("bin").join(&platform), |h| h.dir.clone());
+            let file = p.program(name);
+            let file = if cfg!(windows) { format!("{file}.exe") } else { file.to_owned() };
+            let mut command = vec![folder.join(file).to_string_lossy().into_owned()];
+            if let Some(h) = &helper {
+                let data = capabilities.iter().any(|c| c == "data").then_some(data.as_path());
+                command.extend(p.args.iter().map(|a| process::expand_arg(a, &h.dir, data)));
             }
             // Each has a folder of its own for its socket, so it can't take the place of another's.
             let sockets = if cfg!(unix) { self.0.run.path().join(&row.id) } else { self.0.run.path().to_owned() };
@@ -825,11 +847,25 @@ impl Modules {
             for variable in ["TMPDIR", "TEMP", "TMP"] {
                 env.push((variable.to_owned(), temporary.to_string_lossy().into_owned()));
             }
-            let mut command = self.0.command.clone().unwrap_or_else(|| vec![program.to_string_lossy().into_owned()]);
+            if let Some(c) = &self.0.command {
+                command.clone_from(c);
+            }
+            // The libraries a helper brings are for it alone: the program that puts it in its box is the server's own,
+            // and must not load them. So the box hands them on.
+            let mut helper = helper;
+            let mut libraries = None;
+            if self.0.launcher.is_some()
+                && let Some(h) = helper.take()
+            {
+                env.push((witty_api::wire::env::BUNDLED.to_owned(), h.dir.to_string_lossy().into_owned()));
+                libraries = Some(h.dir);
+            }
             if let Some(l) = &self.0.launcher {
                 let given = boxed::Given {
                     package: &dir,
                     data: capabilities.iter().any(|c| c == "data").then_some(data.as_path()),
+                    cache: capabilities.iter().any(|c| c == "data").then_some(cache.as_path()),
+                    libraries: libraries.as_deref(),
                     temporary: &temporary,
                     sockets: &sockets,
                     host: &self.0.host,
@@ -861,7 +897,8 @@ impl Modules {
                 always: p.run == "always",
                 // A process that runs only with an optional permission never starts while it isn't granted.
                 unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
-                policy: Policy::of(p),
+                policy: Policy::of(&manifest, name),
+                helper,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {
@@ -1018,7 +1055,7 @@ impl Modules {
         let mut capabilities = granted(&m.manifest, &process, &m.grants);
         let kind = match &person {
             Some(p) => {
-                capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+                capabilities.retain(|c| both_may(p, c));
                 token::DELEGATED
             }
             None => token::PROCESS,
@@ -1042,17 +1079,24 @@ impl Modules {
         Ok(api::HostClient(witty_api::Caller::new(witty_api::rt::Http::new(&self.0.host), headers)))
     }
 
-    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`) in their app session
-    /// `session`, which streams the module starts for them are bound to. The path is the route's own, as `/discs/7`,
-    /// without `/api/v2/modules/<id>`.
+    /// Whether the route a request is for asks for the person's password with it (`x-witty-confirm`). The server checks
+    /// it, and says so in [`Came::confirmed`].
+    pub fn asks_password(&self, id: &str, method: &str, path: &str) -> bool {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        m.is_some_and(|m| m.routes.as_ref().and_then(|r| r.find(method, path)).is_some_and(calls::confirms))
+    }
+
+    /// Answers a request to one of a module's own routes, acting for `person` (nobody when `None`), who asked as `came`
+    /// says: at least in which app session. The path is the route's own, as `/discs/7`, without
+    /// `/api/v2/modules/<id>`.
     pub async fn request(
         &self,
         id: &str,
         person: Option<Person>,
-        session: Option<i64>,
+        came: impl Into<Came>,
         r: Request<Body>,
     ) -> Result<Response<Body>, Problem> {
-        self.pass_on(id, person, session, r, false).await
+        self.pass_on(id, person, came.into(), r, false).await
     }
 
     /// The same, for a request whose address this server `signed` for the route too.
@@ -1060,7 +1104,7 @@ impl Modules {
         &self,
         id: &str,
         person: Option<Person>,
-        session: Option<i64>,
+        mut came: Came,
         r: Request<Body>,
         signed: bool,
     ) -> Result<Response<Body>, Problem> {
@@ -1073,10 +1117,12 @@ impl Modules {
         let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
         let good = |_: &witty_doc::Op| signed || given.is_some();
         let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
+        // Only a route that asks for the password hears that it was given.
+        came.confirmed &= calls::confirms(op);
         let r = calls::limit(op, r)?;
         // A ticket made for a person acts for them, as they are now, when nobody signed in.
         let person = match (person, given.flatten()) {
-            (None, Some(p)) => Some(self.0.server().await?.person(p.id).await?),
+            (None, Some(p)) => Some(self.0.server().await?.person(account(&p.id)?).await?),
             (person, _) => person,
         };
         let name = match calls::process(op) {
@@ -1084,30 +1130,10 @@ impl Modules {
             named => named,
         };
         let p = m.processes.get(name).ok_or_else(off)?;
-        let asked = asked(&self.0, id, &m, person, session, name, ROUTE_TIME);
+        let within = calls::timeout(op).unwrap_or(ROUTE_TIME);
+        let asked = asked(&self.0, id, &m, person, came, name, within);
         calls::forward(p.acquire().await?, &asked, r).await
     }
-}
-
-/// The length a `transcode` request asks for. The SDK's `TranscodeRequest` this server is built with has no `length`
-/// yet, so it is read from the body on the way in and handed to the call with its token.
-#[derive(Debug, Clone, Copy)]
-struct Length(f64);
-
-/// Reads `length` from the body of a `transcode` request.
-async fn transcode_length(r: Request<Body>, next: Next) -> axum::response::Response {
-    if r.method() != Method::POST || r.uri().path() != "/v1/transcode" {
-        return next.run(r).await;
-    }
-    let (mut parts, body) = r.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, witty_api::rt::MAX_BODY).await else {
-        return Problem::new(413, "WM3003", "The body is too large", "a JSON body is at most 8 MB").into_response();
-    };
-    let length = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| v.get("length").and_then(Value::as_f64));
-    if let Some(l) = length {
-        parts.extensions.insert(Length(l));
-    }
-    next.run(Request::from_parts(parts, Body::from(bytes))).await
 }
 
 /// How long the host remembers which app session a person's token was made in: longer than such a token lasts.
@@ -1183,16 +1209,49 @@ impl Modules {
     }
 }
 
+/// How a request to a module's route came, as far as the server knows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Came {
+    /// The app session it was made in. Streams the module starts for it are bound to that session.
+    pub session: Option<i64>,
+    /// Whether it came from outside the home network.
+    pub away: Option<bool>,
+    /// Whether the person's password came with it, and the server found it right.
+    pub confirmed: bool,
+}
+
+impl From<Option<i64>> for Came {
+    /// In an app session, with nothing else known of it.
+    fn from(session: Option<i64>) -> Came {
+        Came { session, ..Came::default() }
+    }
+}
+
+/// What kind of profile a person has.
+fn kind(p: &Person) -> RequestContextKind {
+    match p.profile.as_deref() {
+        Some("kids") => RequestContextKind::Kids,
+        Some("guest") => RequestContextKind::Guest,
+        _ => RequestContextKind::Adult,
+    }
+}
+
+/// Whether a call for a person may use a capability the module has: some are only for administrators.
+fn both_may(p: &Person, capability: &str) -> bool {
+    p.admin || !["library.write", "library.files.write", "users.read"].contains(&capability)
+}
+
 /// What a call for someone, or for nobody, says to the module, with a token to act for them.
 fn asked(
     inner: &Inner,
     id: &str,
     m: &Running,
     person: Option<Person>,
-    session: Option<i64>,
+    came: impl Into<Came>,
     process: &str,
     within: Duration,
 ) -> Asked {
+    let came = came.into();
     let context = RequestContext {
         request: witty_hostkit::secret()[..12].to_owned(),
         person: person.clone(),
@@ -1200,14 +1259,18 @@ fn asked(
         locale: Some("en".into()),
         // The app's device comes with the app session's client info (RS5b).
         device: None,
+        kind: person.as_ref().map(kind),
+        confirmed: came.confirmed.then_some(true),
+        away: came.away,
+        sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);
         // What both the module and the person may do.
-        capabilities.retain(|c| p.admin || !["library.write", "users.read"].contains(&c.as_str()));
+        capabilities.retain(|c| both_may(&p, c));
         let claims = Claims { module: id.into(), process: process.into(), person: Some(p), capabilities };
         let token = inner.signer.mint(claims, token::DELEGATED).0;
-        inner.issued(&token, session);
+        inner.issued(&token, came.session);
         token
     });
     Asked { context, token }

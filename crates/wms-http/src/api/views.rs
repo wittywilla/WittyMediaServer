@@ -200,14 +200,15 @@ impl App {
         }
         let viewer = self.holder(&pass).await?;
         self.modules_for(&viewer, module)?;
+        let away = self.came_from_away(&parts).await?;
+        let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
         if matches!(pass.what, Use::Media(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());
             }
             parts.uri = target.parse::<Uri>().map_err(|_| Problem::not_found())?;
             let request = Request::from_parts(parts, body);
-            let mut answer =
-                modules.signed_request(module, acting(&viewer), pass.session, request).await.map_err(said)?;
+            let mut answer = modules.signed_request(module, acting(&viewer), came, request).await.map_err(said)?;
             super::modules::only_data(answer.headers_mut());
             open_to_frames(answer.headers_mut());
             return Ok(answer);
@@ -216,7 +217,7 @@ impl App {
             Ok(upgrade) => upgrade,
             Err(why) => return Ok(why.into_response()),
         };
-        let opened = modules.open_socket(module, acting(&viewer), &pass, ticket).await.map_err(said)?;
+        let opened = modules.open_socket(module, acting(&viewer), came, &pass, ticket).await.map_err(said)?;
         let (core, session) = (self.core.clone(), pass.session);
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {

@@ -5,7 +5,7 @@
 //! a player or a television can use without signing in, and a socket from one of the module's processes to another
 //! (`openSocket`).
 
-use crate::{Inner, ROUTE_TIME, host::Call};
+use crate::{Inner, ROUTE_TIME, host::Call, server_calls::account};
 use axum::{extract::ws::WebSocketUpgrade, response::Response};
 use std::time::Duration;
 use witty_api::{
@@ -41,7 +41,7 @@ impl Inner {
         }
         let ttl = u64::try_from(b.ttl).ok().filter(|_| (1..=LONGEST_TICKET).contains(&b.ttl));
         let ttl = ttl.ok_or_else(|| Problem::mismatch("ttl is 1 to 21600 seconds (6 hours)"))?;
-        let person = match b.person {
+        let person = match &b.person {
             Some(p) => Some(self.acting_for(c, p).await?),
             None => c.person.clone(),
         };
@@ -65,14 +65,14 @@ impl Inner {
     }
 
     /// The person a call is made for: the one it acts for, or, when it acts for nobody, anyone with an account.
-    pub(crate) async fn acting_for(&self, c: &Call, person: i64) -> Result<Person, Problem> {
+    pub(crate) async fn acting_for(&self, c: &Call, person: &str) -> Result<Person, Problem> {
         match &c.person {
             Some(p) if p.id == person => Ok(p.clone()),
             Some(_) => {
                 let why = "the call acts for another person, and can't name someone else";
                 Err(Problem::new(403, "WM2003", "Not for this person", why))
             }
-            None => self.server().await?.person(person).await,
+            None => self.server().await?.person(account(person)?).await,
         }
     }
 

@@ -188,7 +188,7 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
 
     // How the person chose to see them comes along.
     let who = wms_modules::Asker {
-        person: witty_api::module::Person { id: 1, name: "sam".into(), ..Default::default() },
+        person: witty_api::module::Person { id: "1".into(), name: "sam".into(), ..Default::default() },
         session: 1,
         locale: String::new(),
     };

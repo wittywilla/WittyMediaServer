@@ -31,32 +31,34 @@ async fn child() {
         let headers = [("content-security-policy", "script-src 'self'"), ("clear-site-data", "\"cookies\"")];
         Ok((headers, format!("{name} {}", uri.path_and_query().map_or("", |p| p.as_str()))))
     };
-    let m = witty::Module::new().routes(axum::Router::new().route("/clips/{id}", get(clip))).socket(
-        "live",
-        |_, mut s: witty::Socket| async move {
-            let room = s.path("id").unwrap_or_default().to_owned();
-            while let Some(m) = s.recv().await {
-                if let witty::Message::Text(t) = m {
-                    s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
-                }
+    let wipe = async |cx: witty::Cx| -> Result<String, witty_api::Problem> {
+        Ok(format!("{} {} {}", cx.confirmed(), cx.away(), cx.sign_in().is_some()))
+    };
+    let routes = axum::Router::new().route("/clips/{id}", get(clip)).route("/wipe", get(wipe));
+    let m = witty::Module::new().routes(routes).socket("live", |_, mut s: witty::Socket| async move {
+        let room = s.path("id").unwrap_or_default().to_owned();
+        while let Some(m) = s.recv().await {
+            if let witty::Message::Text(t) = m {
+                s.send(witty::Message::Text(format!("{room}: {t}"))).await?;
             }
-            Ok(())
-        },
-    );
+        }
+        Ok(())
+    });
     let _ = m.run().await;
 }
 
 fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
     let op = |id: &str, auth: &str, more: &str| {
         let path = r#""parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"#;
-        let path = if id == "admin" { "" } else { path };
+        let path = if ["admin", "wipe"].contains(&id) { "" } else { path };
         format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}",{more}{path}"responses":{{"200":{{}}}}}}"#)
     };
     let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/clips/{{id}}":{{"get":{}}},"/rooms/{{id}}/live":{{"get":{}}},"/admin":{{"get":{}}}}}}}"#,
+        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/clips/{{id}}":{{"get":{}}},"/rooms/{{id}}/live":{{"get":{}}},"/admin":{{"get":{}}},"/wipe":{{"get":{}}}}}}}"#,
         op("clip", "user", ""),
         op("live", "user", r#""x-witty-socket":true,"#),
         op("admin", "admin", ""),
+        op("wipe", "user", r#""x-witty-confirm":true,"#),
     );
     let settings = json!({"type": "object", "additionalProperties": false, "properties": {
         "folder": {"type": "string", "default": "/x"},
@@ -255,6 +257,34 @@ async fn signed_media_and_sockets_reach_the_module_as_the_person() {
     ada.delete_session(&mine.id).await.unwrap();
     let closed = async { while let Some(Ok(_)) = socket.next().await {} };
     tokio::time::timeout(std::time::Duration::from_secs(10), closed).await.expect("the socket stayed open");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
+    let (server, _owner, _ada) = start().await;
+    // As an app calls a module's route: with its session, and the password beside it.
+    let ada = server.token("ada").await;
+    let call = async |password: Option<&str>, away: bool| {
+        let url = format!("{BASE_PATH}/modules/echo/wipe");
+        let mut r = Request::get(url).header(header::AUTHORIZATION, format!("Bearer {}", ada.expose()));
+        // What an app says of itself is not believed.
+        r = r.header("x-witty-confirm", "true").header("witty-confirmed", "true");
+        if let Some(p) = password {
+            r = r.header("x-wms-confirm-password", p);
+        }
+        if away {
+            r = r.header("x-forwarded-for", "192.0.2.1");
+        }
+        let (parts, body) = server.wire().open(r.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, String::from_utf8_lossy(&body).into_owned())
+    };
+    assert_eq!(call(None, false).await, (StatusCode::OK, "false false true".into()));
+    assert_eq!(call(None, true).await, (StatusCode::OK, "false true true".into()), "from somewhere else");
+    assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
+    let (status, said) = call(Some("not the password"), false).await;
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
+    assert_eq!(call(None, false).await.1, "false false true", "it was for that request alone");
 }
 
 #[tokio::test(flavor = "multi_thread")]

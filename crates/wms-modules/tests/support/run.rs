@@ -71,23 +71,30 @@ pub struct House {
 
 impl wms_modules::Server for House {
     fn libraries(&self, person: Option<i64>) -> Answer<'_, Vec<Library>> {
-        let one = |id: &str| Library { id: id.into(), name: id.into(), kind: "videos".into() };
+        let one = |id: &str| Library {
+            id: id.into(),
+            name: id.into(),
+            kind: "videos".into(),
+            paths: vec!["/srv/films".into()],
+            ..Default::default()
+        };
         let all = if person == Some(2) { vec![one("1")] } else { vec![one("1"), one("2")] };
         Box::pin(async move { Ok(all) })
     }
 
     fn users(&self) -> Answer<'_, Vec<User>> {
-        let one = |id, name: &str| User { id, name: name.into(), admin: id == 1, avatar: None };
-        Box::pin(async move { Ok(vec![one(1, "ada"), one(2, "sam")]) })
+        let one = |id: &str, name: &str| User { id: id.into(), name: name.into(), admin: id == "1", avatar: None };
+        Box::pin(async move { Ok(vec![one("1", "ada"), one("2", "sam")]) })
     }
 
     fn info(&self) -> Answer<'_, ServerInfo> {
         let (address, name) = ("http://192.168.1.20:9797".into(), "Home".into());
-        Box::pin(async move { Ok(ServerInfo { address, name, version: "0.10.0".into() }) })
+        Box::pin(async move { Ok(ServerInfo { address, name, version: "0.10.0".into(), logo_consent: false }) })
     }
 
     fn person(&self, id: i64) -> Answer<'_, Person> {
-        let person = |name: &str| Person { id, name: name.into(), admin: id == 1, ..Default::default() };
+        let person =
+            |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
         let answer = match id {
             1 => Ok(person("ada")),
             2 => Ok(person("sam")),

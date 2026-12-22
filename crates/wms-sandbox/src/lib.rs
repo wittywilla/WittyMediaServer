@@ -70,6 +70,9 @@ pub struct Policy {
     pub devices: Vec<String>,
     /// The network it may use.
     pub network: Network,
+    /// The folder of the libraries it brings, where Linux looks for them first. Only the program itself gets it: what
+    /// puts it in the box never loads them.
+    pub libraries: Option<PathBuf>,
 }
 
 impl Policy {
@@ -215,16 +218,21 @@ fn become_it(args: Vec<OsString>) -> Result<(), Error> {
 }
 
 #[cfg(unix)]
-fn exec(program: &Path, args: impl IntoIterator<Item = OsString>) -> Error {
+fn exec(program: &Path, args: impl IntoIterator<Item = OsString>, libraries: Option<&Path>) -> Error {
     use std::os::unix::process::CommandExt;
-    let e = std::process::Command::new(program).args(args).exec();
+    let mut c = std::process::Command::new(program);
+    c.args(args);
+    if let Some(folder) = libraries.filter(|_| cfg!(target_os = "linux")) {
+        c.env("LD_LIBRARY_PATH", folder);
+    }
+    let e = c.exec();
     Error::Start(program.to_string_lossy().into_owned(), e)
 }
 
 #[cfg(target_os = "linux")]
 fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
     linux::limit(policy, program)?;
-    Err(exec(program, args.iter().cloned()))
+    Err(exec(program, args.iter().cloned(), policy.libraries.as_deref()))
 }
 
 #[cfg(target_os = "macos")]
@@ -232,13 +240,13 @@ fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error
     let profile = macos::profile(policy, program, macos::real);
     let mut all: Vec<OsString> = vec!["-p".into(), profile.into(), program.into()];
     all.extend(args.iter().cloned());
-    Err(exec(Path::new(macos::SANDBOX), all))
+    Err(exec(Path::new(macos::SANDBOX), all, None))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn start(_: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error> {
     #[cfg(unix)]
-    return Err(exec(program, args.iter().cloned()));
+    return Err(exec(program, args.iter().cloned(), None));
     #[cfg(not(unix))]
     {
         let _ = (program, args);

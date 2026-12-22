@@ -76,6 +76,12 @@ pub trait Server: Send + Sync + 'static {
     fn activity_failed(&self, module: &str, key: &str, why: &str);
 }
 
+/// The account of a person, by the id modules know them by. An id that isn't an account's number is nobody's.
+pub fn account(person: &str) -> Result<i64, Problem> {
+    let number = person.parse::<i64>().ok().filter(|n| *n > 0 && n.to_string() == person);
+    number.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", "there is no such person"))
+}
+
 /// How long a call waits for a server that is still starting: modules start before the server is all there.
 const STARTING: Duration = Duration::from_secs(10);
 
@@ -85,8 +91,8 @@ impl Inner {
         if b.items.len() > 500 {
             return Err(Problem::mismatch("items has more than 500 ids"));
         }
-        let person = self.acting_for(c, b.person).await?;
-        Ok(Allowed { allowed: self.server().await?.items_allowed(person.id, b.items).await? })
+        let person = self.acting_for(c, &b.person).await?;
+        Ok(Allowed { allowed: self.server().await?.items_allowed(account(&person.id)?, b.items).await? })
     }
 
     /// `ratingsAllowed`.
@@ -97,8 +103,9 @@ impl Inner {
         if b.ratings.iter().any(|r| r.system.chars().count() > 32 || r.value.chars().count() > 32) {
             return Err(Problem::mismatch("a rating's system and value are at most 32 characters"));
         }
-        let person = self.acting_for(c, b.person).await?;
-        Ok(RatingsAllowed { allowed: self.server().await?.ratings_allowed(person.id, b.ratings).await? })
+        let person = self.acting_for(c, &b.person).await?;
+        let allowed = self.server().await?.ratings_allowed(account(&person.id)?, b.ratings).await?;
+        Ok(RatingsAllowed { allowed })
     }
 
     /// The server, once it's given.
@@ -107,6 +114,19 @@ impl Inner {
             Ok(s) => Ok(s.clone()),
             Err(_) => Err(Problem::new(503, "WM5004", "The server is starting", "it can't answer this yet")
                 .fix("Ask again in a little while.")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::account;
+
+    #[test]
+    fn a_person_is_known_by_one_id_only() {
+        assert_eq!(account("12").ok(), Some(12));
+        for nobody in ["", "0", "-1", "+1", "01", " 1", "1.0", "ada", "99999999999999999999"] {
+            assert!(account(nobody).is_err_and(|p| p.status == 404), "{nobody:?}");
         }
     }
 }

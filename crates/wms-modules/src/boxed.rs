@@ -8,7 +8,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-use witty_manifest::Manifest;
+use witty_manifest::{BUNDLED, Manifest};
 use wms_sandbox::{Network, Policy};
 
 /// The folders and addresses one program is given.
@@ -17,6 +17,10 @@ pub(crate) struct Given<'a> {
     pub(crate) package: &'a Path,
     /// Its data folder, when it has one.
     pub(crate) data: Option<&'a Path>,
+    /// The folder of what it can make again, when it has one.
+    pub(crate) cache: Option<&'a Path>,
+    /// The folder of the libraries a helper brings.
+    pub(crate) libraries: Option<&'a Path>,
     /// Its folder for temporary files.
     pub(crate) temporary: &'a Path,
     /// The folder its socket is in.
@@ -40,9 +44,10 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
         read: vec![given.package.to_owned()],
         write: vec![given.temporary.to_owned(), given.sockets.to_owned()],
         sockets: vec![given.host.into()],
+        libraries: given.libraries.map(Path::to_owned),
         ..Policy::default()
     };
-    p.write.extend(given.data.map(Path::to_owned));
+    p.write.extend(given.data.into_iter().chain(given.cache).map(Path::to_owned));
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
             if let Some(tool) = name.strip_prefix("tool:") {
@@ -51,8 +56,8 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
                 p.run.extend(given.tools.get(tool).cloned().or_else(|| on_path(tool)));
             } else {
                 // By its path in the package, or its name among the package's programs for this system.
-                let places = [given.package.join(name), given.package.join("bin").join(platform).join(name)];
-                p.run.extend(places.into_iter().filter(|f| f.is_file()));
+                let places = ["bin", BUNDLED].map(|f| given.package.join(f).join(platform).join(name));
+                p.run.extend([given.package.join(name)].into_iter().chain(places).filter(|f| f.is_file()));
             }
         }
     }
@@ -71,6 +76,8 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
     let (network, lan) = (granted("network"), granted("network.listen.lan"));
     p.network = match (network, lan, given.way_out) {
         (Some(n), None, Some(port)) if !n.any => Network::Proxy(port),
+        // `network.internet` alone: any public address, and only through the way out, which refuses the others.
+        (None, None, Some(port)) if granted("network.internet").is_some() => Network::Proxy(port),
         (None, None, _) => Network::None,
         _ => {
             let ranges = |protocol: &str| {
@@ -117,6 +124,8 @@ mod tests {
         let given = Given {
             package: Path::new("/m/echo"),
             data: None,
+            cache: None,
+            libraries: None,
             temporary: Path::new("/t"),
             sockets: Path::new("/s"),
             host: "/run/host.sock",
@@ -171,6 +180,9 @@ mod tests {
         assert_eq!(limits(asks.clone(), &["network"], Some(4000)).network, Network::Proxy(4000));
         let both = limits(asks, &["network", "network.listen.lan"], Some(4000));
         assert_eq!(both.network, Network::Open { tcp: vec![], udp: vec![(47998, 48000)] });
+        let asks = json!([{"capability":"network.internet","why":"It asks anyone."}]);
+        assert_eq!(limits(asks.clone(), &["network.internet"], Some(4000)).network, Network::Proxy(4000));
+        assert_eq!(limits(asks, &[], Some(4000)).network, Network::None);
         let env = vec![("HTTPS_PROXY".to_owned(), "http://m:s3cret@127.0.0.1:4123".to_owned())];
         assert_eq!(port(&env), Some(4123));
     }

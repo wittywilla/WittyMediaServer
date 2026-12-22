@@ -8,7 +8,7 @@
 //! processor. It is copied while it is hashed, so what was checked is what is kept, into a folder of its own
 //! (`<data>/module-native/<id>`), which the module finds in `WITTY_NATIVE`.
 
-use crate::{Error, Inner, host::Call};
+use crate::{Error, Inner, Running, host::Call};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -214,6 +214,18 @@ pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(&file)).find(|p| p.is_file())
 }
 
+/// Where a program of the module's own is in its package: one of its processes, or another it starts.
+fn packed(m: &Running, name: &str) -> Option<PathBuf> {
+    let file = m.manifest.processes.get(name).map_or(name, |p| p.program(name));
+    // A helper's may be in a folder of its own (`jre/bin/java`), but never outside the package's.
+    if !file.split('/').all(witty_manifest::plain_name) {
+        return None;
+    }
+    let file = if cfg!(windows) { format!("{file}.exe") } else { file.to_owned() };
+    let folders = ["bin", witty_manifest::BUNDLED].map(|f| m.dir.join(f).join(crate::platform()).join(&file));
+    folders.into_iter().find(|p| p.is_file())
+}
+
 impl Inner {
     fn native(&self, c: &Call, what: &str) -> Result<Arc<Native>, Problem> {
         let m = self.module_of(c)?;
@@ -234,13 +246,18 @@ impl Inner {
         apart(move || n.remove(&name)).await?
     }
 
-    /// `listTools`: of the tools the module's `programs` names, those this server has. FFmpeg is the server's own.
+    /// `listTools`: of what the module's `programs` names, the tools this server has and the programs its package
+    /// brought for this computer. FFmpeg is the server's own.
     pub(crate) async fn list_tools(&self, c: &Call) -> Result<Tools, Problem> {
         let m = self.module_of(c)?;
         let asked: Vec<String> = m.manifest.permission("programs").map(|p| p.programs.clone()).unwrap_or_default();
         let own = self.transcoding.get().map(|t| t.tools.clone());
         let tools = apart(move || {
-            let one = |name: &str| {
+            let one = |asked: &String| {
+                let Some(name) = asked.strip_prefix("tool:") else {
+                    let path = packed(&m, asked)?.to_string_lossy().into_owned();
+                    return Some(Tool { name: asked.clone(), version: None, path });
+                };
                 let (version, path) = match (name, &own) {
                     ("ffmpeg", Some(t)) => (t.version.clone(), t.ffmpeg.clone()),
                     ("ffprobe", Some(t)) => (None, t.ffprobe.clone()),
@@ -248,7 +265,7 @@ impl Inner {
                 };
                 Some(Tool { name: name.into(), version, path: path.to_string_lossy().into_owned() })
             };
-            asked.iter().filter_map(|p| p.strip_prefix("tool:")).filter_map(one).collect()
+            asked.iter().filter_map(one).collect()
         });
         Ok(Tools { tools: tools.await? })
     }

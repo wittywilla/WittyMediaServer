@@ -30,7 +30,7 @@ use witty_hostkit::{
 };
 use witty_manifest::{Manifest, SettingsPage};
 
-use crate::{Actor, Modules, ROUTE_TIME, Running, asked, data, rows, schema};
+use crate::{Actor, Came, Modules, ROUTE_TIME, Running, asked, data, rows, schema};
 
 /// How long an address for a view's files, or for media, works.
 pub const FILES: Duration = Duration::from_secs(3600);
@@ -253,14 +253,21 @@ impl Modules {
         &self,
         id: &str,
         person: Person,
-        session: i64,
+        came: Came,
         r: Request<Body>,
     ) -> Result<Response<Body>, Problem> {
-        self.pass_on(id, Some(person), Some(session), r, true).await
+        self.pass_on(id, Some(person), came, r, true).await
     }
 
     /// Opens the module's side of a socket a view was given `ticket` for, which works once.
-    pub async fn open_socket(&self, id: &str, person: Person, pass: &Pass, ticket: &str) -> Result<Opened, Problem> {
+    pub async fn open_socket(
+        &self,
+        id: &str,
+        person: Person,
+        came: Came,
+        pass: &Pass,
+        ticket: &str,
+    ) -> Result<Opened, Problem> {
         let Use::Socket(target) = &pass.what else { return Err(refused("it isn't for a socket")) };
         let m = self.module_on(id)?;
         let none = || Problem::new(404, "WM3007", "There is no such operation", target.clone());
@@ -278,7 +285,7 @@ impl Modules {
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let process = Some(routes::process(op)).filter(|p| !p.is_empty()).unwrap_or(&main);
         let p = m.processes.get(process).ok_or_else(|| off(id))?;
-        let asked = asked(&self.0, id, &m, Some(person), Some(pass.session), process, ROUTE_TIME);
+        let asked = asked(&self.0, id, &m, Some(person), came, process, ROUTE_TIME);
         socket::open(p.acquire().await?, slot, &asked, op, &wanted, m.sockets.limits()).await
     }
 

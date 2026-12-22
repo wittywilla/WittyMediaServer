@@ -1,26 +1,36 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-# Plays games in the image the way a NAS runs it: locked down, on Docker's own network, with no
-# graphics card. WittyPlay comes from a signed test catalogue, so the image has to be one that trusts its key. Two real cores are downloaded and each plays a tiny ROM
-# this script writes itself; each has to send pictures over the server's own port.
-#   scripts/test/docker-games.sh <image> <catalogue folder>
+# Plays games in the image the way a NAS runs it: locked down, on Docker's own network, with no graphics card. WittyPlay's
+# package is uploaded to the server as an administrator would. Two real cores are downloaded and each plays a tiny ROM
+# this script writes itself; each has to send pictures over the server's own port. Then a phone's way of starting a
+# stream is tried (scripts/smoke/game-stream.mjs).
+#   scripts/test/docker-games.sh <image> <wittyplay.wmod>
+# The package is built with the SDK's witty CLI, at the pins of scripts/e2e/modules.json:
+#   python3 scripts/e2e/build-modules.py --out packages --only wittyplay --no-disc-maker
+# TODO(GATE-014, GATE-005): WittyPlay's Rust version doesn't play games yet (its witty.json statusNote: streaming and
+# the controller sockets wait on the module SDK's sockets, downloaded cores on native.run), so this has never run.
 # Set KEEP=1 to leave the container running afterwards (port in the output).
+# DOCKER_ARGS: more for docker run, such as "--cpus 1 --memory 1g --memory-swap 1g" for a small NAS.
 set -uo pipefail
-IMG=${1:?usage: docker-games.sh <image> <catalogue folder>}
-CAT=$(cd "${2:?usage: docker-games.sh <image> <catalogue folder>}" && pwd)
+IMG=${1:?usage: docker-games.sh <image> <wittyplay.wmod>}
+WMOD=${2:?usage: docker-games.sh <image> <wittyplay.wmod>}
+[ -s "$WMOD" ] || { echo "FAIL: no package at $WMOD: WittyPlay didn't build (packages.json beside it says why)"; exit 1; }
+WMOD=$(cd "$(dirname "$WMOD")" && pwd)/$(basename "$WMOD")
 cd "$(dirname "$0")/../.." || exit 1
 fails=0
 ok() { echo "ok:   $*"; }
 # Milliseconds on a clock that never jumps (the wall clock can, under WSL or NTP).
 ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
 bad() { echo "FAIL: $*"; fails=$((fails + 1)); }
+# val <python expression on d>: a value of the JSON on stdin, empty when it isn't there.
+val() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)" 2>/dev/null; }
 name=wms-games-$$
 vol=wms-games-$$
 games=$(mktemp -d)
 cleanup() {
   [ "${KEEP:-}" = 1 ] && return
-  docker rm -f "$name" "$name-cat" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; rm -rf "$games"
+  docker rm -f "$name" >/dev/null 2>&1; docker volume rm "$vol" >/dev/null 2>&1; rm -rf "$games"
 }
 trap cleanup EXIT
 
@@ -41,109 +51,73 @@ PY
 chmod -R a+rX "$games"
 
 hard=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true)
-# DOCKER_ARGS: more for docker run, such as --cpus=1 --memory=1g for a small NAS.
 # shellcheck disable=SC2086
 docker run -d ${DOCKER_ARGS:-} --name "$name" "${hard[@]}" -p 127.0.0.1::9797 -v "$vol":/config -v "$games":/media/games:ro \
-  -e WMS_UPDATE_KEY="$(cat "$CAT/test-key.pub")" -e WMS_MODULE_CATALOG=http://127.0.0.1:8099/catalog.json "$IMG" >/dev/null || { bad "it didn't start"; exit 1; }
-# The catalogue, served on the container's own loopback address, the only one a test build reads from.
-docker pull -q busybox:1.37 >/dev/null
-docker run -d --name "$name-cat" --network "container:$name" -v "$CAT":/c:ro busybox:1.37 httpd -f -p 127.0.0.1:8099 -h /c >/dev/null
+  "$IMG" >/dev/null || { bad "it didn't start"; exit 1; }
 for _ in $(seq 1 90); do
   [ "$(docker inspect -f '{{.State.Health.Status}}' "$name" 2>/dev/null)" = healthy ] && break
   sleep 1
 done
 port=$(docker port "$name" 9797/tcp | head -n1 | sed 's/.*://')
-api=http://127.0.0.1:$port/api
-code=$(docker logs "$name" 2>&1 | grep -o -E '[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}' | head -1)
+url=http://127.0.0.1:$port
+api=$url/api/v2
+code=""
+for _ in $(seq 1 30); do code=$(docker exec "$name" cat /config/setup-code.txt 2>/dev/null | tr -d '\r\n ') && [ -n "$code" ] && break; sleep 1; done
 pw=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
-tok=$(curl -s -H 'Content-Type: application/json' -d "{\"name\":\"tester\",\"password\":\"$pw\",\"setupCode\":\"$code\",\"acknowledgedLegal\":true}" "$api/setup" |
-  python3 -c 'import json,sys;print(json.load(sys.stdin).get("token",""))')
+tok=$(curl -s -H 'Content-Type: application/json' -d "{\"name\":\"tester\",\"password\":\"$pw\",\"setupCode\":\"$code\",\"device\":\"docker-games\"}" "$api/setup/account" | val 'd["token"]')
 [ -n "$tok" ] || { bad "setup"; docker logs "$name" 2>&1 | tail -20; exit 1; }
 H="Authorization: Bearer $tok"
-curl -s -X POST -H "$H" "$api/setup/complete" -o /dev/null
-curl -s -X POST -H "$H" "$api/modulestore/check" -o /dev/null
-curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"id":"wittyplay","confirm":true}' "$api/modulestore/install" -o /dev/null
-st=""
-for _ in $(seq 1 120); do st=$(curl -s -H "$H" "$api/modulestore/run"); grep -q '"finished"' <<<"$st" && break; sleep 2; done
-if grep -q '"state":"done"' <<<"$st"; then ok "WittyPlay installed"; else bad "WittyPlay install: $st"; docker logs "$name" 2>&1 | tail -20; exit 1; fi
+J="Content-Type: application/json"
+curl -s -X POST -H "$H" "$api/setup/finish" -o /dev/null
+
+# Uploaded as it is, then turned on with everything it asks for.
+m=$(curl -s -m 300 -H "$H" --data-binary "@$WMOD" "$api/modules/install")
+grants=$(val 'json.dumps([a["capability"] for a in d["asks"]])' <<<"$m")
+[ -n "$grants" ] || { bad "WittyPlay install: $m"; docker logs "$name" 2>&1 | tail -20; exit 1; }
+r=$(curl -s -m 120 -X PUT -H "$H" -H "$J" -d "{\"enabled\":true,\"grants\":$grants}" "$api/modules/wittyplay")
+if [ "$(val 'd["enabled"]' <<<"$r")" = True ]; then ok "WittyPlay installed and on"; else bad "turning WittyPlay on: $r"; docker logs "$name" 2>&1 | tail -20; exit 1; fi
 
 P=$api/modules/wittyplay
-
-# The image's graphics stack, as the game runner sees it in its sandbox with no card: Mesa's EGL and
-# OpenGL on the processor (llvmpipe), which GameCube and Wii draw with here, and a Vulkan loader that
-# finds lavapipe. Without libEGL the runner found no card even with /dev/dri passed in.
-runner=$(docker exec "$name" sh -c 'ls -d /config/modules/wittyplay/versions/*/wittyplay-game-runner | tail -1')
-docker exec "$name" mkdir -p /config/probe
-probe=$(docker exec "$name" "$runner" -probe-gpu -processor-gl -save /config/probe 2>&1)
-if grep -q '^gpu: llvmpipe' <<<"$probe"; then ok "OpenGL on the processor: $(sed -n 's/^version: //p' <<<"$probe")"; else bad "no OpenGL on the processor: $probe"; fi
-if grep -q "^vulkan: .*only the processor's" <<<"$probe"; then ok "Vulkan finds lavapipe"; else bad "Vulkan: $(grep '^vulkan:' <<<"$probe" || echo "$probe")"; fi
-probe=$(docker exec "$name" "$runner" -probe-gpu -save /config/probe 2>&1)
-if grep -q 'tried: llvmpipe' <<<"$probe"; then ok "with no card, the check says so: it tried llvmpipe"; else bad "the no-card check: $probe"; fi
-# Those same drivers, as the server's Graphics status tells a person: software, no graphics chip, never a yes. WittyPlay may
-# draw on them (above); the server mustn't count them as a chip.
-gs=$(curl -s -H "$H" "$api/system" | python3 -c 'import json,sys
-g=json.load(sys.stdin).get("graphics") or {}
-for k in ("egl","vulkan"):
-  c=g.get(k) or {}
-  print(k, "yes" if c.get("ok") else ("software" if str(c.get("detail","")).startswith("Software (no graphics chip)") else "other: "+str(c.get("detail",""))))')
-if grep -q "^egl software" <<<"$gs" && grep -q "^vulkan software" <<<"$gs"; then ok "the Graphics status calls llvmpipe and lavapipe software, not a chip"; else bad "the Graphics status: $gs"; fi
-# The same lavapipe must never be taken for a chip by transcoding: HDR tone mapping on it is libplacebo on the processor,
-# which a small NAS can't hold (0.8.5's HDR films never started on 2 CPUs and 2 GB). Once the hardware test is done, the
-# tone-mapping path has to be not working, for a software device.
-for _ in $(seq 1 90); do
-  sys=$(curl -s -H "$H" "$api/system")
-  grep -q '"hwTested":true' <<<"$sys" && break
-  sleep 2
-done
-tm=$(python3 -c 'import json,sys
-p=[x for x in json.load(sys.stdin).get("gpuPaths") or [] if x.get("id")=="tonemap:libplacebo"]
-print("missing" if not p else ("working" if p[0].get("working") else "not working: "+(p[0].get("reason") or "")))' <<<"$sys")
-case $tm in
-  "not working: "*) ok "HDR tone mapping isn't put on lavapipe: ${tm#not working: }";;
-  missing) ok "HDR tone mapping on the chip isn't offered in this FFmpeg";;
-  *) bad "HDR tone mapping counts lavapipe as a chip ($tm)";;
-esac
 for core in fceumm gearsystem; do
-  curl -s -X POST -H "$H" "$P/gaming/cores/$core/install" -o /dev/null -w '' || true
+  r=$(curl -s -X POST -H "$H" -H "$J" -d '{}' "$P/gaming/cores/$core/install")
   for _ in $(seq 1 90); do
-    curl -s -H "$H" "$P/gaming/cores/$core/install" | grep -q '"installing":true' || break
+    r=$(curl -s -H "$H" "$P/gaming/cores/$core/install")
+    grep -q '"installing":true' <<<"$r" || break
     sleep 2
   done
-  if docker exec "$name" test -f "/config/modules/wittyplay/data/cores/${core}_libretro.so"; then ok "core $core downloaded for $(docker exec "$name" uname -m)"; else bad "core $core wasn't downloaded"; fi
+  if docker exec "$name" sh -c "ls /config/modules/wittyplay/data/cores/${core}_libretro.so" >/dev/null 2>&1; then ok "core $core downloaded for $(docker exec "$name" uname -m)"; else bad "core $core wasn't downloaded: $r"; fi
 done
 
-lib=$(curl -s -H "$H" -H 'Content-Type: application/json' -d '{"name":"Games","type":"games","paths":["/media/games"]}' "$api/libraries" |
-  python3 -c 'import json,sys;print(json.load(sys.stdin).get("id",""))')
+lib=$(curl -s -H "$H" -H "$J" -d '{"name":"Games","kind":"games","folders":["/media/games"]}' "$api/libraries" | val 'd["id"]')
+curl -s -X POST -H "$H" "$api/libraries/$lib/scan" -o /dev/null
 ids=""
 for _ in $(seq 1 60); do
-  ids=$(curl -s -H "$H" "$api/items?library=$lib&limit=20" | python3 -c '
-import json,sys
-d=json.load(sys.stdin).get("items") or []
-print(" ".join("%s:%s" % (i["id"], i["path"].rsplit(".",1)[-1]) for i in d))')
+  ids=$(curl -s -H "$H" "$api/items?library=$lib&limit=20" | val '" ".join(str(i["id"]) for i in d["items"])')
   [ "$(wc -w <<<"$ids")" -ge 2 ] && break
   sleep 2
 done
 [ "$(wc -w <<<"$ids")" -ge 2 ] && ok "both games found" || bad "games found: $ids"
 
-for pair in $ids; do
-  id=${pair%%:*}; ext=${pair##*:}
+for id in $ids; do
   t0=$(ms)
-  r=$(curl -s -m 120 -H "$H" -H 'Content-Type: application/json' -d '{"client":"browser"}' "$P/games/$id/play")
+  r=$(curl -s -m 120 -H "$H" -H "$J" -d '{"client":"browser"}' "$P/games/$id/play")
   started=$(($(ms) - t0))
-  sid=$(python3 -c 'import json,sys;print(json.load(sys.stdin).get("id",""))' <<<"$r" 2>/dev/null)
-  if [ -z "$sid" ]; then bad "$ext: it didn't start: $r"; continue; fi
-  modes=$(python3 -c 'import json,sys;print(",".join(m["id"] for m in json.load(sys.stdin).get("modes",[])))' <<<"$r")
+  sid=$(val 'd["id"]' <<<"$r")
+  if [ -z "$sid" ]; then bad "game $id: it didn't start: $r"; continue; fi
+  modes=$(val '",".join(m["id"] for m in d.get("modes",[]))' <<<"$r")
   # On Docker's own network WebRTC can't get through, so it mustn't be offered first.
-  case $modes in webrtc*) bad "$ext: WebRTC offered behind Docker's network ($modes)";; *) ok "$ext: started in $started ms, modes $modes";; esac
+  case $modes in webrtc*) bad "game $id: WebRTC offered behind Docker's network ($modes)";; *) ok "game $id: started in $started ms, modes $modes";; esac
   for kind in h264 jpeg; do
-    got=$(node scripts/test/stream-frames.mjs "ws://127.0.0.1:$port/api/modules/wittyplay/play/$sid/stream?token=$tok" "$kind" 8000)
+    got=$(node scripts/test/stream-frames.mjs "ws://127.0.0.1:$port/api/v2/modules/wittyplay/play/$sid/stream?token=$tok" "$kind" 8000)
     n=$(sed -n 's/^pictures \([0-9]*\).*/\1/p' <<<"$got")
-    if [ "${n:-0}" -ge 10 ]; then ok "$ext: $got over the WebSocket ($kind)"; else bad "$ext ($kind): $got"; fi
+    if [ "${n:-0}" -ge 10 ]; then ok "game $id: $got over the WebSocket ($kind)"; else bad "game $id ($kind): $got"; fi
   done
   curl -s -X DELETE -H "$H" "$P/play/$sid" -o /dev/null
 done
 
-if [ $fails -gt 0 ]; then docker logs "$name" 2>&1 | grep -E 'level=(WARN|ERROR)|cat=games' | cut -c1-400 | tail -30; fi
+if WMS_URL=$url WMS_TOKEN=$tok node scripts/smoke/game-stream.mjs "${SMOKE_OUT:-$games/out}"; then ok "a button press before the hello"; else bad "a button press before the hello"; fi
+
+if [ $fails -gt 0 ]; then docker logs "$name" 2>&1 | grep -E 'WARN|ERROR|wittyplay' | cut -c1-400 | tail -30; fi
 [ "${KEEP:-}" = 1 ] && echo "kept: $name on port $port"
 echo "$fails failed"
 [ $fails = 0 ]

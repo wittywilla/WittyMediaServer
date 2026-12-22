@@ -369,6 +369,7 @@ impl App {
             figures: Arc::default(),
         };
         app.bring_newer_notice();
+        app.screens.set_outside_streams(app.signed.clone());
         app
     }
 
@@ -437,6 +438,7 @@ impl App {
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.screens.set_outside_streams(app.signed.clone());
         app.bring_newer_notice();
         app.bring_module_pages();
         app

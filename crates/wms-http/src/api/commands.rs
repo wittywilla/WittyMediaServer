@@ -17,7 +17,7 @@ use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        ActivityApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi,
+        ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi,
         QueueApi, StoreApi,
     },
 };
@@ -145,6 +145,7 @@ const SAME_AS: [(&str, &str); 29] = [
     ("comment.delete", "deleteComment"),
     ("library.scan", "startScan"),
     ("library.rescan", "startScan"),
+    ("library.checkArtwork", "checkLibraryArtwork"),
     ("library.forgetMetadata", "forgetLibraryMetadata"),
     ("libraries.forgetMetadata", "forgetAllMetadata"),
     ("library.create", "createLibrary"),
@@ -250,6 +251,10 @@ impl App {
                 let mode = if op == "library.scan" { ScanMode::Changes } else { ScanMode::Full };
                 self.start_scan(me, said.item.to_owned(), ScanRequest { mode: Some(mode) }).await?;
                 Ok(done("The scan has started"))
+            }
+            "library.checkArtwork" => {
+                self.check_library_artwork(me, said.item.to_owned()).await?;
+                Ok(done("The artwork is being checked"))
             }
             "intros.find" => {
                 self.detect_intros(me, said.title()?, IntroRequest { season: None }).await?;

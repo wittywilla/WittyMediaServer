@@ -41,7 +41,7 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 
 - [ ] `docs/INSTALL.md`, **What has been tested**, says what was run for this version
 - [ ] `README.md`, **Where it has been run**, and the release notes in `.github/workflows/release.yml` say the same
-- [ ] `docs/openapi.json` and `docs/CLIENT-API.md` are at this version's API revision
+- [ ] `docs/CLIENT-API.md` is at this version's API revision
 
 ### Changelog
 

@@ -35,6 +35,55 @@
   "note": "The outline of the world on the photo map."
  },
  {
+  "group": "data",
+  "name": "Inter (font)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/rsms/inter",
+  "note": "The interface's font, served by the server and drawn into its pictures."
+ },
+ {
+  "group": "data",
+  "name": "Nunito (font)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/googlefonts/nunito",
+  "note": "The rounded type of a look."
+ },
+ {
+  "group": "data",
+  "name": "Source Sans 3 (font)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/adobe-fonts/source-sans",
+  "note": "The humanist type of a look."
+ },
+ {
+  "group": "data",
+  "name": "Source Serif 4 (font)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/adobe-fonts/source-serif",
+  "note": "The serif type of a look."
+ },
+ {
+  "group": "data",
+  "name": "JetBrains Mono (font)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/JetBrains/JetBrainsMono",
+  "note": "The fixed-width type of a look."
+ },
+ {
+  "group": "data",
+  "name": "Witty Narrow, Witty Mono and Witty Serif (fonts)",
+  "license": "OFL-1.1",
+  "url": "https://github.com/notofonts/latin-greek-cyrillic",
+  "note": "The fonts of the TV guide's looks, made from the Noto fonts."
+ },
+ {
+  "group": "data",
+  "name": "Material Icons shapes",
+  "license": "Apache-2.0",
+  "url": "https://github.com/google/material-design-icons",
+  "note": "Some of the interface's icons follow their shapes."
+ },
+ {
   "group": "services",
   "name": "The Movie Database (TMDB)",
   "license": "TMDB's terms",

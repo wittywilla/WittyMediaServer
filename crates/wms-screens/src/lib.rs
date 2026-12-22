@@ -44,6 +44,7 @@ pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
 pub use modules::{Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_channels, kept_from_module};
+pub use resolver::OutsideStreams;
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -187,6 +188,8 @@ struct Inner {
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
     newer: OnceLock<Arc<dyn NewerServer>>,
+    /// Makes this server's addresses of streams outside it.
+    outside: OnceLock<Arc<dyn OutsideStreams>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
     settings: OnceLock<Arc<dyn Settings>>,
     /// What the areas and the modules that are on bring, once a page needed it.
@@ -255,6 +258,7 @@ impl Builder {
             declared: self.declared,
             modules: OnceLock::new(),
             newer: OnceLock::new(),
+            outside: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
             commands,
@@ -767,6 +771,7 @@ impl Screens {
                 settings: inner.settings.get().map(AsRef::as_ref),
                 ui: &setup.ui.set,
                 titles: inner.titles.as_deref(),
+                outside: inner.outside.get().map(AsRef::as_ref),
                 offers: &setup.ui.actions,
                 libraries: &libraries,
             };

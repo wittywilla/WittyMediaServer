@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# A store module's pictures, by way of the server: the web app's page loads nothing from another host.
+# openapi.yaml says how these files fit together.
+paths:
+  /store/pictures/{moduleId}/{index}:
+    get:
+      operationId: getStorePicture
+      tags: [store-pictures]
+      summary: A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.
+      description: >-
+        The server fetches the address in the store's verified catalogue, from the public internet by https only, and
+        serves what arrives only when it is the PNG, JPEG or WebP the catalogue describes. It is kept on the server.
+      x-witty-auth: admin
+      x-witty-raw: true
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: index, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 3 } }
+        - { name: store, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 64 }, description: 'The id of the store, when more than one offers the module.' }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            '*/*':
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }

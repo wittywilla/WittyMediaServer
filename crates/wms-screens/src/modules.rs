@@ -215,6 +215,11 @@ impl Screens {
         let _ = self.0.modules.set(modules);
     }
 
+    /// Lets cards play streams from outside, by addresses of this server's. Given once, as the modules are.
+    pub fn set_outside_streams(&self, outside: Arc<dyn crate::OutsideStreams>) {
+        let _ = self.0.outside.set(outside);
+    }
+
     /// Lets the installed modules' settings be drawn. Given once, as the modules are.
     pub fn set_settings(&self, settings: Arc<dyn crate::Settings>) {
         let _ = self.0.settings.set(settings);

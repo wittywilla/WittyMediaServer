@@ -70,7 +70,7 @@ pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal,
 pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
-pub use bookmarks::Bookmark;
+pub use bookmarks::{Bookmark, Place};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
@@ -290,6 +290,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0023_bookmarks.sql"),
     include_str!("../migrations/0024_album_lookups.sql"),
     include_str!("../migrations/0025_module_routes.sql"),
+    include_str!("../migrations/0026_timed_bookmarks.sql"),
 ];
 
 /// Seconds since 1970.

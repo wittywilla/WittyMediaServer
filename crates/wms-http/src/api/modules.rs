@@ -449,6 +449,7 @@ pub(super) fn module(m: modules::Installed) -> Module {
         why,
         built_on: Vec::new(),
         used_by: Vec::new(),
+        exports_data: m.exports_data,
     }
 }
 

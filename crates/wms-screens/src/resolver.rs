@@ -19,6 +19,31 @@ use crate::{
     words::{facet_texts, item_texts},
 };
 
+/// Makes the address of this server's that a player fetches a stream from outside by.
+pub trait OutsideStreams: Send + Sync {
+    /// The address for this sign-in, or `None` for one that is never fetched. `asked` is what the request said: a host
+    /// named there isn't signed.
+    fn address(&self, session: i64, url: &str, asked: &[&str]) -> Option<String>;
+}
+
+/// Puts this server's address in place of every outside one that a card's `play` names, before the page is drawn: the
+/// renderer drops a `play` of any address that isn't this server's.
+fn own_addresses(items: &mut [ws::Item], address: impl Fn(&str) -> Option<String>) {
+    let one = |a: &mut ws::Action| {
+        let begins = |p: &str| a.url.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
+        if a.kind == "play" && (begins("http://") || begins("https://")) {
+            a.url = address(&a.url).unwrap_or_default();
+        }
+    };
+    for it in items {
+        let row = it.schedule.iter_mut().flat_map(|p| {
+            p.action.iter_mut().chain(p.actions.iter_mut().filter_map(|b| b.action.as_mut()))
+        });
+        let buttons = it.actions.iter_mut().filter_map(|b| b.action.as_mut());
+        it.action.iter_mut().chain(buttons).chain(row).for_each(&one);
+    }
+}
+
 /// What a page asks while it renders, passed to the sources the areas registered.
 pub(crate) struct Bridge<'a> {
     pub handle: Handle,
@@ -29,9 +54,19 @@ pub(crate) struct Bridge<'a> {
     pub settings: Option<&'a dyn Settings>,
     pub ui: &'a ws::ModuleSet,
     pub titles: Option<&'a dyn Titles>,
+    pub outside: Option<&'a dyn OutsideStreams>,
     /// What modules add to titles' pages.
     pub offers: &'a [ItemOffer],
     pub libraries: &'a [Library],
+}
+
+impl Bridge<'_> {
+    /// See [`own_addresses`].
+    fn play_here(&self, items: &mut [ws::Item]) {
+        let Some(outside) = self.outside else { return };
+        let asked: Vec<&str> = self.ask.params.values().map(String::as_str).collect();
+        own_addresses(items, |url| outside.address(self.ask.viewer.session, url, &asked));
+    }
 }
 
 /// A source the server doesn't answer yet: the section says it failed, and the rest of the page is shown.
@@ -52,13 +87,16 @@ impl ws::Resolver for Bridge<'_> {
             // `<module>.<name>` is a module's; the server's own areas registered theirs.
             let (module, name) = kind.split_once('.').ok_or_else(|| not_served(kind))?;
             let modules = self.modules.ok_or_else(|| not_served(kind))?;
-            return self.handle.block_on(modules.items(self.ask, module, name, req.clone()));
+            let mut found = self.handle.block_on(modules.items(self.ask, module, name, req.clone()))?;
+            self.play_here(&mut found.items);
+            return Ok(found);
         };
         let mut found = self.handle.block_on(source.items(self.ask, req.clone()))?;
         for it in &mut found.items {
             item_texts(it, source.own_words(), &mut |s| self.words.put(s));
         }
         self.words.put(&mut found.reason);
+        self.play_here(&mut found.items);
         Ok(found)
     }
 
@@ -106,5 +144,25 @@ impl ws::Resolver for Bridge<'_> {
         let mut facets = self.handle.block_on(titles.facets(self.ask, library.to_owned(), fields.to_vec()))?;
         facets.iter_mut().for_each(|f| facet_texts(f, &mut |s| self.words.put(s)));
         Ok(facets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cards_outside_stream_is_played_from_here() {
+        let play = |url: &str| ws::Action { kind: "play".into(), url: url.into(), ..ws::Action::default() };
+        let open = ws::Action { kind: "external".into(), url: "https://a.example/page".into(), ..ws::Action::default() };
+        let mut items = [
+            ws::Item { action: Some(play("HTTPS://a.example/live")), ..ws::Item::default() },
+            ws::Item { action: Some(play("http://refused.example/x")), ..ws::Item::default() },
+            ws::Item { action: Some(play("/api/v2/modules/x/s")), ..ws::Item::default() },
+            ws::Item { action: Some(open), ..ws::Item::default() },
+        ];
+        own_addresses(&mut items, |url| (!url.contains("refused")).then(|| "/api/v2/streams/outside/1".into()));
+        let urls: Vec<_> = items.iter().filter_map(|i| i.action.as_ref()).map(|a| a.url.as_str()).collect();
+        assert_eq!(urls, ["/api/v2/streams/outside/1", "", "/api/v2/modules/x/s", "https://a.example/page"]);
     }
 }

@@ -11,6 +11,7 @@
 
 /* The greeting is the page's header line (as "P100" is), not a third heading above the first band. */
 .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+.app[data-experience="retro"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--head-gap) - var(--sdui-sec)); } /* the greeting sits a heading gap above the first band, not a section gap */
 
 /* A page's title: capitals in the accent, as every band is. */
 .app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }

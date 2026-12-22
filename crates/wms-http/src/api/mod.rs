@@ -200,6 +200,7 @@ pub(crate) fn task(t: core::Task) -> Task {
         core::TaskState::Interrupted => TaskState::Interrupted,
     };
     Task {
+        can_retry: t.can_retry(),
         id: t.id.to_string(),
         kind: t.kind,
         title: t.title,
@@ -214,6 +215,7 @@ pub(crate) fn task(t: core::Task) -> Task {
         by: t.by.map(|a| a.to_string()),
         library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
         admin_only: t.admin_only,
+        private: t.private,
     }
 }
 

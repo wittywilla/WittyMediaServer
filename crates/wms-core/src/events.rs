@@ -255,7 +255,11 @@ impl Events {
             }
             if let Some(sent) = self.waiting.pop_front() {
                 if sent.change.is_for(&self.viewer) {
-                    return Ok(Some((self.core.inner.hub.id(sent.number), sent.change.clone())));
+                    let change = match sent.change.clone() {
+                        Change::Task(task) => Change::Task(Box::new(task.told_to(&self.viewer))),
+                        other => other,
+                    };
+                    return Ok(Some((self.core.inner.hub.id(sent.number), change)));
                 }
                 continue;
             }

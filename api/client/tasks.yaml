@@ -5,7 +5,8 @@ paths:
     get:
       operationId: listTasks
       tags: [tasks]
-      summary: The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
+      summary: The work the server is doing and has done lately, the newest first. Tasks for administrators only, other people's private ones and those of libraries the caller may not open are left out for anyone else.
+      description: Every scan of a library is one (kind scan), and so is every playback being converted (kind transcode, private, and gone when the playback ends).
       x-witty-auth: user
       responses:
         '200':
@@ -35,7 +36,7 @@ paths:
     get:
       operationId: getTask
       tags: [tasks]
-      summary: One task. 404 for a task for administrators only, to anyone else.
+      summary: One task. 404 for one the caller may not see.
       x-witty-auth: user
       parameters:
         - { name: taskId, in: path, required: true, schema: { type: string } }
@@ -51,11 +52,28 @@ paths:
       operationId: cancelTask
       tags: [tasks]
       summary: Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
-      x-witty-auth: admin
+      description: Administrators may stop any; anyone else only their own private ones, and gets 403 for the others they see. Stopping a scan is cancelling it, and stopping a transcode ends that playback. A scan is paused and carried on through the library's own scan.
+      x-witty-auth: user
       parameters:
         - { name: taskId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Asked. }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}/retry:
+    post:
+      operationId: retryTask
+      tags: [tasks]
+      summary: Start a task again that failed or was stopped, and says canRetry. 409 for any other.
+      description: A scan reads the library again the way it did. A conversion of a library's files (kind convert-library) takes up the titles it didn't finish, with the recipe it had. The answer is the new task.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: Started again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
@@ -75,7 +93,7 @@ components:
       enum: [running, done, failed, cancelled, interrupted]
     Task:
       type: object
-      required: [id, kind, title, state, startedAt, adminOnly]
+      required: [id, kind, title, state, startedAt, adminOnly, private, canRetry]
       properties:
         id: { type: string }
         kind: { type: string, description: 'What sort of work, for programs, such as housekeeping.' }
@@ -88,9 +106,11 @@ components:
         done: { type: integer, format: int64, description: 'How much it has done, in unit.' }
         total: { type: integer, format: int64, description: 'How much there is to do, in unit.' }
         unit: { type: string, description: 'What done and total count: episodes, titles, files.' }
-        by: { type: string, description: 'The account that started it, when a person did.' }
+        by: { type: string, description: 'The account that started it, when a person did. Others are named to administrators only.' }
         library: { $ref: '#/components/schemas/TaskLibrary' }
         adminOnly: { type: boolean, description: 'Only administrators see it.' }
+        private: { type: boolean, description: 'It is one person''s own: only they and administrators see it, and either may stop it.' }
+        canRetry: { type: boolean, description: 'It ended without being finished, and an administrator can start it again (retryTask).' }
     TaskLibrary:
       type: object
       required: [id, name]

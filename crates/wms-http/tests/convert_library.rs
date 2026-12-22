@@ -479,3 +479,89 @@ async fn every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused() {
     let saved = owner.set_conversion_rule("1", &auto).await.unwrap();
     assert!(saved.auto && saved.output == ConversionOutput::Beside);
 }
+
+/// A longer clip than `clip` makes, so that a run over it can be stopped before it ends.
+fn long_clip(ffmpeg: &Path, to: &Path) {
+    let made = std::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=90"])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "90"])
+        .args(["-c:v", "mpeg4", "-q:v", "3", "-c:a", "mp3"])
+        .arg(to)
+        .status()
+        .unwrap();
+    assert!(made.success());
+}
+
+async fn task_ended(owner: &Client<Wire>, id: &str) -> Task {
+    let since = Instant::now();
+    loop {
+        let task = owner.get_task(id).await.unwrap();
+        if task.state != TaskState::Running {
+            return task;
+        }
+        assert!(since.elapsed() < Duration::from_secs(240), "it never ended: {task:?}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// A run stopped from the list of tasks is started again there, for the films it didn't finish.
+#[tokio::test]
+async fn a_stopped_conversion_is_started_again_from_its_task() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
+    let find = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
+    let tools = wms_media::Tools::locate(find).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let names = ["A Short One (2011).avi", "Long Weather (2012).avi"];
+    clip(&ffmpeg, &folder.join(names[0]));
+    long_clip(&ffmpeg, &folder.join(names[1]));
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    stock(&server, &folder, &names).await;
+    let on = ConversionSettingsChange {
+        enabled: Some(true),
+        acknowledged: Some(true),
+        min_free_gb: Some(1),
+        threads: Some(1),
+        ..Default::default()
+    };
+    owner.set_conversion_settings(&on).await.unwrap();
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Keep)).await.unwrap();
+
+    let started = owner.start_conversion("1", &start(false, &[])).await.unwrap();
+    assert_eq!(code(owner.retry_task(&started.task).await), "conflict", "it is still running");
+    let since = Instant::now();
+    while files(&owner, &started.run, Some(ConversionFileState::Done)).await.total == 0 {
+        assert!(since.elapsed() < Duration::from_secs(120), "the short one never was done");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    owner.cancel_task(&started.task).await.unwrap();
+    let stopped = task_ended(&owner, &started.task).await;
+    assert_eq!((stopped.state, stopped.can_retry), (TaskState::Cancelled, true));
+    assert_eq!(owner.get_conversion_run(&started.run).await.unwrap().state, ConversionRunState::Cancelled);
+    assert!(folder.join(names[1]).exists(), "what was stopped is as it was");
+
+    // Only an administrator starts it again.
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    assert_eq!(code(server.sign_in("adult").await.retry_task(&started.task).await), "forbidden");
+
+    owner.set_conversion_settings(&ConversionSettingsChange { threads: Some(0), ..Default::default() }).await.unwrap();
+    // The recipe it had, though the library's rule says something else by now.
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Beside)).await.unwrap();
+    let again = owner.retry_task(&started.task).await.unwrap();
+    assert_eq!((again.kind.as_str(), again.title.as_str()), ("convert-library", "Converting Films"));
+    let done = task_ended(&owner, &again.id).await;
+    assert_eq!((done.state, done.can_retry), (TaskState::Done, false), "{done:?}");
+    let query = ListConversionRunsQuery { library: Some("1".into()) };
+    let run = owner.list_conversion_runs(&query).await.unwrap().runs.remove(0);
+    assert_ne!(run.id, started.run);
+    assert_eq!((run.summary.files, run.summary.done, run.output), (1, 1, ConversionOutput::Keep), "{run:?}");
+    assert!(folder.join("Long Weather (2012).mp4").exists() && !folder.join(names[1]).exists());
+    assert_eq!(code(owner.retry_task(&again.id).await), "conflict", "it is done");
+    // Every title of the first run is done now, so there is nothing left of it to do.
+    assert!(owner.get_task(&started.task).await.unwrap().can_retry);
+}

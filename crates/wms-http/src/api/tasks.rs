@@ -29,8 +29,17 @@ impl TasksApi for App {
         Ok(task(self.core.task(caller.viewer()?, number(&task_id)?).await.map_err(problem)?).into())
     }
 
-    async fn cancel_task(&self, _: Caller, task_id: String) -> Outcome<()> {
-        self.core.cancel_task(number(&task_id)?).await.map_err(problem)?;
+    async fn cancel_task(&self, caller: Caller, task_id: String) -> Outcome<()> {
+        self.core.cancel_task(caller.viewer()?, number(&task_id)?).await.map_err(problem)?;
         Ok(().into())
+    }
+
+    async fn retry_task(&self, caller: Caller, task_id: String) -> Outcome<Task> {
+        let viewer = caller.viewer()?;
+        let started = match self.core.task_retry(viewer, number(&task_id)?).await.map_err(problem)? {
+            core::Retry::Scan { library, full } => self.scan_again(viewer, library, full).await?,
+            core::Retry::Conversion { run } => self.convert_again(viewer, run).await?,
+        };
+        Ok(task(self.core.task(viewer, started).await.map_err(problem)?).into())
     }
 }

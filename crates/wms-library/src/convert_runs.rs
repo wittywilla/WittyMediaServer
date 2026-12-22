@@ -716,6 +716,21 @@ impl Library {
             .await
     }
 
+    /// The titles a run didn't finish: those with a file still waiting, stopped, failed or put off. All of them, for a run
+    /// that only looked.
+    pub async fn convert_unfinished(&self, run: &RunRecord) -> Result<Vec<i64>, Error> {
+        let (id, dry) = (run.id, run.dry);
+        self.db
+            .read(move |c| {
+                let mut st = c.prepare_cached(
+                    "SELECT DISTINCT item_id FROM convert_files WHERE run_id = ?1
+                       AND (?2 OR state IN ('pending', 'running', 'failed', 'postponed', 'changed')) ORDER BY item_id",
+                )?;
+                Ok::<_, Error>(st.query_map(params![id, dry], |r| r.get(0))?.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
     async fn convert_files_all(&self, run: i64) -> Result<Vec<ConvertedFile>, Error> {
         self.db
             .read(move |c| {

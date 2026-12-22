@@ -1116,6 +1116,9 @@ async fn a_disc_folder_plays_through_the_same_routes_and_can_start_past_a_seam()
     assert!(headers["content-length"].to_str().unwrap().parse::<u32>().unwrap() > 0);
     let (status, ..) = server.raw("GET", &format!("{base}segments/oops.m4s"), None, None).await;
     assert_eq!(status, 404);
+    // It is in the list of tasks while it plays.
+    let task = conversions_when(&server, token, |t| t.len() == 1).await;
+    assert_eq!(task[0]["title"], "Converting Made Film");
     // It is a playback like the others: stopped, it is gone.
     let (status, ..) =
         server.raw("DELETE", &format!("/api/v2/playbacks/{}", played["id"].as_str().unwrap()), Some(token), None).await;
@@ -2658,4 +2661,108 @@ async fn a_cut_canvas_gives_way_to_one_beside_the_media_and_a_long_one_is_not_ta
     let (status, _, body) = server.bytes("GET", url, Some(token), &[], bytes::Bytes::new()).await;
     assert_eq!(status.as_u16(), 200);
     assert_eq!(body.len() as u64, std::fs::metadata(&beside).unwrap().len());
+}
+
+/// The conversions that are in the list of tasks for whoever signed in with this token.
+async fn conversions(server: &Server, token: &str) -> Vec<Value> {
+    let (status, _, text) = server.raw("GET", "/api/v2/tasks", Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    let all: Value = serde_json::from_str(&text).unwrap();
+    all["tasks"].as_array().unwrap().iter().filter(|t| t["kind"] == "transcode").cloned().collect()
+}
+
+/// The same, asked again until `right` likes them.
+async fn conversions_when(server: &Server, token: &str, right: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let mut last = Vec::new();
+    for _ in 0..400 {
+        last = conversions(server, token).await;
+        if right(&last) {
+            return last;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the tasks never were right: {last:?} {}", logged());
+}
+
+/// RT4-078: what is converted while it plays is a task, for administrators and the viewer it belongs to.
+#[tokio::test]
+async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_playback() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    for name in ["viewer", "other"] {
+        adult(&owner, name).await;
+    }
+    let (admin, viewer, other) =
+        (server.token("owner").await, server.token("viewer").await, server.token("other").await);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made film.mp4");
+    make_film(&ffmpeg_path().await, &file, "320x180", "20", &[]);
+    let film = seed_film(&server, 20_000, &[&file]).await;
+
+    // Played as it is, it is no conversion.
+    let device = web_device(&server, viewer.expose()).await;
+    assert_eq!(start_with(&server, viewer.expose(), film, &device).await["method"], "direct");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(conversions(&server, admin.expose()).await.is_empty());
+
+    let base = converted(&server, film, viewer.expose(), json!({})).await;
+    let listed = conversions_when(&server, viewer.expose(), |t| t.len() == 1).await;
+    let id = listed[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        (&listed[0]["title"], &listed[0]["private"], &listed[0]["canRetry"], &listed[0]["state"]),
+        (&json!("Converting Made Film"), &json!(true), &json!(false), &json!("running"))
+    );
+    // It goes as far as the pieces are made, and says what makes them.
+    let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
+    assert_eq!(status, 200, "{}", logged());
+    let told = conversions_when(&server, admin.expose(), |t| {
+        t.len() == 1 && t[0]["done"].as_i64().is_some_and(|n| n > 0) && t[0]["detail"] != Value::Null
+    })
+    .await;
+    assert_eq!((told[0]["id"].as_str(), &told[0]["unit"]), (Some(&*id), &json!("pieces")));
+    assert_eq!(told[0]["total"], 5, "20 seconds in pieces of 4: {told:?}");
+    let ready = conversions_when(&server, viewer.expose(), |t| t[0]["detail"] == "Converted to the end").await;
+    assert_eq!(ready[0]["percent"], 100);
+    let me = server.raw("GET", "/api/v2/me", Some(viewer.expose()), None).await.2;
+    assert_eq!(ready[0]["by"], serde_json::from_str::<Value>(&me).unwrap()["id"], "whose it is");
+
+    // Someone else sees nothing of it and can't stop it.
+    assert!(conversions(&server, other.expose()).await.is_empty());
+    let cancel = format!("/api/v2/tasks/{id}/cancel");
+    assert_eq!(server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(other.expose()), None).await.0, 404);
+    assert_eq!(server.raw("POST", &cancel, Some(other.expose()), None).await.0, 404);
+
+    // The viewer stops it: the playback is over, and so is the task, which leaves no history.
+    assert_eq!(server.raw("POST", &cancel, Some(viewer.expose()), None).await.0, 204);
+    conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
+    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
+
+    // An administrator stops anyone's, and a playback that is stopped takes its task along.
+    let base = converted(&server, film, viewer.expose(), json!({})).await;
+    let id = conversions_when(&server, admin.expose(), |t| t.len() == 1).await[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(server.raw("POST", &format!("/api/v2/tasks/{id}/cancel"), Some(admin.expose()), None).await.0, 204);
+    conversions_when(&server, viewer.expose(), <[Value]>::is_empty).await;
+    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
+    let base = converted(&server, film, viewer.expose(), json!({})).await;
+    conversions_when(&server, admin.expose(), |t| t.len() == 1).await;
+    let playback = base.trim_end_matches('/').to_owned();
+    assert_eq!(server.raw("DELETE", &playback, Some(viewer.expose()), None).await.0, 204);
+    conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
+}
+
+/// A conversion nobody asks for any more ends by itself, and its task with it.
+#[tokio::test]
+async fn the_task_of_a_conversion_nobody_asks_for_ends_with_it() {
+    let Some(server) = Server::start_media_idle(Duration::from_secs(2)).await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made film.mp4");
+    make_film(&ffmpeg_path().await, &file, "320x180", "3", &[]);
+    let film = seed_film(&server, 3000, &[&file]).await;
+    let base = converted(&server, film, token.expose(), json!({})).await;
+    conversions_when(&server, token.expose(), |t| t.len() == 1).await;
+    // Nothing asks for the playback here: only the list of tasks is read.
+    conversions_when(&server, token.expose(), <[Value]>::is_empty).await;
+    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
 }

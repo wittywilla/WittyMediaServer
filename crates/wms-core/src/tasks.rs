@@ -82,6 +82,29 @@ pub struct Task {
     pub library: Option<(i64, String)>,
     /// Only administrators may see it.
     pub admin_only: bool,
+    /// It is one person's own: only the account that started it and administrators may see it, and either may stop it.
+    pub private: bool,
+    /// What starts it again, for the kinds that can be.
+    pub retry: Option<Retry>,
+}
+
+/// What a kind of task that can be started again needs for it. It is kept with the task, so that it works after a
+/// restart of the server too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Retry {
+    /// A scan of a library.
+    Scan {
+        /// The library.
+        library: i64,
+        /// Every file is read again, not only what changed.
+        full: bool,
+    },
+    /// A run that converts a library's files: its number, under which what it was asked is kept.
+    Conversion {
+        /// The run.
+        run: i64,
+    },
 }
 
 /// How a task is to be run.
@@ -103,6 +126,12 @@ pub struct TaskSpec {
     pub library: Option<(i64, String)>,
     /// A task that told nothing and ended well is not kept in the history.
     pub quiet: bool,
+    /// Only the account that started it (`by`) and administrators may see it, and either may stop it.
+    pub private: bool,
+    /// It is shown while it runs and never kept in the history, for what comes and goes all the time.
+    pub passing: bool,
+    /// What starts it again when it failed or was stopped.
+    pub retry: Option<Retry>,
 }
 
 impl TaskSpec {
@@ -116,16 +145,51 @@ impl TaskSpec {
             by: None,
             library: None,
             quiet: false,
+            private: false,
+            passing: false,
+            retry: None,
         }
     }
 }
 
 impl Task {
-    /// Whether a viewer may see it: an administrator any, anyone else what is not for administrators only, and of a
-    /// library only what their limits let them see.
+    /// Whether a viewer may see it: an administrator any; anyone else what is not for administrators only, of a private
+    /// one only their own, and of a library only what their limits let them see.
     pub fn is_for(&self, viewer: &Viewer) -> bool {
         viewer.is_admin()
-            || (!self.admin_only && self.library.as_ref().is_none_or(|(id, _)| viewer.limits.allows_library(*id)))
+            || (!self.admin_only
+                && (!self.private || self.is_by(viewer))
+                && self.library.as_ref().is_none_or(|(id, _)| viewer.limits.allows_library(*id)))
+    }
+
+    fn is_by(&self, viewer: &Viewer) -> bool {
+        self.by == Some(viewer.account.id)
+    }
+
+    /// The task in the words this viewer may read. Who else started it, and why it failed (which may name files), are
+    /// for administrators.
+    pub(crate) fn told_to(mut self, viewer: &Viewer) -> Task {
+        if !viewer.is_admin() {
+            if !self.is_by(viewer) {
+                self.by = None;
+            }
+            if self.state == TaskState::Failed {
+                self.detail = Some("This didn't finish. An administrator can see why.".into());
+            }
+        }
+        self
+    }
+
+    /// Whether it can be started again: it is of a kind that can be, and it failed, was stopped, or was cut short by the
+    /// server stopping. A scan cut short carries on by itself.
+    pub fn can_retry(&self) -> bool {
+        match self.retry {
+            None => false,
+            Some(Retry::Scan { .. }) => matches!(self.state, TaskState::Failed | TaskState::Cancelled),
+            Some(Retry::Conversion { .. }) => {
+                matches!(self.state, TaskState::Failed | TaskState::Cancelled | TaskState::Interrupted)
+            }
+        }
     }
 }
 
@@ -136,6 +200,8 @@ pub enum Unfinished {
     Cancelled,
     /// It failed, for this reason, in words fit to show.
     Failed(String),
+    /// The server is stopping, and this says what becomes of it.
+    Interrupted(String),
 }
 
 impl From<Error> for Unfinished {
@@ -172,6 +238,7 @@ struct Running {
     told: Instant,
     stop: watch::Sender<bool>,
     quiet: bool,
+    passing: bool,
     /// It has said something.
     reported: bool,
 }
@@ -218,6 +285,23 @@ impl Progress {
         });
     }
 
+    /// Says how much it has done, of how much when that's known, and what it is doing, all at once.
+    pub fn report_work(&self, done: i64, total: Option<i64>, unit: &str, detail: &str) {
+        self.tell_with(|task| {
+            task.done = Some(done);
+            task.total = total;
+            if task.unit.as_deref() != Some(unit) {
+                task.unit = Some(unit.to_owned());
+            }
+            task.percent = total
+                .filter(|total| *total > 0)
+                .map(|total| u8::try_from((done.max(0) * 100 / total).min(100)).unwrap_or(100));
+            if task.detail.as_deref() != Some(detail) {
+                task.detail = Some(detail.to_owned());
+            }
+        });
+    }
+
     fn tell_with(&self, change: impl FnOnce(&mut Task)) {
         let news = self.core.inner.tasks.with(|running| {
             let running = running.get_mut(&self.slot)?;
@@ -238,6 +322,11 @@ impl Progress {
     /// Ends the task here if it was asked to stop. Call it wherever stopping is safe.
     pub fn check(&self) -> Result<(), Unfinished> {
         if *self.stop.borrow() { Err(Unfinished::Cancelled) } else { Ok(()) }
+    }
+
+    /// Resolves when it is asked to stop: for work that waits for something else to happen.
+    pub async fn stopped(&self) {
+        let _ = self.stop.clone().wait_for(|stop| *stop).await;
     }
 }
 
@@ -261,13 +350,16 @@ fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Task> {
             .get::<_, Option<i64>>(11)?
             .map(|id| (id, row.get::<_, Option<String>>(12).ok().flatten().unwrap_or_default())),
         admin_only: row.get::<_, i64>(13)? != 0,
+        private: row.get::<_, i64>(14)? != 0,
+        retry: row.get::<_, Option<String>>(15)?.and_then(|kept| serde_json::from_str(&kept).ok()),
     })
 }
 
-const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only";
+const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at, done, total, unit, by_account, library_id, library_name, admin_only, private, retry";
 
-/// Marks what an earlier run left unfinished.
+/// Marks what an earlier run left unfinished, and forgets what is only shown while it runs.
 pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
+    c.execute("DELETE FROM tasks WHERE passing = 1", [])?;
     c.execute("UPDATE tasks SET state = 'interrupted', ended_at = ?1 WHERE state = 'running'", [now()])?;
     Ok(())
 }
@@ -287,20 +379,40 @@ impl Core {
             }
             running.insert(
                 slot.clone(),
-                Running { task: None, told: Instant::now(), stop, quiet: spec.quiet, reported: false },
+                Running {
+                    task: None,
+                    told: Instant::now(),
+                    stop,
+                    quiet: spec.quiet,
+                    passing: spec.passing,
+                    reported: false,
+                },
             );
             Ok(())
         })?;
         let started_at = now();
         let (kind, written) = (spec.kind.clone(), spec.kind);
+        let retry = spec.retry.map(|r| serde_json::to_string(&r)).transpose();
         let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
-            let sql =
-                "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id, library_name)
-                       VALUES (?1, ?2, 'running', ?3, ?4, ?5, ?6, ?7)";
+            let retry = retry.map_err(|e| Error::Kept(e.to_string()))?;
+            let sql = "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id,
+                         library_name, private, passing, retry)
+                       VALUES (?1, ?2, 'running', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
             let (library, name) = spec.library.map_or((None, None), |(id, name)| (Some(id), Some(name)));
             tx.execute(
                 sql,
-                params![&*written, spec.title, started_at, i64::from(spec.admin_only), spec.by, library, name],
+                params![
+                    &*written,
+                    spec.title,
+                    started_at,
+                    i64::from(spec.admin_only),
+                    spec.by,
+                    library,
+                    name,
+                    i64::from(spec.private),
+                    i64::from(spec.passing),
+                    retry
+                ],
             )?;
             let id = tx.last_insert_rowid();
             Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
@@ -345,11 +457,12 @@ impl Core {
             Ok(did) => (TaskState::Done, Some(did)),
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
             Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
+            Err(Unfinished::Interrupted(why)) => (TaskState::Interrupted, Some(why)),
         };
         // First, so whoever sees it ended can start another at once.
         let ran = self.inner.tasks.with(|running| running.remove(&slot));
-        // A quiet task that told nothing and ended well leaves nothing behind.
-        let forget = state == TaskState::Done && ran.as_ref().is_some_and(|r| r.quiet && !r.reported);
+        // A quiet task that told nothing and ended well leaves nothing behind, and a passing one never does.
+        let forget = ran.as_ref().is_some_and(|r| r.passing || (state == TaskState::Done && r.quiet && !r.reported));
         let counted = ran
             .as_ref()
             .and_then(|r| r.task.as_ref())
@@ -357,7 +470,9 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3, done = ?5, total = ?6, unit = ?7 WHERE id = ?4";
             tx.execute(sql, params![state.word(), detail, now(), id, counted.0, counted.1, counted.2])?;
-            let old = "DELETE FROM tasks WHERE state <> 'running' AND id <= (SELECT max(id) FROM tasks) - ?1";
+            // Counted by rows, not by numbers: passing tasks use numbers up and leave no rows.
+            let old = "DELETE FROM tasks WHERE state <> 'running'
+                       AND id <= (SELECT id FROM tasks ORDER BY id DESC LIMIT 1 OFFSET ?1)";
             tx.execute(old, [KEPT])?;
             let ended = tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?;
             if forget {
@@ -385,13 +500,13 @@ impl Core {
         let mut tasks = read.await?;
         tasks.retain(|task| task.is_for(viewer));
         tasks.iter_mut().for_each(|task| self.as_it_is(task));
-        Ok(tasks)
+        Ok(tasks.into_iter().map(|task| task.told_to(viewer)).collect())
     }
 
     /// One task, if this viewer may see it.
     pub async fn task(&self, viewer: &Viewer, id: i64) -> Result<Task, Error> {
         let task = self.find_task(id).await?;
-        if task.is_for(viewer) { Ok(task) } else { Err(Error::NotFound) }
+        if task.is_for(viewer) { Ok(task.told_to(viewer)) } else { Err(Error::NotFound) }
     }
 
     async fn find_task(&self, id: i64) -> Result<Task, Error> {
@@ -414,9 +529,28 @@ impl Core {
         });
     }
 
-    /// Asks a task to stop at its next safe place.
-    pub async fn cancel_task(&self, id: i64) -> Result<(), Error> {
-        self.find_task(id).await?;
+    /// What starts a task again, for an administrator. `Conflict` when it can't be.
+    pub async fn task_retry(&self, viewer: &Viewer, id: i64) -> Result<Retry, Error> {
+        if !viewer.is_admin() {
+            return Err(Error::NotAllowed("Only an administrator can start that again."));
+        }
+        let task = self.find_task(id).await?;
+        if task.state == TaskState::Running {
+            return Err(Error::Conflict("It's still running."));
+        }
+        task.retry.filter(|_| task.can_retry()).ok_or(Error::Conflict("That can't be started again."))
+    }
+
+    /// Asks a task to stop at its next safe place: any, for an administrator; their own private ones, for anyone else.
+    pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
+        let task = self.task(viewer, id).await?;
+        if !viewer.is_admin() && !(task.private && task.is_by(viewer)) {
+            return Err(Error::NotAllowed("Only an administrator can stop that."));
+        }
+        self.stop_task(id)
+    }
+
+    fn stop_task(&self, id: i64) -> Result<(), Error> {
         let asked = self.inner.tasks.with(|running| {
             let running = running.values().find(|r| r.task.as_ref().is_some_and(|t| t.id == id));
             running.map(|r| r.stop.send_replace(true)).is_some()
@@ -481,6 +615,8 @@ impl Task {
             by: None,
             library: None,
             admin_only: true,
+            private: false,
+            retry: None,
         }
     }
 }
@@ -521,9 +657,9 @@ mod tests {
         assert!(matches!(core.start_task(TaskSpec::new("test", "Test"), work).await, Err(Error::Conflict(_))));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(core.find_task(task.id).await.expect("task").percent, Some(40));
-        core.cancel_task(task.id).await.expect("asked");
+        core.stop_task(task.id).expect("asked");
         assert_eq!(ended(&core, task.id).await.state, TaskState::Cancelled);
-        assert!(matches!(core.cancel_task(task.id).await, Err(Error::Conflict(_))));
+        assert!(matches!(core.stop_task(task.id), Err(Error::Conflict(_))));
     }
 
     #[tokio::test]
@@ -582,8 +718,8 @@ mod tests {
             core.start_task(TaskSpec::new("scan", "Scanning"), wait).await,
             Err(Error::Conflict(_)) | Ok(_)
         ));
-        core.cancel_task(one.id).await.expect("asked");
-        core.cancel_task(two.id).await.expect("asked");
+        core.stop_task(one.id).expect("asked");
+        core.stop_task(two.id).expect("asked");
         assert_eq!(ended(&core, one.id).await.state, TaskState::Cancelled);
         assert!(core.start_task(spec("1"), wait).await.is_ok(), "free again once it ended");
     }
@@ -621,8 +757,8 @@ mod tests {
         assert!(matches!(core.task(&kid, hidden.id).await, Err(Error::NotFound)));
         assert_eq!(core.tasks(&admin).await.expect("tasks").len(), 2);
         assert!(!hidden.is_for(&kid) && hidden.is_for(&admin));
-        core.cancel_task(open.id).await.expect("asked");
-        core.cancel_task(hidden.id).await.expect("asked");
+        core.stop_task(open.id).expect("asked");
+        core.stop_task(hidden.id).expect("asked");
         let ended = ended(&core, open.id).await;
         assert_eq!(
             (ended.done, ended.total, ended.unit.as_deref()),
@@ -660,5 +796,76 @@ mod tests {
         let failed =
             core.start_task(quiet(false), |_| async { Err(Unfinished::Failed("No.".into())) }).await.expect("started");
         assert_eq!(ended(&core, failed.id).await.state, TaskState::Failed);
+    }
+
+    #[tokio::test]
+    async fn a_private_task_is_its_owners_and_leaves_no_history() {
+        let (_folder, core) = core().await;
+        let (admin, kid) = people(&core).await;
+        core.create_account(&admin, "Other", crate::Role::Kids, None, None).await.expect("other");
+        let origin = crate::Origin { address: HERE, here: true, home: true };
+        let signed = core.sign_in("Other", None, None, "test".into(), origin).await.expect("signed in");
+        let other = core.viewer(&signed.token).await.expect("viewer").expect("other");
+        let hold = |progress: Progress| async move {
+            progress.report_work(1, Some(4), "pieces", "Converting");
+            progress.stopped().await;
+            Err(Unfinished::Cancelled)
+        };
+        let spec = |by: &Viewer| TaskSpec {
+            admin_only: false,
+            private: true,
+            passing: true,
+            by: Some(by.account.id),
+            ..TaskSpec::new("transcode", "Converting")
+        };
+        let task = core.start_task(spec(&kid), hold).await.expect("started");
+        for _ in 0..200 {
+            if core.task(&kid, task.id).await.expect("theirs").percent == Some(25) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(core.task(&admin, task.id).await.expect("an administrator's too").percent, Some(25));
+        assert!(matches!(core.task(&other, task.id).await, Err(Error::NotFound)));
+        assert!(core.tasks(&other).await.expect("tasks").is_empty());
+        assert!(matches!(core.cancel_task(&other, task.id).await, Err(Error::NotFound)));
+        core.cancel_task(&kid, task.id).await.expect("their own to stop");
+        for _ in 0..200 {
+            if core.tasks(&admin).await.expect("tasks").is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("it stayed in the history");
+    }
+
+    #[tokio::test]
+    async fn only_a_kind_that_can_be_is_started_again_and_not_while_it_runs() {
+        let (_folder, core) = core().await;
+        let (admin, kid) = people(&core).await;
+        let scan = Retry::Scan { library: 7, full: true };
+        let spec = TaskSpec { admin_only: false, retry: Some(scan), ..TaskSpec::new("scan", "Scanning") };
+        let stop = |progress: Progress| async move {
+            progress.stopped().await;
+            Err(Unfinished::Failed("/films/a file broke".into()))
+        };
+        let task = core.start_task(spec, stop).await.expect("started");
+        assert!(!task.can_retry());
+        assert!(matches!(core.task_retry(&admin, task.id).await, Err(Error::Conflict(_))));
+        assert!(matches!(core.cancel_task(&kid, task.id).await, Err(Error::NotAllowed(_))), "seen, not theirs to stop");
+        core.cancel_task(&admin, task.id).await.expect("asked");
+        assert_eq!(ended(&core, task.id).await.state, TaskState::Failed);
+        assert_eq!(core.task_retry(&admin, task.id).await.expect("again"), scan);
+        assert!(matches!(core.task_retry(&kid, task.id).await, Err(Error::NotAllowed(_))));
+        // Why it failed may name a file: only an administrator reads it.
+        let told = core.task(&kid, task.id).await.expect("seen").detail.expect("something");
+        assert!(!told.contains("/films"), "{told}");
+        assert_eq!(core.task(&admin, task.id).await.expect("seen").detail.as_deref(), Some("/films/a file broke"));
+        let other = core
+            .start_task(TaskSpec::new("housekeeping", "Clearing"), |_| async { Err(Unfinished::Failed("No.".into())) })
+            .await
+            .expect("started");
+        ended(&core, other.id).await;
+        assert!(matches!(core.task_retry(&admin, other.id).await, Err(Error::Conflict(_))), "no such kind");
     }
 }

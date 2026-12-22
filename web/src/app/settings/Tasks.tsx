@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { date, t, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { cancelTask, listTasks, startTask, type Task, type TaskState } from '../api/client.generated'
+import { cancelTask, listTasks, retryTask, startTask, type Task, type TaskState } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -49,14 +49,14 @@ export function Tasks() {
         : tasks.length === 0 ? <EmptyState title={t('Nothing has run yet')} />
         : (
           <Section title={t('Recent tasks')}>
-            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} cancel={() => void act(task.id, () => cancelTask(http, task.id))} />)}
+            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} cancel={() => void act(task.id, () => cancelTask(http, task.id))} retry={() => void act(task.id, () => retryTask(http, task.id))} />)}
           </Section>
         )}
     </>
   )
 }
 
-function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: () => void }) {
+function TaskRow({ task, busy, cancel, retry }: { task: Task; busy: boolean; cancel: () => void; retry: () => void }) {
   const title = tx(task.title)
   return (
     <Row label={<>{title} <span className={'set-pill' + (task.state === 'running' ? ' live' : '')}>{stateName(task.state)}</span></>}
@@ -71,6 +71,7 @@ function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: ()
           <Button size="sm" busy={busy} onClick={cancel} aria-label={t('Cancel {title}', { title })}>{t('Cancel')}</Button>
         </>
       )}
+      {task.canRetry && <Button size="sm" busy={busy} onClick={retry} aria-label={t('Try {title} again', { title })}>{t('Try again')}</Button>}
     </Row>
   )
 }

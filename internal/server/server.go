@@ -124,8 +124,6 @@ type Server struct {
 	stream      streamTokens
 	pair        pairings
 	connect     connectOffers       // a code and a link for one device: api_connect.go
-	introJob    introJob            // finding intros by ear: one run at a time
-	credits     creditsSearch       // finding credits after scans (credits_auto.go)
 	convertJobs convertJobs         // converting to and from .wittyinfo and .wittyaudio: one run of each at a time
 	mediaJobs   mediaJobs           // stems and canvases being made: one at a time
 	karaoke     karaokeAuto         // the separator found, and who asked for what lately
@@ -234,13 +232,8 @@ func (s *Server) StartMetadata() {
 		if after != nil {
 			after(id)
 		}
-		s.kickMusicMatch(id)
 		s.afterModuleScan(id)
 		s.noteNewEpisodes(id)
-		s.findCreditsAfterScan(id)
-	}
-	if s.DB.GetSetting(context.Background(), "music.linksMatched", "") == "" {
-		s.kickMusicMatch(0) // songs and videos scanned before links existed
 	}
 	logging.Go("metadata start", func() {
 		ctx := context.Background()
@@ -424,13 +417,7 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("PUT /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsSave))
 	m.Handle("DELETE /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsForget))
 	m.Handle("DELETE /api/music/lyrics-cache", s.requireAdmin(s.handleLyricsClearCache))
-	m.Handle("GET /api/music/links", s.requireAdmin(s.handleMusicLinkSuggestions))
-	m.Handle("PUT /api/music/links", s.requireAdmin(s.handleMusicLinkTie))
-	m.Handle("DELETE /api/music/links", s.requireAdmin(s.handleMusicLinkUntie))
-	m.Handle("POST /api/music/links/match", s.requireAdmin(s.handleMusicLinkMatch))
-	m.Handle("GET /api/music/links/{id}", a(s.handleMusicLinks))
 	m.Handle("GET /api/music/videos", a(s.handleMusicVideos))
-	m.Handle("GET /api/music/links/{id}/candidates", s.requireAdmin(s.handleMusicLinkCandidates))
 	m.Handle("GET /api/hls/{id}/master.m3u8", a(s.handleHLSMaster))
 	m.Handle("GET /api/hls/{id}/subs/{file}", a(s.handleHLSSubtitle))
 	m.Handle("GET /api/hls/{id}/playlist.m3u8", a(s.handleHLSPlaylist))

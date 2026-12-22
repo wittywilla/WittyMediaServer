@@ -36,9 +36,9 @@ fn shown_choice(c: &Choice) -> StreamingChoice {
     let number = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
     let limited = *c != Choice { set: c.set, ..Choice::default() };
     let mode = match (c.set, limited) {
-        (false, _) => StreamingMode::Auto,
-        (true, false) => StreamingMode::Original,
-        (true, true) => StreamingMode::Limits,
+        (false, _) => StreamingChoiceMode::Auto,
+        (true, false) => StreamingChoiceMode::Original,
+        (true, true) => StreamingChoiceMode::Limits,
     };
     StreamingChoice {
         mode,
@@ -64,19 +64,19 @@ fn asked_choice(c: Option<StreamingChoice>, field: &str) -> Result<Choice, Probl
     };
     let none = limits == Choice { set: true, ..Choice::default() };
     match c.mode {
-        StreamingMode::Limits => {
+        StreamingChoiceMode::Limits => {
             // Values that aren't offered are refused rather than quietly dropped.
             if none || limits.clone().cleaned() != limits {
                 return Err(Invalid::new(field, "Give at least one limit, with values that are offered.").into());
             }
             Ok(limits)
         }
-        StreamingMode::Auto | StreamingMode::Original if !none => {
+        StreamingChoiceMode::Auto | StreamingChoiceMode::Original if !none => {
             Err(Invalid::new(field, "Only the limits mode takes limits.").into())
         }
-        StreamingMode::Auto => Ok(Choice::default()),
-        StreamingMode::Original => Ok(Choice { set: true, ..Choice::default() }),
-        StreamingMode::Unknown => Err(Invalid::new(field, "Choose auto, original or limits.").into()),
+        StreamingChoiceMode::Auto => Ok(Choice::default()),
+        StreamingChoiceMode::Original => Ok(Choice { set: true, ..Choice::default() }),
+        StreamingChoiceMode::Unknown => Err(Invalid::new(field, "Choose auto, original or limits.").into()),
     }
 }
 

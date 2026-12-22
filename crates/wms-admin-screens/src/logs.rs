@@ -115,6 +115,16 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     document(ID, TITLE, "list", s)
 }
 
+/// The field for how much is logged about a module.
+pub fn module_level(module: &str) -> String {
+    format!("module-{module}")
+}
+
+/// The field for one of the things a module can log in more detail.
+pub fn module_topic(module: &str, topic: &str) -> String {
+    format!("topic-{module}-{topic}")
+}
+
 /// Whether a name can be in a page's address: what the server's own session ids are made of.
 fn plain_name(name: &str) -> bool {
     (1..=80).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
@@ -255,6 +265,25 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                     item(&format!("area-{}", c.id), &c.label, &c.description),
                     select(&format!("area-{}", c.id), now, &LEVELS),
                 ));
+            }
+            for m in v.modules.iter().filter(|m| m.name.is_some()) {
+                let name = m.name.as_deref().unwrap_or(&m.id);
+                let now = m.level.as_deref().unwrap_or("usual");
+                let levels = [&[("usual", "As modules are")][..], &LEVELS].concat();
+                let id = module_level(&m.id);
+                rows.push(with_control(
+                    item(&id, name, "How much is written down about this module"),
+                    select(&id, now, &levels),
+                ));
+                for t in m.offers.iter().flatten() {
+                    let id = module_topic(&m.id, &t.id);
+                    let label = format!("{name}: {}", t.label);
+                    let on = m.topics.iter().any(|on| on.eq_ignore_ascii_case(&t.id));
+                    rows.push(with_control(
+                        item(&id, &label, t.description.as_deref().unwrap_or_default()),
+                        switch(&id, on),
+                    ));
+                }
             }
             if let Some(until) = &v.recording_until {
                 rows.push(fact("recording", "Recording until", &when(until)));

@@ -156,7 +156,7 @@ async fn an_administrator_starts_follows_and_stops_a_modules_job() {
 async fn a_modules_lines_reach_the_log_with_what_an_administrator_wants_of_them() {
     let (_dir, modules) = module(json!([job("fails", json!({"byHand": true}))])).await;
     let served = modules.clone();
-    let server = Server::start_diag_built(move |app| app.modules(served)).await;
+    let server = Server::start_diag_built(move |app| app.modules(served).server_screens_and(Vec::new())).await;
     let owner = server.owner().await;
     let _alone = support::LOG_LEVELS.write().await;
     let echo = async || {
@@ -187,11 +187,27 @@ async fn a_modules_lines_reach_the_log_with_what_an_administrator_wants_of_them(
     let first = until("the warning", async || Some(said().await).filter(|s| has(s, "warn", nearly))).await;
     assert!(!first.iter().any(|(_, m)| m.contains("looked at") || m == "chatter"), "{first:?}");
 
-    // The option turns on its own lines, and no others.
-    let shelves = ModuleLogChange { id: "echo".into(), level: None, topics: Some(vec!["shelves".into()]) };
-    let change = LogSettingsChange { modules: Some(vec![shelves]), ..Default::default() };
-    owner.change_log_settings(&change).await.unwrap();
-    assert_eq!(echo().await.topics, ["shelves"]);
+    // The option turns on its own lines, and no others. The Logs page has a switch for it.
+    let token = format!("Bearer {}", server.token("owner").await.expose());
+    let post = async |path: &str, body: Value| server.json(path, &[("authorization", &token)], &body.to_string()).await;
+    let web = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB"});
+    let (status, _, page) = post("/api/v2/screens/admin%2Flogs", web).await;
+    assert!(
+        status == StatusCode::OK && page.contains("Echo: Shelves") && page.contains("topic-echo-shelves"),
+        "{page}"
+    );
+    let save = async |params: Value| {
+        let asked = json!({"screen": "admin/logs", "item": null, "params": params});
+        let (status, _, said) = post("/api/v2/commands/admin.logs.saveSettings", asked).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+    };
+    save(json!({"module-echo": "error", "topic-echo-shelves": true})).await;
+    let now = echo().await;
+    assert_eq!((now.level.as_deref(), now.topics), (Some("error"), vec!["shelves".to_owned()]));
+    save(json!({"module-echo": "usual"})).await;
+    let now = echo().await;
+    assert_eq!((now.level, now.topics), (None, vec!["shelves".to_owned()]), "what the form left out stays");
     runs().await;
     let line = "looked at a shelf shelf=3";
     let second = until("the detail", async || Some(said().await).filter(|s| has(s, "debug", line))).await;

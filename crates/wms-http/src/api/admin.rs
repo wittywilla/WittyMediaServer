@@ -514,6 +514,26 @@ impl App {
                 if !levels.is_empty() {
                     m.insert("levels".into(), Value::Array(levels));
                 }
+                let mut modules = Vec::new();
+                for module in self.log_settings(&c).await?.modules {
+                    let asked = form.typed(&wms_admin_screens::module_level(&module.id));
+                    let level = asked.clone().map_or(module.level, |l| Some(l).filter(|l| l != "usual"));
+                    let mut topics = module.topics;
+                    let mut said = asked.is_some();
+                    for t in module.offers.into_iter().flatten() {
+                        if let Some(on) = form.flag(&wms_admin_screens::module_topic(&module.id, &t.id)) {
+                            said = true;
+                            topics.retain(|had| !had.eq_ignore_ascii_case(&t.id));
+                            topics.extend(on.then_some(t.id));
+                        }
+                    }
+                    if said {
+                        modules.push(json!({"id": module.id, "level": level.unwrap_or_default(), "topics": topics}));
+                    }
+                }
+                if !modules.is_empty() {
+                    m.insert("modules".into(), Value::Array(modules));
+                }
                 let change: LogSettingsChange = body(Value::Object(m))?;
                 self.change_log_settings(c, change).await?;
                 Ok(done("Saved."))

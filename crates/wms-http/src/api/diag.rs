@@ -217,7 +217,7 @@ impl App {
     }
 
     /// How things are logged now, with every module that is on and what it can log in more detail.
-    async fn log_settings(&self, caller: &Caller) -> Result<LogSettings, Problem> {
+    pub(super) async fn log_settings(&self, caller: &Caller) -> Result<LogSettings, Problem> {
         let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
         let mut settings: LogSettings = same(&view)?;
         for m in self.modules.iter().flat_map(wms_modules::Modules::log_topics) {

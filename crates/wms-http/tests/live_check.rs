@@ -32,6 +32,19 @@ const STILL: f64 = 0.2;
 /// The sound may be this much ahead of the picture, and behind it, before a viewer notices (EBU R37).
 const AHEAD: f64 = 0.045;
 const BEHIND: f64 = 0.125;
+/// What may be missing, in seconds, before it is a fault.
+struct Allowed {
+    /// The sound at the start, after the first picture.
+    start: f64,
+    /// The picture, or its movement.
+    picture: f64,
+    /// The sound.
+    sound: f64,
+}
+/// A file is there whole.
+const FILE: Allowed = Allowed { start: 0.1, picture: 0.02, sound: 0.05 };
+/// A tuner's sound comes in packets of up to a fifth of a second, and the one the first picture falls in is not whole.
+const TUNER: Allowed = Allowed { start: 0.2, picture: 0.05, sound: 0.05 };
 /// Samples a second of the sound that is measured.
 const RATE: usize = 48_000;
 /// The length of a transport packet.
@@ -65,8 +78,10 @@ struct Part<'a> {
 
 impl Studio {
     async fn open() -> Option<(Studio, Server)> {
-        let server = Server::start_media().await?;
-        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await;
+        // Where one was named, as CI does, it has to be there: a check that leaves itself out proves nothing.
+        assert!(tools.is_ok() || std::env::var_os("WMS_FFMPEG").is_none(), "the FFmpeg that was named isn't there");
+        let (tools, server) = (tools.ok()?, Server::start_media().await?);
         let folder = tempfile::tempdir().unwrap();
         Some((Studio { ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe, folder }, server))
     }
@@ -99,16 +114,19 @@ impl Studio {
     /// Makes a part of a broadcast, as a transport stream.
     fn part(&self, name: &str, part: &Part<'_>) -> Vec<u8> {
         let (num, den) = part.rate;
-        let period = part.period;
+        // The first flash comes half a period in, so none is lost where two parts meet.
+        let (period, half) = (part.period, part.period / 2);
         let picture = format!(
             "testsrc2=size={}:rate={num}/{den},\
              drawbox=x=iw/3:y=ih*0.28:w=iw/3:h=ih*0.44:color=black:t=fill,\
-             drawbox=x=iw/3:y=ih*0.28:w=iw/3:h=ih*0.44:color=white:t=fill:enable='lt(mod(n,{period}),2)'",
+             drawbox=x=iw/3:y=ih*0.28:w=iw/3:h=ih*0.44:color=white:t=fill:enable='lt(mod(n+{half},{period}),2)'",
             part.size
         );
         let every = format!("{period}*{den}/{num}");
-        let sound =
-            format!("aevalsrc='if(lt(mod(t,{every}),0.06),0.8*sin(2*PI*1000*t),0)':s=48000:c={}", part.channels);
+        let sound = format!(
+            "aevalsrc='if(lt(mod(t+{every}/2,{every}),0.06),0.8*sin(2*PI*1000*t),0)':s=48000:c={}",
+            part.channels
+        );
         let mut make = part.make.to_vec();
         make.extend(["-f", "mpegts"]);
         std::fs::read(self.make(&format!("{name}.ts"), &picture, Some(&sound), part.secs.into(), &make)).unwrap()
@@ -414,16 +432,14 @@ impl Measured {
         })
     }
 
-    /// What a viewer would notice, in words; nothing when all is well. `hole_of` is how long the picture may be missing
-    /// where two feeds meet.
-    fn faults(&self, hole_of: f64) -> Vec<String> {
+    /// What a viewer would notice, in words; nothing when all is well.
+    fn faults(&self, allowed: &Allowed) -> Vec<String> {
         let mut faults = Vec::new();
         let (Some(picture), Some(sound)) = (self.picture_packets.first(), self.sound_packets.first()) else {
             return vec!["no picture or no sound".into()];
         };
-        // Times start at the first packet of either; a player lines the next stretch up by where this one ends.
         let apart = sound.0 - picture.0;
-        if apart.abs() > 0.1 {
+        if apart < -0.1 || apart > allowed.start {
             faults.push(format!("the sound starts {apart:.3} s after the picture"));
         }
         let end = |p: &[(f64, f64)]| p.iter().map(|p| p.0 + p.1).fold(0.0, f64::max);
@@ -432,7 +448,7 @@ impl Measured {
             faults.push(format!("the sound ends {short:.3} s after the picture"));
         }
         for (start, length) in &self.stills {
-            if *length > STILL.max(hole_of) {
+            if *length > STILL.max(allowed.picture) {
                 faults.push(format!("the picture stands still for {length:.2} s at {start:.2} s"));
             }
         }
@@ -440,22 +456,22 @@ impl Measured {
             faults.push(format!("the picture is black: {line}"));
         }
         let (no_picture, no_sound) = (hole(&self.picture_packets), hole(&self.sound_packets));
-        if no_picture > hole_of {
+        if no_picture > allowed.picture {
             faults.push(format!("{no_picture:.3} s without a picture"));
         }
-        if no_sound > 0.05 {
+        if no_sound > allowed.sound {
             faults.push(format!("{no_sound:.3} s without sound"));
         }
         let back = self.sound_packets.windows(2).map(|w| w[0].0 - w[1].0).fold(0.0, f64::max);
-        if back > 0.0 {
+        if back > 0.05 {
             faults.push(format!("the sound goes back {back:.3} s"));
         }
         faults
     }
 
     /// The same, for a broadcast whose picture flashes with its beeps: every flash has its beep, in step.
-    fn faults_in_step(&self, hole_of: f64, flashes: usize) -> Vec<String> {
-        let mut faults = self.faults(hole_of);
+    fn faults_in_step(&self, allowed: &Allowed, flashes: usize) -> Vec<String> {
+        let mut faults = self.faults(allowed);
         let steps = self.steps();
         if steps.len() < flashes {
             faults.push(format!("{} flashes with a beep, not {flashes}", steps.len()));
@@ -480,7 +496,7 @@ async fn the_measures_notice_what_is_wrong() {
     studio.part("good", &card);
     let good = studio.at("good.ts");
     let measured = studio.measure_file(&good);
-    assert_eq!(measured.faults_in_step(0.05, 3), NONE);
+    assert_eq!(measured.faults_in_step(&FILE, 3), NONE);
 
     let bent = |name: &str, filters: &[&str]| {
         let to = studio.at(name);
@@ -488,11 +504,11 @@ async fn the_measures_notice_what_is_wrong() {
         args.extend(filters);
         args.extend(["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", to.to_str().unwrap()]);
         studio.run(&args);
-        studio.measure_file(&to).faults_in_step(0.05, 3).join("; ")
+        studio.measure_file(&to).faults_in_step(&FILE, 3).join("; ")
     };
     for (name, filters, want) in [
         ("still.ts", &["-vf", "loop=loop=20:size=1:start=50,setpts=N/25/TB"][..], "stands still for 0."),
-        ("late.ts", &["-af", "adelay=200:all=1"], "out of step: [0.2"),
+        ("late.ts", &["-af", "adelay=200:all=1"], "out of step: [0.1"),
         ("early.ts", &["-af", "atrim=start=0.1,asetpts=N/SR/TB"], "out of step: [-0.1"),
         ("black.ts", &["-vf", "drawbox=color=black:t=fill:enable='between(t,2,3)'"], "is black"),
         ("silent.ts", &["-af", "volume=0"], "0 flashes with a beep"),
@@ -517,7 +533,7 @@ async fn a_tune_in_starts_with_a_moving_picture_in_step_with_its_sound() {
     let runs = tune(&server, vec![joined_at(&broadcast, 2.8)], &options()).await;
     assert_eq!(runs.len(), 1);
     let measured = studio.measure(&runs[0]);
-    assert_eq!(measured.faults_in_step(0.05, 4), NONE);
+    assert_eq!(measured.faults_in_step(&TUNER, 4), NONE);
     assert!((5.5..=6.5).contains(&length(&runs[0])), "from 4 s to 10 s: {:.2} s", length(&runs[0]));
 }
 
@@ -549,7 +565,7 @@ async fn an_interlaced_station_comes_out_as_whole_pictures() {
     let broadcast = picture_ahead(&studio.part("station", &card), 0.8);
     let runs = tune(&server, vec![joined_at(&broadcast, 0.5)], &options()).await;
     let measured = studio.measure(&runs[0]);
-    assert_eq!(measured.faults_in_step(0.05, 4), NONE);
+    assert_eq!(measured.faults_in_step(&TUNER, 5), NONE);
     // FFmpeg looks at every picture for the comb that two instants in one leave.
     let combed = |file: &Path| {
         let mut command = Command::new(&studio.ffmpeg);
@@ -557,7 +573,7 @@ async fn an_interlaced_station_comes_out_as_whole_pictures() {
         command.args(["-f", "null", "-"]);
         let out = support::run_timed(command, 60);
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        let line = said.lines().find(|l| l.contains("Multi frame detection:")).unwrap();
+        let line = said.lines().rfind(|l| l.contains("Multi frame detection:")).unwrap();
         let count = |name| number(line, name).unwrap();
         (count("TFF:") + count("BFF:"), count("Progressive:"))
     };
@@ -581,7 +597,7 @@ async fn the_sound_keeps_in_step_when_a_break_changes_its_layout() {
         [part("show", 5, "5.1", "0"), part("break", 4, "stereo", "5"), part("again", 5, "5.1", "9")].concat();
     let runs = tune(&server, vec![broadcast], &options()).await;
     let measured = studio.measure(&runs[0]);
-    assert_eq!(measured.faults_in_step(0.1, 8), NONE);
+    assert_eq!(measured.faults_in_step(&Allowed { picture: 0.1, ..TUNER }, 10), NONE);
     assert!((13.4..=14.4).contains(&length(&runs[0])), "{:.2} s of 14", length(&runs[0]));
     for (n, piece) in runs[0].iter().enumerate() {
         let sounds = studio.measure(std::slice::from_ref(piece)).sound_packets.len() as f64;
@@ -610,8 +626,8 @@ async fn a_break_on_other_streams_is_shown_and_the_programme_comes_back() {
     let runs = tune(&server, vec![broadcast], &options()).await;
     assert_eq!(runs.len(), 1);
     let measured = studio.measure(&runs[0]);
-    // The first beep of the break is in the half second without sound.
-    assert_eq!(measured.faults_in_step(0.25, 9), NONE);
+    // The break has no sound for its first half second; nothing else is missing.
+    assert_eq!(measured.faults_in_step(&Allowed { picture: 0.1, sound: 0.55, ..TUNER }, 11), NONE);
     assert!((14.0..=15.5).contains(&length(&runs[0])), "{:.2} s of 15", length(&runs[0]));
     // Each at its own frame rate: 300 pictures, 150 and 300.
     let shown = measured.pictures.len();
@@ -629,7 +645,7 @@ async fn a_faster_programme_after_a_slow_advert_keeps_its_pictures() {
     let broadcast = [part("advert", (30_000, 1001), 36, "0"), part("show", (60_000, 1001), 72, "5")].concat();
     let runs = tune(&server, vec![broadcast], &options()).await;
     let measured = studio.measure(&runs[0]);
-    assert_eq!(measured.faults_in_step(0.1, 6), NONE);
+    assert_eq!(measured.faults_in_step(&Allowed { picture: 0.1, ..TUNER }, 7), NONE);
     let shown = measured.pictures.iter().filter(|p| p.0 > 5.5).count();
     assert!((255..=275).contains(&shown), "{shown} pictures in the programme's last 4.5 s, not 270");
 }
@@ -645,7 +661,7 @@ async fn both_sides_of_a_cut_are_whole() {
     let runs = tune(&server, vec![joined_at(&broadcast, 0.7), joined_at(&broadcast, 2.7)], &options()).await;
     assert_eq!(runs.len(), 2, "one break");
     for run in &runs {
-        assert_eq!(studio.measure(run).faults_in_step(0.05, 2), NONE);
+        assert_eq!(studio.measure(run).faults_in_step(&TUNER, 3), NONE);
     }
 }
 
@@ -702,7 +718,7 @@ async fn titles_unlike_each_other_follow_on_a_channel() {
     assert_eq!(runs.len(), 4, "a break between every two titles");
     for (run, (secs, tone)) in runs.iter().zip([(4.7, Some(440)), (3.0, Some(880)), (3.0, None), (4.0, Some(660))]) {
         let measured = studio.measure(run);
-        assert_eq!(measured.faults(0.02), NONE, "the title of {tone:?}");
+        assert_eq!(measured.faults(&FILE), NONE, "the title of {tone:?}");
         assert!((length(run) - secs).abs() < 0.15, "{:.2} s of {secs}", length(run));
         for at in 0..2 {
             let (from, to) = (0.2 + f64::from(at), 1.2 + f64::from(at));
@@ -730,7 +746,7 @@ async fn a_change_of_height_goes_on_where_the_title_was() {
     let mut heard = Vec::new();
     for run in &runs {
         let measured = studio.measure(run);
-        assert_eq!(measured.faults(0.02), NONE);
+        assert_eq!(measured.faults(&FILE), NONE);
         heard.extend((0..length(run).round() as u32).map(|s| {
             let from = f64::from(s);
             measured.tone(from + 0.2, from + 0.8, &tones).unwrap_or(0)

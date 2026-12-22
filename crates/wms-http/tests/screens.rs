@@ -139,7 +139,7 @@ async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], 
 
 #[tokio::test]
 async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
-    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
+    use witty_client_api::types::{NewAccount, Role};
     let server = Server::start().await;
     let owner = server.owner().await;
     let password = support::IntoSecret::into_secret(support::PASSWORD);

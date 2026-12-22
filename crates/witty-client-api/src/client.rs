@@ -72,6 +72,8 @@ impl<T: Transport> Client<T> {
     }
 
     /// Sends bytes as they are, with what they are, and reads a JSON answer.
+    // For a generated call that sends a file and is answered with a body; none does yet.
+    #[allow(dead_code)]
     pub(crate) async fn upload<A: DeserializeOwned>(
         &self,
         method: Method,

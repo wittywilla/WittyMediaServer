@@ -177,7 +177,7 @@ html[data-app] { --overlay-foot: var(--tabbar-space); }
 .theme-pick .muted { color: var(--fg-2); padding-inline: var(--sp-3); font-size: var(--text-xs); line-height: var(--leading-snug); }
 .theme-pick:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: calc(-1 * var(--focus-width)); }
 .theme-name { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2) var(--sp-3) 0; font-weight: 600; font-size: var(--text-md); }
-.theme-card .theme-actions { padding: 0 var(--sp-3) var(--sp-3); margin-top: auto; min-height: calc(var(--control-h-sm) + var(--sp-3)); }
+.theme-card .theme-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-3); margin-top: auto; min-height: calc(var(--control-h-sm) + var(--sp-3)); }
 /* The scene draws with the theme's own colours, set on it as variables. */
 .theme-scene { display: grid; grid-template-rows: auto 1fr; height: 7.5rem; overflow: hidden; background: var(--bg); color: var(--fg); pointer-events: none; }
 .ts-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--bg-2); font-size: var(--text-2xs); color: var(--fg-2); }

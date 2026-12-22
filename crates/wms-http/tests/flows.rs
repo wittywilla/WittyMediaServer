@@ -1030,3 +1030,14 @@ async fn http2_is_answered_on_one_connection() {
         answer.into_body().collect().await.unwrap();
     }
 }
+
+/// An account's number is never given to another, so nothing kept under it passes to someone new.
+#[tokio::test]
+async fn account_numbers_are_never_used_again() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let first = add(&owner, "gone", Role::Adult).await;
+    owner.delete_account(&first.id).await.unwrap();
+    let next = add(&owner, "new", Role::Adult).await;
+    assert!(next.id.parse::<i64>().unwrap() > first.id.parse::<i64>().unwrap(), "{} {}", first.id, next.id);
+}

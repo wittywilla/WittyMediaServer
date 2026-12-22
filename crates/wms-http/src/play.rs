@@ -39,6 +39,8 @@ pub struct Playback {
     pub probe: wms_media::hw::ProbeOptions,
     /// Where canvases are kept, once made.
     pub canvas_dir: PathBuf,
+    /// The machine to convert on. None works it out from this one.
+    pub machine: Option<wms_media::hw::Machine>,
 }
 
 impl Playback {
@@ -52,7 +54,21 @@ impl Playback {
             hardware_encoders: Vec::new(),
             probe: wms_media::hw::ProbeOptions::default(),
             canvas_dir,
+            machine: None,
         }
+    }
+
+    /// Converts as on `machine`: a small one brings a large picture down.
+    #[must_use]
+    pub fn with_machine(self, machine: wms_media::hw::Machine) -> Playback {
+        Playback { machine: Some(machine), ..self }
+    }
+
+    /// Allows every hardware encoder the server knows. The owner's setting narrows the list at each start of a stream.
+    #[must_use]
+    pub fn with_all_hardware(self) -> Playback {
+        let all = wms_play::hls::HARDWARE_ENCODERS.map(String::from).to_vec();
+        self.with_hardware(all, wms_media::hw::ProbeOptions::default())
     }
 
     /// Keeps canvases in `dir`.
@@ -95,7 +111,7 @@ impl Engine {
         let selector = HardwareSelector::from_tools(&p.tools);
         let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
         config.max_transcodes = p.max_transcodes.max(1);
-        let machine = wms_media::hw::Machine::current();
+        let machine = p.machine.unwrap_or_else(wms_media::hw::Machine::current);
         wms_play::hw::configure(&mut config, &selector, &machine);
         if !p.hardware_encoders.is_empty() {
             selector.start(p.tools.ffmpeg.clone(), p.probe);
@@ -257,6 +273,8 @@ impl Announce {
 pub(crate) struct Entry {
     /// The title it plays, for the ones that play a title.
     item: Option<i64>,
+    /// Whether a new conversion of the same title by the same sign-in ends it.
+    replaceable: bool,
     announce: Option<Arc<Announce>>,
     time_watch: Option<tokio::task::JoinHandle<()>>,
     /// Whose it is.
@@ -302,6 +320,7 @@ impl Entry {
     fn build(account: i64, login: i64, how: How, media: PathBuf, playing: Option<Playing>) -> Entry {
         Entry {
             item: None,
+            replaceable: false,
             announce: None,
             time_watch: None,
             account,
@@ -342,6 +361,13 @@ impl Entry {
     #[must_use]
     pub(crate) fn item(mut self, item: i64) -> Entry {
         self.item = Some(item);
+        self
+    }
+
+    /// Another conversion of the same title by the same sign-in ends this one.
+    #[must_use]
+    pub(crate) fn replaceable(mut self, yes: bool) -> Entry {
+        self.replaceable = yes;
         self
     }
 
@@ -455,8 +481,27 @@ impl Playbacks {
         self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Ends the conversions this sign-in had of this title. A viewer converts one stream of a title at a time: the one a
+    /// player changed from (another size, other tracks) would otherwise go on converting beside the new one (LIB2-034).
+    fn leave_others(&self, login: i64, item: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> = map
+                .iter()
+                .filter(|(_, e)| e.login == login && e.item == Some(item) && e.replaceable)
+                .map(|(id, _)| id.clone())
+                .collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        // Dropped outside the lock: that is what stops them.
+        drop(old);
+    }
+
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
     pub(crate) fn insert(&self, id: String, mut entry: Entry) {
+        if let (Some(item), How::Hls) = (entry.item, &entry.how) {
+            self.leave_others(entry.login, item);
+        }
         if let Some(item) = entry.item {
             let announce = Arc::new(Announce {
                 events: self.events.clone(),

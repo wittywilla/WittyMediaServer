@@ -4,10 +4,6 @@ One list of settings, drawn the same way by every client: the server's web pages
 web's TV mode, the desktop app (which shows the web pages), the Android phone and TV app, and the iPhone, iPad and
 Apple TV app. It is the Android phone app's **You** page: its groups, rows, order and words.
 
-The list is [`web/src/pages/settings/menu/settingsmenu.json`](../web/src/pages/settings/menu/settingsmenu.json). The SDUI catalogue carries it as
-`settingsMenu`, and the apps keep a copy in `shared/data/settingsmenu.json` for a server older than it (their CI
-checks that copy against this file).
-
 ## Groups and rows
 
 Account, Household, Yours, Modules, On this device, Server, Maintenance, Help and about. Each row has:

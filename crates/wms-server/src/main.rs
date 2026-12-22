@@ -200,7 +200,7 @@ async fn start(
     };
     let core = Core::new(db.clone()).await?;
     // Without the modules there is nothing to choose about them, and nobody is kept out.
-    let after_update = match modules.clone() {
+    let choices = match modules.clone() {
         Some(m) => wms_modules::AfterUpdate::look(m)
             .await
             .inspect_err(|error| tracing::error!(%error, "what waits after an update couldn't be read"))
@@ -351,7 +351,7 @@ async fn start(
         m.uploads(app.module_uploads());
         app = app.modules(m);
     }
-    if let Some(after) = after_update {
+    if let Some(after) = choices {
         app = app.after_update(after);
     }
     if let Some(updater) = updater {

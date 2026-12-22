@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 19] = [
+const PAGES: [&str; 20] = [
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",

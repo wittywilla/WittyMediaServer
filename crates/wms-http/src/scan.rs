@@ -140,16 +140,16 @@ impl Shared {
         }
     }
 
-    /// The engine that converts files, and the hooks it talks to the server through; made on first use, and runs the
-    /// scan cut short by a restart are marked interrupted then.
+    /// The engine that converts files, and the hooks it talks to the server through; made on first use. What a restart cut
+    /// short is put right then, before anything new can start.
     pub(crate) async fn convert_engine(
         self: &Arc<Self>,
     ) -> Option<&(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)> {
         let tools = self.tools.clone()?;
         self.convert
             .get_or_init(|| async {
-                if let Err(error) = self.library.transcode_runs_interrupted().await {
-                    tracing::warn!(%error, "conversion runs cut short couldn't be marked");
+                if let Err(error) = self.library.convert_recover().await {
+                    tracing::warn!(%error, "conversions that were cut short couldn't be put right");
                 }
                 let asked = Arc::clone(&self.busy);
                 let hooks = Arc::new(wms_library::ConvertHooks::new(move || asked.get().is_some_and(|busy| busy())));
@@ -623,9 +623,10 @@ impl Scan {
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
         self.start_watching();
-        // Conversions a restart cut short are marked as such before anything new starts.
-        let shared = Arc::clone(&self.shared);
+        // Conversions a restart cut short are put right before anything new starts. Scans wait for that: it moves files.
+        let (shared, scanner) = (Arc::clone(&self.shared), self.scanner.clone());
         tokio::spawn(async move {
+            let _held = scanner.hold().await;
             shared.convert_engine().await;
         });
         self.scanner.keep_going(wms_library::RESCAN_EVERY)

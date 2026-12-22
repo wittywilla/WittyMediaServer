@@ -58,6 +58,11 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        activity_viewers: match s.activity_viewers {
+            core::ActivityViewers::Admins => ActivityViewers::Admins,
+            core::ActivityViewers::Adults => ActivityViewers::Adults,
+            core::ActivityViewers::Everyone => ActivityViewers::Everyone,
+        },
     })
 }
 
@@ -164,6 +169,11 @@ impl SettingsApi for App {
             SyncplayCreate::Admins => core::SyncplayCreate::Admins,
             SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
         });
+        let activity_viewers = body.activity_viewers.map(|s| match s {
+            ActivityViewers::Adults => core::ActivityViewers::Adults,
+            ActivityViewers::Everyone => core::ActivityViewers::Everyone,
+            ActivityViewers::Admins | ActivityViewers::Unknown => core::ActivityViewers::Admins,
+        });
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -195,6 +205,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            activity_viewers,
             library_grouping: body.library_grouping.map(grouping),
             playback: body.playback.as_ref().map(playback_change).transpose()?,
             metadata: body.metadata.map(metadata_change).transpose()?,

@@ -30,7 +30,7 @@ use super::plan::{Action, Plan, PlanOptions, StepKind, Verdict, decide};
 use super::policy::{Output, Policy, Settings};
 use super::source::{Sidecar, Source};
 use super::state::{DriveRoom, FileState, RunState, Summary};
-use super::swap::{self, Journal, Record, SwapMode};
+use super::swap::{self, CopyToUse, Journal, Record};
 use super::verify::verify;
 use crate::hls::filters::tone_map_chain;
 use crate::hw::HardwareSelector;
@@ -675,6 +675,8 @@ impl Engine {
             out.size_before = seen.0;
             out.seen = Some(seen);
         }
+        // A run that only looks can be paused as well.
+        ctl.wait_unpaused().await?;
         let planned = self.plan_title(paths, &req.policy, env).await?;
         for (p, out) in planned.iter().zip(outs.iter_mut()) {
             out.message = p.plan.reason.clone();
@@ -846,7 +848,7 @@ impl Engine {
                 Err(e) => {
                     for (copy, record) in swaps {
                         let back = match record {
-                            Some(rec) => swap::undo(&rec, |_| false),
+                            Some(rec) => swap::undo(&[rec], |_| false),
                             None => std::fs::remove_file(&copy).map_err(Error::from),
                         };
                         if let Err(error) = back {
@@ -881,7 +883,7 @@ impl Engine {
             if req.output == Output::Replace
                 && let Some(rec) = record
             {
-                let _ = swap::delete_leftover(&rec, |_| false);
+                let _ = swap::delete_leftovers(&[rec], &[], |_| false);
                 out.record = None;
             }
         }
@@ -1036,49 +1038,37 @@ impl Engine {
 
     // ---------------------------------------------------------------- after
 
-    /// Puts an original back (LIB2-117). Refused while either file is played.
+    /// Puts the originals of a title's files back (LIB2-117), all of them or none. Refused while one is played.
     ///
     /// # Errors
     /// See [`swap::undo`].
-    pub fn undo(&self, rec: &Record) -> Result<(), Error> {
-        swap::undo(rec, |p| self.hooks.is_playing(p))?;
-        if rec.made != rec.was {
+    pub fn undo(&self, recs: &[Record]) -> Result<(), Error> {
+        swap::undo(recs, |p| self.hooks.is_playing(p))?;
+        for rec in recs.iter().filter(|r| r.made != r.was) {
             self.hooks.file_replaced(&rec.made, &rec.was);
         }
         Ok(())
     }
 
-    /// Deletes the original a conversion kept (LIB2-117).
+    /// Deletes what the conversion of a title left over (LIB2-117), all of it or nothing: the originals it kept, and the
+    /// copies that wait beside theirs.
     ///
     /// # Errors
-    /// See [`swap::delete_leftover`].
-    pub fn delete_leftover(&self, rec: &Record) -> Result<(), Error> {
-        swap::delete_leftover(rec, |p| self.hooks.is_playing(p))
+    /// See [`swap::delete_leftovers`].
+    pub fn delete_leftovers(&self, recs: &[Record], copies: &[PathBuf]) -> Result<(), Error> {
+        swap::delete_leftovers(recs, copies, |p| self.hooks.is_playing(p))
     }
 
-    /// Makes a converted copy written beside its original the library's file (LIB2-117).
+    /// Makes the converted copies beside a title's originals the library's files (LIB2-117), all of them or none.
     ///
     /// # Errors
-    /// See [`swap::use_copy`].
-    pub fn use_copy(&self, original: &Path, copy: &Path, ext: &str, size_before: i64) -> Result<Record, Error> {
-        let rec = swap::use_copy(original, copy, ext, size_before, self.hooks.now(), |p| self.hooks.is_playing(p))?;
-        self.hooks.file_replaced(original, &rec.made);
-        Ok(rec)
-    }
-
-    /// Finishes or undoes whatever a crash left half done (LIB2-119). Run on start-up with each library's folders, before
-    /// any conversion starts; it tells the library about each swap that had finished. Blocking.
-    pub fn recover(&self, root: &Path) -> Vec<swap::Recovered> {
-        let got = swap::recover_tree(root);
-        for r in &got {
-            if let swap::Recovered::Finished(j) = r
-                && j.swap == SwapMode::Keep
-                && j.final_path != j.path
-            {
-                self.hooks.file_replaced(&j.path, &j.final_path);
-            }
+    /// See [`swap::use_copies`].
+    pub fn use_copies(&self, copies: &[CopyToUse]) -> Result<Vec<Record>, Error> {
+        let recs = swap::use_copies(copies, self.hooks.now(), |p| self.hooks.is_playing(p))?;
+        for rec in &recs {
+            self.hooks.file_replaced(&rec.was, &rec.made);
         }
-        got
+        Ok(recs)
     }
 }
 
@@ -1518,7 +1508,7 @@ mod tests {
         assert!(info.video().is_some() && info.audio().count() >= 1);
         assert!(report.summary.done == 1 && report.words.starts_with("Converted 1 of 1 file"), "{}", report.words);
         // Undo puts the original back.
-        eng.undo(&rec).unwrap();
+        eng.undo(&[rec]).unwrap();
         assert!(path.exists() && !made.exists());
     }
 
@@ -1590,10 +1580,9 @@ mod tests {
         assert!((length - 6.0).abs() < 0.5, "{length}");
         decodes_all(&tools, &joined).await;
 
-        // Each original can go back.
-        for f in &r.files {
-            eng.undo(f.record.as_ref().unwrap()).unwrap();
-        }
+        // The originals go back.
+        let records: Vec<Record> = r.files.iter().map(|f| f.record.clone().unwrap()).collect();
+        eng.undo(&records).unwrap();
         assert!((std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap()) == was);
     }
 
@@ -1660,7 +1649,8 @@ mod tests {
         assert!(path.exists() && f.made.as_ref().unwrap().to_string_lossy().contains(".wms-converted."));
         assert!(lock(&w.replaced).is_empty(), "nothing replaced the library's file");
         // The copy can be made the real file.
-        let rec = eng.use_copy(&path, f.made.as_ref().unwrap(), "mp4", 1).unwrap();
+        let copy = CopyToUse { original: path.clone(), copy: f.made.clone().unwrap(), size_before: 1 };
+        let rec = eng.use_copies(&[copy]).unwrap().remove(0);
         assert!(rec.made.exists() && rec.moved.exists() && !path.exists());
         assert_eq!(lock(&w.replaced).len(), 1);
         // Replace on another clip.
@@ -1829,34 +1819,5 @@ mod tests {
         let f = &r.files[0];
         assert!(matches!(f.state, FileState::Refused | FileState::Failed), "{:?}", f.state);
         assert!(enc.exists());
-    }
-
-    /// After a crash the restart finishes what had finished and undoes what hadn't (LIB2-119).
-    #[tokio::test]
-    async fn recovery_tells_the_library() {
-        let dir = tempfile::tempdir().unwrap();
-        let Some((tools, _)) = clip(dir.path(), "a.avi").await else { return };
-        let w = world();
-        let eng = Engine::with_timing(tools, None, w.clone(), settings(), quick());
-        let path = dir.path().join("The Paper Lantern (2011).avi");
-        std::fs::write(&path, b"old").unwrap();
-        let work = swap::work_dir(&path);
-        std::fs::create_dir_all(&work).unwrap();
-        let temp = work.join("job.mp4");
-        std::fs::write(&temp, b"new").unwrap();
-        let j = Journal {
-            swap: SwapMode::Keep,
-            path: path.clone(),
-            temp_path: temp.clone(),
-            final_path: swap::final_name(&path, "mp4"),
-            kept_path: swap::originals_dir(&path).join(path.file_name().unwrap()),
-        };
-        std::fs::write(swap::journal_path(&temp), serde_json::to_vec(&j).unwrap()).unwrap();
-        std::fs::create_dir_all(swap::originals_dir(&path)).unwrap();
-        std::fs::rename(&path, &j.kept_path).unwrap();
-        std::fs::rename(&temp, &j.final_path).unwrap();
-        let got = eng.recover(dir.path());
-        assert!(matches!(got[0], swap::Recovered::Finished(_)));
-        assert_eq!(lock(&w.replaced).as_slice(), [(path, j.final_path)]);
     }
 }

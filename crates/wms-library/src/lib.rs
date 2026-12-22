@@ -53,7 +53,7 @@ pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRu
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
-pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertedFile, RunAsk, RunNews};
+pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertStarted, ConvertedFile, RunAsk, RunNews};
 pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};

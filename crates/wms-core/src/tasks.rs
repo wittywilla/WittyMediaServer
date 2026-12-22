@@ -13,7 +13,7 @@ use std::{
 use tokio::sync::watch;
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
-use crate::{Core, Error, Role, Viewer, events::Change, now, settings};
+use crate::{ActivityViewers, Core, Error, Role, Viewer, events::Change, now, settings};
 
 /// How many tasks the list of what goes on now and went on lately has.
 const RECENT: i64 = 200;
@@ -125,6 +125,23 @@ pub struct Again {
     pub asked: String,
 }
 
+/// How work that pauses itself is told to: `true` to stop at its next safe place, `false` to go on.
+#[derive(Clone)]
+pub struct Pauses(Arc<dyn Fn(bool) + Send + Sync>);
+
+impl Pauses {
+    /// `tell` is called while the list of tasks is locked: it only passes the word on.
+    pub fn new(tell: impl Fn(bool) + Send + Sync + 'static) -> Pauses {
+        Pauses(Arc::new(tell))
+    }
+}
+
+impl std::fmt::Debug for Pauses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Pauses")
+    }
+}
+
 /// How a task is to be run.
 #[derive(Debug, Clone)]
 pub struct TaskSpec {
@@ -147,6 +164,9 @@ pub struct TaskSpec {
     /// Whether it can be paused: it then stops where it next waits for something. Only for work that does its steps in
     /// its own future, and that nothing else waits on.
     pub can_pause: bool,
+    /// For work that pauses itself, because it does its steps elsewhere or has to stop at a safe place: it can be
+    /// paused, and is told so this way.
+    pub pauses: Option<Pauses>,
     /// What was asked for, as JSON, when it can be done again after it failed or was stopped.
     pub again: Option<String>,
     /// It is the own business of the account that started it (`by`), for what comes and goes all the time: nobody else
@@ -166,6 +186,7 @@ impl TaskSpec {
             library: None,
             quiet: false,
             can_pause: false,
+            pauses: None,
             again: None,
             private: false,
         }
@@ -263,6 +284,7 @@ struct Running {
     task: Option<Task>,
     told: Instant,
     order: watch::Sender<Order>,
+    pauses: Option<Pauses>,
     quiet: bool,
     /// It has said something.
     reported: bool,
@@ -342,6 +364,30 @@ impl Progress {
         if let Some(task) = news {
             self.core.tell(Change::Task(Box::new(task)));
         }
+    }
+
+    /// Says that work that pauses itself was paused, or let go on, in another way than through its task.
+    pub fn tell_paused(&self, paused: bool) {
+        let to = if paused { TaskState::Paused } else { TaskState::Running };
+        let news = self.core.inner.tasks.with(|running| {
+            let task = running.get_mut(&self.slot)?.task.as_mut()?;
+            (task.state != to).then(|| {
+                task.state = to;
+                task.clone()
+            })
+        });
+        if let Some(task) = news {
+            self.core.tell(Change::Task(Box::new(task)));
+        }
+    }
+
+    /// Says that what it told came to nothing: a quiet task then leaves nothing behind when it ends well.
+    pub fn came_to_nothing(&self) {
+        self.core.inner.tasks.with(|running| {
+            if let Some(running) = running.get_mut(&self.slot) {
+                running.reported = false;
+            }
+        });
     }
 
     /// Ends the task here if it was asked to stop. Call it wherever stopping is safe.
@@ -425,12 +471,19 @@ impl Core {
             }
             running.insert(
                 slot.clone(),
-                Running { task: None, told: Instant::now(), order, quiet: spec.quiet, reported: false },
+                Running {
+                    task: None,
+                    told: Instant::now(),
+                    order,
+                    pauses: spec.pauses.clone(),
+                    quiet: spec.quiet,
+                    reported: false,
+                },
             );
             Ok(())
         })?;
         let started_at = now();
-        let (kind, written, can_pause) = (spec.kind.clone(), spec.kind, spec.can_pause);
+        let (kind, written, can_pause) = (spec.kind.clone(), spec.kind, spec.can_pause || spec.pauses.is_some());
         let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
             let sql =
                 "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id, library_name, again, private)
@@ -594,11 +647,11 @@ impl Core {
             if settings::get(c, "activityEnabled")?.as_deref() == Some("0") {
                 return Ok::<_, Error>(false);
             }
-            let who = settings::get(c, "activityViewers")?;
+            let who = ActivityViewers::of(settings::get(c, settings::ACTIVITY_VIEWERS)?.as_deref());
             Ok(match role {
                 Role::Admin => true,
-                Role::Adult => matches!(who.as_deref(), Some("adults" | "everyone")),
-                Role::Kids | Role::Guest => who.as_deref() == Some("everyone"),
+                Role::Adult => who != ActivityViewers::Admins,
+                Role::Kids | Role::Guest => who == ActivityViewers::Everyone,
             })
         });
         read.await
@@ -675,7 +728,12 @@ impl Core {
                 return Err(Error::Conflict(if pause { "It's paused already." } else { "It isn't paused." }));
             }
             task.state = to;
-            running.order.send_replace(order);
+            match &running.pauses {
+                Some(work) => (work.0)(pause),
+                None => {
+                    running.order.send_replace(order);
+                }
+            }
             Ok(task.clone())
         })?;
         tracing::info!(task = id, by = viewer.account.id, pause, "a task was paused or let go on");
@@ -927,7 +985,11 @@ mod tests {
             matches!(core.tasks(&kid).await, Err(Error::NotAllowed(_))),
             "only administrators, until the settings say more"
         );
-        keep(&core, "activityViewers", "everyone").await;
+        let everyone = crate::SettingsChange {
+            activity_viewers: Some(crate::ActivityViewers::Everyone),
+            ..crate::SettingsChange::default()
+        };
+        core.change_settings(everyone).await.expect("saved");
         let kid_sees: Vec<i64> = core.tasks(&kid).await.expect("tasks").iter().map(|t| t.id).collect();
         assert!(!kid_sees.contains(&hidden.id), "an administrators' task is hidden");
         assert!(matches!(core.task(&kid, hidden.id).await, Err(Error::NotFound)));
@@ -1018,6 +1080,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn work_that_pauses_itself_is_told_and_goes_on_to_a_safe_place() {
+        let (_folder, core) = core().await;
+        let admin = owner(&core).await;
+        let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let heard = std::sync::Arc::clone(&asked);
+        let pauses = Pauses::new(move |pause| heard.lock().unwrap_or_else(PoisonError::into_inner).push(pause));
+        let spec = TaskSpec { pauses: Some(pauses), quiet: true, ..TaskSpec::new("itself", "Itself") };
+        let (own, mut handed) = tokio::sync::mpsc::channel(1);
+        let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = std::sync::Arc::clone(&steps);
+        let work = move |progress: Progress| async move {
+            let _ = own.send(progress.clone()).await;
+            while progress.check().is_ok() {
+                count.fetch_add(1, Ordering::SeqCst);
+                progress.report(None, "Working");
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            progress.came_to_nothing();
+            Ok("Nothing to do".into())
+        };
+        let task = core.start_task(spec, work).await.expect("started");
+        assert!(task.can_pause);
+        assert_eq!(core.pause_task(&admin, task.id, true).await.expect("paused").state, TaskState::Paused);
+        let before = steps.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(steps.load(Ordering::SeqCst) > before, "it is left to stop by itself");
+        core.pause_task(&admin, task.id, false).await.expect("goes on");
+        assert_eq!(*asked.lock().unwrap_or_else(PoisonError::into_inner), [true, false]);
+        // Paused some other way, the task says so too.
+        let progress = handed.recv().await.expect("its handle");
+        progress.tell_paused(true);
+        assert_eq!(core.find_task(task.id).await.expect("task").state, TaskState::Paused);
+        assert!(matches!(core.pause_task(&admin, task.id, true).await, Err(Error::Conflict(_))), "paused already");
+        progress.tell_paused(false);
+        assert_eq!(core.find_task(task.id).await.expect("task").state, TaskState::Running);
+        core.cancel_task(&admin, task.id).await.expect("asked");
+        for _ in 0..200 {
+            if core.find_task(task.id).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("a quiet task whose work came to nothing is forgotten");
+    }
+
+    #[tokio::test]
     async fn only_what_ended_unfinished_and_says_how_can_be_done_again() {
         let (_folder, core) = core().await;
         let spec = |again: Option<&str>| TaskSpec { again: again.map(Into::into), ..TaskSpec::new("work", "Work") };
@@ -1102,7 +1210,11 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         assert!(matches!(core.task(&kid, task.id).await, Err(Error::NotFound)), "not until the settings say so");
-        keep(&core, "activityViewers", "everyone").await;
+        let everyone = crate::SettingsChange {
+            activity_viewers: Some(crate::ActivityViewers::Everyone),
+            ..crate::SettingsChange::default()
+        };
+        core.change_settings(everyone).await.expect("saved");
         let seen = core.task(&kid, task.id).await.expect("theirs");
         assert_eq!((seen.percent, seen.detail.as_deref()), (Some(25), Some("Converting")));
         assert!(matches!(core.task(&other, task.id).await, Err(Error::NotFound)));

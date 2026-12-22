@@ -566,18 +566,11 @@ async fn a_stopped_conversion_is_started_again_from_its_task() {
     assert!(owner.get_task(&started.task).await.unwrap().can_retry);
 }
 
-/// The two parts of a film, of different sizes, get one picture and stay the film's two files (one film, no more).
-#[tokio::test]
-async fn the_parts_of_a_split_film_are_converted_to_one_picture() {
-    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
-    let at = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
-    let tools = wms_media::Tools::locate(at).await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("films");
-    std::fs::create_dir_all(&folder).unwrap();
+/// A folder with the two parts of a film, of different sizes and frame rates.
+fn split_film(ffmpeg: &Path, folder: &Path) -> [PathBuf; 2] {
     let parts = [folder.join("Kite Weather (2012) cd1.avi"), folder.join("Kite Weather (2012) cd2.avi")];
-    clip(&ffmpeg, &parts[0]);
-    let made = std::process::Command::new(&ffmpeg)
+    clip(ffmpeg, &parts[0]);
+    let made = std::process::Command::new(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=15:duration=3"])
         .args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3"])
@@ -585,28 +578,73 @@ async fn the_parts_of_a_split_film_are_converted_to_one_picture() {
         .status()
         .unwrap();
     assert!(made.success());
-    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools.clone())).await;
-    let owner = server.sign_in("owner").await;
-    let id = stock(&server, &folder, &["Kite Weather (2012) cd1.avi"]).await.remove(0);
-    let (item, second): (i64, String) = (id.parse().unwrap(), parts[1].to_string_lossy().into_owned());
-    server
-        .db
-        .write(move |tx| {
-            tx.execute(
-                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 1, ?2, 1, 0)",
-                wms_db::rusqlite::params![item, second],
-            )?;
-            Ok::<_, wms_library::Error>(())
-        })
-        .await
-        .unwrap();
-    let on = ConversionSettingsChange {
+    parts
+}
+
+/// Gives a title its second file.
+async fn second_part(server: &Server, id: &str, part: &Path) {
+    let (item, path): (i64, String) = (id.parse().unwrap(), part.to_string_lossy().into_owned());
+    let write = server.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 1, ?2, 1, 0)",
+            wms_db::rusqlite::params![item, path],
+        )?;
+        Ok::<_, wms_library::Error>(())
+    });
+    write.await.unwrap();
+}
+
+/// Where the library says the files of a title are, in order.
+async fn places(server: &Server, id: &str) -> Vec<PathBuf> {
+    let item: i64 = id.parse().unwrap();
+    let read = server.db.read(move |c| {
+        let mut q = c.prepare("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part").unwrap();
+        let rows = q.query_map([item], |r| r.get::<_, String>(0)).unwrap();
+        Ok::<_, wms_db::Error>(rows.map(|p| PathBuf::from(p.unwrap())).collect())
+    });
+    read.await.unwrap()
+}
+
+/// Both files have the same kind of picture.
+async fn alike(tools: &wms_media::Tools, files: &[PathBuf; 2]) -> bool {
+    let mut pictures = Vec::new();
+    for file in files {
+        let info = tools.probe(file).await.unwrap();
+        let v = info.video().and_then(|s| s.video.clone()).unwrap();
+        let rate = v.frame_rate.map(|(n, d)| (f64::from(n) / f64::from(d)).round() as u32);
+        pictures.push((v.width, v.height, v.pixel_format, v.sample_aspect, rate));
+    }
+    pictures[0] == pictures[1]
+}
+
+fn converting_on() -> ConversionSettingsChange {
+    ConversionSettingsChange {
         enabled: Some(true),
         acknowledged: Some(true),
         min_free_gb: Some(1),
         ..Default::default()
-    };
-    owner.set_conversion_settings(&on).await.unwrap();
+    }
+}
+
+/// The two parts of a film, of different sizes, get one picture and stay the film's two files (one film, no more). What
+/// is done to one of them after that is done to both, or to neither.
+#[tokio::test]
+async fn the_parts_of_a_split_film_are_converted_to_one_picture_and_put_back_together() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
+    let at = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
+    let tools = wms_media::Tools::locate(at).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let parts = split_film(&ffmpeg, &folder);
+    let bytes = || parts.clone().map(|p| std::fs::read(p).ok());
+    let was = bytes();
+    let new = parts.clone().map(|p| p.with_extension("mp4"));
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools.clone())).await;
+    let owner = server.sign_in("owner").await;
+    let id = stock(&server, &folder, &["Kite Weather (2012) cd1.avi"]).await.remove(0);
+    second_part(&server, &id, &parts[1]).await;
+    owner.set_conversion_settings(&converting_on()).await.unwrap();
     owner.set_conversion_rule("1", &rule(ConversionOutput::Keep)).await.unwrap();
 
     let look = owner.preview_conversion("1", &ConversionTry { item: id.clone(), policy: None }).await.unwrap();
@@ -614,22 +652,230 @@ async fn the_parts_of_a_split_film_are_converted_to_one_picture() {
     assert!(look.parts.iter().all(|p| p.plan.notes.iter().any(|n| n.contains("split film"))), "{look:?}");
     let run = ran(&owner, &start(false, &[&id])).await;
     assert_eq!((run.state, run.summary.done), (ConversionRunState::Done, 2), "{run:?}");
-    let mut pictures = Vec::new();
-    for part in &parts {
-        let info = tools.probe(&part.with_extension("mp4")).await.unwrap();
-        let v = info.video().and_then(|s| s.video.clone()).unwrap();
-        let rate = v.frame_rate.map(|(n, d)| (f64::from(n) / f64::from(d)).round() as u32);
-        pictures.push((v.width, v.height, v.pixel_format, v.sample_aspect, rate));
+    assert!(alike(&tools, &new).await);
+    assert_eq!(places(&server, &id).await, new);
+
+    // The original of one part isn't there: neither is put back, and it can still be done once it is.
+    let left = leftovers(&owner).await.files;
+    assert_eq!(left.len(), 2);
+    let kept = PathBuf::from(left.iter().find(|f| f.part == 1).unwrap().kept_path.clone().unwrap());
+    let first = left.iter().find(|f| f.part == 0).unwrap().id.clone();
+    std::fs::rename(&kept, dir.path().join("elsewhere")).unwrap();
+    assert_eq!(code(owner.undo_conversion(&first).await), "conflict");
+    assert!(new.iter().all(|p| p.exists()) && !parts.iter().any(|p| p.exists()));
+    assert_eq!(places(&server, &id).await, new);
+    std::fs::rename(dir.path().join("elsewhere"), &kept).unwrap();
+
+    // Undoing one part undoes both, and the answer says so.
+    let undone = owner.undo_conversion(&first).await.unwrap().files;
+    let told: Vec<_> = undone.iter().map(|f| (f.part, f.state, f.made_path.is_none(), f.kept_path.is_none())).collect();
+    assert_eq!(told, [0, 1].map(|n| (n, ConversionFileState::Undone, true, true)));
+    assert_eq!(bytes(), was);
+    assert!(!new.iter().any(|p| p.exists()) && leftovers(&owner).await.files.is_empty());
+    assert_eq!(places(&server, &id).await, parts);
+
+    // The copies written beside both are used together, and with one missing neither is.
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Beside)).await.unwrap();
+    ran(&owner, &start(false, &[&id])).await;
+    let left = leftovers(&owner).await.files;
+    let copies: Vec<PathBuf> = left.iter().map(|f| PathBuf::from(f.made_path.clone().unwrap())).collect();
+    assert_eq!(copies.len(), 2);
+    std::fs::rename(&copies[1], dir.path().join("elsewhere")).unwrap();
+    assert_eq!(code(owner.use_converted_copy(&left[0].id).await), "conflict");
+    assert_eq!(bytes(), was);
+    std::fs::rename(dir.path().join("elsewhere"), &copies[1]).unwrap();
+    let used = owner.use_converted_copy(&left[1].id).await.unwrap().files;
+    assert_eq!((used.len(), used.iter().all(|f| f.kept_path.is_some())), (2, true));
+    assert_eq!(places(&server, &id).await, new);
+    // Both originals are deleted together, unless a new file is missing.
+    std::fs::rename(&new[1], dir.path().join("elsewhere")).unwrap();
+    assert_eq!(code(owner.delete_conversion_leftover(&left[0].id).await), "conflict");
+    assert_eq!(leftovers(&owner).await.files.len(), 2);
+    std::fs::rename(dir.path().join("elsewhere"), &new[1]).unwrap();
+    assert_eq!(owner.delete_conversion_leftover(&left[0].id).await.unwrap().files.len(), 2);
+    assert!(leftovers(&owner).await.files.is_empty() && new.iter().all(|p| p.exists()));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2, "nothing is left beside the film");
+}
+
+/// The server stopped between the swaps of a film's two parts, and after the only one of another: the next run finds the
+/// first film as it was and matches its parts again, and the other as done.
+#[tokio::test]
+async fn a_split_film_that_a_crash_left_half_swapped_is_put_right_by_the_next_run() {
+    use wms_play::convert as conv;
+
+    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
+    let at = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
+    let tools = wms_media::Tools::locate(at).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let parts = split_film(&ffmpeg, &folder);
+    let boat = folder.join("Tin Boat (2013).avi");
+    clip(&ffmpeg, &boat);
+    let was = parts.clone().map(|p| std::fs::read(p).unwrap());
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools.clone())).await;
+    let owner = server.sign_in("owner").await;
+    let ids = stock(&server, &folder, &["Kite Weather (2012) cd1.avi", "Tin Boat (2013).avi"]).await;
+    second_part(&server, &ids[0], &parts[1]).await;
+
+    // On the disk: the first part and the other film swapped, with their originals kept, and the new file of the second
+    // part still in the work folder.
+    let now = i64::try_from(std::time::UNIX_EPOCH.elapsed().unwrap().as_secs()).unwrap();
+    let originals = folder.join(conv::ORIGINALS_FOLDER);
+    let work = folder.join(conv::WORK_FOLDER);
+    std::fs::create_dir_all(&originals).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    for old in [&parts[0], &boat] {
+        let (new, name) = (old.with_extension("mp4"), old.file_name().unwrap().to_string_lossy().into_owned());
+        let made = std::process::Command::new(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+            .arg(old)
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+            .arg(&new)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let size_before = i64::try_from(std::fs::metadata(old).unwrap().len()).unwrap();
+        let record =
+            conv::swap::Record { made: new, moved: originals.join(&name), was: old.clone(), size_before, at: now };
+        std::fs::rename(old, &record.moved).unwrap();
+        let beside = originals.join(format!("{name}.wittymedia.json"));
+        std::fs::write(beside, serde_json::to_vec(&record).unwrap()).unwrap();
     }
-    assert_eq!(pictures[0], pictures[1]);
-    let kept: Vec<String> = server
-        .db
-        .read(move |c| {
-            let mut q = c.prepare("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part").unwrap();
-            let rows = q.query_map([item], |r| r.get(0)).unwrap().collect::<Result<Vec<String>, _>>().unwrap();
-            Ok::<_, wms_db::Error>(rows)
-        })
-        .await
-        .unwrap();
-    assert_eq!(kept, parts.map(|p| p.with_extension("mp4").to_string_lossy().into_owned()));
+    std::fs::write(work.join("0123456789abcdef.mp4"), b"the second part's new file").unwrap();
+    // In the database: the run and its files as they are while it goes.
+    let cut_short = conv::RunRecord {
+        id: 1,
+        library_id: 1,
+        dry: false,
+        auto: false,
+        policy: conv::preset_policy(conv::PresetId::Compatible).unwrap(),
+        output: conv::policy::Output::Keep,
+        state: conv::RunState::Running,
+        by: "Someone".into(),
+        created_at: now - 60,
+        finished_at: None,
+        summary: conv::Summary { files: 3, ..conv::Summary::default() },
+    };
+    let record = serde_json::to_string(&cut_short).unwrap();
+    let rows: Vec<(i64, i64, String)> = [(&ids[0], 0, &parts[0]), (&ids[0], 1, &parts[1]), (&ids[1], 0, &boat)]
+        .into_iter()
+        .map(|(id, part, path)| (id.parse().unwrap(), part, serde_json::json!({ "path": path }).to_string()))
+        .collect();
+    let write = server.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO convert_runs (id, library_id, kind, finished, at, record) VALUES (1, 1, 'transcode', 0, 1, ?1)",
+            [record],
+        )?;
+        for (item, part, facts) in rows {
+            tx.execute(
+                "INSERT INTO convert_files (run_id, item_id, part, state, facts) VALUES (1, ?1, ?2, 'running', ?3)",
+                wms_db::rusqlite::params![item, part, facts],
+            )?;
+        }
+        Ok::<_, wms_library::Error>(())
+    });
+    write.await.unwrap();
+
+    owner.set_conversion_settings(&converting_on()).await.unwrap();
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Keep)).await.unwrap();
+    let run = ran(&owner, &start(false, &[&ids[0]])).await;
+    assert_eq!((run.state, run.summary.done), (ConversionRunState::Done, 2), "{run:?}");
+    let new = parts.clone().map(|p| p.with_extension("mp4"));
+    assert!(alike(&tools, &new).await, "the parts are matched again");
+    assert_eq!(places(&server, &ids[0]).await, new);
+    assert!(!work.exists());
+    let left = leftovers(&owner).await.files;
+    assert_eq!(left.len(), 3);
+    for (n, part) in parts.iter().enumerate() {
+        let path = part.to_string_lossy();
+        let kept = left.iter().find(|f| f.path == path).unwrap().kept_path.clone().unwrap();
+        assert_eq!(std::fs::read(kept).unwrap(), was[n], "the original, not what the crash left");
+    }
+
+    // The run that was cut short says so. The film it had finished is done, and can be undone.
+    assert_eq!(owner.get_conversion_run("1").await.unwrap().state, ConversionRunState::Interrupted);
+    let done = files(&owner, "1", Some(ConversionFileState::Done)).await.files;
+    assert_eq!((done.len(), &done[0].item), (1, &ids[1]));
+    assert_eq!(places(&server, &ids[1]).await, [boat.with_extension("mp4")]);
+    owner.undo_conversion(&done[0].id).await.unwrap();
+    assert!(boat.exists() && !boat.with_extension("mp4").exists());
+    assert_eq!(places(&server, &ids[1]).await, [boat]);
+}
+
+/// Pausing a conversion's task holds it where it is, with every file as it was; it goes on from there, with the next film
+/// after it.
+#[tokio::test]
+async fn a_conversion_of_a_library_is_paused_and_goes_on() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
+    let at = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
+    let tools = wms_media::Tools::locate(at).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let names = ["Long Weather (2012).avi", "Short Weather (2013).avi"];
+    long_clip(&ffmpeg, &folder.join(names[0]));
+    clip(&ffmpeg, &folder.join(names[1]));
+    let was = std::fs::read(folder.join(names[0])).unwrap();
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    stock(&server, &folder, &names).await;
+    owner.set_conversion_settings(&ConversionSettingsChange { threads: Some(1), ..converting_on() }).await.unwrap();
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Keep)).await.unwrap();
+
+    let started = owner.start_conversion("1", &start(false, &[])).await.unwrap();
+    let id = started.task;
+    let since = Instant::now();
+    while !owner.get_task(&id).await.unwrap().detail.is_some_and(|d| d.starts_with("Converting Long Weather")) {
+        assert!(since.elapsed() < Duration::from_secs(120), "it never began");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let paused = owner.pause_task(&id).await.unwrap();
+    assert_eq!((paused.state, paused.can_pause), (TaskState::Paused, true));
+    assert_eq!(code(owner.pause_task(&id).await), "conflict", "it is paused already");
+    // What it writes stands still, in the work folder, and the film is as it was.
+    let written = || {
+        let work = std::fs::read_dir(folder.join(wms_play::convert::WORK_FOLDER)).unwrap();
+        work.map(|f| f.unwrap().metadata().unwrap().len()).sum::<u64>()
+    };
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let before = written();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(written(), before);
+    let held = owner.get_task(&id).await.unwrap();
+    assert_eq!((held.state, held.detail.as_deref(), held.done), (TaskState::Paused, Some("Paused"), Some(0)));
+    assert_eq!(owner.get_conversion_run(&started.run).await.unwrap().state, ConversionRunState::Running);
+    assert_eq!(std::fs::read(folder.join(names[0])).unwrap(), was);
+    assert!(names.iter().all(|n| !folder.join(n).with_extension("mp4").exists()));
+
+    assert_eq!(owner.resume_task(&id).await.unwrap().state, TaskState::Running);
+    assert_eq!(code(owner.resume_task(&id).await), "conflict", "it isn't paused");
+    let done = task_ended(&owner, &id).await;
+    assert_eq!((done.state, done.done, done.total), (TaskState::Done, Some(2), Some(2)), "{done:?}");
+    assert!(names.iter().all(|n| folder.join(n).with_extension("mp4").exists()));
+
+    // One that is paused can be stopped, and leaves the film alone.
+    let long = folder.join("Longer Weather (2014).avi");
+    long_clip(&ffmpeg, &long);
+    let (path, was) = (long.to_string_lossy().into_owned(), std::fs::read(&long).unwrap());
+    let write = server.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (90, 1, 'movie', ?1, 'Longer', 'longer', 1, 1)",
+            [&path],
+        )?;
+        tx.execute("INSERT INTO media_files (item_id, part, path, size, modified) VALUES (90, 0, ?1, 1, 0)", [&path])?;
+        Ok::<_, wms_library::Error>(())
+    });
+    write.await.unwrap();
+    let id = owner.start_conversion("1", &start(false, &[&"90".to_owned()])).await.unwrap().task;
+    owner.pause_task(&id).await.unwrap();
+    owner.cancel_task(&id).await.unwrap();
+    let since = Instant::now();
+    while matches!(owner.get_task(&id).await.unwrap().state, TaskState::Paused | TaskState::Running) {
+        assert!(since.elapsed() < Duration::from_secs(60), "it never stopped");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(owner.get_task(&id).await.unwrap().state, TaskState::Cancelled);
+    assert_eq!(std::fs::read(&long).unwrap(), was);
+    assert!(!folder.join(wms_play::convert::WORK_FOLDER).exists());
 }

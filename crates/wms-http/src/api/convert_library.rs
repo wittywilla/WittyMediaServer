@@ -10,14 +10,12 @@ use std::sync::Arc;
 use serde_json::Value;
 use witty_client_api::types as api;
 use wms_api::{Outcome, Problem, server::ConversionsApi};
-use wms_core::{TaskSpec, Unfinished, Viewer};
+use wms_core::Viewer;
 use wms_library::{ConvertBlock, ConvertHooks, ConvertedFile, RunAsk};
 use wms_media::hw::hardware_family;
 use wms_play::convert::engine::Engine;
 use wms_play::convert::policy::Output;
-use wms_play::convert::{
-    FileState, Plan, Policy, PresetId, RunControl, RunRecord, RunState, Settings, preset_policy, presets,
-};
+use wms_play::convert::{FileState, Plan, Policy, PresetId, RunRecord, Settings, preset_policy, presets};
 
 use super::{library_problem, number, problem, same, unavailable, when};
 use crate::{App, Caller};
@@ -223,7 +221,7 @@ impl App {
         library_id: i64,
         body: api::ConversionStart,
     ) -> Result<api::ConversionStarted, Problem> {
-        let (found, block) = self.conversion_library(library_id).await?;
+        let (_, block) = self.conversion_library(library_id).await?;
         let viewer = caller.viewer()?;
         let mut ask = RunAsk {
             library: library_id,
@@ -248,7 +246,7 @@ impl App {
         } else if body.policy.is_some() || body.output.is_some() {
             return Err(invalid("Only a dry run can try a recipe that isn't saved.", "/policy"));
         }
-        self.run_conversion(viewer, found, ask).await
+        self.run_conversion(viewer, ask).await
     }
 
     /// Starts again a run that failed or was stopped, with the recipe it had, for the titles it didn't finish. Gives the
@@ -259,7 +257,7 @@ impl App {
         if items.is_empty() {
             return Err(library_problem(wms_library::Error::Conflict("Every file of that conversion is done.".into())));
         }
-        let (found, block) = self.conversion_library(old.library_id).await?;
+        let (_, block) = self.conversion_library(old.library_id).await?;
         // Originals are deleted only while the library's own rule still says so.
         let output = if old.output == Output::Replace { block.rule.output } else { old.output };
         let ask = RunAsk {
@@ -271,52 +269,16 @@ impl App {
             auto: false,
             by: called(viewer),
         };
-        let started = self.run_conversion(viewer, found, ask).await?;
+        let started = self.run_conversion(viewer, ask).await?;
         number(&started.task)
     }
 
-    async fn run_conversion(
-        &self,
-        viewer: &Viewer,
-        found: wms_core::Library,
-        ask: RunAsk,
-    ) -> Result<api::ConversionStarted, Problem> {
+    async fn run_conversion(&self, viewer: &Viewer, ask: RunAsk) -> Result<api::ConversionStarted, Problem> {
         let (engine, hooks) = self.converter().await?;
-        let dry = ask.dry;
         let begun = self.library.convert_begin(ask, self.saves_beside().await?).await.map_err(library_problem)?;
-        let title =
-            if dry { format!("Checking {} for conversion", found.name) } else { format!("Converting {}", found.name) };
         let id = begun.id;
-        let spec = TaskSpec {
-            key: Some(id.to_string()),
-            by: Some(viewer.account.id),
-            library: Some((found.id, found.name)),
-            again: Some(id.to_string()),
-            ..TaskSpec::new("convert-library", title)
-        };
-        let store = self.library.clone();
-        let work = move |progress: wms_core::Progress| async move {
-            let control = RunControl::new();
-            let asked = control.clone();
-            let went = store
-                .convert_go(&engine, &hooks, begun, control, move |news| {
-                    if progress.check().is_err() {
-                        asked.cancel();
-                    }
-                    progress.report(None, news.detail);
-                    if news.total > 0 {
-                        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
-                        progress.report_count(count(news.done), count(news.total), "files");
-                    }
-                })
-                .await;
-            match went {
-                Ok(r) if r.state == RunState::Cancelled => Err(Unfinished::Cancelled),
-                Ok(r) => Ok(r.summary.words(dry)),
-                Err(e) => Err(Unfinished::Failed(e.to_string())),
-            }
-        };
-        let task = self.core.start_task(spec, work).await.map_err(problem)?;
+        let started = self.library.convert_start(&engine, &hooks, begun, Some(viewer.account.id)).await;
+        let task = started.map_err(library_problem)?.task;
         Ok(api::ConversionStarted { run: id.to_string(), task: task.id.to_string() })
     }
 }
@@ -537,21 +499,21 @@ impl ConversionsApi for App {
         Ok(api::ConversionLeftovers { files: files(found)?, total_bytes }.into())
     }
 
-    async fn undo_conversion(&self, _: Caller, file_id: String) -> Outcome<()> {
+    async fn undo_conversion(&self, _: Caller, file_id: String) -> Outcome<api::ConversionParts> {
         let (engine, hooks) = self.converter().await?;
-        self.library.convert_undo(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
-        Ok(().into())
+        let parts = self.library.convert_undo(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
+        Ok(api::ConversionParts { files: files(parts)? }.into())
     }
 
-    async fn use_converted_copy(&self, _: Caller, file_id: String) -> Outcome<()> {
+    async fn use_converted_copy(&self, _: Caller, file_id: String) -> Outcome<api::ConversionParts> {
         let (engine, hooks) = self.converter().await?;
-        self.library.convert_use_copy(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
-        Ok(().into())
+        let parts = self.library.convert_use_copy(&engine, &hooks, number(&file_id)?).await.map_err(library_problem)?;
+        Ok(api::ConversionParts { files: files(parts)? }.into())
     }
 
-    async fn delete_conversion_leftover(&self, _: Caller, file_id: String) -> Outcome<()> {
+    async fn delete_conversion_leftover(&self, _: Caller, file_id: String) -> Outcome<api::ConversionParts> {
         let (engine, _) = self.converter().await?;
-        self.library.convert_delete_leftover(&engine, number(&file_id)?).await.map_err(library_problem)?;
-        Ok(().into())
+        let parts = self.library.convert_delete_leftover(&engine, number(&file_id)?).await.map_err(library_problem)?;
+        Ok(api::ConversionParts { files: files(parts)? }.into())
     }
 }

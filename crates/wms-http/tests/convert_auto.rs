@@ -2,17 +2,17 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! A scan that ends starts automatic conversion of what it found, with a real FFmpeg on a clip generated here
-//! (LIB2-108): the file settles for the settle time, is converted, and the run is kept.
+//! (LIB2-108): the file settles for the settle time, is converted, and the run is kept. The run is a quiet task.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use support::Server;
-use witty_client_api::types::*;
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, types::*};
 use wms_play::convert::policy::Output;
 use wms_play::convert::{PresetId, Rule, Settings, preset_policy};
 
@@ -28,7 +28,7 @@ fn find(name: &str) -> Option<PathBuf> {
 }
 
 #[tokio::test]
-async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled() {
+async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled_as_a_quiet_task() {
     let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
     let tools = wms_media::Tools::locate(wms_media::Locate {
         ffmpeg: Some(ffmpeg.clone()),
@@ -40,25 +40,8 @@ async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled() {
     let dir = tempfile::tempdir().unwrap();
     let films = dir.path().join("films");
     std::fs::create_dir_all(&films).unwrap();
-    // Over the size a scan takes for a sample, so it is a film: a big, plain MPEG-4 in an AVI.
     let clip = films.join("The Paper Lantern (2011).avi");
-    let made = std::process::Command::new(&ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=1280x720:rate=25:duration=4",
-        ])
-        .args(["-t", "4", "-c:v", "mpeg4", "-q:v", "1", "-an"])
-        .arg(&clip)
-        .status()
-        .unwrap();
-    assert!(made.success());
-    assert!(std::fs::metadata(&clip).unwrap().len() > (5 << 20), "the clip is too small to be taken for a film");
+    big_clip(&ffmpeg, &clip);
 
     let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
     let owner = server.sign_in("owner").await;
@@ -98,34 +81,85 @@ async fn a_scan_that_ends_converts_the_new_files_once_they_have_settled() {
     let started = Instant::now();
     owner.create_library(&input).await.unwrap();
     let converted = films.join("The Paper Lantern (2011).mp4");
-    while !converted.exists() && started.elapsed() < Duration::from_secs(240) {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    assert!(converted.exists(), "nothing was converted in four minutes");
+    // The run is a task as any other, for administrators alone, that nobody started. Held, it says how far it is.
+    let task = appeared(&owner, &[]).await;
     assert!(started.elapsed() >= Duration::from_secs(10), "it waited for the file to settle");
-    assert!(!clip.exists(), "the file is the new one now");
+    assert_eq!((task.title.as_str(), task.by.as_deref(), task.admin_only), ("Converting Films", None, true));
+    assert!(task.can_pause && task.library.is_some());
+    assert_eq!(owner.pause_task(&task.id).await.unwrap().state, TaskState::Paused);
+    let everyone = SettingsChange { activity_viewers: Some(ActivityViewers::Everyone), ..Default::default() };
+    owner.change_settings(&everyone).await.unwrap();
+    let password = Some(PASSWORD.into_secret());
+    let new = NewAccount { name: "adult".into(), password, role: Role::Adult, picture: None };
+    owner.create_account(&new).await.unwrap();
+    let adult = server.sign_in("adult").await;
+    assert!(!adult.list_tasks().await.unwrap().tasks.iter().any(|t| t.kind == KIND));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let held = owner.get_task(&task.id).await.unwrap();
+    assert_eq!((held.state, held.detail.as_deref()), (TaskState::Paused, Some("Paused")));
+    assert_eq!((held.done, held.total, held.unit.as_deref()), (Some(0), Some(1), Some("files")));
+    assert!(clip.exists() && !converted.exists(), "nothing changes while it is held");
+    owner.resume_task(&task.id).await.unwrap();
+    let done = ended(&owner, &task.id).await;
+    assert_eq!((done.state, done.can_retry), (TaskState::Done, false), "{done:?}");
+    assert!(converted.exists() && !clip.exists(), "the file is the new one now");
+    let query = ListConversionRunsQuery { library: None };
+    let runs = owner.list_conversion_runs(&query).await.unwrap().runs;
+    assert_eq!((runs.len(), runs[0].state, runs[0].auto), (1, ConversionRunState::Done, true));
+    // It did something, so the history has it.
+    let history = ListTaskHistoryQuery { kind: Some(KIND.into()), ..Default::default() };
+    assert_eq!(owner.list_task_history(&history).await.unwrap().tasks.len(), 1);
 
-    // The run is on record, and what was done is remembered.
-    let mut state = String::new();
-    for _ in 0..80 {
-        state = server
-            .db
-            .read(|c| {
-                Ok::<_, wms_db::Error>(
-                    c.query_row(
-                        "SELECT json_extract(record, '$.state') FROM convert_runs WHERE kind = 'transcode'",
-                        [],
-                        |r| r.get::<_, String>(0),
-                    )
-                    .unwrap_or_default(),
-                )
-            })
-            .await
-            .unwrap();
-        if state == "done" {
-            break;
+    // Another film is found, and its conversion is stopped from the list: the film stays as it was.
+    let second = films.join("Tin Boat (2013).avi");
+    big_clip(&ffmpeg, &second);
+    let was = std::fs::read(&second).unwrap();
+    owner.start_scan("1", &ScanRequest { mode: None }).await.unwrap();
+    let task = appeared(&owner, &[&task.id]).await;
+    owner.cancel_task(&task.id).await.unwrap();
+    let stopped = ended(&owner, &task.id).await;
+    assert_eq!((stopped.state, stopped.can_retry), (TaskState::Cancelled, true));
+    assert_eq!(std::fs::read(&second).unwrap(), was);
+    let runs = owner.list_conversion_runs(&query).await.unwrap().runs;
+    assert_eq!((runs.len(), runs[0].state), (2, ConversionRunState::Cancelled));
+}
+
+const KIND: &str = "convert-library";
+
+/// The next conversion that is in the list of tasks and isn't one of these.
+async fn appeared(owner: &Client<Wire>, known: &[&String]) -> Task {
+    let since = Instant::now();
+    loop {
+        let tasks = owner.list_tasks().await.unwrap().tasks;
+        if let Some(task) = tasks.into_iter().find(|t| t.kind == KIND && !known.contains(&&t.id)) {
+            return task;
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert!(since.elapsed() < Duration::from_secs(240), "nothing was converted in four minutes");
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(state, "done");
+}
+
+async fn ended(owner: &Client<Wire>, id: &str) -> Task {
+    let since = Instant::now();
+    loop {
+        let task = owner.get_task(id).await.unwrap();
+        if !matches!(task.state, TaskState::Running | TaskState::Paused) {
+            return task;
+        }
+        assert!(since.elapsed() < Duration::from_secs(240), "it never ended: {task:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Over the size a scan takes for a sample, so it is a film: a big, plain MPEG-4 in an AVI.
+fn big_clip(ffmpeg: &Path, to: &Path) {
+    let made = std::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4"])
+        .args(["-t", "4", "-c:v", "mpeg4", "-q:v", "1", "-an"])
+        .arg(to)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    assert!(std::fs::metadata(to).unwrap().len() > (5 << 20), "the clip is too small to be taken for a film");
 }
